@@ -1,5 +1,92 @@
 [
   {
+    "id": "94df24b6958fd6fbe056ad0e",
+    "country": "KE",
+    "topic": "Sport",
+    "publisher": "Scrummage",
+    "url": "https://scrummage.co.ke/2026/11/27/kenya-7s-fall-to-sca-7s-in-dubai/",
+    "sourceHeadline": "Kenya 7s fall to SCA 7s in Dubai Invitational opener",
+    "headline": "Three points separate Shujaa and SCA in Dubai opener",
+    "body": "Kenya’s men opened the Dubai Invitational Sevens on Friday, 27 November, with a 17–14 defeat to SCA Sevens. The three-point margin is recorded in the tournament’s pool results.",
+    "paragraphs": [
+      "Shujaa entered the six-team invitational at The Sevens Stadium with players drawn from clubs including Daystar Falcons, Menengai Oilers and KCB. The round-robin field also included Shogun, Butchers, Froggies and UAE Shaheen.",
+      "Dubai gave the squad competitive time together ahead of its next assignment at home. Nairobi is due to host the opening leg of the 2027 SVNS 2 series in January."
+    ],
+    "sourceDate": "2026-11-27",
+    "publishedAt": "2026-11-29T05:31:03+00:00",
+    "photo": "shujaa-montevideo",
+    "kind": "reported",
+    "categories": [],
+    "references": [
+      {
+        "label": "Macoocoo · invitational pool results",
+        "url": "https://mtm.macoocoo.com/pools/Pools.php?childTID=2644"
+      },
+      {
+        "label": "Citizen Digital · squad and series schedule",
+        "url": "https://citizen.digital/article/shujaa-unveil-revamped-squad-for-dubai-7s-n394525"
+      }
+    ]
+  },
+  {
+    "id": "42074ec21db77ceab801ae31",
+    "country": "KE",
+    "topic": "Sport",
+    "publisher": "World Athletics",
+    "url": "https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year",
+    "sourceHeadline": "Focus on finalists: 2026 Moment of the Year",
+    "headline": "The 59-minute second half that put Sabastian Sawe on the awards shortlist",
+    "body": "Sabastian Sawe ran the second half of the London Marathon in 59 minutes and one second. That split helped carry the Kenyan to a 1:59:30 finish and a place among the finalists for World Athletics’ 2026 Moment of the Year.",
+    "paragraphs": [
+      "Sawe made his move with a mile to run. Ethiopia’s Yomif Kejelcha followed him home in 1:59:41, and Uganda’s Jacob Kiplimo took third in 2:00:28. All three beat the previous world record.",
+      "The run also figures in a separate award. Sawe is one of three finalists for men’s World Athlete of the Year, alongside hurdler Alison dos Santos and pole vaulter Mondo Duplantis. World Athletics scheduled the awards ceremony for 29 November in Monaco."
+    ],
+    "sourceDate": "2026-11-27",
+    "publishedAt": "2026-11-29T05:31:03+00:00",
+    "photo": "sabastian-sawe-berlin",
+    "kind": "reported",
+    "categories": [],
+    "references": [
+      {
+        "label": "World Athletics · men’s athlete finalists",
+        "url": "https://worldathletics.org/awards/news/focus-on-finalists-men-world-athlete-of-the-year-2026"
+      },
+      {
+        "label": "World-Track · men’s shortlist",
+        "url": "https://world-track.org/2026/11/2026-mens-world-athlete-of-the-year-finalists/"
+      }
+    ]
+  },
+  {
+    "id": "4e5dfc9ce75456a6026d4abb",
+    "country": "KE",
+    "topic": "Sport",
+    "publisher": "World Athletics",
+    "url": "https://worldathletics.org/news/report/new-york-city-marathon-2026-almgren-chepkirui",
+    "sourceHeadline": "Almgren wins on marathon debut, Chepkirui regains title in New York",
+    "headline": "How Sheila Chepkirui took back the New York marathon title",
+    "body": "Six seconds covered the gap between first and second in the New York City Marathon on 1 November. Kenya’s Sheila Chepkirui broke away in Central Park to win the women’s race in 2:24:36.",
+    "paragraphs": [
+      "There were two races for the crowd to watch down the final stretch. As Chepkirui pulled clear, American runner Jess McClain edged past Kenya’s Hellen Obiri to take second. Obiri, the defending champion, finished third.",
+      "Chepkirui had first won New York in 2024. Her second victory came in the year the race marked the 50th anniversary of its route through all five boroughs."
+    ],
+    "sourceDate": "2026-11-01",
+    "publishedAt": "2026-11-29T05:31:03+00:00",
+    "photo": "sheila-chepkirui-london",
+    "kind": "feature",
+    "categories": [],
+    "references": [
+      {
+        "label": "New York Road Runners · official race report",
+        "url": "https://prod.nyrr.org/media-center/news/2026/11/01/andreas-almgren-sheila-chepkirui-marcel-hug-and-catherine-debrunner-win-2026-tcs-new-york-city-marathon"
+      },
+      {
+        "label": "Associated Press · finish-line report",
+        "url": "https://apnews.com/article/d0cb13c06ec5c5e72c40ae62b1e96218"
+      }
+    ]
+  },
+  {
     "id": "ad20f3c20a11ff05d0936f2f",
     "country": "KE",
     "topic": "Music",

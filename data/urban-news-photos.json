@@ -174,5 +174,38 @@
     "source": "https://commons.wikimedia.org/wiki/File:Faces_of_Kenya_-_Back_of_woman_on_catwalk.jpg",
     "width": 239,
     "smallWidth": 239
+  },
+  "shujaa-montevideo": {
+    "path": "/news/photos/shujaa-montevideo-960.webp",
+    "small": "/news/photos/shujaa-montevideo-480.webp",
+    "alt": "Kenya and Chile at the World Rugby Sevens Challenger in Montevideo in 2024",
+    "credit": "NaBUru38",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "licenseLabel": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:2024_World_Rugby_Sevens_Challenger_Montevideo_-_Men%27s_Sunday_117.jpg",
+    "width": 960,
+    "smallWidth": 480
+  },
+  "sheila-chepkirui-london": {
+    "path": "/news/photos/sheila-chepkirui-london-960.webp",
+    "small": "/news/photos/sheila-chepkirui-london-480.webp",
+    "alt": "Sheila Chepkirui running the London Marathon in 2024",
+    "credit": "Katie Chan",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "licenseLabel": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:2024_London_Marathon_-_Sheila_Chepkirui.jpg",
+    "width": 960,
+    "smallWidth": 480
+  },
+  "sabastian-sawe-berlin": {
+    "path": "/news/photos/sabastian-sawe-berlin-960.webp",
+    "small": "/news/photos/sabastian-sawe-berlin-480.webp",
+    "alt": "Sabastian Sawe racing the Berlin Marathon in September 2025",
+    "credit": "Leonhard Lenz",
+    "license": "https://creativecommons.org/publicdomain/zero/1.0/",
+    "licenseLabel": "CC0 1.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Sabastian_Sawe_at_Berlin-Marathon_2025-09-21_01.jpg",
+    "width": 960,
+    "smallWidth": 480
   }
 }
