@@ -1,3 +1,5 @@
+import ReadNextStories from '@/app/_components/ReadNextStories';
+import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {shellMessages} from '@/ui/i18n/catalogues/shell';
 import {MessageText} from '@/ui/i18n/MessageText';
 import {discoveryMessages} from '@/ui/i18n/catalogues/discovery';
@@ -62,7 +64,8 @@ export default async function BlogPost(
   const posts = await getBlogPosts();
   const post = posts.find((p) => p.slug === slug);
   if (!post) notFound();
-  const related = relatedPosts(posts, post);
+  const newsMode = urbanNewsEnabled();
+  const related = newsMode ? [] : relatedPosts(posts, post);
   const track=post.newsSources?.find(source=>source.id==='chart-track'&&source.publisher==='Apple Music');
   const player=track&&/^https:\/\/music\.apple\.com\/[a-z]{2}\/album\/[^/?#]+\/\d+\/?\?i=\d+$/.test(track.url)?track.url.replace('https://music.apple.com','https://embed.music.apple.com'):null;
   const artwork=storyArtworkPresentation(post.imageAlt,post.imageCaption,post.imageIllustration===true);
@@ -80,6 +83,7 @@ export default async function BlogPost(
       {post.newsSources&&<NewsSourcePanel sources={post.newsSources} verification={post.newsVerification} correction={post.newsCorrection} disclosure={post.disclosure} published={post.datePublished} modified={post.dateModified}/>}
       {!post.newsSources&&post.disclosure&&<p className="article-disclosure" lang="en-KE">{post.disclosure}</p>}<div className="modern-actions"><a href="/blog"><MessageText catalogue={discoveryMessages} message="news.all"/></a><a href="/events"><MessageText catalogue={discoveryMessages} message="events"/></a><a href="/shop"><MessageText catalogue={shellMessages} message="nav.shop"/></a><a href="/book"><MessageText catalogue={discoveryMessages} message="planEvent"/></a></div>
     </article>
+    {newsMode&&<ReadNextStories current={{href:'/blog/'+post.slug,headline:post.headline,section:post.section,country:post.newsCountry}}/>}
     <PartnerEventPortfolio newsSlug={post.slug}/>
     {related.length>0&&<section className="related-stories"><h2><MessageText catalogue={discoveryMessages} message="news.moreUrban"/></h2><div className="modern-grid">{related.map(r=><a className="news-card" key={r.slug} href={'/blog/'+r.slug}>{r.image&&<img src={r.image} alt="" loading="lazy"/>}<p className="eyebrow" lang="en-KE">{r.section}</p><h3 lang="en-KE">{r.headline}</h3></a>)}</div></section>}
   </section>;
