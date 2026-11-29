@@ -218,5 +218,82 @@
     "source": "https://commons.wikimedia.org/wiki/File:2baba.jpg",
     "width": 960,
     "smallWidth": 480
+  },
+  "fancy-fingers-sauti-sol": {
+    "path": "/news/photos/fancy-fingers-sauti-sol-960.webp",
+    "small": "/news/photos/fancy-fingers-sauti-sol-480.webp",
+    "alt": "File photograph of Sauti Sol, the group in which guitarist Polycarp Otieno performs",
+    "credit": "Navisco",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "licenseLabel": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:SS_wiki_picture.jpg",
+    "width": 960,
+    "smallWidth": 480
+  },
+  "otile-brown-capital": {
+    "path": "/news/photos/otile-brown-capital-960.webp",
+    "small": "/news/photos/otile-brown-capital-480.webp",
+    "alt": "File photograph of singer Otile Brown in a Capital FM interview",
+    "credit": "Capital FM Kenya",
+    "license": "https://creativecommons.org/licenses/by-sa/3.0",
+    "licenseLabel": "CC BY-SA 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Otile_Brown_on_Capital.jpg",
+    "width": 548,
+    "smallWidth": 480
+  },
+  "khaligraph-jones": {
+    "path": "/news/photos/khaligraph-jones-960.webp",
+    "small": "/news/photos/khaligraph-jones-480.webp",
+    "alt": "Kenyan rapper Khaligraph Jones in an archival portrait",
+    "credit": "Safari jpk",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "licenseLabel": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Khaligraph_Jones.jpg",
+    "width": 709,
+    "smallWidth": 480
+  },
+  "gikomba-market": {
+    "path": "/news/photos/gikomba-market-960.webp",
+    "small": "/news/photos/gikomba-market-480.webp",
+    "alt": "File photograph of Gikomba market in Nairobi, the setting of The Afterlife of Waste",
+    "credit": "Yganyana",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "licenseLabel": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Gikomba_Show_Market.jpg",
+    "width": 960,
+    "smallWidth": 480
+  },
+  "jim-chuchu": {
+    "path": "/news/photos/jim-chuchu-960.webp",
+    "small": "/news/photos/jim-chuchu-480.webp",
+    "alt": "Director Jim Chuchu in 2015",
+    "credit": "TEDDY AWARD",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "licenseLabel": "CC BY 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Jim_Chuchu_in_2015.jpg",
+    "width": 771,
+    "smallWidth": 480
+  },
+  "amboseli-beadwork": {
+    "path": "/news/photos/amboseli-beadwork-960.webp",
+    "small": "/news/photos/amboseli-beadwork-480.webp",
+    "alt": "Detail of Maasai beadwork photographed in the Amboseli area of Kenya",
+    "credit": "Kengitau254",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "licenseLabel": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Maasai_beads_close_up_in_the_Amboseli_ecosystem,_Kenya.jpg",
+    "width": 960,
+    "smallWidth": 480
+  },
+  "kanga-writing": {
+    "path": "/news/photos/kanga-writing-960.webp",
+    "small": "/news/photos/kanga-writing-480.webp",
+    "alt": "A printed kanga with an inscription, documented for a Swahili cultural heritage project",
+    "credit": "Bukhit2022",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0",
+    "licenseLabel": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Majina_ya_Khanga(Lesso).jpg",
+    "width": 960,
+    "smallWidth": 480
   }
 }
