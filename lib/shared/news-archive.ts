@@ -38,6 +38,7 @@ export function newsArchive<T extends Story>(posts:readonly T[],query:NewsArchiv
  const published=newestPublishedFirst(posts).filter(story=>{const id=story.slug??story.id;if(!id||seen.has(id))return false;seen.add(id);return true;});
  const search=query.q.toLowerCase();
  const matches=published.filter(story=>(query.category==='all'||newsStoryCategory(story,options)?.id===query.category||story.categories?.includes(query.category))&&(!options.newsMode||!query.country||story.newsCountry?.toUpperCase()===query.country.toUpperCase())&&`${story.headline} ${story.dek??story.description??''} ${story.section||''} ${(story.slug??story.id??'').replaceAll('-',' ')}`.toLowerCase().includes(search));
- const pageCount=Math.max(1,Math.ceil(matches.length/NEWS_PAGE_SIZE));
- return {published,matches,pageCount,visible:matches.slice((query.page-1)*NEWS_PAGE_SIZE,query.page*NEWS_PAGE_SIZE)};
+ const pageSize=options.newsMode&&query.category!=='all'&&!query.q?10:NEWS_PAGE_SIZE;
+ const pageCount=Math.max(1,Math.ceil(matches.length/pageSize));
+ return {published,matches,pageCount,visible:matches.slice((query.page-1)*pageSize,query.page*pageSize)};
 }

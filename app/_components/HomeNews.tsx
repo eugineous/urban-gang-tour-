@@ -2,7 +2,8 @@ import Link from 'next/link';
 import {readNewsDesk} from '@/app/_lib/news-desk';
 import {requestTime} from '@/lib/server/request-time';
 import NewsHeadlines from './NewsHeadlines';
-import {storyCategoryLinks,StoryTile} from './UrbanNewsFrontPage';
+import {StoryTile} from './NewsDeskCard';
+import {storyCategoryLinks} from './UrbanNewsFrontPage';
 import styles from './UrbanNewsFrontPage.module.css';
 
 export default async function HomeNews(){
