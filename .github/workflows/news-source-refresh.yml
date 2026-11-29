@@ -51,6 +51,9 @@ jobs:
           stories=json.loads(Path("source-data/latest-briefs.json").read_text())
           print("## Urban News")
           print(f"{len(stories)} recent briefs in the site feed.")
-          for market,count in sorted(collections.Counter(s["country"] for s in stories).items()):
-              print(f"- {market}: {count}")
+          markets=collections.Counter(s["country"] for s in stories)
+          for market in sorted(set(markets) | {"KE","UG","TZ","SO"}):
+              print(f"- {market}: {markets[market]} recent briefs")
+          if not markets["KE"]:
+              print("Kenya has no recent automatic briefs. The curated edition remains available.")
           PY
