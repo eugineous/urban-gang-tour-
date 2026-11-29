@@ -207,5 +207,16 @@
     "source": "https://commons.wikimedia.org/wiki/File:Sabastian_Sawe_at_Berlin-Marathon_2025-09-21_01.jpg",
     "width": 960,
     "smallWidth": 480
+  },
+  "2baba": {
+    "path": "/news/photos/2baba-960.webp",
+    "small": "/news/photos/2baba-480.webp",
+    "alt": "Nigerian musician 2Baba in a 2019 file photograph",
+    "credit": "One Africa Music Fest",
+    "license": "https://creativecommons.org/licenses/by/3.0",
+    "licenseLabel": "CC BY 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:2baba.jpg",
+    "width": 960,
+    "smallWidth": 480
   }
 }

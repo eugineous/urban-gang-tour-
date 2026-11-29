@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import reports from '../../data/urban-news-reports.json';
 import photos from '../../data/urban-news-photos.json';
+import portraits from '../../data/urban-news-press-portraits.json';
 import bundledBriefs from '../../data/urban-news-local-briefs.json';
 import {blockedNewsMaterial} from '@/lib/shared/urban-news-editing';
 import {cached} from './microcache';
@@ -47,6 +48,20 @@ export function publisherBriefHref(brief:PublisherBrief) {
   return '/news/brief/'+dayFormat.format(new Date(brief.publishedAt))+'/'+brief.id;
 }
 
+const portraitSubjects=portraits.subjectPatterns.map(pattern=>new RegExp(pattern, 'iu'));
+function filePortrait(country:string, title:string){
+  if(!Object.hasOwn(portraits.markets,country))return;
+  const names=portraits.markets[country as keyof typeof portraits.markets];
+  for(const pattern of portraitSubjects){
+    const subject=pattern.exec(title)?.[1];
+    if(!subject)continue;
+    for(const artist of subject.split(/\s+(?:feat\.?|&|and)\s+|,\s+/i)){
+      const match=Object.entries(names).find(([name])=>name.toLowerCase()===artist.toLowerCase());
+      if(match && Object.hasOwn(photos, match[1]))return match[1];
+    }
+  }
+}
+
 export function parsePublisherBriefs(input:unknown,limit=45):PublisherBrief[] {
   if(!Array.isArray(input)||input.length>limit)return [];
   return input.flatMap(row=>{
@@ -62,7 +77,8 @@ export function parsePublisherBriefs(input:unknown,limit=45):PublisherBrief[] {
     if(url.protocol!=='https:'||!outlet.hosts.some(host=>host===url.hostname)||
       typeof row.id!=='string'||row.id!==createHash('sha256').update(url.href).digest('hex').slice(0,24))return [];
     const sourcePhoto=parsePhoto(row.sourcePhoto,outlet.hosts);
-    return [{...(sourcePhoto?{sourcePhoto}:{}),id:row.id,url:url.href,publisher,country:row.country as keyof typeof outlets,
+    const photo=row.photo && row.photo===filePortrait(row.country,row.sourceHeadline)?String(row.photo):undefined;
+    return [{...(sourcePhoto?{sourcePhoto}:photo?{photo}:{}),id:row.id,url:url.href,publisher,country:row.country as keyof typeof outlets,
       topic:row.topic as PublisherBrief['topic'],headline:row.headline,body:row.body,sourceHeadline:row.sourceHeadline,sourceDate:row.sourceDate,publishedAt:row.publishedAt}];
   });
 }
@@ -116,11 +132,7 @@ export function briefPhoto(brief:PublisherBrief) {
     const href=publisherBriefHref(brief)+'/photo/';
     return {...brief.sourcePhoto,path:href+'960',srcSet:undefined};
   }
-  let key=brief.photo;
-  if(!key&&/\bTiwa Savage\b/i.test(brief.sourceHeadline))key='tiwa-savage';
-  if(!key&&/\bStonebwoy\b/i.test(brief.sourceHeadline))key='stonebwoy';
-  if(!key&&/\bNikita Kering\b/i.test(brief.sourceHeadline))key='nikita-kering';
-  if(!key&&/\bRach(?:ael|eal) Magoola\b/i.test(brief.sourceHeadline))key='rachael-magoola';
+  const key=brief.photo||filePortrait(brief.country,brief.sourceHeadline);
   if(!key||['nairobi','mogadishu'].includes(key)||!Object.hasOwn(photos,key))return;
   const photo=photos[key as keyof typeof photos];
   return {...photo,srcSet:photo.smallWidth<photo.width?`${photo.small} ${photo.smallWidth}w, ${photo.path} ${photo.width}w`:undefined};

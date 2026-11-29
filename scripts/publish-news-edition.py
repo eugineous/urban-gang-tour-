@@ -34,6 +34,19 @@ TOPICS = [
     ('Screen', re.compile(r'\b(film|cinema|actor|actress|hollywood|netflix|television|series|show|studio)\w*\b', re.I)),
     ('Culture', re.compile(r'\b(festival|book|theatre|theater|fashion|award|comedy|art|culture|literature)\w*\b', re.I)),
 ]
+portraits = json.loads((Path(__file__).resolve().parent.parent/'data/urban-news-press-portraits.json').read_text())
+subject_patterns = [re.compile(pattern, re.I) for pattern in portraits['subjectPatterns']]
+
+def file_portrait(title, country):
+    # Only the credited performer can supply a portrait, never a name inside a song title.
+    for pattern in subject_patterns:
+        subject = pattern.fullmatch(title)
+        if subject:
+            names = portraits['markets'].get(country, {})
+            artists = re.split(r'\s+(?:feat\.?|&|and)\s+|,\s+', subject[1], flags=re.I)
+            return next((key for artist in artists for name, key in names.items() if name.casefold() == artist.casefold()), None)
+    return None
+
 def adapt(title, publisher, market):
     """Publish only when a supported headline gives enough facts for an original brief."""
     if market == 'KE_SPORT':
@@ -57,13 +70,23 @@ def adapt(title, publisher, market):
         if somali:
             artist, song = somali.groups()
             return f'{artist} releases “{song}”', f'{publisher} reports that {artist} has released a new song called “{song}”.'
+    album = re.fullmatch(r"(.{2,65}?) ends (one|two|three|four|five|six|seven|eight|nine|ten)-year album wait with [‘“'\"](.{1,90})[’”'\"]", title, re.I)
+    if album:
+        artist, years, record = album.groups()
+        return (f'“{record}” marks {artist}’s return to albums',
+                f'{publisher} reports that “{record}” is {artist}’s first album in {years} years.')
+    release = re.fullmatch(r"(.{2,65}?) (?:releases|unveils|drops) (?:a |the )?(?:new |debut )?(album|EP|single|song) [‘“'\"](.{1,90})[’”'\"]", title, re.I)
+    if release:
+        artist, format_, record = release.groups()
+        article = 'an' if format_.lower() in ('album', 'ep') else 'a'
+        return (f'{artist} introduces “{record}”',
+                f'{publisher} identifies “{record}” as {article} {format_} by {artist}.')
     lyrics = re.fullmatch(r'(.{1,95}?) Lyrics by (.{1,90})', title, re.I)
     if lyrics:
         song, performers = lyrics.groups()
         performers = re.sub(r'\s+Feat\.\s+', ' with ', performers, flags=re.I)
-        return (f'{performers} on the music desk with “{song}”',
-                f'“{song}” is in our music briefing. {publisher} features the track and credits {performers}. '
-                'The source below has the song’s lyrics.')
+        return (f'{performers} credited on “{song}”',
+                f'{publisher} has published the lyrics to “{song}”. The listing credits the track to {performers}.')
     concert = re.fullmatch(r'(.+?) to host (.+?)[’\']s [‘“](.+?)[’”] Concert(?: as singer celebrates (.+))?', title, re.I)
     if concert:
         venue, artist, event, milestone = concert.groups()
@@ -111,7 +134,11 @@ for market, (publisher, hosts) in OUTLETS.items():
     if not xml or '<!DOCTYPE' in xml.upper():
         continue
     candidates = []
-    for entry in ET.fromstring(xml).findall('./channel/item'):
+    try:
+        entries = ET.fromstring(xml).findall('./channel/item')
+    except ET.ParseError:
+        continue
+    for entry in entries:
         reported = ' '.join((entry.findtext('title') or '').split())
         if market in ('TZ', 'SO') and not re.search(r'Tanzania|Dar es Salaam|Tanzanian|Soomaali|Muqdisho|Somalia', reported, re.I):
             continue
@@ -127,7 +154,7 @@ for market, (publisher, hosts) in OUTLETS.items():
             parts = urlsplit(entry.findtext('link', ''))
         except (TypeError, ValueError):
             continue
-        if not now - timedelta(days=2) <= date <= now + timedelta(minutes=1):
+        if not date or date.tzinfo is None or not now - timedelta(days=2) <= date <= now + timedelta(minutes=1):
             continue
         if parts.scheme != 'https' or parts.netloc.lower() not in hosts or parts.path in ('', '/'):
             continue
@@ -136,11 +163,14 @@ for market, (publisher, hosts) in OUTLETS.items():
         story_id = hashlib.sha256(url.encode()).hexdigest()[:24]
         if story_id in seen:
             continue
-        seen.add(story_id)
         photo = media['licensed_image'](entry, hosts)
-        if not photo or blocked(photo['alt'],photo['url']):
+        if photo and blocked(photo['alt'], photo['url']):
             continue
-        candidates.append(dict(imageCandidate=photo,id=story_id, country=market.split('_')[0], topic=topic, publisher=publisher, url=url,
+        portrait = file_portrait(reported, market.split('_')[0])
+        if not photo and not portrait:
+            continue
+        seen.add(story_id)
+        candidates.append(dict(imageCandidate=photo, filePortrait=portrait,id=story_id, country=market.split('_')[0], topic=topic, publisher=publisher, url=url,
                                headline=headline, body=body, sourceHeadline=reported, sourceDate=date.isoformat(), publishedAt=now.isoformat()))
     drafts_by_market[market] = sorted(candidates, key=lambda story: story['sourceDate'], reverse=True)
 
@@ -149,10 +179,15 @@ for offset in range(max((len(group) for group in drafts_by_market.values()), def
         if len(stories) < limit and offset < len(group):
             story=group[offset]
             photo=story.pop('imageCandidate',None)
+            portrait=story.pop('filePortrait',None)
             image=media['store_photo'](photo,story['id'],root) if photo else None
             if image:
                 story['sourcePhoto']=image
-                stories.append(story)
+            elif portrait:
+                story['photo']=portrait
+            else:
+                continue
+            stories.append(story)
 
 if stories:
     today.write_text(json.dumps(dict(day=day, stories=stories), ensure_ascii=False, separators=(',', ':')))

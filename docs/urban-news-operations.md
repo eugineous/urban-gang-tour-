@@ -98,3 +98,18 @@ by the existing cron secret. Preserve existing bindings and cron with a keep-var
 release; the only intentional new binding is the nonsecret news cutover flag.
 Verify public eligibility, admin 401, old article 404, private cache controls, event
 and shop access after deployment. No live test purchase or model call is required.
+
+The public source workflow runs independently of model drafting. It accepts a
+licensed publisher image or a reviewed file portrait of a performer explicitly
+credited in a supported headline. The performer, reporting market, image
+licence and source must match. A named artist inside a song title does not
+qualify. The edition retains its original URL on later refreshes. To inspect
+what actually ran, open the **Refresh public newsroom sources** workflow and
+compare its most recent completion time with its intake summary. Scheduled
+GitHub Actions runs can start late. An empty intake can occur even when a run
+succeeds.
+
+An owner can select QwenCloud's Singapore `qwen3.5-flash` model before starting
+the Qwen and NVIDIA writers together. Starting the desk retains that selection.
+The two writers claim distinct private drafts under the existing budget. An
+owner-approved chart policy remains the separate automatic publishing path.
