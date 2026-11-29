@@ -21,6 +21,14 @@ describe('Mookh-shaped directory preserves Urban Gang event truth',()=>{
     const page=readFileSync('app/events/page.tsx','utf8');
     expect(page).not.toContain('RenderedPage');expect(page).toContain('<EventDiscovery');
   });
+  it('distinguishes an outage from an empty schedule in the first HTML response',()=>{
+    const render=(initialCurrent:boolean)=>renderToStaticMarkup(createElement(EventDiscovery,{events:[],initialCurrent,initialNow:now}));
+    const unavailable=render(false);
+    expect(unavailable).toContain('Events are temporarily unavailable.');
+    expect(unavailable).toContain('Try again');
+    expect(unavailable).not.toMatch(/0 events|Showing saved events|No upcoming events/);
+    expect(render(true)).toContain('0 events');
+  });
   it('shows prices only for actually sellable tiers, not sold-out cheaper tiers',()=>{
     expect(eventCardPrice({...event,tiers:[{price:100,sellable:false},{price:750,sellable:true},{price:1000,sellable:true}]},now)).toBe('from KES 750.00');
     expect(eventCardPrice({...event,tiers:[{price:0,sellable:true}]},now)).toBe('Free tickets');

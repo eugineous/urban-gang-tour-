@@ -15,10 +15,9 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function EventsPage({searchParams}:{searchParams:Promise<{event?:string}>}) {
   const query=await searchParams;
   if(query.event)redirect('/checkout?event='+encodeURIComponent(query.event));
-  const events = await eventsFromDb();
-  const catalogue=await readPublicEvents().catch(()=>[]);
+  const [events, catalogue] = await Promise.all([eventsFromDb(), readPublicEvents().catch(() => null)]);
   return <>
     <JsonLd data={[events, breadcrumbFor('/events')].filter(Boolean)} />
-    <div className="public-page"><EventDiscovery events={catalogue} initialNow={requestTime()}/></div>
+    <div className="public-page"><EventDiscovery events={catalogue ?? []} initialCurrent={catalogue !== null} initialNow={requestTime()}/></div>
   </>;
 }
