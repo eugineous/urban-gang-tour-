@@ -11,7 +11,7 @@ import {EventPosterCard} from './EventPosterCard';
 import {filterOwnedEvents, ownedEventPresentation, ownedEventSignature, publicEventCategories, publicOwnedEvents, type OwnedEvent} from '../lib/owned-event-presentation';
 import styles from './EventDiscovery.module.css';
 
-type Props = {events:OwnedEvent[]; initialNow?:number};
+type Props = {events:OwnedEvent[]; initialNow?:number; initialCurrent?:boolean};
 
 export function sortEventDirectory(events:OwnedEvent[], now:number) {
   return events.slice().sort((a,b) => {
@@ -25,10 +25,10 @@ export function sortEventDirectory(events:OwnedEvent[], now:number) {
 }
 
 /** Only the public, administrator-published catalogue belongs in this directory. */
-export function EventDiscovery({events, initialNow=0}:Props) {const t=useMessages(discoveryMessages);
+export function EventDiscovery({events, initialNow=0, initialCurrent=true}:Props) {const t=useMessages(discoveryMessages);
   const [catalogue, setCatalogue] = useState(events);
   const [now, setNow] = useState(initialNow);
-  const [refreshState, setRefreshState] = useState<'current'|'stale'>('current');
+  const [refreshState, setRefreshState] = useState<'current'|'stale'>(initialCurrent ? 'current' : 'stale');
   const [notice, setNotice] = useState<''|'events.updated'>('');
   const [pagination, setPagination] = useState({key:'',limit:12});
   const signature = useRef(ownedEventSignature(events));
@@ -82,6 +82,7 @@ export function EventDiscovery({events, initialNow=0}:Props) {const t=useMessage
     };
   }, []);
 
+  const unavailable=refreshState==='stale' && catalogue.length===0;
   const categories=publicEventCategories(catalogue, now);
   const visible=sortEventDirectory(filterOwnedEvents(catalogue, {kind:filters.kind, period:filters.period, q:filters.q, category:filters.eventCategory}, now), now);
   const featured=publicOwnedEvents(catalogue, now).filter(event => {
@@ -107,7 +108,7 @@ export function EventDiscovery({events, initialNow=0}:Props) {const t=useMessage
       </section>
 
       {notice && <div className={styles.notice} role="status"><p>{t(notice)}</p><button type="button" onClick={() => setNotice('')} aria-label={t("events.dismissUpdate")}><X size={18} aria-hidden="true"/></button></div>}
-      {refreshState==='stale' && <p className={styles.updateNote} role="status"><MessageText catalogue={discoveryMessages} message="events.stale"/></p>}
+      {refreshState==='stale' && catalogue.length>0 && <p className={styles.updateNote} role="status"><MessageText catalogue={discoveryMessages} message="events.stale"/></p>}
 
       {featured.length>0 && !filters.q && <section className={styles.featured} aria-labelledby="featured-events-title">
         <h2 id="featured-events-title"><MessageText catalogue={discoveryMessages} message="events.featured"/></h2>
@@ -134,13 +135,13 @@ export function EventDiscovery({events, initialNow=0}:Props) {const t=useMessage
             {(categories.length>0 || filters.eventCategory!=='all') && <label><span><MessageText catalogue={discoveryMessages} message="events.category"/></span><select disabled={!filtersReady} value={filters.eventCategory} onChange={event => updateFilters({eventCategory:event.target.value})}><option value="all">{t('events.allCategories')}</option>{filters.eventCategory!=='all' && !categories.some(category => category.id===filters.eventCategory) && <option value={filters.eventCategory}>{t('events.selectedCategory')}</option>}{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
           </div>
         </div>
-        <div className={styles.resultSummary}><p role="status" aria-live="polite">{t(filters.q.trim()?'events.matching':'events.count',{count:visible.length,query:filters.q.trim()})}</p>{modified && <button type="button" onClick={reset}><MessageText catalogue={discoveryMessages} message="events.reset"/></button>}</div>
+        {!unavailable && <div className={styles.resultSummary}><p role="status" aria-live="polite">{t(filters.q.trim()?'events.matching':'events.count',{count:visible.length,query:filters.q.trim()})}</p>{modified && <button type="button" onClick={reset}><MessageText catalogue={discoveryMessages} message="events.reset"/></button>}</div>}
         {shown.length>0 ? <div className={styles.eventGrid} data-layout={filters.layout}>
           {shown.map(event => <EventPosterCard key={String(event.id)} event={event} now={now} availabilityCurrent={refreshState==='current'}/>)}
         </div> : <div className={styles.empty}>
-          <h3>{t(refreshState==='stale'&&catalogue.length===0?'events.unavailable':modified?'events.noMatch':'events.noUpcoming')}</h3>
-          <p>{t(refreshState==='stale'&&catalogue.length===0?'events.retryContact':'events.archiveFilters')}</p>
-          <div><button type="button" onClick={() => updateFilters({q:'',period:'all',kind:'all',eventCategory:'all'})}><MessageText catalogue={discoveryMessages} message="events.seeAll"/></button><Link href="/contact-us"><MessageText catalogue={discoveryMessages} message="events.contact"/></Link></div>
+          <h3>{t(unavailable?'events.unavailable':modified?'events.noMatch':'events.noUpcoming')}</h3>
+          <p>{t(unavailable?'events.retryContact':'events.archiveFilters')}</p>
+          <div>{unavailable ? <a href=""><MessageText catalogue={discoveryMessages} message="news.retry"/></a> : <button type="button" onClick={() => updateFilters({q:'',period:'all',kind:'all',eventCategory:'all'})}><MessageText catalogue={discoveryMessages} message="events.seeAll"/></button>}<Link href="/contact-us"><MessageText catalogue={discoveryMessages} message="events.contact"/></Link></div>
         </div>}
         {visible.length>limit && <div className={styles.more}><button type="button" onClick={() => setPagination({key:filterKey,limit:limit+12})}><MessageText catalogue={discoveryMessages} message="events.more"/> <span>{t('events.moreCount',{count:visible.length-limit})}</span></button></div>}
       </section>

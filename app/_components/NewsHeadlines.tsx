@@ -51,6 +51,7 @@ export default function NewsHeadlines({posts, now, alerts=false}: {posts: (NewsC
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [paused,setPaused]=useState(false);
+  const [overflow,setOverflow]=useState(false);
   const heading = useId(), dialogTitle=useId();
   const t = useMessages(labels);
   const sorted = newestPublishedFirst(posts);
@@ -65,21 +66,45 @@ export default function NewsHeadlines({posts, now, alerts=false}: {posts: (NewsC
   const breakingId=news?.slug;
   const href=(post:NewsCard&{href?:string})=>post.href||'/blog/'+encodeURIComponent(post.slug);
   useEffect(() => watchNewsRefresh(() => router.refresh()), [router]);
+  const headlines=(breaking.length?breaking:sorted).slice(0,5);
+  const railKey=headlines.map(post=>post.slug).join('|');
   useEffect(()=>{
-    if(!breakingId||paused)return;
+    const rail=strip.current;
+    if(!rail) return;
+    const measure=()=>setOverflow(rail.scrollWidth>rail.clientWidth+4);
+    measure();
+    const observer=new ResizeObserver(measure);
+    observer.observe(rail);
+    for(const item of rail.children)observer.observe(item);
+    return ()=>observer.disconnect();
+  },[railKey]);
+  useEffect(()=>{
+    const rail=strip.current;
+    if(!rail||!overflow||paused)return;
     const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    let visible=false;
+    let timer:number|undefined;
     let rest=0;
-    const timer=window.setInterval(()=>{
-      const element=strip.current;
-      if(!element||document.hidden||motion.matches||element.matches(':hover, :focus-within')||dialog.current?.open)return;
-      const end=element.scrollWidth-element.clientWidth;
-      if(end<4)return;
-      if(element.scrollLeft>=end-2){
-        if(++rest>24){element.scrollLeft=0;rest=0;}
-      }else element.scrollLeft+=2;
-    },60);
-    return ()=>window.clearInterval(timer);
-  },[breakingId,paused]);
+    function schedule(){
+      window.clearInterval(timer);
+      if(!visible||document.hidden||motion.matches)return;
+      timer=window.setInterval(()=>{
+        if(!rail||rail.matches(':hover, :focus-within')||dialog.current?.open)return;
+        if(rail.scrollLeft>=rail.scrollWidth-rail.clientWidth-2){
+          if(++rest>24){rail.scrollLeft=0;rest=0;}
+        }else rail.scrollLeft+=2;
+      },75);
+    }
+    const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;schedule();});
+    observer.observe(rail);
+    document.addEventListener('visibilitychange',schedule);
+    motion.addEventListener('change',schedule);
+    return ()=>{
+      window.clearInterval(timer);observer.disconnect();
+      document.removeEventListener('visibilitychange',schedule);
+      motion.removeEventListener('change',schedule);
+    };
+  },[overflow,paused,railKey]);
   useEffect(()=>{
     if(!alerts||!breakingId)return;
     const timer=window.setTimeout(()=>{
@@ -93,16 +118,15 @@ export default function NewsHeadlines({posts, now, alerts=false}: {posts: (NewsC
     return ()=>window.clearTimeout(timer);
   },[alerts,breakingId]);
   if (!sorted.length) return null;
-  const headlines=(breaking.length?breaking:sorted).slice(0,5);
 
   return <nav className={styles.headlines} data-breaking={!!news||undefined} aria-labelledby={heading}>
     <h2 id={heading}>{t(news?'breaking':'headlines')}</h2>
-    <ul ref={strip} onPointerDown={()=>{if(news)setPaused(true);}}>{headlines.map(post=><li key={post.slug}>
+    <ul ref={strip} onPointerDown={()=>{if(overflow)setPaused(true);}}>{headlines.map(post=><li key={post.slug}>
       <DocumentLink href={href(post)} lang="en-KE">{post.headline}</DocumentLink>
     </li>)}</ul>
-    {news&&<div className={styles.headlineControls}>
-      <button type="button" aria-pressed={paused} onClick={()=>setPaused(value=>!value)}>{paused?'Resume':'Pause'}</button>
-      {alerts&&<button type="button" ref={trigger} onClick={()=>{if(!dialog.current?.open)dialog.current?.showModal();}}>Alert</button>}
+    {(overflow||(news&&alerts))&&<div className={styles.headlineControls}>
+      {overflow&&<button type="button" aria-pressed={paused} onClick={()=>setPaused(value=>!value)}>{paused?'Resume':'Pause'}</button>}
+      {news&&alerts&&<button type="button" ref={trigger} onClick={()=>{if(!dialog.current?.open)dialog.current?.showModal();}}>Alert</button>}
     </div>}
     {news&&alerts&&<dialog ref={dialog} className={styles.newsAlert} aria-labelledby={dialogTitle} onClose={()=>trigger.current?.focus()}>
       <p>{t('breaking')}</p><h2 id={dialogTitle}>{news.headline.replace(/^breaking(?: news)?\s*:\s*/i,'')}</h2>

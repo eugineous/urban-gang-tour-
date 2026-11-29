@@ -35,7 +35,7 @@ export default async function BlogIndex({searchParams}:Props={}){
     }
     const now=requestTime();
     const trending=rankTrending(matches,now);
-    return <><JsonLd data={structuredDataForPath('/blog')}/><UrbanNewsFrontPage stories={visible} trending={trending} query={query} now={now} pages={pageCount} xLinks={xLinks}/></>;
+    return <><JsonLd data={[...structuredDataForPath('/blog'),newsIndexJsonLd(visible,SITE.domain+newsArchiveHref(query))]}/><UrbanNewsFrontPage stories={visible} trending={trending} query={query} now={now} pages={pageCount} xLinks={xLinks}/></>;
   }
   const feed=await getBlogPosts(true).then(posts=>({posts,current:true}),()=>({posts:[],current:false}));
   const posts=newestPublishedFirst(feed.posts);

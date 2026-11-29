@@ -41,3 +41,15 @@ it('keeps the original-media license and rejects ordinary image URLs without reu
   expect(parsePublisherBriefs([{...story,sourcePhoto:{...sourcePhoto,license:'https://example.com/terms'}}])[0].sourcePhoto).toBeUndefined();
   expect(parsePublisherBriefs([{...story,sourcePhoto:{...sourcePhoto,source:'https://unrelated.example/photos.jpg'}}])[0].sourcePhoto).toBeUndefined();
 });
+
+it('displays a reviewed file portrait only for credited talent in an eligible market', async()=>{
+  const {briefPhoto}=await import('../lib/server/urban-news-briefs');
+  const row={...story,sourceHeadline:'First Of All Lyrics by 2Baba',photo:'2baba'};
+  const accepted=parsePublisherBriefs([row])[0];
+  expect(briefPhoto(accepted)).toMatchObject({path:'/news/photos/2baba-960.webp',credit:'One Africa Music Fest'});
+  expect(briefPhoto(parsePublisherBriefs([{...row,sourceHeadline:'For 2Baba Lyrics by Another Artist'}])[0])).toBeUndefined();
+  expect(briefPhoto(parsePublisherBriefs([{...row,sourceHeadline:'First Of All Lyrics by 2Baba Tribute Band'}])[0])).toBeUndefined();
+  expect(parsePublisherBriefs([{...row,photo:'nairobi'}])[0].photo).toBeUndefined();
+  expect(briefPhoto({...accepted,country:'KE',photo:undefined})).toBeUndefined();
+  expect(briefPhoto({...accepted,sourceHeadline:'Tension Lyrics by Jux Feat. Tiwa Savage & Shoday',photo:undefined})?.credit).toBe('MTV International');
+});

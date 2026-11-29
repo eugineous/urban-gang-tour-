@@ -23,6 +23,7 @@ export const NEWSORG = { ...data.newsorg, '@id': NEWS_PUBLISHER_ID, url: `${SITE
 
 type NewsIndexItem = {
   slug: string;
+  href?: string;
   headline: string;
   datePublished: string;
 };
@@ -31,14 +32,14 @@ type NewsIndexItem = {
 // Control Room-published stories avoids presenting a historical static
 // snapshot as current reporting, while still giving crawlers clear links to
 // the stories the page actually contains.
-export function newsIndexJsonLd(posts: NewsIndexItem[]): Record<string, unknown> {
+export function newsIndexJsonLd(posts: NewsIndexItem[], url = SITE.domain+'/blog'): Record<string, unknown> {
   const articles = posts.slice(0, 50);
   return {
     '@context': 'https://schema.org',
     '@type': 'CollectionPage',
-    '@id': `${SITE.domain}/blog#collection`,
+    '@id': url+'#collection',
     name: 'Urban News',
-    url: `${SITE.domain}/blog`,
+    url,
     isPartOf: { '@id': `${SITE.domain}/#website` },
     publisher: { '@id': NEWS_PUBLISHER_ID },
     mainEntity: {
@@ -48,7 +49,7 @@ export function newsIndexJsonLd(posts: NewsIndexItem[]): Record<string, unknown>
       itemListElement: articles.map((post, index) => ({
         '@type': 'ListItem',
         position: index + 1,
-        url: `${SITE.domain}/blog/${encodeURIComponent(post.slug)}`,
+        url: SITE.domain+(post.href || '/blog/'+encodeURIComponent(post.slug)),
         name: post.headline,
         datePublished: post.datePublished,
       })),

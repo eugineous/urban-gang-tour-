@@ -1,5 +1,9 @@
 # API Contracts — Urban Gang Tour
 
+## Urban News archive
+
+Public `GET /api/site-data/news-desk` supports the same country, category, search and page parameters as `/blog`. It returns `pageCount` for page validation. With `include=cards`, it also returns that page’s public headlines, excerpts, display metadata and image URLs. An edition or search page holds 12 cards and a topic page holds 10. Unknown card pages return 404 when the feed is current or 503 when it is unavailable. Reads use the public device and network rate limits.
+
 ## Public feed and language handoff (19 October 2026)
 
 - `/feed.xml`: RSS dates preserve precise ISO instants when available. Legacy

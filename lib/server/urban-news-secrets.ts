@@ -155,7 +155,7 @@ export async function activateUrbanNewsDesk(input:{expectedConfigRevision:number
    if(!key||(detectNewsProvider(key)&&detectNewsProvider(key)!==provider))throw Error('news_key_unavailable');
   }
   const config=parseConfig({...current.config,termsConfirmed:true,discoveryEnabled:true,draftingEnabled:true,
-   provider:'qwen',model:NEWS_MODELS.qwen[0],parallelProviders:['nvidia'],automaticChartBriefs:true,dailyPublicationLimit:input.dailyPublicationLimit});
+   provider:'qwen',model:current.config.provider==='qwen'?current.config.model:NEWS_MODELS.qwen[0],parallelProviders:['nvidia'],automaticChartBriefs:true,dailyPublicationLimit:input.dailyPublicationLimit});
   const savedConfig=await writeConfig(client,config,actor,current.revision);
   const savedBudget=await writeBudget(client,{monthlyLimitCents:budget.monthlyLimitCents,enabledProviders:{...budget.enabledProviders,qwen:true,nvidia:true}},actor,budget.revision);
   return {configState:savedConfig,budget:savedBudget};

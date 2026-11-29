@@ -1,0 +1,32 @@
+{
+  "subjectPatterns": [
+    "^.{1,95} Lyrics by (.{1,90})$",
+    "^.{1,120}? to host (.{2,65}?)[’']s [‘“].+[’”] Concert(?: as singer celebrates .+)?$",
+    "^(.{2,65}?) (?:atoa|azindua) wimbo mpya [“‘\"'].+[”’\"']$",
+    "^(.{2,65}?) oo soo saaray hees cusub [“‘\"'].+[”’\"']$",
+    "^(.{2,65}?) ends (?:one|two|three|four|five|six|seven|eight|nine|ten)-year album wait with [‘“\"'].+[’”\"']$",
+    "^(.{2,65}?) (?:releases|unveils|drops) (?:a |the )?(?:new |debut )?(?:album|EP|single|song) [‘“\"'].+[’”\"']$"
+  ],
+  "markets": {
+    "KE": {
+      "Nikita Kering": "nikita-kering",
+      "Sauti Sol": "sauti-sol-2013",
+      "Lupita Nyong'o": "lupita-nyongo-berlinale"
+    },
+    "UG": {
+      "Racheal Magoola": "rachael-magoola",
+      "Rachael Magoola": "rachael-magoola"
+    },
+    "NG": {
+      "2Baba": "2baba",
+      "Tiwa Savage": "tiwa-savage",
+      "Stonebwoy": "stonebwoy"
+    },
+    "TZ": {
+      "Diamond Platnumz": "diamond"
+    },
+    "SO": {
+      "Aar Maanta": "aar-maanta"
+    }
+  }
+}

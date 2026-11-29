@@ -66,6 +66,20 @@ def collect(job):
         print(f'{kind} {country}: {type(error).__name__}', file=sys.stderr)
         return kind, country, None
 
+def merge_intake(data, results):
+    refreshed_press = set()
+    for kind, country, value in results:
+        if value:
+            data[kind][country] = value
+            if kind == 'press':
+                refreshed_press.add(country)
+    if not refreshed_press:
+        raise RuntimeError('Every publisher feed failed this run. The last published edition is still available.')
+    if missing := sorted(PRESS.keys() - refreshed_press):
+        print('::warning::Publisher feeds unavailable this run: ' + ', '.join(missing))
+    print(f'{len(refreshed_press)} of {len(PRESS)} publisher feeds responded.')
+
+
 if __name__ == '__main__':
     jobs = [('charts', country.upper(), f'https://rss.marketingtools.apple.com/api/v2/{country}/music/most-played/10/songs.json') for country in MARKETS]
     if os.environ.get('UGT_PRESS_ONLY') == 'true':
@@ -77,9 +91,7 @@ if __name__ == '__main__':
     except FileNotFoundError:
         data = {'charts': {}, 'press': {}}
     with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
-        for kind, country, value in pool.map(collect, jobs):
-            if value:
-                data[kind][country] = value
+        merge_intake(data, pool.map(collect, jobs))
     if not data['charts'].get('KE') or not data['press']:
         raise RuntimeError('No Kenya chart or publisher headlines available')
     with open(sys.argv[1], 'w') as out:

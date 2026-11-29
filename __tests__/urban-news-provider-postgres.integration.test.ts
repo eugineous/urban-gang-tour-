@@ -133,13 +133,14 @@ test('activates the two configured writers and the chart policy in one revision-
  vi.stubEnv('NVIDIA_API_KEY','nvapi-fixture');
  state=await secrets.saveUrbanNewsProviderKey('qwen','fixture-qwen-key','owner');
  expect(state.config.automaticChartBriefs).toBe(false);
+ state=await secrets.saveUrbanNewsConfig({...state.config,provider:'qwen',model:'qwen3.5-flash'},'owner',state.revision);
  await expect(secrets.activateUrbanNewsDesk(input,'owner')).rejects.toThrow('news_config_changed');
  const activation={...input,expectedConfigRevision:state.revision};
  await expect(secrets.activateUrbanNewsDesk({...activation,termsConfirmed:false},'owner')).rejects.toThrow('news_terms_required');
  await expect(secrets.activateUrbanNewsDesk({...activation,dailyPublicationLimit:16},'owner')).rejects.toThrow('invalid_news_config');
  const results=await Promise.allSettled([secrets.activateUrbanNewsDesk(activation,'owner'),secrets.activateUrbanNewsDesk(activation,'owner')]);
  expect(results.filter(result=>result.status==='fulfilled')).toHaveLength(1);
- expect(await secrets.getUrbanNewsConfig()).toMatchObject({discoveryEnabled:true,draftingEnabled:true,automaticChartBriefs:true,dailyPublicationLimit:15,provider:'qwen',parallelProviders:['nvidia']});
+ expect(await secrets.getUrbanNewsConfig()).toMatchObject({discoveryEnabled:true,draftingEnabled:true,automaticChartBriefs:true,dailyPublicationLimit:15,provider:'qwen',model:'qwen3.5-flash',parallelProviders:['nvidia']});
  expect((await secrets.getUrbanNewsProviderStatus()).budget).toMatchObject({monthlyLimitCents:budget.monthlyLimitCents,enabledProviders:{qwen:true,nvidia:true},revision:budget.revision+1});
 },30000);
 
