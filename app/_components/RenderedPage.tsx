@@ -15,7 +15,7 @@ export async function RenderedPage({pathName,initialInstagramArchive,homeNews}:{
  const presenter=pathName.startsWith('/author/');
  const home=pathName==='/';
  const [published,events,products,pageContent]=await Promise.all([
-  ((home&&!homeNews)||pathName==='/blog'||presenter)?getBlogPostSummaries():Promise.resolve([]),
+  ((home&&!homeNews)||pathName==='/news'||presenter)?getBlogPostSummaries():Promise.resolve([]),
   (presenter||['/', '/events', '/portfolio', '/about', '/the-gang', '/proof'].includes(pathName))?readPublicEvents().catch(()=>undefined):Promise.resolve([]),
   home?readPublicProducts().catch(()=>undefined):Promise.resolve([]),
   readWebsiteContent(pathName==='/the-gang'?'/about':pathName),

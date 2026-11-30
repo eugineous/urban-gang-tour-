@@ -13,8 +13,8 @@ export default function NewsPreviewStrip(){
     return ()=>abort.abort();
   },[]);
   return <nav className={styles.strip} aria-label="Urban News preview">
-    <a className={styles.label} href="/blog"><Newspaper size={17} aria-hidden="true"/> Urban News</a>
+    <a className={styles.label} href="/news"><Newspaper size={17} aria-hidden="true"/> Urban News</a>
     {story&&<a className={styles.story} href={story.path}>{story.headline}</a>}
-    <a className={styles.arrow} href="/blog" aria-label="All Urban News stories"><ArrowUpRight size={18} aria-hidden="true"/></a>
+    <a className={styles.arrow} href="/news" aria-label="All Urban News stories"><ArrowUpRight size={18} aria-hidden="true"/></a>
   </nav>;
 }

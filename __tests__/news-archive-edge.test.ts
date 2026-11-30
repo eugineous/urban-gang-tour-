@@ -3,7 +3,7 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import {createWorker} from '../worker-runtime.mjs';
 const app={fetch:vi.fn()},context={waitUntil:vi.fn()},worker=createWorker(app);
 const posts=Array.from({length:29},(_,i)=>({id:`owned-${i}`,headline:`Owned headline ${i}`,section:i%2?'Schools':'Updates',date:'2026-11-16',dek:'Approved introduction'}));
-const request=(query:string,method='GET',headers:Record<string,string>={})=>new Request('https://urbangangtour.co.ke/blog'+query,{method,headers});
+const request=(query:string,method='GET',headers:Record<string,string>={})=>new Request('https://urbangangtour.co.ke/news'+query,{method,headers});
 beforeEach(()=>{
  vi.clearAllMocks();vi.stubGlobal('caches',{default:{match:vi.fn(),put:vi.fn()}});
  app.fetch.mockImplementation(async(req:Request)=>new URL(req.url).pathname==='/api/site-data/posts'?Response.json({ok:true,posts}):new Response('Current archive shell',{headers:{'Content-Type':'text/html'}}));
@@ -23,4 +23,17 @@ describe('news archive HTTP status before Next streams',()=>{
  it.each([new Response('outage',{status:503}),Response.json({ok:false}),Response.json({ok:true,posts:null}),Response.json({ok:true,posts:[null]}),Response.json({ok:true,posts:[{id:'missing-headline'}]}),new Response('not json')])('returns temporary unavailability rather than a false permanent 404',async feed=>{
   app.fetch.mockResolvedValueOnce(feed);const response=await worker.fetch(request('?page=999'),{},context);expect(response.status).toBe(503);expect(response.headers.get('Retry-After')).toBe('5');expect(response.headers.get('Cache-Control')).toBe('no-store');expect(app.fetch).toHaveBeenCalledTimes(1);
  });
+});
+
+it.each(['GET','HEAD'])('redirects the old edition and articles permanently with their query for %s',async method=>{
+ for(const [from,to] of [
+  ['/blog?country=KE&page=2','/news?country=KE&page=2'],
+  ['/blog/hello-world?ref=archive','/news/hello-world?ref=archive'],
+  ['/urban-news','/news'],
+ ]){
+  const response=await worker.fetch(new Request('https://urbangangtour.co.ke'+from,{method}),{},context);
+  expect(response.status).toBe(308);
+  expect(response.headers.get('Location')).toBe('https://urbangangtour.co.ke'+to);
+ }
+ expect(app.fetch).not.toHaveBeenCalled();
 });

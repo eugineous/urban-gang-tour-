@@ -4,7 +4,7 @@ import {rankTrending,selectNewsFront} from '@/lib/shared/news-ranking';
 const now = Date.parse('2026-11-27T10:00:00Z');
 const hour = 3600_000;
 function item(id:string,age:number,sourceCount:number){
-  return {href:'/blog/'+id,headline:id,datePublished:new Date(now-age*hour).toISOString(),section:'Music',sourceCount};
+  return {href:'/news/'+id,headline:id,datePublished:new Date(now-age*hour).toISOString(),section:'Music',sourceCount};
 }
 it('ranks recent corroboration above a slightly newer single-source story',()=>{
   const first=item('Single source',2,1);

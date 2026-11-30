@@ -18,10 +18,10 @@ it('renders the contracted-event branch without asking UGT inventory for prices'
  const element=await EventPage(params);expect(element.type).toBe(PartnerEventDetails);expect(state.truth).not.toHaveBeenCalled();
  const html=renderToStaticMarkup(await PartnerEventDetails({event:row}));
  expect(html).toContain('https://official.example/event');expect(html).toContain('noopener noreferrer');expect(html).toContain('Actual institution &amp; promoter');expect(html).toContain('Sherehe Vibes Africa');expect(html).toContain('Original vendor call');expect(html).toContain('/media/admin-events/original.jpg');
- expect(html).not.toContain('Get tickets');expect(html).not.toContain('/events?event=');expect(html).not.toContain('/blog/real-story');expect(html).not.toContain('InStock');
+ expect(html).not.toContain('Get tickets');expect(html).not.toContain('/events?event=');expect(html).not.toContain('/news/real-story');expect(html).not.toContain('InStock');
 });
 it('only links a related news story once it actually exists publicly',async()=>{
- state.story={slug:'real-story'};const html=renderToStaticMarkup(await PartnerEventDetails({event:row}));expect(html).toContain('/blog/real-story');
+ state.story={slug:'real-story'};const html=renderToStaticMarkup(await PartnerEventDetails({event:row}));expect(html).toContain('/news/real-story');
 });
 it('keeps completed partner work indexable, with unique canonical and no ticket CTA',async()=>{
  state.q.mockResolvedValue([{...row,status:'completed',event_date:'2026-09-18'}]);const meta=await generateMetadata(params);expect(meta.alternates?.canonical).toBe('https://urbangangtour.co.ke/events/partner-show');expect(meta.robots).toBeUndefined();

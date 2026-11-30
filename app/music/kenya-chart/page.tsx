@@ -26,7 +26,7 @@ export default async function KenyaChartReport() {
   }).format(new Date(chart.updated));
 
   return <article className={styles.report} lang="en-KE">
-    <Link href="/blog?category=music" className={styles.back}>← Urban News music</Link>
+    <Link href="/news?category=music" className={styles.back}>← Urban News music</Link>
     <header>
       <p className={styles.section}>Kenya music report</p>
       <h1>{reportHeadline(leader)}</h1>

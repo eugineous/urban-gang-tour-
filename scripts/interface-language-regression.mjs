@@ -46,7 +46,7 @@ const navigate=async(page,path)=>{
 };
 try{
  const context=await makeContext();const page=await context.newPage();page.setDefaultTimeout(20000);
- for(const path of ['/','/about','/clients','/events','/tour-stops','/blog','/gallery','/shop','/cart','/checkout','/book','/account','/organizer/login','/international','/accessibility']){
+ for(const path of ['/','/about','/clients','/events','/tour-stops','/news','/gallery','/shop','/cart','/checkout','/book','/account','/organizer/login','/international','/accessibility']){
   await navigate(page,path);
   assert.equal(await page.locator('[data-language-control] select').first().locator('option').count(),6);
   assert.equal(await page.locator('a[href*="translate.google"]').count(),0);

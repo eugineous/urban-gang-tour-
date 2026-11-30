@@ -29,9 +29,9 @@ describe('one-page public module microcards',()=>{
 describe('published story microcards',()=>{
  it('uses real titles, original images and canonical routes in newest order',async()=>{
   const html=await renderStories([story('older','2026-10-29T10:00:00Z'),story('newer','2026-10-31T10:00:00Z')]);
-  expect(html.indexOf('href="/blog/newer"')).toBeLessThan(html.indexOf('href="/blog/older"'));
+  expect(html.indexOf('href="/news/newer"')).toBeLessThan(html.indexOf('href="/news/older"'));
   expect(html).toContain('Story newer');expect(html).toContain('src="/assets/ugt-logo.png"');
-  expect(html).toContain('href="/blog"');expect(html).not.toContain('<h1');
+  expect(html).toContain('href="/news"');expect(html).not.toContain('<h1');
  });
  it('does not fabricate stories when the published feed is empty',async()=>{
   expect(await renderStories([])).toBe('');
@@ -41,7 +41,7 @@ describe('published story microcards',()=>{
    story('private','2026-10-31',{status:'draft'}),story('../private','2026-10-31'),
    story('safe','2026-10-30',{headline:'<script>bad()</script>'}),
   ]);
-  expect(html).not.toContain('/blog/private');expect(html).not.toContain('/blog/..');
+  expect(html).not.toContain('/news/private');expect(html).not.toContain('/news/..');
   expect(html).toContain('&lt;script&gt;bad()&lt;/script&gt;');expect(html).not.toContain('<script>');
  });
  it('limits the front door to three genuine stories without substituting stock images',async()=>{

@@ -6,7 +6,7 @@ import {publicationInstant} from '@/lib/editorial-time';
 export async function getPublicNewsList(){
   const [posts,briefs]=await Promise.all([getBlogPosts().catch(()=>[]),urbanNewsEnabled()?getBriefArchive():[]]);
   return [
-    ...posts.map(post=>({...post,path:'/blog/'+encodeURIComponent(post.slug)})),
+    ...posts.map(post=>({...post,path:'/news/'+encodeURIComponent(post.slug)})),
     ...briefs.map(brief=>{
       const path=publisherBriefHref(brief);
       return {path,headline:brief.headline,description:brief.body,section:brief.topic,

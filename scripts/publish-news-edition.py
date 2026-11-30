@@ -1,4 +1,4 @@
-"""Publish attributed short briefs from the collected, allowlisted entertainment feeds."""
+"""Publish full attributed reports from the collected, allowlisted entertainment feeds."""
 import hashlib
 import json
 import os
@@ -29,11 +29,6 @@ SENSITIVE = re.compile(
     r'shooting\w*|guns|protest\w*|scandal\w*|controvers\w*|rumou?r\w*|assault\w*|trag\w*|minor\w*|children|suicid\w*|leak\w*|'
     r'politic\w*|president\w*|minister\w*|campaign\w*|election\w*|state house)\b', re.I
 )
-TOPICS = [
-    ('Music', re.compile(r'\b(album|song|singer|artist|rapper|music|lyrics|tour|band|playlist|concert|performance|wimbo|muziki|hees|muusig)\w*\b', re.I)),
-    ('Screen', re.compile(r'\b(film|cinema|actor|actress|hollywood|netflix|television|series|show|studio)\w*\b', re.I)),
-    ('Culture', re.compile(r'\b(festival|book|theatre|theater|fashion|award|comedy|art|culture|literature)\w*\b', re.I)),
-]
 portraits = json.loads((Path(__file__).resolve().parent.parent/'data/urban-news-press-portraits.json').read_text())
 subject_patterns = [re.compile(pattern, re.I) for pattern in portraits['subjectPatterns']]
 
@@ -47,63 +42,20 @@ def file_portrait(title, country):
             return next((key for artist in artists for name, key in names.items() if name.casefold() == artist.casefold()), None)
     return None
 
-def adapt(title, publisher, market):
-    """Publish only when a supported headline gives enough facts for an original brief."""
-    if market == 'KE_SPORT':
-        callup = re.fullmatch(r'(.{2,90}?) earns (.{2,80}) call-up', title, re.I)
-        if callup:
-            player, team = callup.groups()
-            return f'{player} called up by {team}', f'{publisher} reports that {player} has been called up by {team}.'
-        matchup = re.fullmatch(r'(.{2,80}?) (?:beat|defeat|edge) (.{2,80}?) (\d{1,3})[-–](\d{1,3})', title, re.I)
-        if matchup:
-            win, lose, points, opponent = matchup.groups()
-            if int(points)>int(opponent):
-                return f'{win} take the win against {lose}', f'{publisher} reported a {points}–{opponent} victory for {win} over {lose}.'
-        return None
-    if market == 'TZ':
-        swahili = re.fullmatch(r'(.{2,65}) (?:atoa|azindua) wimbo mpya [“‘"\'](.{1,80})[”’"\']', title, re.I)
-        if swahili:
-            artist, song = swahili.groups()
-            return f'{artist} releases “{song}”', f'{publisher} reports that {artist} has put out a new song called “{song}”.'
-    if market == 'SO':
-        somali = re.fullmatch(r'(.{2,65}) oo soo saaray hees cusub [“‘"\'](.{1,80})[”’"\']', title, re.I)
-        if somali:
-            artist, song = somali.groups()
-            return f'{artist} releases “{song}”', f'{publisher} reports that {artist} has released a new song called “{song}”.'
-    album = re.fullmatch(r"(.{2,65}?) ends (one|two|three|four|five|six|seven|eight|nine|ten)-year album wait with [‘“'\"](.{1,90})[’”'\"]", title, re.I)
-    if album:
-        artist, years, record = album.groups()
-        return (f'“{record}” marks {artist}’s return to albums',
-                f'{publisher} reports that “{record}” is {artist}’s first album in {years} years.')
-    release = re.fullmatch(r"(.{2,65}?) (?:releases|unveils|drops) (?:a |the )?(?:new |debut )?(album|EP|single|song) [‘“'\"](.{1,90})[’”'\"]", title, re.I)
-    if release:
-        artist, format_, record = release.groups()
-        article = 'an' if format_.lower() in ('album', 'ep') else 'a'
-        return (f'{artist} introduces “{record}”',
-                f'{publisher} identifies “{record}” as {article} {format_} by {artist}.')
-    lyrics = re.fullmatch(r'(.{1,95}?) Lyrics by (.{1,90})', title, re.I)
-    if lyrics:
-        song, performers = lyrics.groups()
-        performers = re.sub(r'\s+Feat\.\s+', ' with ', performers, flags=re.I)
-        return (f'{performers} credited on “{song}”',
-                f'{publisher} has published the lyrics to “{song}”. The listing credits the track to {performers}.')
-    concert = re.fullmatch(r'(.+?) to host (.+?)[’\']s [‘“](.+?)[’”] Concert(?: as singer celebrates (.+))?', title, re.I)
-    if concert:
-        venue, artist, event, milestone = concert.groups()
-        extra = f' The concert marks {milestone}, the outlet reports.' if milestone else ''
-        return (f'{artist} is bringing “{event}” to {venue}',
-                f'{venue} will host {artist} for a concert called “{event}”, according to {publisher}.'+extra)
-    departures = re.fullmatch(r'(.+?) will not return for new (.+?) series', title, re.I)
-    if departures:
-        cast, broadcaster = departures.groups()
-        return (f'{broadcaster} series is returning with changes to the cast',
-                f'{cast} are sitting out the new series, {publisher} reports.')
-    award = re.fullmatch(r'(.+?) wins (.+?) prize', title, re.I)
-    if award:
-        entry, prize = award.groups()
-        return (f'A {prize} prize for {entry[0].lower()+entry[1:]}',
-                f'{publisher} reports that the award went to {entry[0].lower()+entry[1:]}.')
-    return None
+release_report = run_path(str(Path(__file__).with_name('news-music-evidence.py')))['release_report']
+
+
+def complete_music_story(story):
+    evidence = release_report(story['sourceHeadline'], story['country'])
+    if not evidence:
+        return False
+    headline, body, paragraphs, url, label = evidence
+    if blocked(headline, body, *paragraphs, url) or SENSITIVE.search(' '.join([headline, body, *paragraphs])):
+        return False
+    story.update(headline=headline, body=body, paragraphs=paragraphs,
+                 references=[dict(url=url, label=label)], kind='reported')
+    return True
+
 
 NAIROBI = ZoneInfo('Africa/Nairobi')
 now = datetime.now(NAIROBI)
@@ -140,15 +92,8 @@ for market, (publisher, hosts) in OUTLETS.items():
         continue
     for entry in entries:
         reported = ' '.join((entry.findtext('title') or '').split())
-        if market in ('TZ', 'SO') and not re.search(r'Tanzania|Dar es Salaam|Tanzanian|Soomaali|Muqdisho|Somalia', reported, re.I):
+        if not 12 <= len(reported) <= 190 or SENSITIVE.search(reported) or blocked(reported, entry.findtext('link')):
             continue
-        topic = 'Sport' if market=='KE_SPORT' else next((label for label, pattern in TOPICS if pattern.search(reported)), None)
-        if not topic or not 12 <= len(reported) <= 190 or SENSITIVE.search(reported) or blocked(reported, entry.findtext('link')):
-            continue
-        adapted = adapt(reported, publisher, market)
-        if not adapted:
-            continue
-        headline, body = adapted
         try:
             date = parsedate_to_datetime(entry.findtext('pubDate', ''))
             parts = urlsplit(entry.findtext('link', ''))
@@ -169,15 +114,21 @@ for market, (publisher, hosts) in OUTLETS.items():
         portrait = file_portrait(reported, market.split('_')[0])
         if not photo and not portrait:
             continue
+        candidate = dict(imageCandidate=photo, filePortrait=portrait, id=story_id, country=market.split('_')[0],
+                         topic='Music', publisher=publisher, url=url, sourceHeadline=reported,
+                         sourceDate=date.isoformat(), publishedAt=now.isoformat())
+        candidates.append(candidate)
         seen.add(story_id)
-        candidates.append(dict(imageCandidate=photo, filePortrait=portrait,id=story_id, country=market.split('_')[0], topic=topic, publisher=publisher, url=url,
-                               headline=headline, body=body, sourceHeadline=reported, sourceDate=date.isoformat(), publishedAt=now.isoformat()))
     drafts_by_market[market] = sorted(candidates, key=lambda story: story['sourceDate'], reverse=True)
 
+remaining_lookups = 12
 for offset in range(max((len(group) for group in drafts_by_market.values()), default=0)):
     for group in drafts_by_market.values():
-        if len(stories) < limit and offset < len(group):
+        if len(stories) < limit and offset < len(group) and remaining_lookups:
             story=group[offset]
+            remaining_lookups -= 1
+            if not complete_music_story(story):
+                continue
             photo=story.pop('imageCandidate',None)
             portrait=story.pop('filePortrait',None)
             image=media['store_photo'](photo,story['id'],root) if photo else None

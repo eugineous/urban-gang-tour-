@@ -31,7 +31,7 @@ export function metadataForPath(path: string): Metadata {
     alternates: {
       canonical: url,
       // RSS autodiscovery on every page - feed readers and aggregators find
-      // /feed.xml from any entry point, not just /blog.
+      // /feed.xml from any entry point, not just /news.
       types: { 'application/rss+xml': `${SITE.domain}/feed.xml` },
     },
     robots: noindex ? { index: false, follow: false } : undefined,

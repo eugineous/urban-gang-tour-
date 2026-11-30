@@ -19,11 +19,11 @@ export async function POST(req:Request){
     const merchRetirement=await applyStagedLegacyMerchRetirement();
     const colourBlastActivation=await applyStagedColorBlastActivation();
     const {releasedSlugs,...outcome}=await releaseDueEditorial();
-    const paths=Array.isArray(releasedSlugs)?releasedSlugs.filter(editorialSlug).map(slug=>'/blog/'+slug):[];
+    const paths=Array.isArray(releasedSlugs)?releasedSlugs.filter(editorialSlug).map(slug=>'/news/'+slug):[];
     if(outcome.released>0&&paths.length){
       // Crawl hints cannot publish, roll back or change the scheduler result.
       // Neither a future/held brief nor an editorial source payload is sent.
-      try{after(async()=>{try{await pingIndexNow(['/','/blog',...paths]);}catch{console.warn('[editorial-indexing] crawl notification unavailable');}});}
+      try{after(async()=>{try{await pingIndexNow(['/','/news',...paths]);}catch{console.warn('[editorial-indexing] crawl notification unavailable');}});}
       catch{console.warn('[editorial-indexing] background notification unavailable');}
     }
     await recordEditorialHeartbeat({ok:true,...outcome,library,completion,ownerApproval,artwork,merchRetirement,colourBlastActivation});

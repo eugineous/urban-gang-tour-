@@ -147,7 +147,7 @@ export async function POST(req: Request) {
         );
         if (!saved.length) return NextResponse.json({error:'story_conflict'}, {status:409});
         invalidate('blog-published-posts');invalidate('blog-published-post-summaries');invalidate('site-posts');
-        revalidatePath('/blog');revalidatePath(`/blog/${slug}`);
+        revalidatePath('/news');revalidatePath(`/news/${slug}`);
         revalidatePath('/feed.xml');revalidatePath('/news-sitemap.xml');
         revalidatePath('/sitemap.xml');revalidateTag('sitemap',{expire:0});
         await q(`INSERT INTO audit_log (actor, action, detail) VALUES ($1,'save_post',$2)`, [actor, JSON.stringify({ slug, workflow })]);
@@ -185,7 +185,7 @@ export async function POST(req: Request) {
         // an edited headline/body is exactly what we want re-crawled. The
         // events/shop admin mutations already do the same (see admin/ops).
         if (published && !isFutureDated) {
-          after(() => pingIndexNow([`/blog/${slug}`, '/blog', '/feed.xml', '/news-sitemap.xml']));
+          after(() => pingIndexNow([`/news/${slug}`, '/news', '/feed.xml', '/news-sitemap.xml']));
           // Flush the sitemap cache so the new post URL appears immediately.
           revalidatePath('/sitemap.xml');
           revalidateTag('sitemap',{expire:0});
@@ -211,12 +211,12 @@ export async function POST(req: Request) {
         const removed=await trashStory(data.slug,actor,isSuperAdmin(req),data.expectedVersion);
         if (!removed.length) return NextResponse.json({error:'story_conflict'}, {status:409});
         invalidate('blog-published-posts');invalidate('blog-published-post-summaries');invalidate('site-posts');
-        revalidatePath('/blog');revalidatePath(`/blog/${data.slug}`);
+        revalidatePath('/news');revalidatePath(`/news/${data.slug}`);
         revalidatePath('/feed.xml');revalidatePath('/news-sitemap.xml');
         revalidatePath('/sitemap.xml');revalidateTag('sitemap',{expire:0});
         // Only previously public removals are crawl hints. Draft/future slugs
         // are private even when their published flag is set for scheduling.
-        if (existing[0].was_public === true) after(() => pingIndexNow([`/blog/${data.slug}`, '/blog']));
+        if (existing[0].was_public === true) after(() => pingIndexNow([`/news/${data.slug}`, '/news']));
         return NextResponse.json({ ok: true, recoverable:true });
       }
       case 'setting':

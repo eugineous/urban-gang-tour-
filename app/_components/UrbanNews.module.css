@@ -17,59 +17,39 @@
 .chart a{display:inline-block;color:#920054;font-weight:650;margin-inline-end:1.2rem;padding:.5rem 0;text-underline-offset:.2em}
 
 .headlines {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding-block: 10px;
-  border-bottom: 1px solid #ded9e1;
+  margin-block:.8rem;
+  border:1px solid #e7cddd;
+  border-radius:.75rem;
+  background:#fff;
+  overflow:hidden;
 }
-.headlines h2 {
-  flex: none;
-  margin: 0;
-  font-size: 14px;
-  color: #930057;
-}
+.headlineHeader,.headlineBody {display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding-inline:.7rem}
+.headlineHeader {background:#f8ebf3;border-bottom:1px solid #efd5e5}
+.headlines h2 {margin:0;color:#8e0051;font-size:.8rem;letter-spacing:.065em;text-transform:uppercase}
+.headlineHeader button {font-size:1.1rem}
 .headlines ul {
-  display: flex;
-  min-width: 0;
-  margin: 0;
-  padding: 4px;
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  list-style: none;
+  flex:1;display:flex;min-width:0;margin:0;padding:0;list-style:none;
+  overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scrollbar-width:none;
 }
-.headlines li {
-  flex: none;
-  width: max-content;
-  max-width: min(32ch, 90%);
-  padding-inline: 14px;
-  border-inline-start: 1px solid #ded9e1;
-}
+.headlines li {flex:0 0 100%;min-width:0;scroll-snap-align:start}
 .headlines a {
-  display: flex;
-  align-items: center;
-  min-height: 44px;
-  color: inherit;
-  font: 600 15px/1.4 Inter, Arial, sans-serif;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-  overflow-wrap: anywhere;
+  display:flex;align-items:center;min-height:4.1rem;padding:.35rem .25rem;
+  color:#261923;font:650 .98rem/1.35 Inter,Arial,sans-serif;overflow-wrap:anywhere;
 }
-@media (max-width: 600px) {
-  .headlines {display: block}
-  .headlines ul {margin-top: 4px}
-  .headlines li:first-child {border: 0; padding-inline-start: 0}
-}
-
+.headlines a:hover {color:#8e0051;text-decoration:underline;text-underline-offset:.2em}
+.headlines :is(a,button):focus-visible {outline:2px solid #8e0051;outline-offset:-2px}
+.headlineBody button {font-size:1.2rem}
+.headlineControls button:disabled {opacity:.42}
 @media (prefers-reduced-motion: no-preference) {
   .card .art img {transition:transform .22s ease-out}
   .card a:focus-visible .art img,.card a:active .art img {transform:scale(1.025)}
   @media (hover:hover) { .card a:hover .art img {transform:scale(1.025)} }
 }
 
-.headlines[data-breaking]{background:#f7e7f0;border-bottom-color:#a90060;padding-inline:.65rem;border-radius:.5rem}
-.headlineControls{display:flex;gap:.25rem;flex:none;align-items:center}
-.headlineControls button,.newsAlert button{min-height:40px;border:1px solid #d8b3cb;border-radius:999px;background:white;color:#8c004f;padding:.2rem .7rem;font-weight:650}
+.headlines[data-breaking] .headlineHeader {background:#910052}
+.headlines[data-breaking] .headlineHeader h2 {color:white}
+.headlineControls{display:flex;gap:.25rem;flex:none;align-items:center;padding-block:.2rem}
+.headlineControls button,.newsAlert button{min-height:44px;min-width:44px;border:1px solid #d8b3cb;border-radius:999px;background:white;color:#8c004f;padding:.2rem .7rem;font-weight:650}
 .newsAlert{width:min(calc(100vw - 2rem),32rem);border:1px solid #bd407e;border-radius:1.1rem;background:#fff9fd;color:#241520;padding:1.45rem;box-shadow:0 1.1rem 4rem #24152050}
 .newsAlert::backdrop{background:#26142183}
 .newsAlert h2{font-size:clamp(1.45rem,5vw,2rem);color:#211622;margin:.45rem 0;overflow-wrap:anywhere}

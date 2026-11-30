@@ -2,9 +2,11 @@ import { canCachePublicPage, mustNotStoreResponse } from './public-cache-policy.
 import { sharedRateGuard } from './shared-rate-limit.mjs';
 import { newsArchive, newsArchiveQuery } from './lib/shared/news-archive.ts';
 
-const release = 'urban-live-news-v4';
+import {storePublicNewsSnapshot} from './news-snapshot.mjs';
+
+const release = 'urban-live-news-v5';
 const welcomeLanguages = ['en','sw','fr','zh-Hans','ru','es'];
-const storyNotFound='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Story not available — Urban News</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}h1{line-height:1.2}a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:24px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This story isn’t available.</h1><p>It may be unpublished, moved or removed.</p><nav aria-label="Next steps"><a href="/blog">Read Urban News</a><a href="/">Home</a></nav></main></body></html>';
+const storyNotFound='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Story not available — Urban News</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}h1{line-height:1.2}a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:24px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This story isn’t available.</h1><p>It may be unpublished, moved or removed.</p><nav aria-label="Next steps"><a href="/news">Read Urban News</a><a href="/">Home</a></nav></main></body></html>';
 const languageNotFound = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Language not available — Urban Gang Tour</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}img{object-fit:contain}h1{line-height:1.2}nav{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:inherit;display:inline-flex;align-items:center;min-height:44px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This language page isn’t available.</h1><p>Choose an available welcome page. Booking, checkout and legal pages are currently in English.</p><nav aria-label="Available languages"><a href="/welcome/en" lang="en">English</a><a href="/welcome/sw" lang="sw">Kiswahili</a><a href="/welcome/fr" lang="fr">Français</a><a href="/welcome/zh-Hans" lang="zh-Hans">简体中文</a><a href="/welcome/ru" lang="ru">Русский</a><a href="/welcome/es" lang="es">Español</a></nav><p><a href="/contact-us">Contact the team</a></p></main></body></html>`;
 
 // Keep the edge runtime independently testable without generated Next bundles.
@@ -58,7 +60,12 @@ export function createWorker(app) {
       // The archive shares the page's normalized query, filters, chronology
       // and deduplication. Check later windows before Next can stream a 200.
       // A failed public feed is temporary unavailability, never proof of 404.
-      if(/^\/blog\/?$/.test(url.pathname)&&['GET','HEAD'].includes(request.method)){
+      if (['GET','HEAD'].includes(request.method) && /^\/(?:blog(?:\/|$)|urban-news\/?$)/.test(url.pathname)) {
+        const destination=new URL(url);
+        destination.pathname=url.pathname.replace(/^\/(?:blog|urban-news)(?=\/|$)/,'/news');
+        return Response.redirect(destination.href,308);
+      }
+      if(/^\/news\/?$/.test(url.pathname)&&['GET','HEAD'].includes(request.method)){
         const params=Object.fromEntries([...new Set(url.searchParams.keys())].map(key=>{
           const values=url.searchParams.getAll(key);return [key,values.length===1?values[0]:values];
         }));
@@ -86,7 +93,7 @@ export function createWorker(app) {
             const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store','X-UGT-Release':release,'X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
             const title=unavailable?'Urban News temporarily unavailable':'Story archive page not available';
             const message=unavailable?'Please try again shortly.':'This archive page has no published stories.';
-            const body=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} — Urban News</title></head><body><main><h1>${title}</h1><p>${message}</p><a href="/blog">Back to Urban News</a></main></body></html>`;
+            const body=`<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title} — Urban News</title></head><body><main><h1>${title}</h1><p>${message}</p><a href="/news">Back to Urban News</a></main></body></html>`;
             return new Response(request.method==='HEAD'?null:body,{status:unavailable?503:404,headers:{...headers,...(unavailable?{'Retry-After':'5'}:{})}});
           }
         }
@@ -94,7 +101,7 @@ export function createWorker(app) {
       // Root loading boundaries can turn Next notFound() into an HTTP 200
       // stream, even when metadata throws. Check the SAME public feed before
       // starting a leaf response. No private preview/auth bypass is introduced.
-      const story=/^\/blog\/([^/]+)\/?$/.exec(url.pathname);
+      const story=/^\/news\/([^/]+)\/?$/.exec(url.pathname);
       if(story&&['GET','HEAD'].includes(request.method)){
         let available=false,unavailable=false;
         try{
@@ -109,7 +116,7 @@ export function createWorker(app) {
         }catch{unavailable=true}
         if(!available){
           const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store','X-UGT-Release':release,'X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
-          if(unavailable)return new Response(request.method==='HEAD'?null:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Urban News temporarily unavailable</title><main><h1>Please try again shortly.</h1><p>We couldn’t check this story right now.</p><a href="/blog">Back to Urban News</a></main></html>',{status:503,headers:{...headers,'Retry-After':'5'}});
+          if(unavailable)return new Response(request.method==='HEAD'?null:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Urban News temporarily unavailable</title><main><h1>Please try again shortly.</h1><p>We couldn’t check this story right now.</p><a href="/news">Back to Urban News</a></main></html>',{status:503,headers:{...headers,'Retry-After':'5'}});
           return new Response(request.method==='HEAD'?null:storyNotFound,{status:404,headers});
         }
       }
@@ -152,7 +159,10 @@ export function createWorker(app) {
     },
     async scheduled(_controller,env) {
       // Preserve the existing authenticated self-service cron jobs and bindings.
-      if (!env.UGT_CRON_SECRET || !env.WORKER_SELF_REFERENCE) return;
+      const mirror=()=>env.URBAN_NEWS_ENABLED==='true'&&env.UGT_MEDIA
+        ? storePublicNewsSnapshot(env.UGT_MEDIA).catch(()=>console.warn('[scheduled-job] public-news-snapshot unavailable'))
+        : Promise.resolve();
+      if (!env.UGT_CRON_SECRET || !env.WORKER_SELF_REFERENCE) return mirror();
       const jobs=['payment-reconcile','urban-news','ticket-sweeper','editorial','email-delivery','content-announcements'];
       let failed=false;
       async function dispatch(job){
@@ -172,6 +182,7 @@ export function createWorker(app) {
       for(let i=0;i<jobs.length;i+=2){
         await Promise.all(jobs.slice(i,i+2).map(dispatch));
       }
+      await mirror();
       if(failed)throw new Error('scheduled_job_failed');
     },
   };

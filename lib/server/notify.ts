@@ -173,7 +173,7 @@ export async function notifyPostPublished(post: PostPublishedRow): Promise<void>
     if (!(await notifyEnabled('notify_on_post_published'))) {
       return;
     }
-    const rows: [string, string][] = [['Headline', post.headline], ['Section', post.section || ''], ['URL', `https://urbangangtour.co.ke/blog/${post.slug}`]];
+    const rows: [string, string][] = [['Headline', post.headline], ['Section', post.section || ''], ['URL', `https://urbangangtour.co.ke/news/${post.slug}`]];
     const ok = await sendNotify(
       `Post published: ${post.headline}`,
       card('Blog Post Published', rows),

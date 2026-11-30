@@ -23,7 +23,7 @@ function modifiedAt(value: unknown): Date | undefined {
   return Number.isFinite(date.getTime()) ? date : undefined;
 }
 
-// Lists every crawlable URL, including each /blog/[slug]. /admin is excluded
+// Lists every crawlable URL, including each /news/[slug]. /admin is excluded
 // (noindex). robots.ts points crawlers here.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Google only uses lastmod when it is consistently accurate. Static route
@@ -37,7 +37,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   pages.push({url:SITE.domain+'/watch',changeFrequency:'weekly',priority:0.6});
-  for(const country of ['KE','UG','TZ','SO'])pages.push({url:SITE.domain+'/blog?country='+country,changeFrequency:'daily',priority:0.7});
+  for(const country of ['KE','UG','TZ','SO'])pages.push({url:SITE.domain+'/news?country='+country,changeFrequency:'daily',priority:0.7});
   pages.push({url:SITE.domain+'/editorial-policy',changeFrequency:'monthly',priority:0.4});
 
   const posts = (await getPublicNewsList()).map((p) => ({
@@ -49,7 +49,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   // Plain RSC pages that live outside the dc-runtime ROUTES registry
-  // (like /blog/[slug], they define their own metadata in-file).
+  // (like /news/[slug], they define their own metadata in-file).
   const authors = ['eugine-micah', 'lucy-ogunde'].map((slug) => ({
     url: `${SITE.domain}/author/${slug}`,
     changeFrequency: 'monthly' as const,

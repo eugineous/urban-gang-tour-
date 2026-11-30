@@ -34,7 +34,7 @@ export async function GET() {
 <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:atom="http://www.w3.org/2005/Atom">
   <channel>
     <title>Urban News — Urban Gang Tour</title>
-    <link>${SITE.domain}/blog</link>
+    <link>${SITE.domain}/news</link>
     <atom:link href="${SITE.domain}/feed.xml" rel="self" type="application/rss+xml" />
     <description>${newsMode?'Entertainment and culture reporting from Urban News.':'Published school and campus event updates, culture and stories from Urban Gang Tour.'}</description>
     <language>en-ke</language>

@@ -37,7 +37,7 @@ describe('private story deletion indexing boundary', () => {
     expect(response.status).toBe(200); expect(await response.json()).toMatchObject({ ok: true, recoverable: true });
     await flush(); expect(state.ping).not.toHaveBeenCalled(); expect(state.background).toHaveLength(0);
     expect(state.trash).toHaveBeenCalledWith('sample-story', 'writer@example.test', true, version);
-    expect(state.path).toHaveBeenCalledWith('/blog/sample-story');
+    expect(state.path).toHaveBeenCalledWith('/news/sample-story');
   });
   it('uses the same SQL visibility predicate as the public feed', async () => {
     await POST(req());
@@ -49,7 +49,7 @@ describe('private story deletion indexing boundary', () => {
     state.q.mockResolvedValue([{ published: true, submitted_by: 'writer@example.test', managed: 'false', was_public: true }]);
     expect((await POST(req())).status).toBe(200); expect(state.background).toHaveLength(1);
     expect(state.ping).not.toHaveBeenCalled(); await flush();
-    expect(state.ping).toHaveBeenCalledOnce(); expect(state.ping).toHaveBeenCalledWith(['/blog/sample-story', '/blog']);
+    expect(state.ping).toHaveBeenCalledOnce(); expect(state.ping).toHaveBeenCalledWith(['/news/sample-story', '/news']);
   });
   it('fails closed when visibility is unavailable rather than assuming published means public', async () => {
     state.q.mockResolvedValue([{ published: true, submitted_by: 'writer@example.test', managed: 'false' }]);

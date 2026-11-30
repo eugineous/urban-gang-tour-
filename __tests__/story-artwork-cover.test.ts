@@ -5,7 +5,7 @@ vi.mock('@/app/_lib/blog',()=>({getBlogPosts:async()=>[{slug:'fixture-cover',hea
 vi.mock('@/app/_components/PartnerEventPortfolio',()=>({default:()=>null}));
 vi.mock('@/app/_components/ShareBar',()=>({ShareBar:()=>null}));
 vi.mock('@/app/_components/Ads',()=>({ArticleAd:()=>null}));
-import BlogPost from '@/app/blog/[slug]/page';
+import BlogPost from '@/app/news/[slug]/page';
 it('identifies approved illustrations for uncropped cover rendering without changing the image or alt text',async()=>{
  state.illustration=true;const html=renderToStaticMarkup(await BlogPost({params:Promise.resolve({slug:'fixture-cover'})}));
  expect(html).toContain('data-editorial-illustration="true"');expect(html).toContain('src="/fixture.webp"');expect(html).toContain('alt="Fictional illustrated stage"');

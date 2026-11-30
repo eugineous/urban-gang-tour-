@@ -24,7 +24,7 @@ function canonicalPublicUrl(value: unknown): string | undefined {
     const url = new URL(value.startsWith('/') || value.startsWith('https:') ? value : '/' + value, origin);
     if (url.origin !== origin || url.username || url.password || url.search || url.hash) return;
     const path = url.pathname === '/' ? '/' : url.pathname.replace(/\/$/, '');
-    const publicDetail = /^\/(?:blog|events|gallery)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(path) && path.length <= 246;
+    const publicDetail = /^\/(?:news|events|gallery)\/[a-z0-9]+(?:-[a-z0-9]+)*$|^\/news\/brief\/20\d{2}-\d{2}-\d{2}\/[a-f0-9]{24}$/.test(path) && path.length <= 246;
     const welcome = /^\/welcome\/(?:en|sw|fr|zh-Hans|ru|es)$/.test(path);
     if (!publicPaths.has(path) && !publicDetail && !welcome) return;
     return origin + path;

@@ -1,13 +1,16 @@
 import {createHash} from 'node:crypto';
+import {getCloudflareContext} from '@opennextjs/cloudflare';
+import {fetchNewsSnapshot,newsroomArchive,newsSnapshotKey,newsSnapshotLimits} from '../../news-snapshot.mjs';
 import reports from '../../data/urban-news-reports.json';
 import photos from '../../data/urban-news-photos.json';
 import portraits from '../../data/urban-news-press-portraits.json';
 import bundledBriefs from '../../data/urban-news-local-briefs.json';
+import publicBackup from '../../data/urban-news-public-backup.json';
 import {blockedNewsMaterial} from '@/lib/shared/urban-news-editing';
 import {cached} from './microcache';
 import {canonicalNewsUrl} from './urban-news-policy';
 
-const archive = 'https://raw.githubusercontent.com/eugineous/urban-gang-tour-/urban-news-feeds/';
+const archive = newsroomArchive;
 const outlets = {
   KE: {publisher:'The Standard Entertainment', hosts:['www.standardmedia.co.ke','www.tnx.africa'], country:'Kenya'},
   UG: {publisher:'Matooke Republic', hosts:['www.matookerepublic.com'], country:'Uganda'},
@@ -78,7 +81,20 @@ export function parsePublisherBriefs(input:unknown,limit=45):PublisherBrief[] {
       typeof row.id!=='string'||row.id!==createHash('sha256').update(url.href).digest('hex').slice(0,24))return [];
     const sourcePhoto=parsePhoto(row.sourcePhoto,outlet.hosts);
     const photo=row.photo && row.photo===filePortrait(row.country,row.sourceHeadline)?String(row.photo):undefined;
-    return [{...(sourcePhoto?{sourcePhoto}:photo?{photo}:{}),id:row.id,url:url.href,publisher,country:row.country as keyof typeof outlets,
+    const paragraphs=Array.isArray(row.paragraphs)&&row.paragraphs.length>=2&&row.paragraphs.length<=8&&
+      row.paragraphs.every(item=>storyText(item,700)&&!blockedNewsMaterial(item))&&
+      new Set(row.paragraphs).size===row.paragraphs.length ? row.paragraphs as string[] : undefined;
+    const references=Array.isArray(row.references)?row.references.slice(0,5).flatMap(ref=>{
+      if(!isObject(ref)||typeof ref.url!=='string'||typeof ref.label!=='string'||!storyText(ref.label,180))return [];
+      try{
+        const url=new URL(ref.url);
+        if(url.protocol==='https:'&&url.host==='music.apple.com'&&!url.username&&!url.password&&
+          /^\/[a-z]{2}\/album\/[a-z0-9-]+\/\d+$/i.test(url.pathname))return [{url:url.href,label:ref.label}];
+      }catch{}
+      return [];
+    }):[];
+    const content=paragraphs&&references.length?{paragraphs,references,kind:'reported'}:{};
+    return [{...content,...(sourcePhoto?{sourcePhoto}:photo?{photo}:{}),id:row.id,url:url.href,publisher,country:row.country as keyof typeof outlets,
       topic:row.topic as PublisherBrief['topic'],headline:row.headline,body:row.body,sourceHeadline:row.sourceHeadline,sourceDate:row.sourceDate,publishedAt:row.publishedAt}];
   });
 }
@@ -93,30 +109,42 @@ function parsePhoto(value:unknown,hosts:readonly string[]):SourcePhoto|undefined
   }catch{}
 }
 
-async function readEdition(path:string,maxBytes=80_000) {
-  const response=await fetch(archive+path,{redirect:'manual',cache:'no-store',signal:AbortSignal.timeout(4000)});
-  if(!response.ok || Number(response.headers.get('content-length'))>maxBytes || !response.body){
-    await response.body?.cancel();
-    throw Error('news_edition_unavailable');
-  }
-  const reader=response.body.getReader();
-  const decoder=new TextDecoder('utf-8',{fatal:true});
-  let length=0,json='';
-  try{
-    while(true){
-      const {value,done}=await reader.read();
-      if(done)return JSON.parse(json+decoder.decode()) as unknown;
-      length+=value.byteLength;
-      if(length>maxBytes){await reader.cancel();throw Error('news_edition_unavailable')}
-      json+=decoder.decode(value,{stream:true});
+async function readEdition(path:string,maxBytes?:number) {
+  const mirrored=Object.hasOwn(newsSnapshotLimits,path);
+  const max=maxBytes??(newsSnapshotLimits as Record<string,number>)[path]??160_000;
+  try {
+    const data=JSON.parse(await fetchNewsSnapshot(path,max)) as unknown;
+    if(mirrored&&!Array.isArray(data))throw Error('news_edition_invalid');
+    return data;
+  } catch(error) {
+    if(mirrored){
+      const kv=(getCloudflareContextSafe()?.env as {UGT_MEDIA?:{get(key:string):Promise<string|null>}}|undefined)?.UGT_MEDIA;
+      const copy=await kv?.get(newsSnapshotKey(path));
+      if(copy&&copy.length<=max)return JSON.parse(copy) as unknown;
     }
-  }finally{reader.releaseLock()}
+    throw error;
+  }
+}
+
+function getCloudflareContextSafe(){
+  try{return getCloudflareContext()}catch{return undefined}
 }
 
 const editorialReports=(reports as PublisherBrief[]).filter(brief=>!blockedNewsMaterial(brief.headline,brief.body,...(brief.paragraphs??[])));
 function mergeReports(rows:PublisherBrief[]) {
-  return [...new Map([...rows,...editorialReports].map(story=>[story.id,story])).values()]
+  const saved=parsePublisherBriefs(publicBackup);
+  const newest=new Map(rows.map(story=>[story.id,story]));
+  for(const story of saved){
+    const current=newest.get(story.id);
+    if(!current||(!isFullNewsReport(current)&&isFullNewsReport(story)))newest.set(story.id,story);
+  }
+  for(const story of editorialReports)newest.set(story.id,story);
+  return [...newest.values()]
     .sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt));
+}
+
+export function isFullNewsReport(brief:PublisherBrief){
+  return (brief.paragraphs?.length??0)>=2 && Boolean(briefPhoto(brief));
 }
 
 export async function getBriefArchive(){
@@ -124,7 +152,7 @@ export async function getBriefArchive(){
     getPublisherBriefs(),
     cached('urban-news:brief-archive',15*60_000,async()=>parsePublisherBriefs(await readEdition('archive-briefs.json',1_250_000),1500)).catch(()=>[]),
   ]);
-  return mergeReports([...historical,...latest]);
+  return mergeReports([...historical,...latest]).filter(isFullNewsReport);
 }
 
 export function briefPhoto(brief:PublisherBrief) {
@@ -148,9 +176,9 @@ export async function getPublisherBriefs(country?:string) {
 export async function getPublisherBrief(day:string,id:string) {
   if(!validDay.test(day)||!validId.test(id))return;
   const sameStory=(brief:PublisherBrief)=>brief.id===id&&dayFormat.format(new Date(brief.publishedAt))===day;
-  const report=editorialReports.find(sameStory);
+  const report=editorialReports.find(sameStory)??parsePublisherBriefs(publicBackup).filter(isFullNewsReport).find(sameStory);
   if(report)return report;
-  const local=parsePublisherBriefs(bundledBriefs).find(sameStory);
+  const local=[...parsePublisherBriefs(publicBackup),...parsePublisherBriefs(bundledBriefs)].find(sameStory);
   const latest=await getPublisherBriefs();
   const active=latest.find(sameStory);
   if(active)return active;
@@ -158,7 +186,8 @@ export async function getPublisherBrief(day:string,id:string) {
     const data=await readEdition('editions/'+day+'.json');
     return isObject(data)&&data.day===day?parsePublisherBriefs(data.stories):[];
   }).catch(()=>undefined);
-  return edition?edition.find(sameStory):local;
+  if(edition) return edition.find(sameStory)??local;
+  return (await getBriefArchive()).find(sameStory)??local;
 }
 
 export async function fetchBriefPhoto(brief:PublisherBrief,width:string){

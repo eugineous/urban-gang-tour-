@@ -15,12 +15,12 @@ it('preserves precise instants and uses a documented Nairobi fallback for legacy
 it('uses actual instants for the inclusive 48h boundary and excludes future entries',async()=>{
  vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-22T03:07:00Z'));
  state.posts=[post('exact-boundary','2026-10-20T06:07:00+03:00'),post('too-old','2026-10-20T06:06:59+03:00'),post('legacy-old','2026-10-20'),post('future','2026-10-22T03:08:00Z')];
- const xml=await (await news()).text();expect(xml).toContain('/blog/exact-boundary');
- for(const slug of ['too-old','legacy-old','future'])expect(xml).not.toContain('/blog/'+slug);
+ const xml=await (await news()).text();expect(xml).toContain('/news/exact-boundary');
+ for(const slug of ['too-old','legacy-old','future'])expect(xml).not.toContain('/news/'+slug);
 });
 it('keeps analytical guides out of the news-only sitemap but in RSS',async()=>{
  vi.spyOn(Date,'now').mockReturnValue(Date.parse('2026-10-20T04:00:00Z'));
  state.posts=[{...post('analytical-guide','2026-10-20T03:07:00Z'),schemaType:'BlogPosting'}];
- expect(await (await news()).text()).not.toContain('/blog/analytical-guide');
- expect(await (await feed()).text()).toContain('/blog/analytical-guide');
+ expect(await (await news()).text()).not.toContain('/news/analytical-guide');
+ expect(await (await feed()).text()).toContain('/news/analytical-guide');
 });

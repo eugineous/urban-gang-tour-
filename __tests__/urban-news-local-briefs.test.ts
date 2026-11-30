@@ -53,3 +53,10 @@ it('displays a reviewed file portrait only for credited talent in an eligible ma
   expect(briefPhoto({...accepted,country:'KE',photo:undefined})).toBeUndefined();
   expect(briefPhoto({...accepted,sourceHeadline:'Tension Lyrics by Jux Feat. Tiwa Savage & Shoday',photo:undefined})?.credit).toBe('MTV International');
 });
+
+it('retains corroborated article paragraphs through feed serialization',()=>{
+ const paragraphs=['The record opens with a new recording and returns to a solo piece.','The official track list puts the featured song third.'];
+ const references=[{url:'https://music.apple.com/ng/album/record/123456',label:'Apple Music · record catalogue'}];
+ expect(parsePublisherBriefs([{...story,paragraphs,references}])[0]).toMatchObject({paragraphs,references,kind:'reported'});
+ expect(parsePublisherBriefs([{...story,paragraphs,references:[{...references[0],url:'https://other.test/a'}]}])[0]).not.toHaveProperty('paragraphs');
+});

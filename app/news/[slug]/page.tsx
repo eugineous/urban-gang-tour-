@@ -32,7 +32,7 @@ export async function generateMetadata(
   // Metadata also fails closed. The outer Worker enforces the real HTTP 404
   // before Next's root loading boundary can begin a response stream.
   if (!post) notFound();
-  const url = `${SITE.domain}/blog/${post.slug}`;
+  const url = `${SITE.domain}/news/${post.slug}`;
   const img = publicImageUrl(post.ogImage||post.image);
   return {
     title: `${post.headline} — Urban News`,
@@ -71,20 +71,20 @@ export default async function BlogPost(
   const artwork=storyArtworkPresentation(post.imageAlt,post.imageCaption,post.imageIllustration===true);
 
   return <section className="news-article-page wrap">
-    <JsonLd data={articleJsonLd(post)}/><JsonLd data={{'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:SITE.domain+'/'},{'@type':'ListItem',position:2,name:'Urban News',item:SITE.domain+'/blog'},{'@type':'ListItem',position:3,name:post.headline,item:SITE.domain+'/blog/'+post.slug}]}}/>
-    <DiscoveryRegion as="nav" className="detail-breadcrumbs" message="breadcrumb"><a href="/"><MessageText catalogue={discoveryMessages} message="home"/></a><span aria-hidden="true">/</span><a href="/blog"><MessageText catalogue={discoveryMessages} message="news.title"/></a><span aria-hidden="true">/</span><span aria-current="page" lang="en-KE">{post.headline}</span></DiscoveryRegion>
+    <JsonLd data={articleJsonLd(post)}/><JsonLd data={{'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:SITE.domain+'/'},{'@type':'ListItem',position:2,name:'Urban News',item:SITE.domain+'/news'},{'@type':'ListItem',position:3,name:post.headline,item:SITE.domain+'/news/'+post.slug}]}}/>
+    <DiscoveryRegion as="nav" className="detail-breadcrumbs" message="breadcrumb"><a href="/"><MessageText catalogue={discoveryMessages} message="home"/></a><span aria-hidden="true">/</span><a href="/news"><MessageText catalogue={discoveryMessages} message="news.title"/></a><span aria-hidden="true">/</span><span aria-current="page" lang="en-KE">{post.headline}</span></DiscoveryRegion>
     <article className="news-article">
       <OriginalContent disclose><p className="eyebrow">{post.section}</p><h1>{post.headline}</h1></OriginalContent>
-      <div className="article-byline"><PublicationDate value={post.datePublished} long/><span><MessageText catalogue={discoveryMessages} message="by"/> <a href="/blog" lang="en-KE">{post.author||'Urban Gang Tour Newsroom'}</a></span></div>
+      <div className="article-byline"><PublicationDate value={post.datePublished} long/><span><MessageText catalogue={discoveryMessages} message="by"/> <a href="/news" lang="en-KE">{post.author||'Urban Gang Tour Newsroom'}</a></span></div>
       <p className="article-summary" lang="en-KE">{post.description}</p>{post.image&&<img lang="en-KE" className="article-cover" src={post.image} alt={artwork.alt||post.headline} data-editorial-illustration={post.imageIllustration||undefined}/>}
-      {artwork.caption&&<p className="article-caption" lang="en-KE">{artwork.caption}</p>}<ShareBar url={`${SITE.domain}/blog/${post.slug}`} title={post.headline}/>
+      {artwork.caption&&<p className="article-caption" lang="en-KE">{artwork.caption}</p>}<ShareBar url={`${SITE.domain}/news/${post.slug}`} title={post.headline}/>
       {player&&<iframe src={player} title="Listen on Apple Music" width="100%" height="175" style={{border:0}} loading="lazy" referrerPolicy="no-referrer" allow="encrypted-media"/>}
       <div className="article-body">{post.body.map((para,i)=><div key={i}>{i===3&&post.body.length>4&&<ArticleAd/>}<ArticleText paragraph={para}/></div>)}</div>
       {post.newsSources&&<NewsSourcePanel sources={post.newsSources} verification={post.newsVerification} correction={post.newsCorrection} disclosure={post.disclosure} published={post.datePublished} modified={post.dateModified}/>}
-      {!post.newsSources&&post.disclosure&&<p className="article-disclosure" lang="en-KE">{post.disclosure}</p>}<div className="modern-actions"><a href="/blog"><MessageText catalogue={discoveryMessages} message="news.all"/></a><a href="/events"><MessageText catalogue={discoveryMessages} message="events"/></a><a href="/shop"><MessageText catalogue={shellMessages} message="nav.shop"/></a><a href="/book"><MessageText catalogue={discoveryMessages} message="planEvent"/></a></div>
+      {!post.newsSources&&post.disclosure&&<p className="article-disclosure" lang="en-KE">{post.disclosure}</p>}<div className="modern-actions"><a href="/news"><MessageText catalogue={discoveryMessages} message="news.all"/></a><a href="/events"><MessageText catalogue={discoveryMessages} message="events"/></a><a href="/shop"><MessageText catalogue={shellMessages} message="nav.shop"/></a><a href="/book"><MessageText catalogue={discoveryMessages} message="planEvent"/></a></div>
     </article>
-    {newsMode&&<ReadNextStories current={{href:'/blog/'+post.slug,headline:post.headline,section:post.section,country:post.newsCountry}}/>}
+    {newsMode&&<ReadNextStories current={{href:'/news/'+post.slug,headline:post.headline,section:post.section,country:post.newsCountry}}/>}
     <PartnerEventPortfolio newsSlug={post.slug}/>
-    {related.length>0&&<section className="related-stories"><h2><MessageText catalogue={discoveryMessages} message="news.moreUrban"/></h2><div className="modern-grid">{related.map(r=><a className="news-card" key={r.slug} href={'/blog/'+r.slug}>{r.image&&<img src={r.image} alt="" loading="lazy"/>}<p className="eyebrow" lang="en-KE">{r.section}</p><h3 lang="en-KE">{r.headline}</h3></a>)}</div></section>}
+    {related.length>0&&<section className="related-stories"><h2><MessageText catalogue={discoveryMessages} message="news.moreUrban"/></h2><div className="modern-grid">{related.map(r=><a className="news-card" key={r.slug} href={'/news/'+r.slug}>{r.image&&<img src={r.image} alt="" loading="lazy"/>}<p className="eyebrow" lang="en-KE">{r.section}</p><h3 lang="en-KE">{r.headline}</h3></a>)}</div></section>}
   </section>;
 }

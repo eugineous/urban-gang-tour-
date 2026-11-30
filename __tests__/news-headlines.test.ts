@@ -17,14 +17,14 @@ function markup(posts: NewsCard[]) {
 it('links recent editorial breaking headlines, only for confirmed coverage', () => {
   const html = markup([story('fresh', 'Studio release', 0), story('explicit title', 'Breaking: Venue closes', 1)]);
   expect(html).toContain('Breaking news</h2>');
-  expect(html).toContain('href="/blog/explicit%20title"');
+  expect(html).toContain('href="/news/explicit%20title"');
   expect(html).not.toContain('Studio release');
 });
 
 it('uses a chronological headline rail for ordinary coverage and expired breaking labels', () => {
   const html = markup([story('old', 'Breaking: Older report', 6), story('recent', 'Recent report', 1)]);
   expect(html).toContain('Headlines</h2>');
-  expect(html.indexOf('href="/blog/recent"')).toBeLessThan(html.indexOf('href="/blog/old"'));
+  expect(html.indexOf('href="/news/recent"')).toBeLessThan(html.indexOf('href="/news/old"'));
   expect(markup([])).toBe('');
 });
 

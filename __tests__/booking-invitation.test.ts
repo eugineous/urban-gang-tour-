@@ -8,7 +8,7 @@ import {BookingInvitation} from '@/ui/components/BookingInvitation';
 
 const ready={eligible:true,privacyReady:true,hidden:false,editing:false,otherOverlay:false,fullscreen:false,focusView:false,width:360};
 it('can invite on public discovery pages but never on transaction, staff or contact forms',()=>{
- for(const path of ['/','/shop','/events','/about','/portfolio','/blog/article'])expect(invitationAllowedOn(path)).toBe(true);
+ for(const path of ['/','/shop','/events','/about','/portfolio','/news/article'])expect(invitationAllowedOn(path)).toBe(true);
  for(const path of ['/admin','/organizer/dashboard','/cart','/checkout','/pay/success','/book','/account','/reels','/contact-us','/privacy-policy','/tickets/order'])expect(invitationAllowedOn(path)).toBe(false);
 });
 it.each([{privacyReady:false},{hidden:true},{editing:true},{otherOverlay:true},{fullscreen:true},{focusView:true},{eligible:false},{width:279}])('defers the invitation in protected context %s',patch=>expect(invitationCanOpen({...ready,...patch})).toBe(false));

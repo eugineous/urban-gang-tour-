@@ -12,7 +12,7 @@ export async function readNewsDesk(query:NewsArchiveQuery) {
   const {posts,current}=feed;
   const sources=[
     ...posts.map(post=>({
-      slug:post.slug,href:'/blog/'+encodeURIComponent(post.slug),headline:post.headline,summary:post.description,description:post.description,
+      slug:post.slug,href:'/news/'+encodeURIComponent(post.slug),headline:post.headline,summary:post.description,description:post.description,
       image:realNewsImage(post.image),imageAlt:post.imageAlt,imageSrcSet:undefined,
       section:post.section,datePublished:post.datePublished,newsCountry:post.newsCountry,
       newsVerification:post.newsVerification,sourceCount:sourceCount(post.newsSources?.map(source=>source.url)??[]),sourceDate:post.datePublished,

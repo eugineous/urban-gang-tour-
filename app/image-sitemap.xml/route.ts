@@ -16,7 +16,7 @@ export async function GET() {
   const base = SITE.domain;
   const entries: { pageUrl: string; imageUrl: string; title: string }[] = [];
   for(const post of await getBlogPosts())for(const image of new Set([post.image,post.ogImage].filter(Boolean) as string[])){
-    const imageUrl=discoveryImageUrl(image);if(imageUrl)entries.push({pageUrl:`${base}/blog/${encodeURIComponent(post.slug)}`,imageUrl,title:post.headline});
+    const imageUrl=discoveryImageUrl(image);if(imageUrl)entries.push({pageUrl:`${base}/news/${encodeURIComponent(post.slug)}`,imageUrl,title:post.headline});
   }
   for (const [path, image] of Object.entries(PRESENTER_DISCOVERY_IMAGES)) {
     const imageUrl = discoveryImageUrl(image);

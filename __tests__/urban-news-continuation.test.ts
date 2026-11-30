@@ -12,7 +12,7 @@ vi.mock('@/lib/server/ratelimit',()=>({clientIp:()=>'',deviceId:()=>'',PUBLIC_RE
 import {GET} from '@/app/api/site-data/news-desk/route';
 
 const base={page:1,category:'all',country:'KE',q:''};
-const picture={href:'/blog/owned',headline:'An exact headline',summary:'Additional context from the reporting.',section:'Music',image:'/photo.webp',datePublished:'2026-11-27'};
+const picture={href:'/news/owned',headline:'An exact headline',summary:'Additional context from the reporting.',section:'Music',image:'/photo.webp',datePublished:'2026-11-27'};
 const rows=Array.from({length:27},(_,i)=>({...picture,slug:String(i),newsCountry:'KE'}));
 afterEach(()=>{vi.clearAllMocks();mocks.budget.mockReturnValue(true)});
 describe('edition and topic browsing',()=>{
@@ -27,8 +27,8 @@ describe('edition and topic browsing',()=>{
   });
   it('renders real filtered page links before JavaScript loads',()=>{
     const html=renderToStaticMarkup(createElement(NewsContinuation,{pages:4,query:{...base,category:'music',page:2},initialLinks:[]}));
-    expect(html).toContain('href="/blog?category=music&amp;country=KE" rel="prev"');
-    expect(html).toContain('href="/blog?category=music&amp;country=KE&amp;page=3" rel="next"');
+    expect(html).toContain('href="/news?category=music&amp;country=KE" rel="prev"');
+    expect(html).toContain('href="/news?category=music&amp;country=KE&amp;page=3" rel="next"');
   });
   it('shows excerpts on reading cards without echoing a headline',()=>{
     const card=(summary:string)=>renderToStaticMarkup(createElement(StoryTile,{story:{...picture,summary},excerpt:true}));

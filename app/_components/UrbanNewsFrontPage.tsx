@@ -34,7 +34,7 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
           </nav>
         </NewsDisclosure>
         <NewsDisclosure className={styles.disclosure} label={<><Icons.MagnifyingGlass size={19} aria-hidden="true"/><span className={styles.searchLabel}>Search</span></>} open={!!query.q}>
-          <form action="/blog" className={`${styles.dropdown} ${styles.search}`} role="search">
+          <form action="/news" className={`${styles.dropdown} ${styles.search}`} role="search">
             <input type="hidden" name="country" value={market}/><input type="hidden" name="category" value={query.category}/>
             <label htmlFor="desk-search">Search {marketName} news</label>
             <input id="desk-search" type="search" name="q" defaultValue={query.q} placeholder="Artist, story or event" maxLength={200}/>

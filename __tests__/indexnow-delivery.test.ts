@@ -21,21 +21,21 @@ describe('bounded canonical IndexNow delivery', () => {
     expect(warning).not.toHaveBeenCalled();
   });
   it('deduplicates owned public URLs and preserves the existing ownership proof', async () => {
-    await pingIndexNow(['/', '/events', 'events', origin + '/events/', '/blog/current-story', '/feed.xml', '/news-sitemap.xml']);
+    await pingIndexNow(['/', '/events', 'events', origin + '/events/', '/news/current-story', '/feed.xml', '/news-sitemap.xml']);
     expect(fetchMock).toHaveBeenCalledOnce();
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.indexnow.org/indexnow');
-    expect(payload()).toEqual({ host: 'urbangangtour.co.ke', key: 'db2a35cb019b2d7ae6e257a25e899f96', keyLocation: origin + '/db2a35cb019b2d7ae6e257a25e899f96.txt', urlList: [origin + '/', origin + '/events', origin + '/blog/current-story', origin + '/feed.xml', origin + '/news-sitemap.xml'] });
+    expect(payload()).toEqual({ host: 'urbangangtour.co.ke', key: 'db2a35cb019b2d7ae6e257a25e899f96', keyLocation: origin + '/db2a35cb019b2d7ae6e257a25e899f96.txt', urlList: [origin + '/', origin + '/events', origin + '/news/current-story', origin + '/feed.xml', origin + '/news-sitemap.xml'] });
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ method: 'POST', redirect: 'manual' });
     expect(warning).not.toHaveBeenCalled();
   });
   it('does not submit external origins, ambiguous paths, query tokens or fragments', async () => {
-    await pingIndexNow(['https://evil.example/events', 'http://urbangangtour.co.ke/events', '//evil.example/events', 'https://user:password@urbangangtour.co.ke/events', '/events?token=private', '/events#private', '/blog/%73tory', '/events\\private', '/gallery/../events', '/events\n', 'javascript:alert(1)', '/unknown-route']);
+    await pingIndexNow(['https://evil.example/events', 'http://urbangangtour.co.ke/events', '//evil.example/events', 'https://user:password@urbangangtour.co.ke/events', '/events?token=private', '/events#private', '/news/%73tory', '/events\\private', '/gallery/../events', '/events\n', 'javascript:alert(1)', '/unknown-route']);
     expect(fetchMock).not.toHaveBeenCalled();
     expect(warning).not.toHaveBeenCalled();
   });
   it.each([400, 403, 429, 500])('reports HTTP%d rejection safely without failing publication', async status => {
     fetchMock.mockResolvedValue(new Response('private provider diagnostics', { status }));
-    await expect(pingIndexNow(['/blog/current-story'])).resolves.toBeUndefined();
+    await expect(pingIndexNow(['/news/current-story'])).resolves.toBeUndefined();
     expect(warning).toHaveBeenCalledOnce();
     expect(warning).toHaveBeenCalledWith('[indexnow] delivery rejected (non-fatal)', { status });
     expect(JSON.stringify(warning.mock.calls)).not.toContain('private provider diagnostics');
@@ -61,7 +61,7 @@ describe('bounded canonical IndexNow delivery', () => {
     expect(vi.getTimerCount()).toBe(0);
   });
   it('keeps accepted public detail batches within the provider limit', async () => {
-    await pingIndexNow(Array.from({ length: 10_003 }, (_, i) => '/blog/story-' + i));
+    await pingIndexNow(Array.from({ length: 10_003 }, (_, i) => '/news/story-' + i));
     expect(payload().urlList).toHaveLength(10_000);
     expect(warning).not.toHaveBeenCalled();
   });

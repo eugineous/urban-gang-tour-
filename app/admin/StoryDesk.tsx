@@ -442,7 +442,7 @@ export default function StoryDesk({
                     {state(row) === "Published" && (
                       <a
                         className="cr-text-link"
-                        href={"/blog/" + row.slug}
+                        href={"/news/" + row.slug}
                         target="_blank"
                         rel="noreferrer"
                       >

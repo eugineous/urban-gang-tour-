@@ -54,7 +54,7 @@ export async function POST(req:Request){
     }else return reply({error:'invalid_action'},400);
     if(!rows.length)return reply({error:'editorial_conflict'},409);
     invalidate('blog-published-posts');invalidate('blog-published-post-summaries');invalidate('site-posts');
-    for(const path of ['/','/blog','/blog/'+d.slug,'/feed.xml','/sitemap.xml','/news-sitemap.xml','/image-sitemap.xml'])revalidatePath(path);
+    for(const path of ['/','/news','/news/'+d.slug,'/feed.xml','/sitemap.xml','/news-sitemap.xml','/image-sitemap.xml'])revalidatePath(path);
     return reply({ok:true,slug:d.slug});
   }catch(error){
     const code=error instanceof Error?error.message:'';

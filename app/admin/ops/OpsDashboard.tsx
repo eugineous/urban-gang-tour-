@@ -214,9 +214,9 @@ function ExportPanel() {
       })}
       <div style={{ marginTop: 14, paddingTop: 14, borderTop: '2px dashed #ccc' }}>
         <a href="/api/admin/backup" style={{ display: 'inline-block', background: '#111', color: '#FFD400', fontWeight: 800, fontSize: 13, padding: '11px 16px', border: '1px solid #ddd', borderRadius: 10, boxShadow: 'none', cursor: 'pointer', textDecoration: 'none' }}>
-          ⬇ Download Full Backup
+          ⬇ Download database CSV export
         </a>
-        <div style={{ fontSize: 11, color: '#666', marginTop: 6 }}>Full backup, everything, one file. For disaster recovery, not routine reporting, so it is rate limited and every download is logged.</div>
+        <div style={{ fontSize: 11, color: '#666', marginTop: 6 }}>The ZIP contains redacted table exports. Use the encrypted PostgreSQL backup for database recovery. Downloads are logged.</div>
       </div>
     </div>
   );

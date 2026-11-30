@@ -21,7 +21,7 @@ export function newsArchiveHref(query:NewsArchiveQuery,page=query.page):string{
  if(query.category!=='all')params.set('category',query.category);
  if(query.country)params.set('country',query.country);
  if(page>1)params.set('page',String(page));
- return '/blog'+(params.size?'?'+params.toString():'');
+ return '/news'+(params.size?'?'+params.toString():'');
 }
 
 export function newsStoryCategory(story:Story,options:NewsArchiveOptions={}){

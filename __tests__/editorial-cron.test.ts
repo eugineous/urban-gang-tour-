@@ -32,7 +32,7 @@ it('queues only committed valid article paths and preserves the private count-on
  expect(response.status).toBe(200);expect(await response.json()).toEqual({ok:true,released:2,held:1,library:{staged:false},completion:{staged:false},ownerApproval:{staged:false},artwork:{staged:false},merchRetirement:{staged:false},colourBlastActivation:{staged:false}});
  expect(state.ping).not.toHaveBeenCalled();expect(state.after).toHaveBeenCalledOnce();
  await (state.after.mock.calls[0][0] as ()=>Promise<void>)();
- expect(state.ping).toHaveBeenCalledWith(['/','/blog','/blog/public-guide','/blog/another-guide']);
+ expect(state.ping).toHaveBeenCalledWith(['/','/news','/news/public-guide','/news/another-guide']);
  expect(state.heartbeat).toHaveBeenCalledWith({ok:true,released:2,held:1,library:{staged:false},completion:{staged:false},ownerApproval:{staged:false},artwork:{staged:false},merchRetirement:{staged:false},colourBlastActivation:{staged:false}});
 });
 it('does not queue a hint for an empty release or a malformed internal path',async()=>{

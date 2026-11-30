@@ -1478,7 +1478,7 @@ function CommsTab({
     });
     say(
       st === 200
-        ? "✓ Wall saved — live on /blog within 5 min"
+        ? "✓ Wall saved — live on /news within 5 min"
         : "⚠ " + (data.error || "failed"),
     );
   };
@@ -1657,7 +1657,7 @@ function CommsTab({
         </h3>
         <div style={{ fontSize: 12, color: "#666", marginBottom: 10 }}>
           Curate up to 12 Instagram posts to show at the bottom of the public
-          /blog page. Paste a post or reel URL, order them, then Save.
+          /news page. Paste a post or reel URL, order them, then Save.
         </div>
         <div style={{ display: "flex", gap: 10 }}>
           <input
@@ -1741,7 +1741,7 @@ function CommsTab({
           <span style={{ fontSize: 12, color: "#666" }}>
             {wall.length}/12 posts
             {wall.length === 0
-              ? " — empty wall hides the section on /blog"
+              ? " — empty wall hides the section on /news"
               : ""}
           </span>
         </div>
@@ -2138,7 +2138,7 @@ const SEO_PATHS = [
   "/events",
   "/shop",
   "/gallery",
-  "/blog",
+  "/news",
   "/partners",
   "/book",
   "/contact-us",
