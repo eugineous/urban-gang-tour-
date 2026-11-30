@@ -1,0 +1,9 @@
+{
+  "sport": ["athletics", "athlete", "athletes", "marathon", "rugby", "sevens", "football", "basketball", "cricket", "championship", "championships", "golf", "league", "table tennis", "volleyball", "badminton", "netball", "motorsport", "rally", "ufc", "afcon", "svns"],
+  "culture": ["festival", "festivals", "heritage", "dance", "dancers", "exhibition", "exhibitions", "museum", "museums", "theatre", "theater", "poetry", "literature", "book fair", "visual art", "art gallery"],
+  "screen": ["cinema", "documentary", "film", "films", "movie", "movies", "actor", "actress", "television", "netflix", "filim", "filimmada"],
+  "style": ["fashion", "runway", "designer", "designers", "pageant", "beauty queen", "miss international"],
+  "music": ["music", "music video", "musician", "singer", "songs", "song", "concert", "concerts", "album", "albums", "lyrics", "wimbo", "muziki", "hees", "muusig", "fannaan", "fanaan"],
+  "creators": ["creator", "creators", "comedian", "comedy", "podcast", "skit", "streamer"],
+  "celebrity": ["celebrity", "celebrities", "entertainment", "showbiz", "awards"]
+}

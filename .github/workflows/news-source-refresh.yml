@@ -45,6 +45,7 @@ jobs:
           fi
       - name: Report newsroom intake
         run: |
+          python3 scripts/news-intake-summary.py source-data/feeds.json >> "$GITHUB_STEP_SUMMARY"
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import collections, json
           from pathlib import Path

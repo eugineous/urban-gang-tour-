@@ -80,7 +80,7 @@ export async function POST(req: Request) {
   }
   let account: AdminAccount | null;
   try { account = await dbAccount(email); }
-  catch { return NextResponse.json({ error: 'accounts_unavailable' }, { status: 503 }); }
+  catch { return NextResponse.json({ error: 'accounts_unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } }); }
   if (!allow.includes(email) && !account) {
     after(() => notifyFailedAdminLogin({ method: 'google', reason: 'not_on_allowlist', ip: clientIp(req), email }));
     return NextResponse.json({ error: 'not_authorised', email }, { status: 401 });
@@ -97,7 +97,7 @@ export async function POST(req: Request) {
   const authSource = account ? 'google_db' : 'google_env';
   let sid: string;
   try { sid = await registerAdminSession(email, authSource); }
-  catch { return NextResponse.json({ error: 'sessions_unavailable' }, { status: 503 }); }
+  catch { return NextResponse.json({ error: 'sessions_unavailable' }, { status: 503, headers: { 'Cache-Control': 'no-store', 'Retry-After': '30' } }); }
   res.headers.set('Set-Cookie', sessionCookie('ugt_admin', signToken({ role: 'admin', email, scope, perms, authSource, sid }, 1), 1));
   return res;
 }

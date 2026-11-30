@@ -1,5 +1,66 @@
 [
   {
+    "id": "7bfe25233ba9b1fbad32ef19",
+    "country": "KE",
+    "topic": "Culture",
+    "publisher": "TNX Africa",
+    "url": "https://www.tnx.africa/arts%20%26%20culture/article/2001563252/a-luo-legend-reborn-through-dance",
+    "headline": "How the nyatiti helps carry a Luo legend onto the Nairobi stage",
+    "body": "Echoes from the Lake brought the story of Nyamgodho Wuod Obare to Kenya National Theatre on 15 November. The production used the nyatiti lyre, dance and acrobatics to retell the Luo folktale on stage.",
+    "sourceHeadline": "A Luo legend reborn through dance",
+    "sourceDate": "2026-11-29",
+    "publishedAt": "2026-11-30T09:48:58+03:00",
+    "paragraphs": [
+      "In the story, a fisherman’s encounter with a woman from Lake Victoria changes his fortunes. The production uses movement to show how prosperity changes his relationship with the community and the lake. Odhiambo Eugine Omondi played Nyamgodho, according to TNX Africa.",
+      "The nyatiti is an eight-string lyre associated with the Luo community. The programme places its sound alongside Ohangla rhythms, while partner acrobatics and aerial work help stage the woman’s return to the lake.",
+      "TheatreKe lists the performance in the Kenya National Theatre main auditorium. Its archive gives the production date and venue for readers following how the Luo folktale has been adapted for contemporary dance."
+    ],
+    "references": [
+      {
+        "url": "https://theatreke.com/events/echos-from-the-lake",
+        "label": "TheatreKe · production archive and stage programme"
+      },
+      {
+        "url": "https://commons.wikimedia.org/wiki/Category:Nyatiti",
+        "label": "Wikimedia Commons · the nyatiti instrument"
+      }
+    ],
+    "photo": "nyatiti-kenya",
+    "kind": "reported",
+    "categories": [
+      "creators"
+    ]
+  },
+  {
+    "id": "a718e86203b96bd82f16ecb4",
+    "country": "KE",
+    "topic": "Sport",
+    "publisher": "World Athletics",
+    "url": "https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year",
+    "headline": "Sabastian Sawe’s sub-two-hour marathon wins World Athletics award",
+    "body": "Kenya’s Sabastian Sawe won the first World Athletics Moment of the Year award in Monaco on 29 November. The award recognised his 1:59:30 London Marathon victory, the first sub-two-hour marathon in a record-eligible race.",
+    "sourceHeadline": "Brazil’s Dos Santos and USA’s Russell named World Athletes of the Year",
+    "sourceDate": "2026-11-29",
+    "publishedAt": "2026-11-30T09:46:57+03:00",
+    "paragraphs": [
+      "The London performance edged out Josh Kerr’s mile world record for the new prize. Kerr ran 3:42.66 at the London Stadium, lowering a record that had stood for 27 years. In Monaco, Olympic distance champion Mo Farah presented Sawe with the award.",
+      "Sawe was also a finalist for the men’s World Athlete of the Year award. That honour went to Brazil’s Alison dos Santos, while US hurdler Masai Russell won the women’s award. The organisers announced the awards at the same ceremony.",
+      "Kenya’s Emmanuel Kiprono finished third in the men’s Rising Star category. The Monaco result follows Sawe’s nomination earlier in November, when his London run was one of the performances shortlisted for Moment of the Year."
+    ],
+    "references": [
+      {
+        "url": "https://www.theguardian.com/sport/2026/nov/29/sabastian-sawe-london-marathon-josh-kerr-masai-russell-world-athletics-awards",
+        "label": "The Guardian · London performance and Monaco ceremony"
+      },
+      {
+        "url": "https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year",
+        "label": "World Athletics · Moment of the Year finalists"
+      }
+    ],
+    "photo": "sabastian-sawe-berlin",
+    "kind": "reported"
+  },
+  {
     "id": "684a6f87b2fd88b7894a4393",
     "country": "KE",
     "topic": "Music",

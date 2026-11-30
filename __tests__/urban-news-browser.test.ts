@@ -21,11 +21,25 @@ it.skipIf(!enabled).each([320,360,390,430,768,1440])('keeps public news states, 
  const select=page.locator('select[name="category"]').first();expect((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);await select.selectOption('screen');expect(await select.inputValue()).toBe('screen');
  if(state==='current'){
    const headlines=page.getByRole('navigation',{name:'Headlines'}).first();
-   const story=headlines.getByRole('link').last();
+   await headlines.getByRole('button',{name:'Previous headline'}).click();
+   const story=headlines.getByRole('link');
    await story.focus();
    expect(await story.getAttribute('href')).toBe('/news/fixture-4');
    expect((await story.boundingBox())!.height).toBeGreaterThanOrEqual(44);
    expect(await story.evaluate(el=>document.activeElement===el&&getComputedStyle(el).animationName==='none')).toBe(true);
+   if(width===390){
+     await page.locator('input[name="q"]').first().focus();
+     await page.mouse.move(5,5);
+     await page.emulateMedia({reducedMotion:'no-preference'});
+     await page.waitForFunction(()=>document.querySelector('li[data-headline-current] a')?.getAttribute('href')!=='/news/fixture-4');
+     const holder=headlines.getByRole('button',{name:'Hold current headline'});
+     await holder.click();
+     const fixed=await headlines.getByRole('link').getAttribute('href');
+     await page.locator('input[name="q"]').first().focus();
+     await page.mouse.move(5,5);
+     await page.waitForTimeout(1150);
+     expect(await headlines.getByRole('link').getAttribute('href')).toBe(fixed);
+   }
    await page.screenshot({path:'/tmp/urban-news-'+width+'.png',fullPage:true});expect(await page.locator('[data-news-story]').count()).toBe(10);expect(await page.locator('main video').count()).toBeGreaterThan(0);expect(await page.locator('main a[href="/author/eugine-micah"] img').count()).toBeGreaterThan(0);await page.locator('input[name="q"]').first().focus();expect(await page.locator('input[name="q"]').first().evaluate(el=>getComputedStyle(el).outlineStyle)).not.toBe('none');}
  else{expect(await page.locator('[data-news-story]').count()).toBe(0);expect(await page.getByRole('status').first().textContent()).toContain(state==='outage'?'temporarily unavailable':'published yet');}
  if(width<768){expect(await page.locator('.mobile-search').getAttribute('href')).toBe('/search');expect((await page.locator('.mobile-search').boundingBox())!.height).toBeGreaterThanOrEqual(44);const dock=page.locator('[data-mobile-app-navigation]');expect(await dock.locator('a').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href')))).toEqual(['/news','/events','/','/shop','/apply']);for(const link of await dock.locator('a').all())expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);expect(await dock.evaluate(el=>getComputedStyle(el).animationName)).toBe('none');}
