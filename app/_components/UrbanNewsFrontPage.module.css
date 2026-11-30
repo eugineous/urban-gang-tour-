@@ -2,7 +2,7 @@
 .page{padding-block:clamp(1.8rem,3.6vw,3.2rem) 4rem}
 .homeDesk{padding-block:2rem 2.75rem}
 .masthead{display:flex;justify-content:space-between;align-items:end;gap:.8rem;padding-bottom:.9rem;border-bottom:1px solid var(--news-divider)}
-.masthead h1,.homeDesk .sectionBar h2{font-size:clamp(2.2rem,5.5vw,4.9rem);line-height:.97;letter-spacing:-.074em;margin:0;font-weight:800}
+.masthead h1,.homeDesk .sectionBar h2{font-size:clamp(2.2rem,5.5vw,4.9rem);line-height:.97;letter-spacing:-.055em;margin:0;font-weight:800}
 .masthead h1 span,.homeDesk .sectionBar h2 span{color:var(--news-magenta)}
 .masthead p{margin:.45rem 0 0;font-size:.87rem;color:#665a65}
 .tools{display:flex;gap:.6rem;align-items:center;flex:none}
@@ -101,3 +101,5 @@
  .moreCards .card{animation:news-card-arrive .22s ease-out both}
  @keyframes news-card-arrive{from{opacity:.67;transform:translateY(4px)}to{opacity:1;transform:none}}
 }
+
+@media(max-width:480px) { .masthead{flex-wrap:wrap;align-items:center} .masthead h1{font-size:clamp(2.15rem,10vw,2.7rem);white-space:nowrap} }

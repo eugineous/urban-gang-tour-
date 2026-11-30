@@ -6,7 +6,7 @@ export const SITE_MENU_GROUPS=[
 export const SITE_UTILITY_NAVIGATION=[['My tickets','/my-tickets']];
 /** Footer columns share the same real destinations, rather than a wrapped link wall. */
 export const FOOTER_NAVIGATION=[
- {title:'Explore',items:[['Events','/events'],['Shop','/shop'],['Our work','/portfolio'],['Clients','/clients'],['News','/blog'],['About','/about']]},
+ {title:'Explore',items:[['Events','/events'],['Shop','/shop'],['Our work','/portfolio'],['Clients','/clients'],['News','/news'],['About','/about']]},
  {title:'Help',items:[['My tickets','/my-tickets'],['Sell tickets','/organizer/login'],['Get the app','/app'],['Vendors & partners','/vendors'],['Contact','/contact-us'],['Accessibility','/accessibility']]},
 ];
 /** Nested pages retain their section context; query filters are not new sections. */

@@ -23,7 +23,7 @@ export function bumpEventPublicTruth(eventId?: string | null): void {
     revalidatePath('/');
     revalidatePath('/tour-stops');
     revalidatePath('/portfolio');
-    revalidatePath('/blog', 'layout');
+    revalidatePath('/news', 'layout');
     revalidatePath('/sitemap.xml');
     // Immediate expiry preserves publish/hide behaviour; SWR could show a
     // withdrawn event once more after an admin has removed it.

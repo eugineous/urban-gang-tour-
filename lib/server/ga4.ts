@@ -33,7 +33,7 @@ function parseRows(data: any): Row[] {
       path: String(r.dimensionValues?.[0]?.value || ''),
       views: Number(r.metricValues?.[0]?.value || 0),
     }))
-    .filter((r: Row) => r.path.startsWith('/blog/'));
+    .filter((r: Row) => (r.path.startsWith('/news/') || r.path.startsWith('/blog/')));
 }
 
 // startDate/endDate accept GA4's relative syntax ('7daysAgo', 'today', etc.)
@@ -43,7 +43,7 @@ export async function getGa4BlogViews(startDate: string, endDate: string): Promi
     dimensions: [{ name: 'pagePath' }],
     metrics: [{ name: 'screenPageViews' }],
     dimensionFilter: {
-      filter: { fieldName: 'pagePath', stringFilter: { matchType: 'BEGINS_WITH', value: '/blog/' } },
+      filter: { fieldName: 'pagePath', stringFilter: { matchType: 'PARTIAL_REGEXP', value: '^/(news|blog)/' } },
     },
     orderBys: [{ metric: { metricName: 'screenPageViews' }, desc: true }],
     limit: '50',

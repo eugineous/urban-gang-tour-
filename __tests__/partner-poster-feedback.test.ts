@@ -17,7 +17,7 @@ describe('partner poster validation and safe recovery',()=>{
  });
  it('normalizes uploaded same-site image links while retaining strict external seller checks',()=>{
   const image=' https://urbangangtour.co.ke/media/admin-events/poster.jpg ';
-  const parsed=parsePartnerDetails({...details,posters:[{url:image,caption:' Original poster '}],newsSlug:'https://www.urbangangtour.co.ke/blog/our-event?utm_source=copy'});
+  const parsed=parsePartnerDetails({...details,posters:[{url:image,caption:' Original poster '}],newsSlug:'https://www.urbangangtour.co.ke/news/our-event?utm_source=copy'});
   expect(parsed?.posters).toEqual([{url:'/media/admin-events/poster.jpg',caption:'Original poster'}]);
   expect(parsed?.newsSlug).toBe('our-event');
   expect(externalTicketUrl('https://urbangangtour.co.ke/checkout')).toBeNull();

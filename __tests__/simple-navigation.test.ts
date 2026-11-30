@@ -22,7 +22,7 @@ it('keeps a compact footer with support and seller entry without deleting canoni
  expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Explore','Help']);
  const footer=FOOTER_NAVIGATION.flatMap(group=>group.items);
  expect(footer).toHaveLength(12);
- for(const href of ['/events','/shop','/portfolio','/clients','/blog','/about','/my-tickets','/organizer/login','/contact-us','/accessibility','/app','/vendors'])expect(footer.some(([,target])=>target===href)).toBe(true);
+ for(const href of ['/events','/shop','/portfolio','/clients','/news','/about','/my-tickets','/organizer/login','/contact-us','/accessibility','/app','/vendors'])expect(footer.some(([,target])=>target===href)).toBe(true);
 });
 
 it('routes the cart symbol to the basket and preserves canonical discovery links',()=>{

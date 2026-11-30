@@ -52,8 +52,8 @@ function partnerObject(value:unknown):Record<string,unknown>|null {
 }
 function normalizedNewsSlug(value:string):string {
   const text=value.trim();
-  if(/^\/blog\/[a-z0-9-]{1,100}\/?$/.test(text))return text.split('/')[2];
-  try{const url=new URL(text);if(url.protocol==='https:'&&!url.username&&!url.password&&(!url.port||url.port==='443')&&['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname.toLowerCase())&&/^\/blog\/[a-z0-9-]{1,100}\/?$/.test(url.pathname))return url.pathname.split('/')[2]}catch{}
+  if(/^\/(?:news|blog)\/[a-z0-9-]{1,100}\/?$/.test(text))return text.split('/')[2];
+  try{const url=new URL(text);if(url.protocol==='https:'&&!url.username&&!url.password&&(!url.port||url.port==='443')&&['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname.toLowerCase())&&/^\/(?:news|blog)\/[a-z0-9-]{1,100}\/?$/.test(url.pathname))return url.pathname.split('/')[2]}catch{}
   return text;
 }
 export type PartnerPublicationField = 'organizer'|'client'|'role'|'image'|'eventDate'|'venue'|'ticketUrl'|'details'|'posters'|'newsSlug'|'posterCaption'|'institutions'|'admission';

@@ -37,24 +37,26 @@ export default async function PublisherBriefPage({params}:Props){
  const references=[{url:brief.url,label:brief.publisher},...(brief.references??[])];
  const datedSource=/^\d{4}-\d{2}-\d{2}$/.test(brief.sourceDate);
  const paragraphs=(brief.paragraphs??[]).flatMap(block=>block.split(/\n\s*\n/)).filter(Boolean);
+ const readingMinutes=Math.max(1,Math.ceil([brief.body,...paragraphs].join(' ').split(/\s+/).length/210));
  return <article className={styles.report} lang="en-KE">
    <JsonLd data={{'@context':'https://schema.org','@type':'NewsArticle',mainEntityOfPage:SITE.domain+path,
      headline:brief.headline,description:brief.body,articleSection:brief.topic,articleBody:[brief.body,...(brief.paragraphs??[])].join(' '),
      inLanguage:'en-KE',datePublished:brief.publishedAt,dateModified:brief.publishedAt,...(photo?{image:[SITE.domain+photo.path]}:{}),
-     author:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/blog'},
-     publisher:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/blog'},
+     author:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/news'},
+     publisher:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/news'},
      citation:references.map(source=>({'@type':'CreativeWork',name:source.label,url:source.url}))}}/>
-   <Link href={'/blog?country='+brief.country} className={styles.back}>← Urban News</Link>
+   <Link href={'/news?country='+brief.country} className={styles.back}>← Urban News</Link>
    <header><p className={styles.section}>{brief.topic} · {country}{brief.kind==='feature'?' · Feature':''}</p>
      <h1>{brief.headline}</h1>
-     <p>Urban News · <time dateTime={brief.publishedAt}>{timestamp.format(new Date(brief.publishedAt))} EAT</time></p>
+     <p>Urban News · <time dateTime={brief.publishedAt}>{timestamp.format(new Date(brief.publishedAt))} EAT</time> · {readingMinutes} min read</p>
    </header>
+   <p className={styles.lede}><ArticleInline text={brief.body}/></p>
    {photo?<figure className={styles.credit}>
-     <img className={styles.cover} src={photo.path} srcSet={photo.srcSet} sizes="(max-width:760px) 94vw, 720px" width={960} height={630} alt={photo.alt}/>
+     <img className={styles.cover} src={photo.path} srcSet={photo.srcSet} sizes="(max-width:760px) 94vw, 720px" width={960} height={630} fetchPriority="high" decoding="async" alt={photo.alt}/>
      <figcaption>{photo.alt}</figcaption>
    </figure>:null}
    <div className={styles.articleCopy}>
-     <p className={styles.lede}><ArticleInline text={brief.body}/></p>
+     {!paragraphs.length&&<p className={styles.archiveNote}>This is an archived brief. Follow the source below for its original coverage.</p>}
      {paragraphs.map((paragraph,index)=><ArticleText key={index} paragraph={paragraph}/>)}
    </div>
    <ShareBar url={SITE.domain+path} title={brief.headline}/>

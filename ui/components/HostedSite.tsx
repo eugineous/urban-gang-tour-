@@ -11,7 +11,7 @@ export default function HostedSite(props:Omit<React.ComponentProps<typeof Site>,
  const [current,setCurrent]=useState(props.homeCurrent??{events:true,products:true});
  const [newsCurrent,setNewsCurrent]=useState(props.newsCurrent!==false);
  useEffect(()=>{
-  if(props.path!=='/'&&props.path!=='/blog')return;
+  if(props.path!=='/'&&props.path!=='/news')return;
   let stopped=false,controller:AbortController|undefined;
   const home=props.path==='/';
   const resources=home?(hasHomeNews?['events','products']:['events','products','posts']):['posts'];

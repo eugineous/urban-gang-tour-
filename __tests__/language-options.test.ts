@@ -20,11 +20,11 @@ describe('browser-aware language choices',()=>{
   for(const value of [null,{},'<script>', 'constructor','a'.repeat(51)])expect(translationLanguage(value)).toBeUndefined();
  });
  it('builds only an explicit Google handoff to a canonical public path',()=>{
-  const url=new URL(googleTranslationUrl('/blog/campus-budget','ar')!);
-  expect(url.origin).toBe('https://translate.google.com');expect(url.searchParams.get('u')).toBe('https://urbangangtour.co.ke/blog/campus-budget');
+  const url=new URL(googleTranslationUrl('/news/campus-budget','ar')!);
+  expect(url.origin).toBe('https://translate.google.com');expect(url.searchParams.get('u')).toBe('https://urbangangtour.co.ke/news/campus-budget');
   expect(url.searchParams.get('tl')).toBe('ar');expect(url.searchParams.get('sl')).toBe('auto');
  });
- it.each(['/admin','/admin?tab=Content','/organizer/dashboard','/account','/book','/contact-us','/cart','/checkout','/shop','/shop/tee','/pay/success?ref=private','/tickets/private','/receipt/private','/api/orders','/blog/story?token=private','//evil.example','https://evil.example','/blog/%3Fsecret'])('never sends sensitive or arbitrary %s to a translation service',path=>{
+ it.each(['/admin','/admin?tab=Content','/organizer/dashboard','/account','/book','/contact-us','/cart','/checkout','/shop','/shop/tee','/pay/success?ref=private','/tickets/private','/receipt/private','/api/orders','/news/story?token=private','//evil.example','https://evil.example','/news/%3Fsecret'])('never sends sensitive or arbitrary %s to a translation service',path=>{
   expect(publicTranslationPath(path)).toBeUndefined();expect(googleTranslationUrl(path,'fr')).toBeUndefined();
  });
  it('renders exactly six explicit native options with English SSR and no external translation action',()=>{

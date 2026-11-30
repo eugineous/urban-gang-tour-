@@ -11,7 +11,7 @@
 - [Portfolio](https://urbangangtour.co.ke/portfolio): Examples of the team's work.
 - [Tour timeline](https://urbangangtour.co.ke/tour-stops): Completed school visits and reconnaissance visits, distinguished by status.
 - [Gallery](https://urbangangtour.co.ke/gallery): Photographs and films, organised by institution and event.
-- [News](https://urbangangtour.co.ke/blog): Published news and event coverage.
+- [News](https://urbangangtour.co.ke/news): Published news and event coverage.
 - [Clients](https://urbangangtour.co.ke/clients): Institutions and organisations represented in the work archive.
 - [Shop](https://urbangangtour.co.ke/shop): Current official merchandise and product purchase pages.
 - [FAQ](https://urbangangtour.co.ke/faq): Booking, ticket and merchandise questions.

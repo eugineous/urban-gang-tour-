@@ -15,11 +15,11 @@ export const PEOPLE = {
   ...data.people,
   '@graph': data.people['@graph'].filter(person => ['Eugine Micah', 'Lucy Ogunde'].includes(person.name)),
 };
-// Keep both the publisher identifier and URL on the live /blog route. Article
+// Keep both the publisher identifier and URL on the live /news route. Article
 // pages import this identifier too, so all newsroom markup resolves to one
 // canonical publisher instead of the retired /news URL.
-export const NEWS_PUBLISHER_ID = `${SITE.domain}/blog#publisher`;
-export const NEWSORG = { ...data.newsorg, '@id': NEWS_PUBLISHER_ID, url: `${SITE.domain}/blog` };
+export const NEWS_PUBLISHER_ID = `${SITE.domain}/news#publisher`;
+export const NEWSORG = { ...data.newsorg, '@id': NEWS_PUBLISHER_ID, url: `${SITE.domain}/news` };
 
 type NewsIndexItem = {
   slug: string;
@@ -32,7 +32,7 @@ type NewsIndexItem = {
 // Control Room-published stories avoids presenting a historical static
 // snapshot as current reporting, while still giving crawlers clear links to
 // the stories the page actually contains.
-export function newsIndexJsonLd(posts: NewsIndexItem[], url = SITE.domain+'/blog'): Record<string, unknown> {
+export function newsIndexJsonLd(posts: NewsIndexItem[], url = SITE.domain+'/news'): Record<string, unknown> {
   const articles = posts.slice(0, 50);
   return {
     '@context': 'https://schema.org',
@@ -49,7 +49,7 @@ export function newsIndexJsonLd(posts: NewsIndexItem[], url = SITE.domain+'/blog
       itemListElement: articles.map((post, index) => ({
         '@type': 'ListItem',
         position: index + 1,
-        url: SITE.domain+(post.href || '/blog/'+encodeURIComponent(post.slug)),
+        url: SITE.domain+(post.href || '/news/'+encodeURIComponent(post.slug)),
         name: post.headline,
         datePublished: post.datePublished,
       })),
@@ -205,7 +205,7 @@ export function structuredDataForPath(path: string): unknown[] {
       out.push(EVENTS); break;
     case '/the-gang':
       out.push(PEOPLE); break;
-    case '/blog':
+    case '/news':
       out.push(NEWSORG); break;
     case '/author/eugine-micah':
     case '/author/lucy-ogunde': {

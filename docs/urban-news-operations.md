@@ -113,3 +113,20 @@ An owner can select QwenCloud's Singapore `qwen3.5-flash` model before starting
 the Qwen and NVIDIA writers together. Starting the desk retains that selection.
 The two writers claim distinct private drafts under the existing budget. An
 owner-approved chart policy remains the separate automatic publishing path.
+
+## Publication and recovery
+
+The canonical edition is `/news`. Previous `/blog` page and article addresses redirect permanently and carry their query parameters forward. Existing `/news/brief` links remain valid.
+
+The scheduled source workflow reads allowlisted RSS. It can assemble music reports from exact matches in Apple Music's public catalogue. The publication gate requires a pictured report with a lead, additional factual paragraphs and a corroborating source. RSS-only leads wait for more evidence. Older brief URLs remain readable. This path uses no model tokens.
+
+The Worker mirrors the last public feed snapshots to the existing site KV on its scheduled run. If the upstream snapshot is unavailable, the site checks the mirror, then bundled public reporting. Only public newsroom feed documents enter this mirror.
+
+For private PostgreSQL recovery, put the source and an empty rehearsal database in separate libpq service profiles. Use a supported `pg_dump` and PostgreSQL restore client, and an OpenSSL certificate for the backup recipient. Keep the private key separate from the backup disk:
+
+```sh
+PGSERVICE=ugt-primary scripts/postgres-recovery.sh backup /mnt/secondary/ugt-2026-11-30.pg.cipher recipient.pem
+PGSERVICE=ugt-rehearsal scripts/postgres-recovery.sh restore /mnt/secondary/ugt-2026-11-30.pg.cipher recipient.pem identity.pem
+```
+
+Restore into a separate empty database with any required server extensions available. Compare counts for orders, payments, tickets and newsroom records before considering a controlled cutover. The command copies database objects and data. Destination roles and grants are configured separately. A rehearsal does not switch live database connections or send messages.

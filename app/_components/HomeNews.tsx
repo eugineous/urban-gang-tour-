@@ -12,7 +12,7 @@ export default async function HomeNews(){
   return <section className={`wrap ${styles.homeDesk}`} data-home-news aria-labelledby="home-news-title">
     <header className={styles.sectionBar}>
       <h2 id="home-news-title">Urban News<span>.</span></h2>
-      <Link href="/blog">All stories <span aria-hidden="true">↗</span></Link>
+      <Link href="/news">All stories <span aria-hidden="true">↗</span></Link>
     </header>
     <NewsHeadlines now={requestTime()} posts={cards}/>
     {storyCategoryLinks({q:'',category:'all',country:'',page:1})}

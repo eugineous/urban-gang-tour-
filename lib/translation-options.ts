@@ -17,13 +17,13 @@ export function preferredTranslationLanguage(languages:readonly string[],saved?:
  for(const value of languages.slice(0,20)){const code=translationLanguage(value);if(code)return code;}
  return 'en';
 }
-const publicPages=new Set(['/','/about','/experience','/portfolio','/proof','/partners','/clients','/work-with-us','/press','/blog','/gallery','/events','/reels','/international','/accessibility','/faq']);
+const publicPages=new Set(['/','/about','/experience','/portfolio','/proof','/partners','/clients','/work-with-us','/press','/news','/gallery','/events','/reels','/international','/accessibility','/faq']);
 export function publicTranslationPath(value:string):string|undefined{
  // Never propagate query strings, hashes, arbitrary origins, tokens, account,
  // commerce, booking, ticket-holder or staff URLs into an external service.
  if(value.includes('?')||value.includes('#')||value.includes('%')||value.includes('\\'))return;
  if(publicPages.has(value))return value;
- if(/^\/(?:blog|gallery|events)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)&&value.length<240)return value;
+ if(/^\/(?:news|blog|gallery|events)\/[a-z0-9]+(?:-[a-z0-9]+)*$/.test(value)&&value.length<240)return value;
  if(/^\/welcome\/(?:en|sw|fr|zh-Hans|ru|es)$/.test(value))return value;
 }
 export function googleTranslationUrl(path:string,language:string):string|undefined{

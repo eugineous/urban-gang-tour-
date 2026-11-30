@@ -81,11 +81,11 @@ export const ROUTES: RouteDef[] = [
     changefreq: 'weekly', priority: 0.7,
   },
   {
-    // /urban-news retired 2026-07-21: redirects to /blog (see next.config.mjs)
-    // now that /blog is the real, dynamic Urban News page. Kept out of ROUTES
+    // /urban-news retired 2026-07-21: redirects to /news
+    // now that /news is the real, dynamic Urban News page. Kept out of ROUTES
     // (and therefore the sitemap) since a redirecting URL shouldn't be listed
     // as its own canonical.
-    path: '/blog', page: 'news', nav: 'News',
+    path: '/news', page: 'news', nav: 'News',
     title: 'Urban News — Events, Tour Updates & Stories',
     description:
       'Read published Urban Gang Tour news, school and campus event updates, and stories from our work in Kenya.',

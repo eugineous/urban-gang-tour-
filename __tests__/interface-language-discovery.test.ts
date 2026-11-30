@@ -26,7 +26,7 @@ import {PhotoGallery} from '@/app/_components/PhotoGallery';
 import {EventCalendar} from '@/app/_components/EventCalendar';
 import {VideoCaptionTrack,VideoTranscript} from '@/ui/components/MediaCaptions';
 import ArticleText from '@/app/_components/ArticleText';
-import BlogPost from '@/app/blog/[slug]/page';
+import BlogPost from '@/app/news/[slug]/page';
 import {buildEventCalendar} from '@/lib/event-calendar';
 import EventPage from '@/app/events/[slug]/page';
 import {TourTimeline} from '@/ui/components/TourTimeline';
@@ -58,7 +58,7 @@ it('composes the original article fields, AI disclosure, illustration marker and
  for(const field of ['section','headline','description','author','imageCaption','disclosure'] as const)expect(values).toContain(authored.post[field]);
  for(const paragraph of authored.post.body)expect(values).toContainEqual(expect.objectContaining({paragraph}));
  expect(values).toContainEqual(expect.objectContaining({src:authored.post.image,alt:authored.post.imageAlt,'data-editorial-illustration':authored.post.imageIllustration}));
- expect(values).toContainEqual(expect.objectContaining({url:'https://urbangangtour.co.ke/blog/original-story',title:authored.post.headline}));
+ expect(values).toContainEqual(expect.objectContaining({url:'https://urbangangtour.co.ke/news/original-story',title:authored.post.headline}));
  expect(JSON.stringify(authored.post)).toBe(before);
 });
 it('preserves the existing ticketed detail day and original share text even when postponed',async()=>{

@@ -96,7 +96,7 @@ export async function getBlogPost(slug: string): Promise<BlogPost | undefined> {
 }
 
 export function articleJsonLd(post: BlogPost) {
-  const url = `${SITE.domain}/blog/${post.slug}`;
+  const url = `${SITE.domain}/news/${post.slug}`;
   return {
     '@context': 'https://schema.org',
     '@type': post.schemaType||'NewsArticle',
@@ -111,7 +111,7 @@ export function articleJsonLd(post: BlogPost) {
     url,
     // The current Content desk has no verified per-article author field.
     // Do not turn the founders or an article's subject into its author.
-    author: { '@type': 'Organization', name: post.author||'Urban Gang Tour Newsroom', url: `${SITE.domain}/blog` },
+    author: { '@type': 'Organization', name: post.author||'Urban Gang Tour Newsroom', url: `${SITE.domain}/news` },
     publisher: { '@id': NEWS_PUBLISHER_ID },
     ...(post.newsSources?.length?{citation:post.newsSources.map(source=>({'@type':'CreativeWork',url:source.url,name:source.title,publisher:{'@type':'Organization',name:source.publisher},...(source.publishedAt?{datePublished:source.publishedAt}:{})}))}:{}),
   };

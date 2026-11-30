@@ -10,7 +10,7 @@ describe('new public news journeys',()=>{
   expect(query).toMatchObject({category:'music',country:'KE',page:2});
   const stories=Array.from({length:30},(_,i)=>({slug:'fixture-'+i,headline:'Fictional studio report '+i,section:'music',newsCountry:i<25?'KE':'UG',datePublished:'2026-11-17T12:00:00Z'}));
   const archive=newsArchive(stories,query,options);expect(archive.matches).toHaveLength(25);expect(archive.visible).toHaveLength(12);
-  expect(newsArchiveHref(query)).toBe('/blog?q=studio&category=music&country=KE&page=2');
+  expect(newsArchiveHref(query)).toBe('/news?q=studio&category=music&country=KE&page=2');
  });
  it('keeps unknown geography in the explicitly approved Global filter',()=>{const query=newsArchiveQuery({country:'Global'},options);expect(query.country).toBe('Global');expect(newsArchive([{slug:'fixture-global',headline:'Fictional global culture report',section:'culture',newsCountry:'Global',datePublished:'2026-11-17'}],query,options).visible).toHaveLength(1);});
  it('does not apply legacy slug classifications to new news',()=>{
@@ -18,9 +18,9 @@ describe('new public news journeys',()=>{
   expect(newsArchive([{slug:'eugine-micah-profile',headline:'Fictional culture report',section:'music',datePublished:'2026-11-17'}],query,options).visible).toEqual([]);
  });
  it('puts news and events beside a central home with shop and contact',()=>{
-  const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/blog/fixture',newsMode:true}));
-  expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(m=>m[1])).toEqual(['/blog','/events','/','/shop','/apply']);
-  expect(html).toContain('href="/blog" aria-current="page"');
+  const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/news/fixture',newsMode:true}));
+  expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(m=>m[1])).toEqual(['/news','/events','/','/shop','/apply']);
+  expect(html).toContain('href="/news" aria-current="page"');
  });
 });
 

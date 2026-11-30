@@ -41,7 +41,7 @@ it('retains the crew publication gate and the own-draft restriction',async()=>{
  state.q.mockResolvedValueOnce([{published:false,submitted_by:'another@example.test',version}]);expect((await POST(request('post',{slug:'story',headline:'Changed',expectedVersion:version}))).status).toBe(403);
 });
 it('moves to recoverable storage instead of directly deleting a post',async()=>{
- state.q.mockResolvedValue([{published:true,submitted_by:'writer@example.test'}]);const response=await POST(request('deletePost',{slug:'story',expectedVersion:version}));expect(await response.json()).toMatchObject({ok:true,recoverable:true});expect(state.trash).toHaveBeenCalledWith('story','writer@example.test',true,version);expect(state.q.mock.calls.every(([sql])=>!sql.includes('DELETE FROM posts'))).toBe(true);expect(state.path).toHaveBeenCalledWith('/blog/story');
+ state.q.mockResolvedValue([{published:true,submitted_by:'writer@example.test'}]);const response=await POST(request('deletePost',{slug:'story',expectedVersion:version}));expect(await response.json()).toMatchObject({ok:true,recoverable:true});expect(state.trash).toHaveBeenCalledWith('story','writer@example.test',true,version);expect(state.q.mock.calls.every(([sql])=>!sql.includes('DELETE FROM posts'))).toBe(true);expect(state.path).toHaveBeenCalledWith('/news/story');
 });
 it.each(['post','deletePost'])('invalidates public summaries immediately after a committed %s',async kind=>{
  invalidate('blog-published-post-summaries');

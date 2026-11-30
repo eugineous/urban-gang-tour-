@@ -64,9 +64,9 @@ export function StoryMicrocards({posts}:{posts:ReadonlyArray<HubPost>}){
   &&(!post.status||post.status==='published'))).slice(0,3);
  if(!visible.length)return null;
  return <section id="stories" className={styles.section} aria-labelledby="stories-title">
-  <div className={styles.sectionHead}><div><p className={styles.eyebrow}>{t('stories.eyebrow')}</p><h2 id="stories-title">{t('stories.title')}</h2></div><a className={styles.outlineAction} href="/blog">{t('stories.all')}<ArrowUpRight size={17} aria-hidden="true"/></a></div>
+  <div className={styles.sectionHead}><div><p className={styles.eyebrow}>{t('stories.eyebrow')}</p><h2 id="stories-title">{t('stories.title')}</h2></div><a className={styles.outlineAction} href="/news">{t('stories.all')}<ArrowUpRight size={17} aria-hidden="true"/></a></div>
   <div className={styles.storyGrid}>{visible.map(post=><article className={styles.storyCard} key={post.id} data-story-card={post.id}>
-   <a href={'/blog/'+encodeURIComponent(post.id)} className={styles.storyLink}>
+   <a href={'/news/'+encodeURIComponent(post.id)} className={styles.storyLink}>
     {post.img&&<div className={styles.storyImage}><img src={post.img} alt="" loading="lazy" decoding="async"/></div>}
     <div className={styles.storyBody}><div className={styles.storyMeta}>{post.section&&<OriginalContent inline>{post.section}</OriginalContent>}{post.date&&<PublicationDate value={post.date}/>}</div><h3><OriginalContent inline>{post.headline}</OriginalContent></h3>{post.dek&&<p><OriginalContent inline>{post.dek}</OriginalContent></p>}<span className={styles.cardAction}>{t('stories.read')}<ArrowUpRight size={17} aria-hidden="true"/></span></div>
    </a>

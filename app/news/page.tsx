@@ -19,7 +19,7 @@ type Props={searchParams?:Promise<NewsArchiveParams>};
 export async function generateMetadata({searchParams}:Props={}):Promise<Metadata>{
  const newsMode=urbanNewsEnabled();
  const query=newsArchiveQuery(await searchParams,{newsMode});
- const base=await metadataForPathDynamic('/blog');
+ const base=await metadataForPathDynamic('/news');
  if(newsMode){const countryName=query.country&&query.country!=='Global'?new Intl.DisplayNames(['en'],{type:'region'}).of(query.country):query.country==='Global'?'World':'Kenya'; const title='Urban News | '+countryName+' entertainment, sport and culture',description='Read the latest entertainment, music, screen, sport and culture stories in the '+countryName+' edition of Urban News.';Object.assign(base,{title,description,openGraph:{...base.openGraph,title,description},twitter:{...base.twitter,title,description}});}
  const url=SITE.domain+newsArchiveHref(query);
  return {...base,alternates:{...base.alternates,canonical:url},openGraph:{...base.openGraph,url},...(query.q||query.category!=='all'?{robots:{index:false,follow:true}}:{})};
@@ -35,12 +35,12 @@ export default async function BlogIndex({searchParams}:Props={}){
     }
     const now=requestTime();
     const trending=rankTrending(matches,now);
-    return <><JsonLd data={[...structuredDataForPath('/blog'),newsIndexJsonLd(visible,SITE.domain+newsArchiveHref(query))]}/><UrbanNewsFrontPage stories={visible} trending={trending} query={query} now={now} pages={pageCount} xLinks={xLinks}/></>;
+    return <><JsonLd data={[...structuredDataForPath('/news'),newsIndexJsonLd(visible,SITE.domain+newsArchiveHref(query))]}/><UrbanNewsFrontPage stories={visible} trending={trending} query={query} now={now} pages={pageCount} xLinks={xLinks}/></>;
   }
   const feed=await getBlogPosts(true).then(posts=>({posts,current:true}),()=>({posts:[],current:false}));
   const posts=newestPublishedFirst(feed.posts);
   const archive=newsArchive(posts,query,{newsMode});
   if(feed.current&&query.page>archive.pageCount)notFound();
   const url=SITE.domain+newsArchiveHref(query),schema={...newsIndexJsonLd(archive.visible),'@id':url+'#collection',url};
-  return <><JsonLd data={[...structuredDataForPath('/blog'),schema]}/><HostedSite path="/blog" screens={[]} events={[]} products={[]} newsCurrent={feed.current} newsArchive={query} posts={posts.map(p=>({id:p.slug,headline:p.headline,date:p.datePublished,section:p.section,img:p.image,dek:p.description,imageAlt:p.imageAlt}))}/></>;
+  return <><JsonLd data={[...structuredDataForPath('/news'),schema]}/><HostedSite path="/news" screens={[]} events={[]} products={[]} newsCurrent={feed.current} newsArchive={query} posts={posts.map(p=>({id:p.slug,headline:p.headline,date:p.datePublished,section:p.section,img:p.image,dek:p.description,imageAlt:p.imageAlt}))}/></>;
 }

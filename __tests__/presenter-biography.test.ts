@@ -64,12 +64,12 @@ describe('structured, evidence-linked presenter biographies',()=>{
    {id:'../../admin',headline:'Eugine Micah'},
    {id:'unrelated',headline:'An event announcement',author:'Eugine Micah'},
   ],false);
-  expect(stories).toEqual([{id:'eugine-news',headline:'Hosting stories',href:'/blog/eugine-news'}]);
+  expect(stories).toEqual([{id:'eugine-news',headline:'Hosting stories',href:'/news/eugine-news'}]);
  });
  it('shows optional credits and related stories only when supported by the supplied public records',()=>{
   const html=renderToStaticMarkup(createElement(PresenterProfile,{events:[event],posts:[{id:'lucy-story',headline:'Lucy Ogunde at the event'}],lucy:true,initialNow:now}));
   expect(html).toContain('href="#event-credits"');expect(html).toContain('href="/events/credited-event"');
-  expect(html).toContain('href="#related-stories"');expect(html).toContain('href="/blog/lucy-story"');
+  expect(html).toContain('href="#related-stories"');expect(html).toContain('href="/news/lucy-story"');
   const empty=renderToStaticMarkup(createElement(PresenterProfile,{initialNow:now}));
   expect(empty).not.toContain('id="event-credits"');expect(empty).not.toContain('id="related-stories"');
  });

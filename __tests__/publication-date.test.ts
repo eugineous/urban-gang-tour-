@@ -21,7 +21,7 @@ describe('public publication dates',()=>{
     expect(renderToStaticMarkup(createElement(PublicationDate,{value:'2026-10-23T04:04:00.000Z'}))).toBe('<time dateTime="2026-10-23T04:04:00.000Z">23 Oct 2026</time>');
     expect(renderToStaticMarkup(createElement(PublicationDate,{value:'invalid'}))).toBe('<span>Date unavailable</span>');
   });
-  it.each(['/','/blog','/blog/real-story'])('uses the same readable date without altering authored copy on %s',path=>{
+  it.each(['/','/news','/news/real-story'])('uses the same readable date without altering authored copy on %s',path=>{
     const source='2026-10-23T04:04:00.000Z';
     const html=renderToStaticMarkup(createElement(Site,{path,query:{},screens:[],products:[],events:[],posts:[{id:'real-story',headline:'Original title',dek:'Original introduction',body:'Original article body.',section:'Updates',date:source,img:'/owned-photo.jpg'}],initialNow:Date.parse(source)}));
     expect(html).toContain('<time dateTime="'+source+'">23 Oct 2026</time>');

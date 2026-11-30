@@ -1,9 +1,9 @@
 import Link from 'next/link';
-import {briefPhoto,getPublisherBriefs,publisherBriefHref} from '@/lib/server/urban-news-briefs';
+import {briefPhoto,isFullNewsReport,getPublisherBriefs,publisherBriefHref} from '@/lib/server/urban-news-briefs';
 import styles from './UrbanMusicChart.module.css';
 
 export default async function PublisherHeadlines({country}:{country?:string}) {
-  const stories=(await getPublisherBriefs(country)).filter(story=>briefPhoto(story));
+  const stories=(await getPublisherBriefs(country)).filter(isFullNewsReport);
   if(!stories.length)return null;
   const date=new Intl.DateTimeFormat('en-KE',{month:'short',day:'numeric',timeZone:'Africa/Nairobi'});
   return <section className={styles.chart} aria-label="From the entertainment press">

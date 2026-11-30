@@ -61,7 +61,7 @@ describe('body-free public story reads',()=>{
   expect(query().slice(0,query().indexOf('FROM posts'))).not.toMatch(/\bbody\b/);
  });
 
- it.each(['/blog','/author/lucy-ogunde'])('keeps every public card on %s without fetching manuscripts',async pathName=>{
+ it.each(['/news','/author/lucy-ogunde'])('keeps every public card on %s without fetching manuscripts',async pathName=>{
   state.q.mockResolvedValue([row('older','2026-10-28T03:00:00Z'),row('newer')]);
   const page=await RenderedPage({pathName});
   expect(page.props.posts.map((post:{id:string})=>post.id)).toEqual(['newer','older']);

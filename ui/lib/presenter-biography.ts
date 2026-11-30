@@ -46,5 +46,5 @@ export function presenterRelatedStories(posts:PresenterStory[],lucy:boolean){
    [text(post.headline),text(post.dek),text(post.description)].join(' '),lucy,
   );
  }).sort((a,b)=>dateValue(b.date||b.datePublished)-dateValue(a.date||a.datePublished)||text(a.headline).localeCompare(text(b.headline)))
- .slice(0,4).map(post=>({id:slug(post.id||post.slug),headline:text(post.headline),href:'/blog/'+slug(post.id||post.slug)}));
+ .slice(0,4).map(post=>({id:slug(post.id||post.slug),headline:text(post.headline),href:'/news/'+slug(post.id||post.slug)}));
 }

@@ -38,7 +38,7 @@ export function contentAutomationReady(): boolean {
 // never changes publication state, creates content, or accepts browser input.
 export async function announcePublishedArticle(post: ScheduledPost): Promise<{ posted: boolean; result: string }> {
   if (!contentAutomationEnabled()) return { posted: false, result: 'automation_disabled' };
-  const url = `${SITE.domain}/blog/${post.slug}`;
+  const url = `${SITE.domain}/news/${post.slug}`;
   const summary = [post.headline, post.dek].filter(Boolean).join('\n\n');
   const targets = automatedTargets();
   const results: string[] = [];
