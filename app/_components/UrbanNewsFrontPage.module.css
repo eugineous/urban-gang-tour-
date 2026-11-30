@@ -103,3 +103,13 @@
 }
 
 @media(max-width:480px) { .masthead{flex-wrap:wrap;align-items:center} .masthead h1{font-size:clamp(2.15rem,10vw,2.7rem);white-space:nowrap} }
+
+
+.featureGrid[data-supporting] .leadImage {aspect-ratio:16/9}
+.leadCopy {background:linear-gradient(155deg,#fbeaf4 10%,#fff 92%)}
+.leadCopy h3 {text-wrap:balance}
+.supporting .card {border-bottom:1px solid var(--news-divider);padding-block-end:.65rem}
+.supporting .card:last-child {border-bottom:0}
+.supporting .excerpt {grid-column:2;margin:.28rem 0 0;-webkit-line-clamp:2}
+.supporting .card a {grid-template-rows:auto auto 1fr}
+.supporting .cardImage {grid-row:1/4}

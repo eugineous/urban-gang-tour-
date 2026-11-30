@@ -2,6 +2,7 @@
 
 import {useEffect, useId, useRef, useState, useTransition} from 'react';
 import {useRouter} from 'next/navigation';
+import {CaretLeft, CaretRight, PushPin} from '@phosphor-icons/react';
 import {defineCatalogue} from '@/lib/i18n/messages';
 import {newestPublishedFirst} from '@/lib/shared/newsroom-chronology';
 import {publicationDate} from '@/lib/shared/publication-date';
@@ -47,11 +48,12 @@ export function watchNewsRefresh(refresh: () => void) {
 
 export default function NewsHeadlines({posts, now, alerts=false}: {posts: (NewsCard & {href?:string})[]; now?: number;alerts?:boolean}) {
   const router = useRouter();
-  const strip = useRef<HTMLUListElement>(null);
+  const strip = useRef<HTMLElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const [active, setActive] = useState(0);
-  const [refreshing, startRefresh] = useTransition();
+  const [held, setHeld] = useState(false);
+  const [, startRefresh] = useTransition();
   const refreshDue = useRef(false);
   const heading = useId(), dialogTitle=useId();
   const t = useMessages(labels);
@@ -85,12 +87,25 @@ export default function NewsHeadlines({posts, now, alerts=false}: {posts: (NewsC
     };
   }, [router, startRefresh]);
 
-  function goTo(index: number) {
+  const count=headlines.length;
+  useEffect(() => {
     const rail=strip.current;
-    if (!rail || index < 0 || index >= headlines.length) return;
-    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    rail.scrollTo({left:index*rail.clientWidth,behavior:reduced?'instant':'smooth'});
+    if (!rail || count < 2 || held) return;
+    const motion=window.matchMedia('(prefers-reduced-motion: reduce)');
+    let inView=true;
+    const observer=new IntersectionObserver(([entry])=>{inView=entry.isIntersecting});
+    observer.observe(rail);
+    const timer=window.setInterval(()=>{
+      if (motion.matches || !inView || document.hidden || rail.matches(':focus-within') ||
+          (window.matchMedia('(hover:hover)').matches && rail.matches(':hover')) || dialog.current?.open) return;
+      setActive(index=>(index+1)%count);
+    },1000);
+    return ()=>{window.clearInterval(timer);observer.disconnect()};
+  },[count,held]);
+  function goTo(offset:number){
+    setActive(index=>(Math.min(index,count-1)+offset+count)%count);
   }
+
   useEffect(()=>{
     if(!alerts||!breakingId)return;
     const timer=window.setTimeout(()=>{
@@ -105,25 +120,22 @@ export default function NewsHeadlines({posts, now, alerts=false}: {posts: (NewsC
   },[alerts,breakingId]);
   if (!sorted.length) return null;
 
-  return <nav className={styles.headlines} data-breaking={!!news||undefined} aria-labelledby={heading}>
+  return <nav ref={strip} className={styles.headlines} data-breaking={!!news||undefined} aria-labelledby={heading}>
     <div className={styles.headlineHeader}>
       <h2 id={heading}>{t(news?'breaking':'headlines')}</h2>
-      <div className={styles.headlineControls}>
-        {news&&alerts&&<button type="button" ref={trigger} onClick={()=>dialog.current?.showModal()}>Alert</button>}
-        <button type="button" aria-label="Refresh headlines" title="Refresh headlines" disabled={refreshing}
-          onClick={() => {refreshDue.current = false; startRefresh(() => router.refresh());}}>↻</button>
-      </div>
+      {news&&alerts&&<button type="button" ref={trigger} onClick={()=>dialog.current?.showModal()}>Alert</button>}
+      {count>1&&<div className={styles.headlinePosition} aria-hidden="true">
+        {headlines.map((post,index)=><span data-current={index===current||undefined} key={post.slug}/>)}
+      </div>}
     </div>
     <div className={styles.headlineBody}>
-      <ul ref={strip} onScroll={event=>{
-        const rail=event.currentTarget;
-        if(rail.clientWidth) setActive(Math.round(rail.scrollLeft/rail.clientWidth));
-      }}>{headlines.map(post=><li key={post.slug}>
-        <DocumentLink href={href(post)} lang="en-KE">{post.headline.replace(/^breaking(?: news)?\s*:\s*/i,'')}</DocumentLink>
+      <ul>{headlines.map((post,index)=><li key={post.slug} data-headline-current={index===current?'true':undefined} aria-hidden={index!==current||undefined}>
+        <DocumentLink href={href(post)} lang="en-KE" tabIndex={index===current?undefined:-1}>{post.headline.replace(/^breaking(?: news)?\s*:\s*/i,'')}</DocumentLink>
       </li>)}</ul>
-      {headlines.length>1&&<div className={styles.headlineControls}>
-        <button type="button" aria-label="Previous headline" disabled={current<=0} onClick={()=>goTo(current-1)}>‹</button>
-        <button type="button" aria-label="Next headline" disabled={current>=headlines.length-1} onClick={()=>goTo(current+1)}>›</button>
+      {count>1&&<div className={styles.headlineControls}>
+        <button type="button" aria-label="Previous headline" onClick={()=>goTo(-1)}><CaretLeft size={18}/></button>
+        <button type="button" aria-label="Next headline" onClick={()=>goTo(1)}><CaretRight size={18}/></button>
+        <button type="button" aria-label="Hold current headline" aria-pressed={held} className={styles.holdHeadline} onClick={()=>setHeld(value=>!value)}><PushPin size={17} weight={held?'fill':'regular'}/></button>
       </div>}
     </div>
     {news&&alerts&&<dialog ref={dialog} className={styles.newsAlert} aria-labelledby={dialogTitle} onClose={()=>trigger.current?.focus()}>

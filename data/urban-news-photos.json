@@ -295,5 +295,16 @@
     "source": "https://commons.wikimedia.org/wiki/File:Majina_ya_Khanga(Lesso).jpg",
     "width": 960,
     "smallWidth": 480
+  },
+  "nyatiti-kenya": {
+    "path": "/news/photos/nyatiti-kenya-960.webp",
+    "small": "/news/photos/nyatiti-kenya-480.webp",
+    "alt": "A Kenyan nyatiti lyre in a Wikimedia file photograph",
+    "credit": "Pslarson2",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "licenseLabel": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Nyatiti.jpg",
+    "width": 960,
+    "smallWidth": 480
   }
 }

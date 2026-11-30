@@ -108,3 +108,18 @@ it('accepts an explicitly public-domain photo only on its own publisher media re
  expect(rows[0].artwork?.url).toBe(url+'/original.jpg');
  expect(rows[1].artwork).toBeUndefined();
 });
+
+
+it('reserves early places for Kenya sport and culture and excludes commercial or unsupported topics',async()=>{
+ const common='https://www.standardmedia.co.ke/sports/article/';
+ vi.stubGlobal('fetch',async(url:string)=>{
+   if(url.includes('/rss/sports'))return rss(item('Kenya wins athletics relay at regional final',common+'relay'));
+   if(url.includes('/rss/entertainment'))return rss(
+     item('Nairobi museum opens sculpture exhibition','https://www.tnx.africa/sculpture')+
+     item('Singer releases an album','https://www.tnx.africa/album')+
+     item('Nutrition tips for Tuesday','https://www.tnx.africa/nutrition'));
+   return Response.json(chart('KE'));
+ });
+ const rows=await discoverMarketSources('KE',3);
+ expect(rows.map(row=>row.url)).toEqual(['https://www.tnx.africa/sculpture','https://www.tnx.africa/album',common+'relay']);
+});

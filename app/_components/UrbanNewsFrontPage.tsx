@@ -43,7 +43,7 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
         </NewsDisclosure>
       </div>
     </header>
-    <NewsHeadlines posts={stories} now={now} alerts/>
+    <NewsHeadlines posts={top.length?top:stories} now={now} alerts/>
     {storyCategoryLinks({...query,country:market})}
     {lead&&<section className={styles.topStories} aria-labelledby="top-stories-heading">
       <header className={styles.sectionBar}><h2 id="top-stories-heading">Top Stories</h2>
@@ -56,7 +56,7 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
             <div className={styles.leadCopy}><StoryCredit story={lead}/><h3>{lead.headline}</h3><p>{lead.summary}</p><span>Read story <Icons.ArrowUpRight size={17} aria-hidden="true"/></span></div>
           </Link>
         </article>
-        {supporting.length>0&&<div className={styles.supporting}>{supporting.map(story=><StoryTile key={story.href} story={story}/>)}</div>}
+        {supporting.length>0&&<div className={styles.supporting}>{supporting.map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>}
       </div>
     </section>}
     <div className={styles.layout}>

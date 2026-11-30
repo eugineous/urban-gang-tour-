@@ -376,6 +376,7 @@ export default function AdminApp({
   const [authed, setAuthed] = useState<boolean | null>(null);
   const [code, setCode] = useState("");
   const [err, setErr] = useState("");
+  const [directoryUnavailable, setDirectoryUnavailable] = useState(false);
   const [tab, setTabState] = useState<Tab>("Dashboard");
   const currentTab=useRef<Tab>(tab);
   useEffect(()=>{currentTab.current=tab;},[tab]);
@@ -552,7 +553,9 @@ export default function AdminApp({
           ? "That password is not correct."
           : data.error === "admin_not_configured"
             ? "Control Room login has not been configured yet."
-            : "Login failed: " + (data.error || status),
+            : data.error === "sessions_unavailable"
+              ? "The Control Room could not start a session. If you own the site, enter your emergency access code."
+              : "Sign-in is temporarily unavailable. Try again shortly.",
       );
   };
 
@@ -581,13 +584,22 @@ export default function AdminApp({
               body: JSON.stringify({ credential: resp.credential }),
             });
             if (status === 200) {
+              setDirectoryUnavailable(false);
               await probeSession();
-            } else
-              setErr(
-                data.error === "not_authorised"
-                  ? `${data.email || "This Google account"} is not authorised for the Control Room. Use your access code, or ask the owner to add this Google account.`
-                  : "Google sign-in failed: " + (data.error || status),
-              );
+              return;
+            }
+            const directoryDown = data.error === "accounts_unavailable" || data.error === "sessions_unavailable";
+            setDirectoryUnavailable(directoryDown);
+            if (directoryDown) {
+              setErr("The staff directory is temporarily unavailable. The site owner can sign in with the emergency access code below. Staff can retry Google sign-in when the directory is back.");
+              document.getElementById("control-room-password")?.focus();
+            } else if (data.error === "not_authorised") {
+              setErr("This Google account is not authorised for the Control Room. Ask the owner to check your staff access.");
+            } else if (status === 429) {
+              setErr("Too many sign-in attempts. Wait a minute and try again.");
+            } else {
+              setErr("Google sign-in could not be completed. Try again shortly.");
+            }
           },
         });
         g.renderButton(holder, {
@@ -686,22 +698,23 @@ export default function AdminApp({
               fontSize: 12,
             }}
           >
-            <span style={{ flex: 1, borderTop: "1px solid #ddd" }} /> or use
-            your password{" "}
+            <span style={{ flex: 1, borderTop: "1px solid #ddd" }} />
+            {directoryUnavailable ? "Owner recovery" : "or use your password"}
             <span style={{ flex: 1, borderTop: "1px solid #ddd" }} />
           </div>
           <input
+            id="control-room-password"
             style={inp}
             type="password"
             autoComplete="current-password"
             aria-label="Control Room password"
-            placeholder="Control Room password"
+            placeholder={directoryUnavailable ? "Owner emergency access code" : "Control Room password"}
             value={code}
             onChange={(e) => setCode(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && login()}
           />
           {err && (
-            <div style={{ color: "#c00", fontSize: 13, marginTop: 8 }}>
+            <div role="alert" style={{ color: "#9b003d", fontSize: 13, marginTop: 8 }}>
               {err}
             </div>
           )}

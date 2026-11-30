@@ -1,3 +1,4 @@
+import {deskForNewsLead} from '@/lib/shared/urban-news-intake';
 import {createHash,randomUUID} from 'node:crypto';
 import {NEWS_MARKETS} from '@/lib/shared/news-preferences';
 import {marketChartUrl,fetchAutomaticChartRows} from './urban-news-market-sources';
@@ -76,7 +77,7 @@ function discovered(value:DiscoveredNews):DiscoveredNews{
  if(!value||typeof value!=='object'||Object.keys(value).some(key=>!['url','title','publisher','country','language','observedAt','publishedAt','provider'].includes(key))||value.publishedAt!==undefined&&(typeof value.publishedAt!=='string'||!isNewsInstant(value.publishedAt)||Date.parse(value.publishedAt)>Date.now()+60000)||typeof value.title!=='string'||!value.title.trim()||value.title.length>500||typeof value.publisher!=='string'||!value.publisher.trim()||value.publisher.length>300||typeof value.country!=='string'||value.country.length>80||typeof value.language!=='string'||value.language.length>30||typeof value.observedAt!=='string'||!Number.isFinite(Date.parse(value.observedAt))||Date.parse(value.observedAt)>Date.now()+60000||!['gdelt','manual','apple_chart','market_chart','publisher_feed'].includes(value.provider))throw Error('invalid_news_candidate');
  return {...value,url:canonicalNewsUrl(value.url)};
 }
-function initialDraft(source:DiscoveredNews):UrbanNewsDraft{return {headline:source.title,dek:'',body:[],category:'celebrity',country:NEWS_MARKETS.find(m=>m.code===source.country||m.name===source.country)?.code??(/^[A-Z]{2}$/.test(source.country)?source.country:'Global'),verification:'developing',subjectKind:'unknown',risk:'unknown',evidence:[{id:'discovery',url:source.url,publisher:source.publisher,title:source.title,observedAt:source.observedAt,publishedAt:source.publishedAt??null,excerpt:'',rights:'unknown',role:'report',independenceKey:new URL(source.url).hostname,checked:false}],claims:[],image:'',imageAlt:'',imageRights:'none',author:'Urban News',disclosure:''}}
+function initialDraft(source:DiscoveredNews):UrbanNewsDraft{return {headline:source.title,dek:'',body:[],category:deskForNewsLead(source)??'celebrity',country:NEWS_MARKETS.find(m=>m.code===source.country||m.name===source.country)?.code??(/^[A-Z]{2}$/.test(source.country)?source.country:'Global'),verification:'developing',subjectKind:'unknown',risk:'unknown',evidence:[{id:'discovery',url:source.url,publisher:source.publisher,title:source.title,observedAt:source.observedAt,publishedAt:source.publishedAt??null,excerpt:'',rights:'unknown',role:'report',independenceKey:new URL(source.url).hostname,checked:false}],claims:[],image:'',imageAlt:'',imageRights:'none',author:'Urban News',disclosure:''}}
 
 function discoveryDraft(source:DiscoveredNews):UrbanNewsDraft{
  const draft=initialDraft(source);

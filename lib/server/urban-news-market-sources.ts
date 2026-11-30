@@ -1,3 +1,5 @@
+import {deskForNewsLead} from '@/lib/shared/urban-news-intake';
+import {blockedNewsMaterial} from '@/lib/shared/urban-news-editing';
 import type {DiscoveredNews} from '@/lib/shared/urban-news';
 import bundledFeeds from '../../data/urban-news-feeds.json';
 import kenyaSnapshot from '../../data/urban-news-kenya-chart.json';
@@ -22,6 +24,7 @@ const publishers:Record<string,Publisher> = {
   RW:{url:'https://www.ktpress.rw/feed/',name:'KT Press',mixed:true},
 };
 // GDELT DOC uses FIPS country codes for publisher geography.
+const kenyaSports:Publisher={url:'https://www.standardmedia.co.ke/rss/sports.php',name:'The Standard Sport'};
 const gdeltMarkets:Record<string,[string,string]> = {
   KE:['KE','Kenya'], UG:['UG','Uganda'], TZ:['TZ','Tanzania'], SO:['SO','Somalia'],
   GB:['UK','United Kingdom'], US:['US','United States'], SE:['SW','Sweden'], NL:['NL','Netherlands'],
@@ -41,7 +44,7 @@ function attribution(value:unknown) {
 }
 
 export function eligibleGlobalNewsLead(lead:DiscoveredNews):boolean {
-  return typeof lead.title==='string'&&entertainment.test(lead.title)&&!sensitive.test(lead.title)&&fresh(Date.parse(lead.observedAt),72*hour);
+  return typeof lead.title==='string'&&(!!deskForNewsLead(lead)||entertainment.test(lead.title))&&!sensitive.test(lead.title)&&!blockedNewsMaterial(lead.title,lead.url)&&fresh(Date.parse(lead.observedAt),72*hour);
 }
 
 export function marketChartUrl(country:string):string {
@@ -178,7 +181,8 @@ function rssRows(xml:string,source:Publisher,country:string,includeArtwork=false
           const {title,link,pubDate}=fields;
           const url=attribution(link?.trim());
           const headline=title?.trim().replace(/\s+/g,' ');
-          if(clean(headline,300)&&!sensitive.test(headline)&&(!source.mixed||entertainment.test(headline))&&url&&hosts.includes(url.hostname)&&fresh(Date.parse(pubDate),7*24*hour)){
+          if(clean(headline,300)&&!sensitive.test(headline)&&!blockedNewsMaterial(headline,url?.href)&&
+              (!(source.mixed||source.name==='The Standard Entertainment')||deskForNewsLead({title:headline,publisher:source.name})||entertainment.test(headline))&&url&&hosts.includes(url.hostname)&&fresh(Date.parse(pubDate),7*24*hour)){
             rows.push({...(artwork?{artwork}:{}),url:url.href,title:headline,publishedAt:new Date(pubDate).toISOString(),publisher:source.name,country,language:source.language??'English',observedAt:new Date().toISOString(),provider:'publisher_feed'});
           }
           fields={};artwork=undefined;
@@ -237,11 +241,11 @@ async function gdeltRows(country:string):Promise<DiscoveredNews[]> {
   const market=gdeltMarkets[country];
   if(!market)return [];
   const url=new URL('https://api.gdeltproject.org/api/v2/doc/doc');
-  url.search=new URLSearchParams({query:'(music OR cinema OR concert OR film OR fashion OR entertainment) sourcecountry:'+market[0]+' -politics -election -crime',mode:'artlist',format:'json',maxrecords:'25',sort:'datedesc',timespan:'3d'}).toString();
+  url.search=new URLSearchParams({query:'(music OR cinema OR concert OR fashion OR athletics OR rugby OR football OR festival OR exhibition) sourcecountry:'+market[0]+' -politics -election -crime',mode:'artlist',format:'json',maxrecords:'25',sort:'datedesc',timespan:'3d'}).toString();
   const payload:unknown=JSON.parse(await readFeed(url.href,'json'));
   if(!object(payload)||!Array.isArray(payload.articles))return [];
   return payload.articles.slice(0,25).flatMap((row):DiscoveredNews[]=>{
-    if(!object(row)||row.sourcecountry!==market[1]||!clean(row.title,300)||!entertainment.test(row.title)||sensitive.test(row.title))return [];
+    if(!object(row)||row.sourcecountry!==market[1]||!clean(row.title,300)||(!entertainment.test(row.title)&&!deskForNewsLead({title:row.title,publisher:''}))||sensitive.test(row.title)||blockedNewsMaterial(row.title))return [];
     const link=attribution(row.url);
     const parts=typeof row.seendate==='string'&&/^(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)(\d\d)Z$/.exec(row.seendate);
     if(!parts||!link)return [];
@@ -277,13 +281,26 @@ export async function discoverMarketSources(country:string,target:number):Promis
     readFeed(marketChartUrl(market),'json').then(body=>chartRows(JSON.parse(body),market)).catch(()=>[]),
   ]);
   const chartCandidates=market==='KE'&&!chart.length?chartRows(kenyaSnapshot,market):chart;
-  // Give small batches both a local headline and a verifiable ranking when available.
-  const preferred=global?[chartCandidates.slice(0,1),rss.slice(0,1)]:[rss.slice(0,1),chartCandidates.slice(0,1)];
-  const rows=unique([...preferred,rss,chartCandidates],limit);
+  const sports=market==='KE'&&limit>=3
+    ? await readFeed(kenyaSports.url,'xml').then(xml=>rssRows(xml,kenyaSports,'KE')).catch(()=>[]) : [];
+  const classified=unique([rss,sports],60);
+  const byFreshness=(first:DiscoveredNews,second:DiscoveredNews)=>
+    Date.parse(second.publishedAt??second.observedAt)-Date.parse(first.publishedAt??first.observedAt);
+  classified.sort(byFreshness);
+  const desks=new Set<string>();
+  const diverse=classified.filter(row=>{
+    const desk=deskForNewsLead(row);
+    if(!desk||desks.has(desk))return false;
+    desks.add(desk);
+    return true;
+  });
+  const preferred=global?[chartCandidates.slice(0,1),diverse]:[diverse,chartCandidates.slice(0,1)];
+  const rows=unique([...preferred,classified,chartCandidates],limit);
+  const budgetForExtra=sports.length===0&&market!=='KE';
   const [videos,reports]=await Promise.all([
     global||market==='US'?publicMusicVideoLeads().catch(()=>[]):market==='SO'&&rows.length<limit?
       readFeed('https://feeds.bbci.co.uk/somali/rss.xml','xml').then(xml=>rssRows(xml,{name:'BBC Somali',url:'https://feeds.bbci.co.uk/somali/rss.xml',hosts:['www.bbc.com','www.bbc.co.uk'],language:'Somali',mixed:true},'SO')).catch(()=>[]):
-      limit>=3&&market!=='SO'?musicVideoRows(market).catch(()=>[]):[],
+      limit>=3&&budgetForExtra&&market!=='SO'?musicVideoRows(market).catch(()=>[]):[],
     rows.length<limit?gdeltRows(feedCountry).catch(()=>[]):[],
   ]);
   return unique([...preferred,videos.slice(0,1),rows,reports,videos],limit);
