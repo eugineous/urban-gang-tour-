@@ -39,6 +39,7 @@ it.skipIf(!enabled).each([320,360,390,430,768,1440])('keeps public news states, 
      await page.mouse.move(5,5);
      await page.waitForTimeout(1150);
      expect(await headlines.getByRole('link').getAttribute('href')).toBe(fixed);
+     await page.emulateMedia({reducedMotion:'reduce'});
    }
    await page.screenshot({path:'/tmp/urban-news-'+width+'.png',fullPage:true});expect(await page.locator('[data-news-story]').count()).toBe(10);expect(await page.locator('main video').count()).toBeGreaterThan(0);expect(await page.locator('main a[href="/author/eugine-micah"] img').count()).toBeGreaterThan(0);await page.locator('input[name="q"]').first().focus();expect(await page.locator('input[name="q"]').first().evaluate(el=>getComputedStyle(el).outlineStyle)).not.toBe('none');}
  else{expect(await page.locator('[data-news-story]').count()).toBe(0);expect(await page.getByRole('status').first().textContent()).toContain(state==='outage'?'temporarily unavailable':'published yet');}
