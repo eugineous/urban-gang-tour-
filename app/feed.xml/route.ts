@@ -3,6 +3,7 @@ import {getPublicNewsList} from '@/app/_lib/public-news-list';
 import { SITE } from '@/lib/site';
 import {publicationInstant} from '@/lib/editorial-time';
 import {publicImageUrl} from '@/lib/public-image-url';
+import {blockedNewsMaterial,cleanNewsText} from '@/lib/shared/urban-news-editing';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,7 +13,8 @@ export const dynamic = 'force-dynamic';
 // rel="alternate" link every page now carries (see app/_lib/seo.ts).
 export async function GET() {
   const newsMode=await urbanNewsEnabled();
-  const posts = (await getPublicNewsList()).slice(0, 50);
+  // Readers of the feed get the same clean words as the site: no entities, HTML or markdown marks.
+  const posts = (await getPublicNewsList()).filter(p=>!blockedNewsMaterial(p.headline,p.description)).slice(0, 50);
 
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -20,12 +22,12 @@ export async function GET() {
   const items = posts.map((p) => {
     const url = `${SITE.domain}${p.path}`;
     return `    <item>
-      <title>${esc(p.headline)}</title>
+      <title>${esc(cleanNewsText(p.headline))}</title>
       <link>${url}</link>
       <guid isPermaLink="true">${url}</guid>
       <pubDate>${publicationInstant(p.datePublished).toUTCString()}</pubDate>
-      <description>${esc(p.description)}</description>
-      <category>${esc(p.section)}</category>
+      <description>${esc(cleanNewsText(p.description))}</description>
+      <category>${esc(cleanNewsText(p.section))}</category>
       ${p.image?`<media:content url="${esc(publicImageUrl(p.image))}" medium="image" />`:''}
     </item>`;
   }).join('\n');

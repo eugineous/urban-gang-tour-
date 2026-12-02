@@ -1438,3 +1438,30 @@ each, scanning at most5000rows per source. Draft/future stories, private or
 non-discoverable events, retired products and adult archive films are excluded.
 An unavailable source is distinguished from an empty result set; available groups
 remain usable. Search URLs are excluded from optional reporting and campaigns.
+
+## Release 2: news engine, editions, breaking news and push alerts (3 December 2026)
+
+### Editions
+`/news` is the Kenya edition, `/news/east-africa` covers UG, TZ, RW, BI, SS, SO and ET, and `/news/global` covers everything else. Old `/news?country=XX` links get a real HTTP 308 at the edge to the matching edition. `GET /api/site-data/news-desk` accepts `edition=east-africa|global` so later infinite-scroll pages stay in the reader's edition.
+
+### GET /api/site-data/breaking
+Roles: public (anon), read-only. Device rate limit with the network backstop. It returns `200 {id, headline, url, expiresAt}` or `200 null`, `429` when limited and `503` when the store is unavailable. `Cache-Control: public, max-age=15`. Only same-site `/news/...` URLs are ever returned. The flag lives in `settings` under `urban-news:breaking`. The news engine and the desk write it, and it expires after 4 hours by default (48 hours at most).
+
+### Push alerts: GET /api/push/config, POST /api/push/subscribe, POST /api/push/unsubscribe
+Roles: public (anon). All three are rate-limited and same-origin, and unknown fields return 400.
+- `subscribe` body: `{subscription:{endpoint,expirationTime,keys:{p256dh,auth}}, topics?:('ke'|'ea'|'global'|'events')[], replaces?}`.
+- `unsubscribe` body: `{endpoint}`.
+- Every route returns `503 push_unavailable` until `UGT_VAPID_PUBLIC_KEY`, `UGT_VAPID_PRIVATE_KEY` and a database exist.
+- No route sends. Sending happens only through the server-side `sendBreakingPush`, which is limited to 3 alerts per edition per Nairobi day and requires a host approver (Eugine Micah or Lucy Ogunde).
+- Only browser push endpoints from known vendors are stored, never contact details.
+
+### Admin: POST /api/admin/urban-news (news engine additions)
+- **`key.save`**: accepts 9 providers: gemini, openai, qwen, nvidia, anthropic, deepseek, groq, mistral and openrouter.
+  - It also accepts `'auto'`, which detects the provider from the key prefix: `sk-ant-` is Anthropic, `gsk_` is Groq, `sk-or-v1-` is OpenRouter, `nvapi-` is NVIDIA, `AIza` is Gemini, and a bare 32-character key is Mistral.
+  - An ambiguous `sk-` key returns `422 news_key_provider_unknown`, so the owner picks the provider. Admin keys and malformed keys return 400 before any network call.
+  - The response includes `check: {provider, valid, modelListed, latencyMs, code?}`. The key is never echoed back.
+- **`key.check`**: returns `{check}`.
+- **`engine.save`**: super_admin only. Body: `{settings:{enabled, factBriefs, aiDrafts, dailyStoryLimit (1-60), perRunLimit (1-4)}, expectedRevision}`.
+- **`GET ?view=engine`**: requires the content permission. Returns the engine settings and the active breaking story.
+
+`POST /api/internal/cron/urban-news` (requires the `x-ugt-cron` secret) now also reports engine counts: published, held and attempted. The engine publishes only stories with at least 2 independent outlets (3 for a death), no gambling or adult material, no sensitive subjects, a host byline, clean text and sourced claims.

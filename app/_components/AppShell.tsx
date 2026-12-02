@@ -21,8 +21,11 @@ import {installPageEntryScroll} from '@/lib/client/page-entry-scroll';
 import {EventPlacements} from '@/ui/components/EventPlacements';
 import type {OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import {readLiveCart,subscribeLiveCart} from '@/lib/client/live-cart';
+import Notifications from './Notify/Notifications';
+import AppNotices from './Notify/AppNotices';
+import PushPrompt from './PushPrompt';
 
-export function AppShell({children,events=[],initialNow=0,newsMode=false}:{children:React.ReactNode;events?:OwnedEvent[];initialNow?:number;newsMode?:boolean}){
+export function AppShell({children,events=[],initialNow=0,newsMode=false,breaking=null}:{children:React.ReactNode;events?:OwnedEvent[];initialNow?:number;newsMode?:boolean;breaking?:React.ReactNode}){
  const path=usePathname();
  const previousPath=useRef(path);
  useEffect(()=>{
@@ -30,10 +33,10 @@ export function AppShell({children,events=[],initialNow=0,newsMode=false}:{child
   // Hydration restores streamed anchors without overriding native text fragments.
   reset(previousPath.current!==path);previousPath.current=path;
  },[path]);
- return <PathShell key={path} path={path} events={events} initialNow={initialNow} newsMode={newsMode}>{children}</PathShell>;
+ return <PathShell key={path} path={path} events={events} initialNow={initialNow} newsMode={newsMode} breaking={breaking}>{children}</PathShell>;
 }
 /** A route change closes transient navigation without a cascading state effect. */
-function PathShell({children,path,events,initialNow,newsMode}:{children:React.ReactNode;path:string;events:OwnedEvent[];initialNow:number;newsMode:boolean}){
+function PathShell({children,path,events,initialNow,newsMode,breaking}:{children:React.ReactNode;path:string;events:OwnedEvent[];initialNow:number;newsMode:boolean;breaking:React.ReactNode}){
  const t=useMessages(shellMessages),discovery=useMessages(discoveryMessages);
  const navLabel=(label:string,href:string)=>{const discoveryKey=({'/watch':'watch','/for-you':'forYou','/news-preferences':'preferences','/search':'search'} as const)[href as '/watch'];if(discoveryKey)return discovery(discoveryKey);const key=navigationMessageKey(href);return key?t(key):label};
  const groupLabel=(group:string)=>{const key=navigationGroupKey(group);return key?t(key):group};
@@ -102,7 +105,7 @@ function PathShell({children,path,events,initialNow,newsMode}:{children:React.Re
   <header ref={header} className="site-header" data-news-mode={newsMode||undefined} data-public-surface="navigation" data-elevated={elevated} style={{'--nav-compact-width':navWidth?navWidth+'px':undefined} as CSSProperties}>
    <div className="header-content">
    <HomeLink className="brand" href="/" aria-label={t('brand.home')}><img src="/assets/ugt-logo.png" alt="Urban Gang Tour"/></HomeLink>
-   <nav ref={navigation} className="desktop-nav" aria-label={t('nav.main')}>{(newsMode?[['News','/news'],['Watch','/watch'],['Events','/events'],['Shop','/shop'],['About','/about'],['Book Us','/book']]:links).map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
+   <nav ref={navigation} className="desktop-nav" aria-label={t('nav.main')}>{links.map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
    <div className="header-actions">
     <a className="tickets-link" href="/my-tickets"><Ticket size={18} aria-hidden="true"/><span>{t('nav.tickets')}</span></a>
     <a className="cart-link" href="/cart" aria-label={t('nav.cartCount',{count:cartCount})} aria-current={isNavigationCurrent(path,'/cart')?'page':undefined}><ShoppingCart size={21} aria-hidden="true"/><span className="cart-count" aria-hidden="true">{cartCount}</span></a>
@@ -112,13 +115,14 @@ function PathShell({children,path,events,initialNow,newsMode}:{children:React.Re
    </div>
    </div>
   </header>
+  {breaking}
   <dialog ref={menu} id="site-menu" data-public-surface="navigation" className={`menu-panel ${open?'is-open':''}`} aria-label={t('nav.site')} onCancel={event=>{event.preventDefault();setOpen(false)}} onClose={event=>{if(!event.currentTarget.open)setOpen(false)}} onClick={event=>{
    if(event.target!==event.currentTarget)return;
    const rect=event.currentTarget.getBoundingClientRect();
    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)setOpen(false);
   }}>
    <div className="menu-dialog-heading"><strong>{t('nav.menu')}</strong><button type="button" autoFocus onClick={()=>setOpen(false)} aria-label={t('nav.close')}>{t('nav.closeVisible')}</button></div>
-   <div className="menu-groups">{(newsMode?[{title:'Urban News',items:[['News','/news'],['Watch','/watch'],['For you','/for-you'],['Reading preferences','/news-preferences'],['Search','/search']]},...menuGroups]:menuGroups).map(group=><nav key={group.title} aria-label={groupLabel(group.title)}>{group.items.map(([label,href])=><a key={href} href={href} onClick={()=>setOpen(false)} aria-current={isNavigationCurrent(path,href)?'page':undefined}><span className="menu-link-copy"><strong>{navLabel(label,href)}</strong></span><span aria-hidden="true">→</span></a>)}</nav>)}</div>
+   <div className="menu-groups">{menuGroups.map(group=><nav key={group.title} aria-label={groupLabel(group.title)}>{group.items.map(([label,href])=><a key={href} href={href} onClick={()=>setOpen(false)} aria-current={isNavigationCurrent(path,href)?'page':undefined}><span className="menu-link-copy"><strong>{navLabel(label,href)}</strong></span><span aria-hidden="true">→</span></a>)}</nav>)}</div>
    <div className="menu-bottom"><nav className="menu-account-links" aria-label={t('nav.accountHelp')}>{utilityLinks.map(([label,href])=><a key={href} href={href} onClick={()=>setOpen(false)} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav></div>
   </dialog>
   <main id="main-content" data-public-surface={path.startsWith('/organizer')?undefined:critical?'transaction':'editorial'} inert={open} className={`application-content ${/^\/(news|events)\/.+/.test(path)?'detail-offset':''}`} tabIndex={-1}>{preview&&<NewsPreviewStrip/>}<Suspense fallback={<RouteLoading/>}>{children}</Suspense></main>
@@ -128,6 +132,7 @@ function PathShell({children,path,events,initialNow,newsMode}:{children:React.Re
   {!open&&<MobileAppNavigation path={path} newsMode={newsMode}/>}
   {!critical&&path!=='/reels'&&path!=='/apply'&&path!=='/contact-us'&&!path.startsWith('/events')&&!open&&!focus&&<FloatingTalk/>}
   {(!critical||/^\/shop(?:\/|$)/.test(path))&&!open&&<BackToTop/>}
+  <Notifications/><AppNotices/><PushPrompt/>
   {path!=='/reels'&&!path.startsWith('/checkout')&&<ContactFooter path={path} onCookies={()=>dispatchEvent(new Event('ugt-open-cookie-settings'))} focusView={focus} onFocus={toggleFocus} form={!critical&&path!=='/apply'&&path!=='/contact-us'&&path!=='/offline'}/>}
  </>;
 }

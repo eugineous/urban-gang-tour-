@@ -49,12 +49,17 @@ it('#14/#32/#51 canonicals: Kenya is /news, unknown codes fall back to it, later
  const second=await meta({page:'2'});
  expect(second.title).toBe('Urban News | Kenya entertainment, sport and culture | Page 2');
  expect(second.description).toMatch(/Page 2\.$/);
- // A supported edition with no stories yet is noindex.
- expect((await meta({country:'SO'})).robots).toEqual({index:false,follow:true});
+ // /news?country=SO 308s to /news/east-africa (see r2-newsfront-editions); /news metadata stays Kenya's.
+ expect((await meta({country:'SO'})).alternates?.canonical).toBe('https://urbangangtour.co.ke/news');
 });
 
-it('#14/#32 the sitemap lists /news once and no /news?country=KE duplicate',async()=>{
+it('#14/#32 the sitemap lists /news once, the two other editions, and no redirecting ?country URLs',async()=>{
  const urls=(await sitemap()).map(page=>page.url);
- expect(urls).not.toContain(SITE.domain+'/news?country=KE');
- expect(urls).toContain(SITE.domain+'/news?country=UG');
+ expect(urls.filter(url=>url===SITE.domain+'/news')).toHaveLength(1);
+ expect(urls).toContain(SITE.domain+'/news/east-africa');
+ expect(urls).toContain(SITE.domain+'/news/global');
+ expect(urls.some(url=>url.includes('?country='))).toBe(false);
+ vi.stubEnv('URBAN_NEWS_ENABLED','false');
+ const legacy=(await sitemap()).map(page=>page.url);
+ expect(legacy).not.toContain(SITE.domain+'/news/east-africa');
 });

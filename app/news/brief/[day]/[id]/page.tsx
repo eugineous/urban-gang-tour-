@@ -10,7 +10,10 @@ import {SITE} from '@/lib/site';
 import {briefCountry,briefModifiedAt,briefPhoto,getPublisherBrief,isFullNewsReport,publisherBriefHref} from '@/lib/server/urban-news-briefs';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {newsArchiveHref} from '@/lib/shared/news-archive';
-import {newsPublisher} from '@/app/_lib/blog';
+import {editionFor} from '@/lib/shared/news-preferences';
+import {newsAuthorJsonLd,newsPublisher} from '@/app/_lib/blog';
+import {cleanNewsText,newsByline} from '@/lib/shared/urban-news-editing';
+import StoryByline from '@/app/news/_byline/StoryByline';
 import styles from '@/app/music/kenya-chart/report.module.css';
 
 type Props={params:Promise<{day:string;id:string}>};
@@ -25,10 +28,11 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
  const photo=briefPhoto(brief);
  // Next replaces (not merges) the layout's openGraph, so restate site name, locale and a fallback image.
  const images=[photo?SITE.domain+photo.path:SITE.defaultOg];
- return {title:brief.headline+' | Urban News',description:brief.body,alternates:{canonical:SITE.domain+path},
+ const headline=cleanNewsText(brief.headline),summary=cleanNewsText(brief.body);
+ return {title:headline+' | Urban News',description:summary,alternates:{canonical:SITE.domain+path},
    robots:{index:isFullNewsReport(brief),follow:true,googleBot:{'max-image-preview':'large'}},
-   openGraph:{type:'article',siteName:SITE.name,locale:'en_KE',title:brief.headline,description:brief.body,url:SITE.domain+path,images,publishedTime:brief.publishedAt,modifiedTime:briefModifiedAt(brief)},
-   twitter:{card:'summary_large_image',title:brief.headline,description:brief.body,images}};
+   openGraph:{type:'article',siteName:SITE.name,locale:'en_KE',title:headline,description:summary,url:SITE.domain+path,images,publishedTime:brief.publishedAt,modifiedTime:briefModifiedAt(brief)},
+   twitter:{card:'summary_large_image',title:headline,description:summary,images}};
 }
 
 export default async function PublisherBriefPage({params}:Props){
@@ -36,6 +40,8 @@ export default async function PublisherBriefPage({params}:Props){
  const brief=urbanNewsEnabled()?await getPublisherBrief(day,id):null;
  if(!brief)notFound();
  const country=briefCountry(brief),photo=briefPhoto(brief);
+ const headline=cleanNewsText(brief.headline),summary=cleanNewsText(brief.body),topic=cleanNewsText(brief.topic);
+ const byline=newsByline({section:brief.topic,categories:brief.categories,newsCountry:brief.country});
  const path=publisherBriefHref(brief);
  const modifiedAt=briefModifiedAt(brief),revised=modifiedAt!==brief.publishedAt;
  const references=[{url:brief.url,label:brief.publisher},...(brief.references??[])];
@@ -44,15 +50,16 @@ export default async function PublisherBriefPage({params}:Props){
  const readingMinutes=Math.max(1,Math.ceil([brief.body,...paragraphs].join(' ').split(/\s+/).length/210));
  return <article className={styles.report} lang="en-KE">
    <JsonLd data={{'@context':'https://schema.org','@type':'NewsArticle',mainEntityOfPage:SITE.domain+path,
-     headline:brief.headline,description:brief.body,articleSection:brief.topic,articleBody:[brief.body,...(brief.paragraphs??[])].join(' '),
+     headline,description:summary,articleSection:topic,articleBody:[summary,...paragraphs.map(cleanNewsText)].join(' '),
      inLanguage:'en-KE',datePublished:brief.publishedAt,dateModified:modifiedAt,...(photo?{image:[SITE.domain+photo.path]}:{}),
-     author:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/news'},
+     author:newsAuthorJsonLd({section:brief.topic,categories:brief.categories,newsCountry:brief.country}),
      publisher:newsPublisher(),
      citation:references.map(source=>({'@type':'CreativeWork',name:source.label,url:source.url}))}}/>
-   <Link href={newsArchiveHref({q:'',category:'all',page:1,country:brief.country})} className={styles.back}>← Urban News</Link>
-   <header><p className={styles.section}>{brief.topic} · {country}{brief.kind==='feature'?' · Feature':''}</p>
-     <h1>{brief.headline}</h1>
-     <p>Urban News · <time dateTime={brief.publishedAt}>{timestamp.format(new Date(brief.publishedAt))} EAT</time> · {readingMinutes} min read</p>
+   <Link href={newsArchiveHref({q:'',category:'all',page:1,edition:editionFor(brief.country)})} className={styles.back}>← Urban News</Link>
+   <header><p className={styles.section}>{topic} · {country}{brief.kind==='feature'?' · Feature':''}</p>
+     <h1>{headline}</h1>
+     <StoryByline byline={byline}/>
+     <p><time dateTime={brief.publishedAt}>{timestamp.format(new Date(brief.publishedAt))} EAT</time> · {readingMinutes} min read</p>
      {revised?<p>Updated <time dateTime={modifiedAt}>{timestamp.format(new Date(modifiedAt))} EAT</time></p>:null}
    </header>
    <p className={styles.lede}><ArticleInline text={brief.body}/></p>
@@ -64,7 +71,7 @@ export default async function PublisherBriefPage({params}:Props){
      {!isFullNewsReport(brief)&&<p className={styles.archiveNote}>From the newsroom archive.</p>}
      {paragraphs.map((paragraph,index)=><ArticleText key={index} paragraph={paragraph}/>)}
    </div>
-   <ShareBar url={SITE.domain+path} title={brief.headline}/>
+   <ShareBar url={SITE.domain+path} title={headline}/>
    <footer>
      <details className={reading.notes}><summary>Sources and credits</summary>
        <p>Source published <time dateTime={brief.sourceDate}>{datedSource?sourceDay.format(new Date(brief.sourceDate)):timestamp.format(new Date(brief.sourceDate))+' EAT'}</time>.</p>
@@ -73,6 +80,6 @@ export default async function PublisherBriefPage({params}:Props){
      </details>
      <Link href="/contact-us">Report a correction ↗</Link>
    </footer>
-   <ReadNextStories current={{href:path,headline:brief.headline,section:brief.topic,categories:brief.categories,country:brief.country}}/>
+   <ReadNextStories current={{href:path,headline,section:topic,categories:brief.categories,country:brief.country}}/>
  </article>;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import {useCallback,useEffect,useRef,useState} from 'react';
-import {newsArchiveHref,type NewsArchiveQuery} from '@/lib/shared/news-archive';
+import {newsArchiveHref,newsDeskCardsHref,type NewsArchiveQuery} from '@/lib/shared/news-archive';
 import {StoryTile,type NewsDeskCard} from './NewsDeskCard';
 import styles from './UrbanNewsFrontPage.module.css';
 
@@ -28,9 +28,7 @@ export default function NewsContinuation({query,pages,initialLinks}:{query:NewsA
     const deadline=window.setTimeout(()=>{timedOut=true;controller.abort();},10_000);
     setMessage('Loading more stories…');
     try{
-      const url=new URL(nextHref,window.location.origin);
-      url.pathname='/api/site-data/news-desk';
-      url.searchParams.set('include','cards');
+      const url=new URL(newsDeskCardsHref(query,current+1),window.location.origin);
       const response=await fetch(url,{signal:controller.signal});
       if(!response.ok)throw new Error('unavailable');
       const result=await response.json();

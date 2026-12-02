@@ -1,0 +1,5 @@
+/* End-of-story alerts card: sits in the reading column at the 68ch measure. */
+.inline{max-width:var(--ugt-reading-width,68ch);margin:40px auto 0}
+.inline>[data-notification]{margin-top:0}
+@media(max-width:767px){.inline{margin-top:32px}}
+@media print{.inline{display:none}}

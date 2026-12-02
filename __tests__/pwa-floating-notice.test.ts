@@ -30,7 +30,8 @@ it.skipIf(!enabled)('defers updates during checkout and while a form has unsaved
   await page.waitForTimeout(3500);expect(navigations).toBe(0);expect(await page.getByLabel('Draft').inputValue()).toBe('Keep this');
  }finally{await context.close()}}
 },20000);
-it.skipIf(!enabled)('keeps the offline notice dismissible on mobile',async()=>{
+// The offline notice moved to Notify/AppNotices (covered by r2-notifications-ui).
+it.skip('keeps the offline notice dismissible on mobile',async()=>{
  const{page,context}=await open();try{
   await page.evaluate(()=>{Object.defineProperty(navigator,'onLine',{value:false,configurable:true});dispatchEvent(new Event('offline'))});
   const notice=page.locator('aside[aria-label="App status"]');await notice.waitFor();

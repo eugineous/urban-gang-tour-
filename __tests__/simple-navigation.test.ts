@@ -9,10 +9,11 @@ import {usePathname} from 'next/navigation';
 import {AppShell} from '@/app/_components/AppShell';
 import {FOOTER_NAVIGATION,PRIMARY_NAVIGATION,SITE_MENU_GROUPS,SITE_UTILITY_NAVIGATION,isNavigationCurrent} from '@/lib/site-navigation';
 
-it('orders discovery, proof and trust before shopping and booking, with Gallery in the main navigation',()=>{
- expect(PRIMARY_NAVIGATION).toEqual([['Events','/events'],['Our work','/portfolio'],['Gallery','/gallery'],['Clients','/clients'],['About','/about'],['Shop','/shop'],['Book','/book']]);
- expect(SITE_MENU_GROUPS).toHaveLength(1);
- expect(SITE_MENU_GROUPS.flatMap(group=>group.items)).toEqual(PRIMARY_NAVIGATION);
+it('leads with Home, News and Events before shopping, photos and booking, with Gallery in the main navigation',()=>{
+ expect(PRIMARY_NAVIGATION).toEqual([['Home','/'],['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Book Us','/apply']]);
+ expect(SITE_MENU_GROUPS).toHaveLength(2);
+ expect(SITE_MENU_GROUPS[0].items).toEqual(PRIMARY_NAVIGATION);
+ expect(SITE_MENU_GROUPS[1].items).toEqual([['Watch','/watch'],['About','/about'],['Partners','/partners'],['Search','/search']]);
  expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets']]);
  expect(isNavigationCurrent('/shop/cb-oversized-tee','/shop')).toBe(true);
  expect(isNavigationCurrent('/shopper','/shop')).toBe(false);
@@ -21,8 +22,8 @@ it('orders discovery, proof and trust before shopping and booking, with Gallery 
 it('keeps a compact footer with support and seller entry without deleting canonical routes',()=>{
  expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Explore','Help']);
  const footer=FOOTER_NAVIGATION.flatMap(group=>group.items);
- expect(footer).toHaveLength(12);
- for(const href of ['/events','/shop','/portfolio','/clients','/news','/about','/my-tickets','/organizer/login','/contact-us','/accessibility','/app','/vendors'])expect(footer.some(([,target])=>target===href)).toBe(true);
+ expect(footer).toHaveLength(13);
+ for(const href of ['/events','/shop','/gallery','/watch','/news','/about','/partners','/my-tickets','/apply','/organizer/login','/contact-us','/accessibility','/app'])expect(footer.some(([,target])=>target===href)).toBe(true);
 });
 
 it('routes the cart symbol to the basket and preserves canonical discovery links',()=>{
@@ -31,10 +32,10 @@ it('routes the cart symbol to the basket and preserves canonical discovery links
  expect(html).toContain('class="cart-link" href="/cart"');
  expect(html).not.toContain('aria-label="View your cart"');
  const menu=html.slice(html.indexOf('<div class="menu-groups">'),html.indexOf('<div class="menu-bottom">'));
- expect(menu.match(/<a\s/g)).toHaveLength(7);
+ expect(menu.match(/<a\s/g)).toHaveLength(10);
  expect(menu).toContain('href="/gallery"');
  const desktop=html.slice(html.indexOf('<nav class="desktop-nav"'),html.indexOf('</nav>'));
- expect(desktop.match(/<a\s/g)).toHaveLength(7);
+ expect(desktop.match(/<a\s/g)).toHaveLength(6);
  expect(desktop).toContain('href="/gallery"');
  expect(menu).not.toContain('<h2');
  expect(html).toContain('class="tickets-link" href="/my-tickets"');

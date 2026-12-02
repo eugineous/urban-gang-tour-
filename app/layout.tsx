@@ -25,6 +25,7 @@ import './brand-palette.css';
 import './mobile-app.css';
 import './interaction-foundations.css';
 import { AppShell } from './_components/AppShell';
+import BreakingNews from './_components/BreakingNews';
 import { SITE } from '@/lib/site';
 import { JsonLd } from './_components/JsonLd';
 import { CookieConsent } from './_components/CookieConsent';
@@ -135,7 +136,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         {/* Site-wide structured data on every page */}
         <JsonLd data={[ORG, WEBSITE]} />
-        <AppShell initialNow={initialNow} newsMode={newsMode}>{children}</AppShell>
+        <AppShell initialNow={initialNow} newsMode={newsMode} breaking={newsMode?<BreakingNews/>:null}>{children}</AppShell>
         <InstallableApp />
         {/* error beacon: surfaces real visitor errors (iOS Safari especially,
             where we can't attach a debugger) in the server logs */}

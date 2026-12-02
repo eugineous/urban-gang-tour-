@@ -2,6 +2,7 @@ import type { MetadataRoute } from 'next';
 import publicDesignRoutes from '@/data/public-page-routes.json';
 import { ROUTES, SITE } from '@/lib/site';
 import {getPublicNewsList} from './_lib/public-news-list';
+import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import { hasDb, q } from '@/lib/server/db';
 import { PUBLIC_EVENT_STATUSES } from '@/lib/server/event-lifecycle';
 import {publicPartnerDetails} from '@/lib/partner-events';
@@ -37,8 +38,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   pages.push({url:SITE.domain+'/watch',changeFrequency:'weekly',priority:0.6});
-  // /news (from ROUTES) is the Kenya edition; listing /news?country=KE would be a duplicate URL.
-  for(const country of ['UG','TZ','SO'])pages.push({url:SITE.domain+'/news?country='+country,changeFrequency:'daily',priority:0.7});
+  // /news (from ROUTES) is the Kenya edition. Old /news?country=XX links now
+  // 308 to an edition, so only the two other edition URLs are listed, and only
+  // when Urban News is live (they 404 otherwise).
+  if(urbanNewsEnabled())for(const path of ['/news/east-africa','/news/global'])pages.push({url:SITE.domain+path,changeFrequency:'daily',priority:0.7});
   pages.push({url:SITE.domain+'/editorial-policy',changeFrequency:'monthly',priority:0.4});
 
   const posts = (await getPublicNewsList()).map((p) => ({

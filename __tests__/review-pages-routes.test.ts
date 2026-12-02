@@ -4,6 +4,7 @@ import {expect,it,vi} from 'vitest';
 vi.mock('@/lib/server/instagram-archive',()=>({readPublicInstagramArchive:async()=>null}));
 import library from '@/ui/data/media-library.json';
 import {generateMetadata} from '@/app/gallery/[slug]/page';
+import {galleryCollection} from '@/data/gallery-collections';
 
 // The real HTTP 404 for unknown /events/<slug> and /shop/<id> needs AppShell's
 // Suspense boundaries removed too; until then app/loading.tsx stays (it gives
@@ -13,7 +14,8 @@ it('does not let event metadata swallow a missing event with an empty object',()
 });
 
 it('gives gallery collections a title distinct from same-named event pages, in OG and Twitter too',async()=>{
- const collection=library.collections[0];
+ const legacy=library.collections[0];
+ const collection=galleryCollection(legacy.slug)??legacy;
  const metadata=await generateMetadata({params:Promise.resolve({slug:collection.slug})});
  const title=`${collection.title} Photos & Videos | Urban Gang Tour`;
  expect(metadata.title).toBe(title);

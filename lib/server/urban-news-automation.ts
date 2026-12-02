@@ -1,10 +1,14 @@
 import {budgetAllows,reserveNewsDraftCents} from './urban-news-budget';
-import {NEWS_DRAFT_MODELS,type NewsConfigState,type NewsDraftAuthorization,type NewsJobResult,type UrbanNewsItem} from '@/lib/shared/urban-news';
+import {type NewsConfigState,type NewsDraftAuthorization,type NewsJobResult,type UrbanNewsItem} from '@/lib/shared/urban-news';
 import {getUrbanNewsItem,saveUrbanNewsDraft,holdUrbanNews,ingestUrbanNewsCandidates,releaseApprovedUrbanNews,publishScheduledChartBrief} from './urban-news-store';
 import {chartEditionConfig,matchesNewsSelection,pausedUrbanNewsProviders,getUrbanNewsProviderStatus,getUrbanNewsConfigState,getUrbanNewsConfig,getUrbanNewsProviderKey,reserveUrbanNewsRun,readUrbanNewsRun,dispatchUrbanNewsDraftRun,dispatchUrbanNewsRun,finishUrbanNewsRun,newsRunFingerprint,safeNewsError,claimUrbanNewsLease,heartbeatUrbanNewsLease,releaseUrbanNewsLease} from './urban-news-secrets';
 import {draftFromEvidence,fetchDiscoveredNews,fetchKenyaMusicLead,hasDraftEvidence} from './urban-news-providers';
 import {chooseDiscoveryCountry,listReadyMarketDrafts} from '@/lib/server/urban-news-market-queue';
 import {discoverMarketSources,fetchKenyaChartBackup,eligibleGlobalNewsLead} from '@/lib/server/urban-news-market-sources';
+import {hasDb} from './db';
+import {runNewsEngine,type EngineRunResult} from './news-engine/run';
+import {providerEnabled} from './urban-news-budget';
+import {ENGINE_DRAFT_MODELS,type EngineProvider} from './news-engine/provider-catalog';
 export {getUrbanNewsConfigState,getUrbanNewsConfig,saveUrbanNewsConfig,getUrbanNewsProviderStatus,saveUrbanNewsBudget} from './urban-news-secrets';
 
 function identity(requestId:string,actor:string){if(typeof requestId!=='string'||!requestId.trim()||requestId.length>120||typeof actor!=='string'||!actor.trim()||actor.length>100)throw Error('invalid_news_request');return actor+'\0'+requestId}
@@ -65,15 +69,16 @@ function draftable(item:UrbanNewsItem){
 async function scheduledDrafts(snapshot:NewsConfigState,window:number):Promise<NewsJobResult|null>{
  const {config}=snapshot;
  let providers=[...new Set([config.provider,...(config.parallelProviders??[])])];
- const modelFor=(provider:typeof config.provider)=>provider===config.provider?config.model:NEWS_DRAFT_MODELS[provider][0];
+ // Parallel providers may be any of the Release 2 drafting providers, not only the original four.
+ const modelFor=(provider:typeof config.provider)=>provider===config.provider?config.model:ENGINE_DRAFT_MODELS[provider as EngineProvider]?.[0]??'';
  const parallel=providers.length>1;
  if(parallel){
   const readiness=await getUrbanNewsProviderStatus();
   if(!readiness.storageAvailable||!readiness.budget)return blocked('news_storage_unavailable');
   const budget=readiness.budget;
-  providers=providers.filter(provider=>budget.enabledProviders[provider]);
+  providers=providers.filter(provider=>providerEnabled(budget,provider));
   if(!providers.length)return blocked('news_provider_disabled');
-  providers=providers.filter(provider=>readiness.providers[provider].configured);
+  providers=providers.filter(provider=>(readiness.providers as Partial<Record<string,{configured:boolean}>>)[provider]?.configured===true&&!!modelFor(provider));
   if(!providers.length)return blocked('news_key_unavailable');
   providers=providers.filter(provider=>budgetAllows(budget.reservedCents,reserveNewsDraftCents(provider,modelFor(provider)),budget.monthlyLimitCents));
   if(!providers.length)return blocked('monthly_budget_exhausted');
@@ -113,11 +118,23 @@ export async function runUrbanNewsAutomation():Promise<NewsJobResult>{
    try{automaticPublished=await publishScheduledChartBrief(snapshot.revision,lease,window)}
    catch(error){chartFailure=failure(error)}
   }
+  // Release 2 news engine: corroborated multi-source stories all day. Its own
+  // failure never blocks chart briefs, releases or the private drafting lane.
+  let engine:EngineRunResult|{ok:false;code:string}|null=null;
+  if(hasDb()){
+   if(!await heartbeatUrbanNewsLease(lease))return blocked('news_lease_lost');
+   engine=await runNewsEngine(snapshot,lease,window,{
+    generateDraft:generateUrbanNewsDraft,
+    hasProviderKey:async provider=>!!await getUrbanNewsProviderKey(provider),
+    heartbeat:()=>heartbeatUrbanNewsLease(lease),
+   }).catch(error=>({ok:false as const,code:safeNewsError(error)}));
+  }
+  const withEngine=(result:NewsJobResult):NewsJobResult=>engine?{...result,engine} as NewsJobResult:result;
   if(config.draftingEnabled&&config.termsConfirmed){
    if(!await heartbeatUrbanNewsLease(lease))return blocked('news_lease_lost');
    const generated=await scheduledDrafts(snapshot,window);
-   if(generated)return {...(generated.ok&&chartFailure?chartFailure:generated),drafted:generated.drafted,added:discovered.added,duplicates:discovered.duplicates,released,automaticPublished};
+   if(generated)return withEngine({...(generated.ok&&chartFailure?chartFailure:generated),drafted:generated.drafted,added:discovered.added,duplicates:discovered.duplicates,released,automaticPublished});
   }
-  return {...discovered,...(chartFailure??{}),released,automaticPublished};
+  return withEngine({...discovered,...(chartFailure??{}),released,automaticPublished});
  }catch(error){return failure(error)}finally{await releaseUrbanNewsLease(lease).catch(()=>{})}
 }

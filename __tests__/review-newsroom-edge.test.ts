@@ -35,13 +35,16 @@ describe('#53 malformed story slugs',()=>{
 describe('#14/#32/#51 one Kenya edition URL',()=>{
  it('builds /news for Kenya and keeps other editions explicit',()=>{
   expect(newsArchiveHref({q:'',category:'all',page:1,country:'KE'})).toBe('/news');
-  expect(newsArchiveHref({q:'',category:'all',page:2,country:'UG'})).toBe('/news?country=UG&page=2');
+  // Release 2: a legacy country resolves to its edition path (East Africa / Global), never ?country=.
+  expect(newsArchiveHref({q:'',category:'all',page:2,country:'UG'})).toBe('/news/east-africa?page=2');
+  expect(newsArchiveHref({q:'',category:'all',page:1,edition:'global'})).toBe('/news/global');
  });
- it('accepts only supported editions as country filters',()=>{
-  expect(newsArchiveQuery({country:'ZZ'},{newsMode:true}).country).toBe('');
-  expect(newsArchiveQuery({country:'JP'},{newsMode:true}).country).toBe('');
-  expect(newsArchiveQuery({country:'gb'},{newsMode:true}).country).toBe('GB');
-  expect(newsArchiveQuery({country:'global'},{newsMode:true}).country).toBe('Global');
+ it('maps legacy country filters onto the three editions',()=>{
+  expect(newsArchiveQuery({country:'ZZ'},{newsMode:true}).edition).toBe('global');
+  expect(newsArchiveQuery({country:'not a code'},{newsMode:true}).edition).toBe('ke');
+  expect(newsArchiveQuery({country:'TZ'},{newsMode:true}).edition).toBe('ea');
+  expect(newsArchiveQuery({country:'gb'},{newsMode:true}).edition).toBe('global');
+  expect(newsArchiveQuery({country:'global'},{newsMode:true}).edition).toBe('global');
  });
  it.each(['?country=KE','?country=ke&page=2&utm_source=x'])('308s %s to the canonical /news URL at the edge',async query=>{
   const response=await worker.fetch(get('/news'+query),news,context);
@@ -51,8 +54,9 @@ describe('#14/#32/#51 one Kenya edition URL',()=>{
   if(query.includes('page'))expect(location.search).toBe('?page=2&utm_source=x');
   expect(app.fetch).not.toHaveBeenCalled();
  });
- it('leaves other editions and legacy mode alone',async()=>{
-  expect((await worker.fetch(get('/news?country=UG'),news,context)).status).toBe(200);
+ it('308s other countries to their edition and leaves legacy mode alone',async()=>{
+  const response=await worker.fetch(get('/news?country=UG'),news,context);
+  expect(response.status).toBe(308);expect(response.headers.get('Location')).toBe('https://urbangangtour.co.ke/news/east-africa');
   expect((await worker.fetch(get('/news?country=KE'),{},context)).status).toBe(200);
  });
 });

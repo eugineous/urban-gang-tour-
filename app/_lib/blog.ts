@@ -1,4 +1,4 @@
-import {blockedNewsMaterial,realNewsImage} from '@/lib/shared/urban-news-editing';
+import {blockedNewsMaterial,cleanNewsParagraph,cleanNewsText,newsByline,realNewsImage} from '@/lib/shared/urban-news-editing';
 import { SITE } from '@/lib/site';
 import {publicImageUrl} from '@/lib/public-image-url';
 import { cached } from '@/lib/server/microcache';
@@ -42,10 +42,10 @@ type BlogPostSummaryRow = {
 const iso = (d: unknown) => (d instanceof Date ? d.toISOString() : String(d)).slice(0, 10);
 function postSummary(r: BlogPostSummaryRow): BlogPostSummary {
   return {
-    slug:r.slug,headline:r.headline,
+    slug:r.slug,headline:cleanNewsText(r.headline),
     datePublished:r.publication_time ? new Date(r.publication_time).toISOString() : iso(r.date),
-    section:r.section || 'News',image:urbanNewsEnabled()?realNewsImage(r.image??undefined):r.image||'/assets/poster.png',description:r.dek || '',
-    imageAlt:r.public_asset?.alt,
+    section:cleanNewsText(r.section) || 'News',image:urbanNewsEnabled()?realNewsImage(r.image??undefined):r.image||'/assets/poster.png',description:cleanNewsText(r.dek),
+    imageAlt:r.public_asset?.alt?cleanNewsText(r.public_asset.alt):undefined,
     ...(r.public_country?{newsCountry:r.public_country}:{}),...(r.public_verification?{newsVerification:r.public_verification}:{}),
   };
 }
@@ -80,9 +80,9 @@ export async function getBlogPosts(throwOnError=false): Promise<BlogPost[]> {
         return rows.filter((row)=>!urbanNewsEnabled()||!blockedNewsMaterial(row.headline,row.dek,...(Array.isArray(row.body)?row.body:[]))).map((r: any) => ({
           ...postSummary(r),
           dateModified: r.modification_time||r.updated_at ? new Date(Math.max(new Date(r.modification_time||r.updated_at).getTime(),r.publication_time?new Date(r.publication_time).getTime():0)).toISOString() : iso(r.date),
-          body: Array.isArray(r.body) ? r.body : [],
+          body: Array.isArray(r.body) ? r.body.map(cleanNewsParagraph).filter(Boolean) : [],
           author:r.author||undefined,schemaType:r.schema_type||'NewsArticle',
-          imageCaption:r.public_asset?.caption,imageIllustration:r.public_asset?.illustration===true,ogImage:r.public_asset?.og,disclosure:r.disclosure||undefined,
+          imageCaption:r.public_asset?.caption?cleanNewsText(r.public_asset.caption):undefined,imageIllustration:r.public_asset?.illustration===true,ogImage:r.public_asset?.og,disclosure:r.disclosure||undefined,
           ...(r.public_revision?{newsSources:Array.isArray(r.public_sources)?r.public_sources:[],newsVerification:r.public_verification,newsCorrection:r.public_correction||undefined,newsRevision:Number(r.public_revision)}:{}),
         }));
       }
@@ -101,6 +101,12 @@ export function newsPublisher(): Record<string, unknown> {
   return org;
 }
 
+/** schema.org Person for a story's byline (name only, never "By …"), linking to the host's author page. */
+export function newsAuthorJsonLd(story: Parameters<typeof newsByline>[0]) {
+  const byline = newsByline(story);
+  return [{ '@type': 'Person', name: byline.name, url: SITE.domain + byline.href }];
+}
+
 export function articleJsonLd(post: BlogPost) {
   const url = `${SITE.domain}/news/${post.slug}`;
   return {
@@ -116,9 +122,9 @@ export function articleJsonLd(post: BlogPost) {
     articleBody: post.body.join('\n\n'),
     mainEntityOfPage: url,
     url,
-    // The current Content desk has no verified per-article author field.
-    // Do not turn the founders or an article's subject into its author.
-    author: { '@type': 'Organization', name: post.author||'Urban Gang Tour Newsroom', url: `${SITE.domain}/news` },
+    // Only the two Urban News hosts are ever named as authors (owner rule). A
+    // compiled story carries the deterministic host byline from newsByline().
+    author: newsAuthorJsonLd(post),
     publisher: newsPublisher(),
     ...(post.newsSources?.length?{citation:post.newsSources.map(source=>({'@type':'CreativeWork',url:source.url,name:source.title,publisher:{'@type':'Organization',name:source.publisher},...(source.publishedAt?{datePublished:source.publishedAt}:{})}))}:{}),
   };

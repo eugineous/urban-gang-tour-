@@ -1,0 +1,53 @@
+/* One notification language: 16px rounded ink card, tone chip, title + one line,
+   one action. Stacks bottom-right on desktop and above the phone dock on mobile. */
+.viewport{position:fixed;z-index:80;right:max(24px,env(safe-area-inset-right));bottom:max(24px,env(safe-area-inset-bottom));width:min(380px,calc(100vw / var(--ugt-phone-zoom,1) - 48px));display:flex;flex-direction:column;gap:10px;pointer-events:none;margin:0;padding:0;list-style:none}
+.viewport>li{pointer-events:auto}
+.viewport:empty{display:none}
+@media(max-width:767px){
+ .viewport{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));width:auto;bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+:global(html[data-focus-view=on]) .viewport{bottom:max(16px,env(safe-area-inset-bottom))}
+
+.card{--tone:var(--ugt-primary,#c60073);--tone-ink:#fff;position:relative;display:grid;grid-template-columns:36px minmax(0,1fr) auto;grid-template-areas:"icon copy close" ". extra extra" ". actions actions";column-gap:12px;align-items:start;padding:14px 10px 14px 14px;border-radius:16px;background:#17131a;color:#fff;box-shadow:0 18px 40px -12px #17131a66,0 2px 6px #17131a26;border:1px solid #ffffff14;font:400 14px/1.4 Inter,Arial,sans-serif;letter-spacing:-.01em;overflow-wrap:anywhere;box-sizing:border-box}
+.card[data-tone=success]{--tone:var(--ugt-cyan,#10cddd);--tone-ink:#06262a}
+.card[data-tone=offline]{--tone:var(--ugt-highlight,#ffd23f);--tone-ink:#2a2000}
+.card[data-tone=error]{--tone:#ff5a6e;--tone-ink:#2b0007}
+.card[data-tone=update]{--tone:#b69cff;--tone-ink:#1d0b4a}
+.icon{grid-area:icon;width:36px;height:36px;border-radius:12px;display:grid;place-items:center;background:var(--tone);color:var(--tone-ink)}
+.copy{grid-area:copy;min-width:0;padding-top:1px}
+.title{margin:0;font-weight:600;font-size:15px;line-height:1.3;letter-spacing:-.02em}
+.body{margin:3px 0 0;color:#ffffffc2;font-size:14px;line-height:1.4}
+.extra{grid-area:extra;margin-top:10px;min-width:0}
+.actions{grid-area:actions;display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.action,.ghost{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:999px;font:600 14px/1 Inter,Arial,sans-serif;letter-spacing:-.01em;text-decoration:none;cursor:pointer;transition:background-color .16s ease,transform .16s ease}
+.action{background:#fff;color:#17131a;border:0}
+.action:hover{background:#f3e6ee}
+.ghost{background:transparent;color:#fff;border:1px solid #ffffff40}
+.ghost:hover{background:#ffffff14}
+.action:active,.ghost:active{transform:scale(.97)}
+.action:focus-visible,.ghost:focus-visible,.close:focus-visible{outline:3px solid var(--ugt-cyan,#10cddd);outline-offset:2px}
+.close{grid-area:close;width:36px;height:36px;margin:-4px 0 0;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:#ffffffb3;cursor:pointer}
+.close:hover{background:#ffffff14;color:#fff}
+
+.inline{box-shadow:none;width:100%;margin-top:14px}
+
+/* Opt-in card extras (topic toggles) */
+.topics{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0}
+.topics legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
+.topic{position:relative;display:inline-flex}
+.topic input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.topic span{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid #ffffff38;color:#ffffffd9;font-size:13px;font-weight:500}
+.topic input:checked+span{background:var(--tone);border-color:var(--tone);color:var(--tone-ink)}
+.topic input:focus-visible+span{outline:3px solid var(--ugt-cyan,#10cddd);outline-offset:2px}
+.hint{flex-basis:100%;margin:2px 0 0;color:#ff9aa7;font-size:13px;font-weight:600;line-height:1.4}
+.steps{margin:0;padding-left:18px;color:#ffffffd9;font-size:13px;line-height:1.5}
+
+.enter{animation:notify-in .32s var(--ease,cubic-bezier(.22,1,.36,1)) both}
+@keyframes notify-in{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){
+ .enter{animation:notify-fade .01s linear both}
+ .action,.ghost{transition:none}.action:active,.ghost:active{transform:none}
+}
+@keyframes notify-fade{from{opacity:0}to{opacity:1}}
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
+@media print{.viewport{display:none}}

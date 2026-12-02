@@ -4,10 +4,39 @@ import library from '@/ui/data/media-library.json';
 import {instagramCatalog} from '@/lib/instagram-archive';
 import {readPublicInstagramArchive} from '@/lib/server/instagram-archive';
 import {RenderedPage} from '@/app/_components/RenderedPage';
+import {JsonLd} from '@/app/_components/JsonLd';
+import {GALLERY_COLLECTIONS,galleryCollection} from '@/data/gallery-collections';
+import {GalleryCollectionView} from '@/ui/components/GalleryCollections';
 import {SITE} from '@/lib/site';
 type Props={params:Promise<{slug:string}>};
-async function lookup(slug:string){const own=library.collections.find(c=>c.slug===slug);if(own)return{collection:own,archive:undefined};if(!/^instagram-\d{5,40}(?:_\d{5,40})?$/.test(slug))return null;const archive=await readPublicInstagramArchive();const collection=instagramCatalog(archive).collections.find(c=>c.slug===slug);return collection?{collection,archive}:null}
+type Found={title:string;owned:ReturnType<typeof galleryCollection>;archive?:Awaited<ReturnType<typeof readPublicInstagramArchive>>};
+// Owned collections render the gallery view; every older media-library slug
+// (including planning visits without photographs) and published Instagram
+// imports keep their existing URL and renderer.
+async function lookup(slug:string):Promise<Found|null>{
+ const owned=galleryCollection(slug);if(owned)return{title:owned.title,owned};
+ const legacy=library.collections.find(c=>c.slug===slug);if(legacy)return{title:legacy.title,owned:undefined};
+ if(!/^instagram-\d{5,40}(?:_\d{5,40})?$/.test(slug))return null;
+ const archive=await readPublicInstagramArchive();const collection=instagramCatalog(archive).collections.find(c=>c.slug===slug);
+ return collection?{title:collection.title,owned:undefined,archive}:null;
+}
 // "Photos & Videos" keeps a gallery title distinct from an event page that shares the collection's name.
-export async function generateMetadata({params}:Props):Promise<Metadata>{const {slug}=await params;const found=await lookup(slug);if(!found)return {title:'Collection not found',alternates:{canonical:`https://urbangangtour.co.ke/gallery/${slug}`}};const title=`${found.collection.title} Photos & Videos | Urban Gang Tour`,description=`Videos and photographs from ${found.collection.title}. Explore the Urban Gang Tour archive.`;return {title,description,alternates:{canonical:`https://urbangangtour.co.ke/gallery/${slug}`},openGraph:{type:'website',siteName:SITE.name,title,description,url:`https://urbangangtour.co.ke/gallery/${slug}`,images:[{url:SITE.defaultOg}]},twitter:{card:'summary_large_image',title,description,images:[SITE.defaultOg]}}}
-export default async function Page({params}:Props){const {slug}=await params;const found=await lookup(slug);if(!found)notFound();return <RenderedPage pathName={'/gallery/'+slug} initialInstagramArchive={found.archive}/>}
-export function generateStaticParams(){return library.collections.map(c=>({slug:c.slug}))}
+export async function generateMetadata({params}:Props):Promise<Metadata>{
+ const {slug}=await params;const found=await lookup(slug);const canonical=`${SITE.domain}/gallery/${slug}`;
+ if(!found)return {title:'Collection not found',alternates:{canonical}};
+ const title=`${found.title} Photos & Videos | Urban Gang Tour`;
+ const description=found.owned?`${found.owned.description} ${found.owned.images.length} photographs in the Urban Gang Tour gallery.`:`Videos and photographs from ${found.title}. Explore the Urban Gang Tour archive.`;
+ const image=found.owned?`${SITE.domain}${found.owned.cover.display}`:SITE.defaultOg;
+ return {title,description,alternates:{canonical},openGraph:{type:'website',siteName:SITE.name,title,description,url:canonical,images:[{url:image}]},twitter:{card:'summary_large_image',title,description,images:[image]}};
+}
+export default async function Page({params}:Props){
+ const {slug}=await params;const found=await lookup(slug);if(!found)notFound();
+ if(!found.owned)return <RenderedPage pathName={'/gallery/'+slug} initialInstagramArchive={found.archive??undefined}/>;
+ const collection=found.owned;
+ return <>
+  <JsonLd data={{'@context':'https://schema.org','@type':'ImageGallery',name:collection.title,description:collection.description,url:`${SITE.domain}/gallery/${collection.slug}`,
+   image:collection.images.map(item=>({'@type':'ImageObject',contentUrl:`${SITE.domain}${item.src}`,caption:item.caption,width:item.width,height:item.height}))}}/>
+  <div className="public-page"><GalleryCollectionView collection={collection}/></div>
+ </>;
+}
+export function generateStaticParams(){return [...new Set([...GALLERY_COLLECTIONS.map(c=>c.slug),...library.collections.map(c=>c.slug)])].map(slug=>({slug}))}

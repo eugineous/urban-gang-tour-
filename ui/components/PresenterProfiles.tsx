@@ -12,6 +12,7 @@ import styles from './PortfolioProfiles.module.css';
 import {WEBSITE_DEFAULTS,type WebsiteContent} from '@/lib/website-content';
 import {PRESENTER_BIOGRAPHIES,presenterEventCredits,presenterRelatedStories,type PresenterStory} from '../lib/presenter-biography';
 import type {OwnedEvent} from '../lib/owned-event-presentation';
+import {cleanNewsText} from '@/lib/shared/urban-news-editing';
 
 type Props={lucy?:boolean;content?:WebsiteContent|null;events?:OwnedEvent[];posts?:PresenterStory[];initialNow?:number};
 
@@ -64,7 +65,7 @@ export function PresenterProfile({lucy=false,content=null,events=[],posts=[],ini
      </section>}
      {stories.length>0&&<section id="related-stories" className={styles.biographySection} aria-labelledby="related-stories-heading">
       <h2 id="related-stories-heading">{t('presenter.stories')}</h2>
-      <ul className={styles.biographyStories}>{stories.map(story=><li key={story.id}><Link href={story.href} lang="en-KE">{story.headline}</Link></li>)}</ul>
+      <ul className={styles.biographyStories}>{stories.map(story=><li key={story.id}><Link href={story.href} lang="en-KE">{cleanNewsText(story.headline)}</Link></li>)}</ul>
      </section>}
      <section id="photographs" className={styles.biographySection} aria-labelledby="photographs-heading">
       <h2 id="photographs-heading">{t('presenter.photos')}</h2>

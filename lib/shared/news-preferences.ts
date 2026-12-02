@@ -30,3 +30,31 @@ export function newsMarketName(code:string,locale='en'):string{
  if(code==='Global')return 'Global';
  try{return new Intl.DisplayNames([locale],{type:'region'}).of(code)||code}catch{return NEWS_MARKETS.find(m=>m.code===code)?.name||code}
 }
+
+/**
+ * Urban News publishes exactly three editions. A story's newsCountry stays an
+ * internal source attribute; readers only ever see the edition it belongs to.
+ */
+export const NEWS_EDITIONS=[
+ {id:'ke',name:'Kenya',path:'/news',slug:'kenya'},
+ {id:'ea',name:'East Africa',path:'/news/east-africa',slug:'east-africa'},
+ {id:'global',name:'Global',path:'/news/global',slug:'global'},
+] as const;
+export type NewsEditionId=typeof NEWS_EDITIONS[number]['id'];
+export type NewsEdition=typeof NEWS_EDITIONS[number];
+/** Kenya has its own edition; these neighbours make up East Africa. */
+export const EAST_AFRICA_COUNTRIES=['UG','TZ','RW','BI','SS','SO','ET'] as const;
+export function isNewsEditionId(value:unknown):value is NewsEditionId{return NEWS_EDITIONS.some(edition=>edition.id===value)}
+/** KE -> Kenya; UG, TZ, RW, BI, SS, SO, ET -> East Africa; any other country, "Global" or no country -> Global. */
+export function editionFor(country?:string|null):NewsEditionId{
+ const code=typeof country==='string'?country.trim().toUpperCase():'';
+ if(code==='KE')return 'ke';
+ return (EAST_AFRICA_COUNTRIES as readonly string[]).includes(code)?'ea':'global';
+}
+export function newsEdition(id:NewsEditionId):NewsEdition{return NEWS_EDITIONS.find(edition=>edition.id===id)!}
+/** Accepts an edition id ("ea") or URL slug ("east-africa"); anything else is unknown. */
+export function parseNewsEdition(value:unknown):NewsEditionId|undefined{
+ if(typeof value!=='string')return undefined;
+ const raw=value.trim().toLowerCase();
+ return NEWS_EDITIONS.find(edition=>edition.id===raw||edition.slug===raw)?.id;
+}

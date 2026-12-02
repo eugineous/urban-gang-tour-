@@ -6,6 +6,7 @@ import {CaretLeft, CaretRight, PushPin} from '@phosphor-icons/react';
 import {defineCatalogue} from '@/lib/i18n/messages';
 import {newestPublishedFirst} from '@/lib/shared/newsroom-chronology';
 import {publicationDate} from '@/lib/shared/publication-date';
+import {cleanNewsText} from '@/lib/shared/urban-news-editing';
 import DocumentLink from '@/ui/components/DocumentLink';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 import type {NewsCard} from './NewsCards';
@@ -57,7 +58,7 @@ export default function NewsHeadlines({posts, now, alerts=false}: {posts: (NewsC
   const refreshDue = useRef(false);
   const heading = useId(), dialogTitle=useId();
   const t = useMessages(labels);
-  const sorted = newestPublishedFirst(posts);
+  const sorted = newestPublishedFirst(posts).map(post => ({...post, headline: cleanNewsText(post.headline)}));
   const breaking = sorted.filter(post => {
     if (now === undefined || post.newsVerification!=='confirmed' || !/^breaking(?: news)?\s*:/i.test(post.headline)) return false;
     const timestamp = publicationDate(post.datePublished)?.dateTime;
