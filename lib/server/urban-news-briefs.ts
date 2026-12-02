@@ -2,6 +2,7 @@ import {createHash} from 'node:crypto';
 import {getCloudflareContext} from '@opennextjs/cloudflare';
 import {fetchNewsSnapshot,newsroomArchive,newsSnapshotKey,newsSnapshotLimits} from '../../news-snapshot.mjs';
 import reports from '../../data/urban-news-reports.json';
+import archiveRepairs from '../../data/urban-news-archive-repairs.json';
 import photos from '../../data/urban-news-photos.json';
 import portraits from '../../data/urban-news-press-portraits.json';
 import bundledBriefs from '../../data/urban-news-local-briefs.json';
@@ -37,6 +38,8 @@ export type PublisherBrief = {
   body:string;
   sourceDate:string;
   publishedAt:string;
+  /** Set only when an editor materially revises a published story; publishedAt never changes. */
+  updatedAt?:string;
   paragraphs?:string[];
   references?:{url:string;label:string}[];
   photo?:string;
@@ -94,9 +97,22 @@ export function parsePublisherBriefs(input:unknown,limit=45):PublisherBrief[] {
       return [];
     }):[];
     const content=paragraphs&&references.length?{paragraphs,references,kind:'reported'}:{};
-    return [{...content,...(sourcePhoto?{sourcePhoto}:photo?{photo}:{}),id:row.id,url:url.href,publisher,country:row.country as keyof typeof outlets,
+    const updatedAt=briefUpdatedAt(row.updatedAt,row.publishedAt);
+    return [{...content,...(updatedAt?{updatedAt}:{}),...(sourcePhoto?{sourcePhoto}:photo?{photo}:{}),id:row.id,url:url.href,publisher,country:row.country as keyof typeof outlets,
       topic:row.topic as PublisherBrief['topic'],headline:row.headline,body:row.body,sourceHeadline:row.sourceHeadline,sourceDate:row.sourceDate,publishedAt:row.publishedAt}];
   });
+}
+
+/** A revision date is shown only when it is a real instant after publication and not in the future. */
+export function briefUpdatedAt(value:unknown,publishedAt:unknown):string|undefined{
+  if(typeof value!=='string'||typeof publishedAt!=='string')return;
+  const updated=Date.parse(value),published=Date.parse(publishedAt);
+  return Number.isFinite(updated)&&Number.isFinite(published)&&updated>published&&updated<=Date.now()+60000?value:undefined;
+}
+
+/** Latest meaningful modification for structured data and sitemaps. */
+export function briefModifiedAt(brief:PublisherBrief){
+  return briefUpdatedAt(brief.updatedAt,brief.publishedAt)??brief.publishedAt;
 }
 
 function parsePhoto(value:unknown,hosts:readonly string[]):SourcePhoto|undefined{
@@ -130,7 +146,7 @@ function getCloudflareContextSafe(){
   try{return getCloudflareContext()}catch{return undefined}
 }
 
-const editorialReports=(reports as PublisherBrief[]).filter(brief=>!blockedNewsMaterial(brief.headline,brief.body,...(brief.paragraphs??[])));
+const editorialReports=([...reports,...archiveRepairs] as PublisherBrief[]).filter(brief=>!blockedNewsMaterial(brief.headline,brief.body,...(brief.paragraphs??[])));
 function mergeReports(rows:PublisherBrief[]) {
   const saved=parsePublisherBriefs(publicBackup);
   const newest=new Map(rows.map(story=>[story.id,story]));

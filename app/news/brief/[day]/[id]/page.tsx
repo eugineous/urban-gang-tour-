@@ -7,7 +7,7 @@ import {ShareBar} from '@/app/_components/ShareBar';
 import ArticleText,{ArticleInline} from '@/app/_components/ArticleText';
 import {JsonLd} from '@/app/_components/JsonLd';
 import {SITE} from '@/lib/site';
-import {briefCountry,briefPhoto,getPublisherBrief,publisherBriefHref} from '@/lib/server/urban-news-briefs';
+import {briefCountry,briefModifiedAt,briefPhoto,getPublisherBrief,isFullNewsReport,publisherBriefHref} from '@/lib/server/urban-news-briefs';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import styles from '@/app/music/kenya-chart/report.module.css';
 
@@ -23,8 +23,8 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
  const photo=briefPhoto(brief);
  const images=photo?[SITE.domain+photo.path]:undefined;
  return {title:brief.headline+' | Urban News',description:brief.body,alternates:{canonical:SITE.domain+path},
-   robots:{index:true,follow:true,googleBot:{'max-image-preview':'large'}},
-   openGraph:{type:'article',title:brief.headline,description:brief.body,url:SITE.domain+path,images,publishedTime:brief.publishedAt},
+   robots:{index:isFullNewsReport(brief),follow:true,googleBot:{'max-image-preview':'large'}},
+   openGraph:{type:'article',title:brief.headline,description:brief.body,url:SITE.domain+path,images,publishedTime:brief.publishedAt,modifiedTime:briefModifiedAt(brief)},
    twitter:{card:'summary_large_image',title:brief.headline,description:brief.body,images}};
 }
 
@@ -34,6 +34,7 @@ export default async function PublisherBriefPage({params}:Props){
  if(!brief)notFound();
  const country=briefCountry(brief),photo=briefPhoto(brief);
  const path=publisherBriefHref(brief);
+ const modifiedAt=briefModifiedAt(brief),revised=modifiedAt!==brief.publishedAt;
  const references=[{url:brief.url,label:brief.publisher},...(brief.references??[])];
  const datedSource=/^\d{4}-\d{2}-\d{2}$/.test(brief.sourceDate);
  const paragraphs=(brief.paragraphs??[]).flatMap(block=>block.split(/\n\s*\n/)).filter(Boolean);
@@ -41,7 +42,7 @@ export default async function PublisherBriefPage({params}:Props){
  return <article className={styles.report} lang="en-KE">
    <JsonLd data={{'@context':'https://schema.org','@type':'NewsArticle',mainEntityOfPage:SITE.domain+path,
      headline:brief.headline,description:brief.body,articleSection:brief.topic,articleBody:[brief.body,...(brief.paragraphs??[])].join(' '),
-     inLanguage:'en-KE',datePublished:brief.publishedAt,dateModified:brief.publishedAt,...(photo?{image:[SITE.domain+photo.path]}:{}),
+     inLanguage:'en-KE',datePublished:brief.publishedAt,dateModified:modifiedAt,...(photo?{image:[SITE.domain+photo.path]}:{}),
      author:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/news'},
      publisher:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/news'},
      citation:references.map(source=>({'@type':'CreativeWork',name:source.label,url:source.url}))}}/>
@@ -49,6 +50,7 @@ export default async function PublisherBriefPage({params}:Props){
    <header><p className={styles.section}>{brief.topic} · {country}{brief.kind==='feature'?' · Feature':''}</p>
      <h1>{brief.headline}</h1>
      <p>Urban News · <time dateTime={brief.publishedAt}>{timestamp.format(new Date(brief.publishedAt))} EAT</time> · {readingMinutes} min read</p>
+     {revised?<p>Updated <time dateTime={modifiedAt}>{timestamp.format(new Date(modifiedAt))} EAT</time></p>:null}
    </header>
    <p className={styles.lede}><ArticleInline text={brief.body}/></p>
    {photo?<figure className={styles.credit}>
@@ -56,7 +58,7 @@ export default async function PublisherBriefPage({params}:Props){
      <figcaption>{photo.alt}</figcaption>
    </figure>:null}
    <div className={styles.articleCopy}>
-     {!paragraphs.length&&<p className={styles.archiveNote}>This is an archived brief. Follow the source below for its original coverage.</p>}
+     {!isFullNewsReport(brief)&&<p className={styles.archiveNote}>From the newsroom archive.</p>}
      {paragraphs.map((paragraph,index)=><ArticleText key={index} paragraph={paragraph}/>)}
    </div>
    <ShareBar url={SITE.domain+path} title={brief.headline}/>

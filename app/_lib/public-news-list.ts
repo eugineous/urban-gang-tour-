@@ -1,5 +1,5 @@
 import {getBlogPosts} from './blog';
-import {briefPhoto,getBriefArchive,publisherBriefHref} from '@/lib/server/urban-news-briefs';
+import {briefModifiedAt,briefPhoto,getBriefArchive,publisherBriefHref} from '@/lib/server/urban-news-briefs';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {publicationInstant} from '@/lib/editorial-time';
 
@@ -10,7 +10,7 @@ export async function getPublicNewsList(){
     ...briefs.map(brief=>{
       const path=publisherBriefHref(brief);
       return {path,headline:brief.headline,description:brief.body,section:brief.topic,
-        image:briefPhoto(brief)?.path||'',schemaType:'NewsArticle',datePublished:new Date(brief.publishedAt).toISOString(),dateModified:new Date(brief.publishedAt).toISOString()};
+        image:briefPhoto(brief)?.path||'',schemaType:'NewsArticle',datePublished:new Date(brief.publishedAt).toISOString(),dateModified:new Date(briefModifiedAt(brief)).toISOString()};
     }),
   ].sort((a,b)=>publicationInstant(b.datePublished).getTime()-publicationInstant(a.datePublished).getTime());
 }
