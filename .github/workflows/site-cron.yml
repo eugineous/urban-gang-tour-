@@ -1,0 +1,44 @@
+name: Site scheduled jobs
+# Host-independent scheduler for the site's internal jobs. It calls the same
+# authenticated routes the Cloudflare scheduled() handler used, so the jobs run
+# wherever the site is hosted. Every job is safe to overlap: the email outbox
+# claims work with leases and payment reconciliation uses advisory locks.
+on:
+  schedule:
+    - cron: '*/15 * * * *'
+  workflow_dispatch:
+
+permissions: {}
+concurrency:
+  group: site-cron
+  cancel-in-progress: false
+
+jobs:
+  dispatch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SITE_URL: ${{ vars.UGT_SITE_URL || 'https://urbangangtour.co.ke' }}
+      UGT_CRON_SECRET: ${{ secrets.UGT_CRON_SECRET }}
+    steps:
+      - name: Run internal jobs
+        run: |
+          if [ -z "$UGT_CRON_SECRET" ]; then
+            echo "::error::UGT_CRON_SECRET is not set for this repository"; exit 1
+          fi
+          failed=0
+          for job in payment-reconcile urban-news ticket-sweeper editorial email-delivery content-announcements; do
+            ok=0
+            for attempt in 1 2 3; do
+              status=$(curl -sS -o /tmp/job.out -w '%{http_code}' --max-time 120 -X POST \
+                -H "x-ugt-cron: $UGT_CRON_SECRET" -H 'user-agent: ugt-site-cron/1' \
+                "$SITE_URL/api/internal/cron/$job" || echo 000)
+              if [ "$status" -ge 200 ] && [ "$status" -lt 300 ]; then ok=1; break; fi
+              # 4xx means the request itself is wrong (bad secret, missing route): do not retry.
+              if [ "$status" -ge 400 ] && [ "$status" -lt 500 ]; then break; fi
+              sleep $((attempt * 10))
+            done
+            echo "$job -> HTTP $status"
+            if [ "$ok" != 1 ]; then failed=1; echo "::warning::$job failed with HTTP $status"; fi
+          done
+          exit $failed
