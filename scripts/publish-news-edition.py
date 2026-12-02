@@ -43,6 +43,21 @@ def file_portrait(title, country):
     return None
 
 release_report = run_path(str(Path(__file__).with_name('news-music-evidence.py')))['release_report']
+APPLE_ALBUM = re.compile(r'^https://music\.apple\.com/[a-z]{2}/album/[^/?#]+/(\d+)')
+covered_albums = set()
+
+
+def album_id(url):
+    match = APPLE_ALBUM.match(url or '')
+    return match[1] if match else None
+
+
+def remember_albums(edition_stories):
+    for item in edition_stories:
+        for reference in item.get('references') or []:
+            found = album_id(reference.get('url') if isinstance(reference, dict) else None)
+            if found:
+                covered_albums.add(found)
 
 
 def complete_music_story(story):
@@ -50,8 +65,13 @@ def complete_music_story(story):
     if not evidence:
         return False
     headline, body, paragraphs, url, label = evidence
+    # One catalogue story per album: later lyric pages for other tracks repeat the same tracklist.
+    release = album_id(url)
+    if not release or release in covered_albums:
+        return False
     if blocked(headline, body, *paragraphs, url) or SENSITIVE.search(' '.join([headline, body, *paragraphs])):
         return False
+    covered_albums.add(release)
     story.update(headline=headline, body=body, paragraphs=paragraphs,
                  references=[dict(url=url, label=label)], kind='reported')
     return True
@@ -71,6 +91,10 @@ today = editions / f'{day}.json'
 drafts_by_market = {}
 seen = set()
 stories = []
+
+# Every archived edition counts toward album coverage, not only the last week.
+for file in editions.glob('20??-??-??.json'):
+    remember_albums(json.loads(file.read_text()).get('stories', []))
 
 # Preserve a story's first edition and URL across repeated imports.
 for age in range(7):

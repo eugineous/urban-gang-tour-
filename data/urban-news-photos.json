@@ -68,7 +68,7 @@
   "rachael-magoola": {
     "path": "/news/photos/rachael-magoola-960.webp",
     "small": "/news/photos/rachael-magoola-480.webp",
-    "alt": "Rachael Magoola in an official portrait",
+    "alt": "Racheal Magoola in an official portrait",
     "credit": "Ssemmanda will",
     "license": "https://creativecommons.org/publicdomain/zero/1.0",
     "licenseLabel": "CC0",
@@ -79,7 +79,7 @@
   "taylor-ongwae": {
     "path": "/news/photos/taylor-ongwae-960.webp",
     "small": "/news/photos/taylor-ongwae-480.webp",
-    "alt": "Nairobi City Thunder’s Taylor Ongwae during his college career, in a 2014 file photograph",
+    "alt": "Nairobi City Thunder’s Tylor Ongwae during his college career, in a 2014 file photograph",
     "credit": "Dennis Adair",
     "license": "https://creativecommons.org/licenses/by-sa/2.0",
     "licenseLabel": "CC BY-SA 2.0",
@@ -306,5 +306,27 @@
     "source": "https://commons.wikimedia.org/wiki/File:Nyatiti.jpg",
     "width": 960,
     "smallWidth": 480
+  },
+  "2baba-idoma-2014": {
+    "path": "/news/photos/2baba-idoma-2014-960.webp",
+    "small": "/news/photos/2baba-idoma-2014-480.webp",
+    "alt": "2Baba, wearing sunglasses, onstage at the 2014 Face of Idoma event",
+    "credit": "Mhubng",
+    "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+    "licenseLabel": "CC BY-SA 4.0",
+    "source": "https://commons.wikimedia.org/wiki/File:Ace_Nigerian_Singer_2Face_Idibia_at_The_Face_Of_Idoma_2014.JPG",
+    "width": 960,
+    "smallWidth": 480
+  },
+  "2baba-ascension-2014": {
+    "path": "/news/photos/2baba-ascension-2014-960.webp",
+    "small": "/news/photos/2baba-ascension-2014-480.webp",
+    "alt": "2Baba at the launch of The Ascension in 2014, from an NdaniTV video",
+    "credit": "NdaniTV",
+    "license": "https://creativecommons.org/licenses/by/3.0/",
+    "licenseLabel": "CC BY 3.0",
+    "source": "https://commons.wikimedia.org/wiki/File:2face_Idibia.png",
+    "width": 294,
+    "smallWidth": 294
   }
 }

@@ -54,6 +54,22 @@ it('displays a reviewed file portrait only for credited talent in an eligible ma
   expect(briefPhoto({...accepted,sourceHeadline:'Tension Lyrics by Jux Feat. Tiwa Savage & Shoday',photo:undefined})?.credit).toBe('MTV International');
 });
 
+it('keeps the original publish time and shows a revision date only when it is real',async()=>{
+ const {briefModifiedAt}=await import('../lib/server/urban-news-briefs');
+ const later=new Date(Date.parse(story.publishedAt)+86400_000).toISOString();
+ const revised=parsePublisherBriefs([{...story,updatedAt:later}])[0];
+ expect(revised).toMatchObject({publishedAt:story.publishedAt,updatedAt:later});
+ expect(briefModifiedAt(revised)).toBe(later);
+ const earlier=new Date(Date.parse(story.publishedAt)-60000).toISOString();
+ const future=new Date(Date.now()+86400_000).toISOString();
+ for(const updatedAt of [earlier,future,'not a date',story.publishedAt]){
+  const row=parsePublisherBriefs([{...story,updatedAt}])[0];
+  expect(row).not.toHaveProperty('updatedAt');
+  expect(briefModifiedAt(row)).toBe(story.publishedAt);
+ }
+ expect(briefModifiedAt({...parsePublisherBriefs([story])[0],updatedAt:earlier})).toBe(story.publishedAt);
+});
+
 it('retains corroborated article paragraphs through feed serialization',()=>{
  const paragraphs=['The record opens with a new recording and returns to a solo piece.','The official track list puts the featured song third.'];
  const references=[{url:'https://music.apple.com/ng/album/record/123456',label:'Apple Music · record catalogue'}];

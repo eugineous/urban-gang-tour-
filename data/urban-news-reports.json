@@ -5,17 +5,21 @@
     "topic": "Culture",
     "publisher": "TNX Africa",
     "url": "https://www.tnx.africa/arts%20%26%20culture/article/2001563252/a-luo-legend-reborn-through-dance",
-    "headline": "How the nyatiti helps carry a Luo legend onto the Nairobi stage",
+    "headline": "Nyatiti, Ohangla and acrobatics retell a Luo legend on the Nairobi stage",
     "body": "Echoes from the Lake brought the story of Nyamgodho Wuod Obare to Kenya National Theatre on 15 November. The production used the nyatiti lyre, dance and acrobatics to retell the Luo folktale on stage.",
     "sourceHeadline": "A Luo legend reborn through dance",
     "sourceDate": "2026-11-29",
     "publishedAt": "2026-11-30T09:48:58+03:00",
     "paragraphs": [
       "In the story, a fisherman’s encounter with a woman from Lake Victoria changes his fortunes. The production uses movement to show how prosperity changes his relationship with the community and the lake. Odhiambo Eugine Omondi played Nyamgodho, according to TNX Africa.",
-      "The nyatiti is an eight-string lyre associated with the Luo community. The programme places its sound alongside Ohangla rhythms, while partner acrobatics and aerial work help stage the woman’s return to the lake.",
-      "TheatreKe lists the performance in the Kenya National Theatre main auditorium. Its archive gives the production date and venue for readers following how the Luo folktale has been adapted for contemporary dance."
+      "The nyatiti is a Luo lyre with five to eight strings; the version played in Kenya usually has eight. The festival programme note places its sound alongside Ohangla rhythms, while partner acrobatics and aerial work help stage the woman’s return to the lake.",
+      "The performance was staged on the final day of the Kenya International Theatre Festival, which ran at the Kenya National Theatre from 4 to 15 November."
     ],
     "references": [
+      {
+        "url": "https://kitfest.co.ke/years/2026/performances/6a9c0836823a953d9c678c76",
+        "label": "KITFest · 2026 performance listing"
+      },
       {
         "url": "https://theatreke.com/events/echos-from-the-lake",
         "label": "TheatreKe · production archive and stage programme"
@@ -29,7 +33,8 @@
     "kind": "reported",
     "categories": [
       "creators"
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "a718e86203b96bd82f16ecb4",
@@ -73,7 +78,7 @@
     "publishedAt": "2026-11-30T09:27:36+03:00",
     "paragraphs": [
       "Apple Music credits all three performers on the recording and lists it at just under three minutes. NotJustOk’s lyrics listing credits Øntiri under the name Ontiri Bikundo.",
-      "In the 17-track album’s running order, the collaboration sits one song ahead of “I’ll Be Okay,” the track that led the 27 November Kenya Apple Music chart. Where that chart tells listeners which song topped the ranking that day, the album credits show a different part of the release: the lineup changes from track to track.",
+      "In the album’s running order, the collaboration sits one song ahead of “I’ll Be Okay,” which Bien released as a single on 9 October and which led Kenya’s Apple Music songs chart on 27 November.",
       "Elsewhere on Alusa Continua, “Don’t Go” pairs Bien with Joshua Baraka and The Compozers. On “How Can I Forget,” the three credited performers instead bring together a Kenyan and Nigerian lineup."
     ],
     "references": [
@@ -91,7 +96,8 @@
     "categories": [
       "creators",
       "celebrity"
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "163a61ca52d09d8bd6e3c650",
@@ -100,10 +106,10 @@
     "publisher": "Capital FM",
     "url": "https://capitalfm.africa/fancy-fingers-unveils-new-mask-off-album-at-exclusive-nairobi-launch/",
     "sourceHeadline": "Fancy Fingers Unveils New ‘Mask Off’ Album At Exclusive Nairobi Launch",
-    "headline": "Fancy Fingers takes the microphone in Dholuo on “Mask Off”",
-    "body": "Sauti Sol’s guitarist Polycarp Otieno has put his own voice at the centre of an eight-song Afrohouse record. Performing as Fancy Fingers, he sings in Dholuo throughout **Mask Off**, released on 27 November.",
+    "headline": "Fancy Fingers takes the microphone in Dholuo on “M.A.S.K OFF”",
+    "body": "Sauti Sol’s guitarist Polycarp Otieno has put his own voice at the centre of an eight-song Afrohouse record. Performing as Fancy Fingers, he sings in Dholuo throughout **M.A.S.K OFF**, released on 27 November.",
     "paragraphs": [
-      "Otieno introduced the album in Westlands the previous evening. The rhythm section draws on amapiano alongside benga, blues and jazz. Among the collaborators credited on the project are Vumala, Dylan-S and Murphy Cubic.",
+      "Otieno introduced the album in Westlands the previous evening. Afrohouse rhythms carry the record, with amapiano, benga, blues and jazz among its influences, Capital FM reported. Among the collaborators credited on the project are Vumaala, Dylan-S and Murphy Cubic.",
       "For a point of comparison, listen back to his 2021 record **Father Studies**. That album followed a man into fatherhood, with guitar and family sounds sharing space. Five years on, the thread holding this record together is the language Otieno sings in."
     ],
     "sourceDate": "2026-11-27",
@@ -116,14 +122,19 @@
     ],
     "references": [
       {
-        "label": "Apple Music · Father Studies and album notes",
-        "url": "https://music.apple.com/us/album/amanda-pressure-feat-nyashinski/1591551816?i=1591551832"
+        "url": "https://capitalfm.africa/fancy-fingers-releases-highly-anticipated-album-m-a-s-k-off-unveiling-a-new-musical-chapter/",
+        "label": "Capital FM · release, sound and collaborators"
       },
       {
-        "label": "QNC News · Dholuo and album format",
-        "url": "https://qncnews.com/2026/11/28/fancy-fingers-steps-into-the-vocal-spotlight-with-dholuo-afrohouse-album-mask-off/"
+        "url": "https://music.apple.com/us/album/father-studies/1591551816",
+        "label": "Apple Music · Father Studies (2021)"
+      },
+      {
+        "url": "https://qncnews.com/2026/11/28/fancy-fingers-steps-into-the-vocal-spotlight-with-dholuo-afrohouse-album-mask-off/",
+        "label": "QNC News · Dholuo and album format"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "88128ce576fa795314a797bb",
@@ -135,8 +146,8 @@
     "headline": "Otile Brown opens “The Problem Child” with Darassa",
     "body": "The first voice sharing a track with Otile Brown on **The Problem Child** comes from across the border. Tanzanian rapper Darassa joins the Kenyan singer on “Kwa Neema,” the opening song of the five-track EP.",
     "paragraphs": [
-      "After that opening duet, the sequence moves through “Ntala Nawe” and “Hello,” with “Like That” and “Live Today” closing the set. It is a short introduction for listeners who know Otile for his R&B singles.",
-      "Ziiki Media released the EP on 20 November. It follows the 2024 album **Grace** and the 2025 EP **The Real King of the East**. Bien’s album **Alusa Continua** arrived the same day, putting two very different Kenyan releases on the same Friday calendar."
+      "After that opening duet, the sequence moves through “Ntala Nawe” and “Hello,” with “Like That” and “Live Today” closing the set. “Kwa Neema” was already out, released as a single on 23 October. His 2024 album **Grace** also has a song called “Like That”, though the EP lists a separate, longer recording.",
+      "Ziiki Media released the EP on 20 November, almost a year after his 2025 EP **The Real King of the East**. Bien’s album **Alusa Continua** arrived the same day, putting two very different Kenyan releases on the same Friday calendar."
     ],
     "sourceDate": "2026-11-23",
     "publishedAt": "2026-11-29T05:32:46+00:00",
@@ -147,10 +158,19 @@
     ],
     "references": [
       {
-        "label": "Music Custodian · track sequence and release day",
-        "url": "https://musiccustodian.com/2026/11/25/nairobi-grooves-bien-places-kenyan-identity-at-the-heart-of-alusa-continua/"
+        "url": "https://music.apple.com/ke/artist/otile-brown/1122129311",
+        "label": "Apple Music · The Problem Child release and tracks"
+      },
+      {
+        "url": "https://music.apple.com/us/album/kwa-neema-feat-darassa-single/6823296123",
+        "label": "Apple Music · “Kwa Neema” single, 23 October"
+      },
+      {
+        "url": "https://www.deezer.com/en/album/544825052",
+        "label": "Deezer · Grace (2024) tracklist"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "bf1531db913586787f13a9c0",
@@ -162,8 +182,8 @@
     "headline": "Khaligraph Jones brings Mbavu the Destroyer into the “Prototype” video",
     "body": "Kenyan rapper Khaligraph Jones has brought boxer and online creator Mbavu the Destroyer into the video for “Prototype.” The clip premiered on the rapper’s own channel on 20 November.",
     "paragraphs": [
-      "The casting follows an earlier encounter between the two. Before the shoot, Khaligraph and Mbavu appeared together in a gym video for a weightlifting challenge.",
-      "The single is billed to Khaligraph Jones. Mbavu’s contribution is his appearance on screen. Blu Ink presented the clip, which joins “Aura Farm” and “One Time” among Khaligraph’s releases this year."
+      "The casting follows an earlier encounter between the two. In late October, Khaligraph and Mbavu appeared together in a gym video for a weightlifting challenge.",
+      "The single is billed to Khaligraph Jones. Mbavu’s contribution is his appearance on screen. Blu Ink presented the clip, which follows “Aura Farm” among Khaligraph’s singles this year."
     ],
     "sourceDate": "2026-11-21",
     "publishedAt": "2026-11-29T05:32:46+00:00",
@@ -175,14 +195,19 @@
     ],
     "references": [
       {
-        "label": "Khaligraph Jones · official music video",
-        "url": "https://www.youtube.com/watch?v=Y9cywUDHk7g"
+        "url": "https://www.youtube.com/watch?v=Y9cywUDHk7g",
+        "label": "Khaligraph Jones · official music video"
       },
       {
-        "label": "Apple Music · artist discography",
-        "url": "https://music.apple.com/us/artist/khaligraph-jones/862781377"
+        "url": "https://www.pulse.co.ke/story/khaligraph-jones-mbavu-destroyer-flex-brute-strength-in-heavy-weight-lifting-showdown-2026102904371935873",
+        "label": "Pulse Kenya · the October gym video"
+      },
+      {
+        "url": "https://music.apple.com/us/artist/khaligraph-jones/862781377",
+        "label": "Apple Music · artist discography"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "942a2115ec5717bab1e4de4e",
@@ -195,7 +220,7 @@
     "body": "On the runway in Nairobi’s Gikomba market, the clothes and the catwalk had something in common. Designers cut outfits from discarded textiles, and the models walked across reclaimed materials.",
     "paragraphs": [
       "The show is part of **The Afterlife of Waste**, a documentary created and produced by Sally Ngoiri. Its subjects include Luca, a stylist working in the second-hand clothing trade, and activist Janet Chemitei, whose work at Tengeneza Café includes teaching people how to reuse fabric.",
-      "Reporting from the market in October 2025, The Guardian traced one of the show’s backstage spaces to Luca’s own shop. On film, that journey from stall to runway gives the audience a way to follow what happens to clothes that cannot be sold as they arrive."
+      "Reporting from the market in October 2025, The Guardian said Luca’s own Gikomba shop served as backstage for the show; that report used the film’s earlier title, Wasteland. The documentary premiered at Alliance Française in Nairobi in June 2026, according to a bird story agency feature by Deborah Kerubo that The Star later republished."
     ],
     "sourceDate": "2025-10-14",
     "publishedAt": "2026-11-29T05:32:46+00:00",
@@ -207,10 +232,15 @@
     ],
     "references": [
       {
-        "label": "Tunga Media Afrika · documentary and credits",
-        "url": "https://tunga.africa/films/the-afterlife-of-waste"
+        "url": "https://tunga.africa/films/the-afterlife-of-waste",
+        "label": "Tunga Media Afrika · documentary and credits"
+      },
+      {
+        "url": "https://www.the-star.co.ke/sasa/society/2026-07-11-cover",
+        "label": "The Star · the film and its premiere"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "97de27e27fe449a06fd5feb3",
@@ -305,11 +335,12 @@
     "publisher": "Scrummage",
     "url": "https://scrummage.co.ke/2026/11/27/kenya-7s-fall-to-sca-7s-in-dubai/",
     "sourceHeadline": "Kenya 7s fall to SCA 7s in Dubai Invitational opener",
-    "headline": "Three points separate Shujaa and SCA in Dubai opener",
-    "body": "Kenya’s men opened the Dubai Invitational Sevens on Friday, 27 November, with a 17–14 defeat to SCA Sevens. The three-point margin is recorded in the tournament’s pool results.",
+    "headline": "Shujaa recover from an opening loss to win the Dubai Invitational Sevens",
+    "body": "Kenya’s men lost their Dubai Invitational Sevens opener 17–14 to SCA Sevens on Friday, 27 November. On Sunday, 29 November, they beat the same side 24–17 in the final to take the title.",
     "paragraphs": [
-      "Shujaa entered the six-team invitational at The Sevens Stadium with players drawn from clubs including Daystar Falcons, Menengai Oilers and KCB. The round-robin field also included Shogun, Butchers, Froggies and UAE Shaheen.",
-      "Dubai gave the squad competitive time together ahead of its next assignment at home. Nairobi is due to host the opening leg of the 2027 SVNS 2 series in January."
+      "After the opening defeat, Shujaa won their four remaining pool games, against Shogun, Butchers 7s, Froggies and UAE Shaheen, then beat Shogun 12–7 in the semi-final. In the final at The Sevens Stadium, Okoth, Odongo and Asati, with two tries, scored for Kenya, and Amaitsa added two conversions, the Kenya Rugby Union reported.",
+      "The invitational gave a revamped squad competitive time before a home assignment. Nairobi opens the 2027 HSBC SVNS 2 series at Talanta Sports Stadium on 23–24 January, with Montevideo and São Paulo following in February, according to World Rugby’s calendar.",
+      "Editor’s note: This story was first published on the morning of 29 November, after the opening loss. It was updated on 2 December with the tournament result."
     ],
     "sourceDate": "2026-11-27",
     "publishedAt": "2026-11-29T05:31:03+00:00",
@@ -318,14 +349,19 @@
     "categories": [],
     "references": [
       {
-        "label": "Macoocoo · invitational pool results",
-        "url": "https://mtm.macoocoo.com/pools/Pools.php?childTID=2644"
+        "url": "https://www.kru.co.ke/news/shujaa-crowned-2026-dubai-7s-invitational-men-s-champions",
+        "label": "Kenya Rugby Union · results and try scorers"
       },
       {
-        "label": "Citizen Digital · squad and series schedule",
-        "url": "https://citizen.digital/article/shujaa-unveil-revamped-squad-for-dubai-7s-n394525"
+        "url": "https://www.world.rugby/media-zone/advisory/1048373",
+        "label": "World Rugby · 2027 SVNS 2 dates and venues"
+      },
+      {
+        "url": "https://citizen.digital/article/shujaa-unveil-revamped-squad-for-dubai-7s-n394525",
+        "label": "Citizen Digital · squad and schedule"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "42074ec21db77ceab801ae31",
@@ -335,10 +371,11 @@
     "url": "https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year",
     "sourceHeadline": "Focus on finalists: 2026 Moment of the Year",
     "headline": "The 59-minute second half that put Sabastian Sawe on the awards shortlist",
-    "body": "Sabastian Sawe ran the second half of the London Marathon in 59 minutes and one second. That split helped carry the Kenyan to a 1:59:30 finish and a place among the finalists for World Athletics’ 2026 Moment of the Year.",
+    "body": "Sabastian Sawe ran the second half of the London Marathon in 59 minutes and one second. That split helped carry the Kenyan to a 1:59:30 finish and a place among the finalists for World Athletics’ 2026 Moment of the Year, an award he went on to win.",
     "paragraphs": [
-      "Sawe made his move with a mile to run. Ethiopia’s Yomif Kejelcha followed him home in 1:59:41, and Uganda’s Jacob Kiplimo took third in 2:00:28. All three beat the previous world record.",
-      "The run also figures in a separate award. Sawe is one of three finalists for men’s World Athlete of the Year, alongside hurdler Alison dos Santos and pole vaulter Mondo Duplantis. World Athletics scheduled the awards ceremony for 29 November in Monaco."
+      "Sawe made his move with a mile to run. Ethiopia’s Yomif Kejelcha followed him home in 1:59:41, the fastest marathon debut on record, and Uganda’s Jacob Kiplimo took third in 2:00:28. All three finished inside Kelvin Kiptum’s previous world record of 2:00:35.",
+      "The run also put Sawe among three finalists for men’s World Athlete of the Year, alongside hurdler Alison dos Santos and pole vaulter Mondo Duplantis.",
+      "Update: At the ceremony in Monaco on 29 November, the London run won the inaugural Moment of the Year award, presented by Mo Farah. The men’s World Athlete of the Year award went to dos Santos."
     ],
     "sourceDate": "2026-11-27",
     "publishedAt": "2026-11-29T05:31:03+00:00",
@@ -347,14 +384,19 @@
     "categories": [],
     "references": [
       {
-        "label": "World Athletics · men’s athlete finalists",
-        "url": "https://worldathletics.org/awards/news/focus-on-finalists-men-world-athlete-of-the-year-2026"
+        "url": "https://worldathletics.org/awards/news/focus-on-finalists-men-world-athlete-of-the-year-2026",
+        "label": "World Athletics · men’s athlete finalists"
       },
       {
-        "label": "World-Track · men’s shortlist",
-        "url": "https://world-track.org/2026/11/2026-mens-world-athlete-of-the-year-finalists/"
+        "url": "https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year",
+        "label": "World Athletics · 29 November award winners"
+      },
+      {
+        "url": "https://worldathletics.org/news/report/sawe-two-hour-assefa-world-record-london-marathon",
+        "label": "World Athletics · London Marathon race report"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "4e5dfc9ce75456a6026d4abb",
@@ -392,33 +434,39 @@
     "publisher": "ChartStats",
     "url": "https://chartstats.com/KE/songs/2026-11-27",
     "headline": "Bien leads Kenya’s Apple Music chart with “I’ll Be Okay”",
-    "body": "Kenyan singer and songwriter Bien-Aimé Baraza led the 27 November Apple Music songs chart in Kenya with “I’ll Be Okay.” The song is the ninth track on Alusa Continua, his 17-track second solo album, released a week earlier.",
+    "body": "Kenyan singer and songwriter Bien-Aimé Baraza led the 27 November Apple Music songs chart in Kenya with “I’ll Be Okay.” The song came out as a single on 9 October and is the ninth track on Alusa Continua, his 17-track second solo album, released on 20 November.",
     "sourceHeadline": "Top 100 Songs in Kenya on 27 November 2026 — Apple Music Chart",
     "sourceDate": "2026-11-27",
     "publishedAt": "2026-11-27T23:55:52+03:00",
     "paragraphs": [
-      "The credits show how many collaborators went into one of the record’s quieter moments. Bien shares the writing credit with a team that includes Remy Baggins and Cleopatra Mukula, while Bensoul contributes backing vocals.",
-      "Elsewhere on the album, Joshua Baraka and The Compozers join Bien on “Don’t Go.” The closer, “Ah,” credits Kenyan pianist Aaron Rimbui among its writers. This ranking is the dated Apple Music snapshot collected by ChartStats."
+      "The credits show how many people went into the mid-tempo breakup song. Bien shares the writing credit with a team that includes Cleopatra Mukula. Apple Music credits Bien and Remy Baggins as producers, and K24 Digital’s review also names BGRZ. Bensoul and WuodOmollo sing backing vocals.",
+      "Elsewhere on the album, Joshua Baraka and The Compozers join Bien on “Don’t Go,” and Alikiba appears on “Finale.” The album follows his 2023 solo debut, Alusa Why Are You Topless?.",
+      "Update, 2 December: Soundcharts’ Apple Music songs chart for Kenya for the week of 2 December still lists “I’ll Be Okay” at No. 1."
     ],
     "references": [
       {
-        "label": "Apple Music · release date and album",
-        "url": "https://music.apple.com/us/album/alusa-continua/6822409881"
+        "url": "https://music.apple.com/ke/song/ill-be-okay/6816237760",
+        "label": "Apple Music · “I’ll Be Okay” single, 9 October"
       },
       {
-        "label": "Qobuz · composition, production and performance credits",
-        "url": "https://www.qobuz.com/us-en/album/alusa-continua-bien/fxyzbrnlb4cht"
+        "url": "https://k24.digital/entertainment/music/ill-be-okay-review-bien-explores-the-pain-of-moving-on-in-new-hit-song",
+        "label": "K24 Digital · production and backing vocal credits"
       },
       {
-        "label": "Kenya Breaking · Bien’s second solo album",
-        "url": "https://kenyabreaking.com/report-bien-aime-baraza-unveils-sophomore-album-alusa-continua-ahead-of-sol-fest-headline-30960/"
+        "url": "https://music.apple.com/us/album/alusa-continua/6822409881",
+        "label": "Apple Music · Alusa Continua release"
+      },
+      {
+        "url": "https://soundcharts.com/en/charts/apple-music/kenya",
+        "label": "Soundcharts · Apple Music Kenya chart"
       }
     ],
     "kind": "reported",
     "photo": "sauti-sol-2013",
     "categories": [
       "creators"
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "9c5d15866a34646323479fdc",
@@ -427,12 +475,12 @@
     "publisher": "Daily Nation",
     "url": "https://beta.nation.co.ke/kenya/counties/lamu/police-ban-machetes-knives-as-lamu-cultural-festival-kicks-off--5685118",
     "headline": "Dhow races and taarab return to Lamu’s cultural festival",
-    "body": "Lamu’s 24th Cultural Festival opened on Thursday, 26 November, with three days of events in the Old Town. The programme brings dhow racing, Swahili poetry and coastal music to the island through Saturday.",
+    "body": "Lamu’s 24th Cultural Festival opened on Thursday, 26 November, with three days of events in the Old Town. The programme brought dhow racing, Swahili poetry and coastal music to the island until Saturday, 28 November.",
     "sourceHeadline": "Police ban machetes, knives as Lamu Cultural Festival kicks off",
     "sourceDate": "2026-11-26T13:01:29Z",
     "publishedAt": "2026-11-27T23:55:52+03:00",
     "paragraphs": [
-      "The programme moves between the water and the town. Dhow crews and swimmers compete off the seafront, while the land programme includes donkey races, bao board games and performances of taarab and Goma la Lamu.",
+      "The programme moved between the water and the town. Dhow crews raced off the seafront, while the land programme included donkey races, bao board games and performances of taarab and Goma la Lamu.",
       "The Old Town provides part of the setting for what visitors see and hear. UNESCO lists Lamu for the continuity of its Swahili culture and the coral-stone and mangrove-timber buildings that line its streets. The photograph shows a dhow race from the 2012 festival."
     ],
     "references": [
@@ -450,7 +498,8 @@
       }
     ],
     "kind": "reported",
-    "photo": "lamu-dhow-race"
+    "photo": "lamu-dhow-race",
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "288a0d5bf4b6e7737e1214f1",
@@ -600,27 +649,39 @@
     "id": "1c87bd1df16d7af93e559445",
     "country": "KE",
     "topic": "Music",
-    "publisher": "The Standard Entertainment",
-    "url": "https://www.tnx.africa/entertainment/article/2001563187/sunquick-backs-kodong-klan-s-all-hands-on-deck-nairobi-concert",
-    "headline": "Kodong Klan brings All Hands On Deck to Nairobi",
-    "body": "Kodong Klan will play Nairobi’s ASK Grounds on 28 November. The concert features solo sets from members of the Kenyan collective, a joint finale and a guest performance by Keteh.",
-    "sourceHeadline": "Sunquick backs Kodong Klan's 'All Hands-on Deck' Nairobi concert",
-    "sourceDate": "2026-11-27T16:05:10+03:00",
+    "publisher": "K24 Digital",
+    "url": "https://k24.digital/entertainment/celebrity/kodong-klan-announces-investigations-after-several-fans-were-injured-at-their-concert",
+    "headline": "Kodong Klan seeks answers after stage effects hurt fans at its Nairobi concert",
+    "body": "Kodong Klan’s All Hands On Deck concert went ahead at Nairobi’s ASK Grounds on Saturday, 28 November. During Charisma’s set, a stage pyrotechnic effect fired towards the crowd and injured fans near the front.",
+    "sourceHeadline": "Kodong Klan announces investigations after several fans were injured at their concert",
+    "sourceDate": "2026-11-30",
     "publishedAt": "2026-11-27T17:09:07.398598+03:00",
     "paragraphs": [
-      "Bensoul, Charisma, Coster Ojwang, Mordecai Dex, Okello Max, Onyach Pala and Ywaya Tajiri are on the bill, according to Music In Africa. Keteh will bring songs from Safari Ya Mapenzi, including Umebant."
+      "Bensoul, Charisma, Coster Ojwang, Mordecai Dex, Okello Max, Onyach Pala and Ywaya Tajiri were on the bill, with a guest set from Keteh, according to Music In Africa. Kenya Breweries was the main sponsor, KBC reported, and Sunquick was the official juice partner, according to TNX Africa.",
+      "Charisma apologised on X on 29 November. On 30 November, Kodong Klan said several fans had been injured and that it had asked the supplier and operator of the equipment to establish what went wrong, K24 Digital reported. Citizen Digital, citing eyewitness videos shared on X, reported that at least one fan needed hospital treatment for burns.",
+      "Some fans also criticised the medical response at the venue and the decision to continue the show. Organisers have not published an attendance figure.",
+      "Editor’s note: This story was first published on 27 November as a concert preview. It was rewritten on 2 December to report what happened at the show."
     ],
     "references": [
       {
-        "label": "Music In Africa · concert details and lineup",
-        "url": "https://musicinafrica.net/magazine/kenya-kodong-klan-to-stage-all-hands-on-deck-concert-in-nairobi/"
+        "url": "https://citizen.digital/article/singer-charisma-apologises-after-fire-incident-injures-fans-at-kodong-klan-concert-n394787",
+        "label": "Citizen Digital · Charisma’s apology and eyewitness accounts"
       },
       {
-        "label": "House of Kodong · official lineup and livestream",
-        "url": "https://houseofkodong.africa/live/"
+        "url": "https://musicinafrica.net/magazine/kenya-kodong-klan-to-stage-all-hands-on-deck-concert-in-nairobi/",
+        "label": "Music In Africa · lineup and sponsors"
+      },
+      {
+        "url": "https://www.kbc.co.ke/kodong-klan-concert-set-for-saturday-at-ask-grounds/",
+        "label": "KBC · main sponsor"
+      },
+      {
+        "url": "https://www.tnx.africa/entertainment/article/2001563187/sunquick-backs-kodong-klan-s-all-hands-on-deck-nairobi-concert",
+        "label": "TNX Africa · juice partner"
       }
     ],
-    "kind": "reported"
+    "kind": "reported",
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "bea1c1bd2577f0853377069a",
@@ -632,18 +693,23 @@
     "topic": "Music",
     "body": "Ibraah is at No. 1 in Apple Music’s 27 November Tanzania update. His track “Usela” leads the storefront’s most-played songs list.",
     "paragraphs": [
-      "“Tse Monate” is second. The track credits Diamond Platnumz, Xduppy and DJ Maphorisa, alongside Focalistic, Uncool MC, Angekebabuye mc and Ricky Lenyora.",
-      "The list measures activity on Apple Music in Tanzania. Apple’s feed provides ranking positions and track credits."
+      "“Usela” comes from **1B**, a 50-track album Ibraah released on 16 October. He now releases music through his own Oyaa Gang Entertainment after leaving Konde Music, where he was one of the first signings, Mwananchi reported.",
+      "Apple Music’s Top Songs chart for Tanzania ranks the storefront’s most-played songs; Apple does not say what period each update covers. In the same update, “Tse Monate” by Diamond Platnumz, Xduppy and DJ Maphorisa was second."
     ],
     "publishedAt": "2026-11-27T17:21:00.876458+03:00",
     "sourceDate": "2026-11-27T14:12:21Z",
     "kind": "reported",
     "references": [
       {
-        "label": "Apple Music · Tanzania chart data",
-        "url": "https://rss.marketingtools.apple.com/api/v2/tz/music/most-played/10/songs.json"
+        "url": "https://rss.marketingtools.apple.com/api/v2/tz/music/most-played/10/songs.json",
+        "label": "Apple Music · Tanzania chart data"
+      },
+      {
+        "url": "https://www.mwananchi.co.tz/mw/burudani/albam-ya-ibraah-na-maajabu-yake-sokoni-5674872",
+        "label": "Mwananchi · the 1B album and label"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "9f9808d75f65ca195d681a77",
@@ -669,12 +735,13 @@
     "publisher": "The Standard Sport",
     "url": "https://www.standardmedia.co.ke/sports/article/2001563178/heartbreak-as-thunder-crash-out-of-2027-bal-race-on-home-soil",
     "headline": "Nairobi City Thunder’s BAL campaign ends against Patriots",
-    "body": "Nairobi City Thunder lost 83–75 to South Sudan’s Patriots in their final group game at Kasarani Indoor Arena. The defeat ended the Kenyan champions’ bid to qualify for the 2027 Basketball Africa League.",
+    "body": "Nairobi City Thunder lost 83–75 to South Sudan’s Patriots at Kasarani Indoor Arena on Thursday, 26 November, in their final group game. The defeat, Thunder’s second in three games, ended the Kenyan club’s bid to qualify for the 2027 Basketball Africa League.",
     "paragraphs": [
-      "Patriots advanced to the semifinals. FIBA reported that the club won three games in this stage of qualifying. Coach Ajou Deng described the milestone after the game.",
-      "> This is the first time we [South Sudan clubs] have won three games in the Road to BAL.",
-      "— Ajou Deng, Patriots head coach, [speaking to FIBA](https://www.fiba.basketball/en/news/hosts-thunder-knocked-out-of-the-2027-bal-race)",
-      "Thunder had reached the league after hosting the East Division qualifiers in each of the previous two years. The club’s squad includes **Taylor Ongwae**, pictured here during his earlier college career."
+      "Patriots, who entered the East Division Elite 16 as a wild card, won all three group games.",
+      "> This is the first time we South Sudan clubs have won three games in the Road to BAL.",
+      "— Ajou Deng, Patriots head coach, after the win over Thunder, [as reported by Kawowo](https://kawowo.com/2026/11/27/wild-card-patriots-stun-nairobi-thunder-close-in-on-bal-qualification/)",
+      "Thunder hosted and won the East Division qualifiers at Kasarani in 2024 and 2025. Those wins took the club to the BAL in 2025, as the first Kenyan team in the league, and again in 2026. Captain **Tylor Ongwae**, pictured here during his college career, averaged 16.3 points across this year’s three games, according to FIBA.",
+      "Update, 2 December: Patriots went on to win the division title, beating Namuwongo Blazers 98–80 in the semi-final on 28 November and Dar City 111–99 in the final on 29 November. Both finalists qualify for the 2027 BAL."
     ],
     "sourceHeadline": "Heartbreak as Thunder crash out of 2027 BAL race on home soil",
     "topic": "Sport",
@@ -683,33 +750,58 @@
     "kind": "reported",
     "references": [
       {
-        "label": "FIBA · match report",
-        "url": "https://www.fiba.basketball/en/news/hosts-thunder-knocked-out-of-the-2027-bal-race"
+        "url": "https://kawowo.com/2026/11/27/wild-card-patriots-stun-nairobi-thunder-close-in-on-bal-qualification/",
+        "label": "Kawowo · match report and coach’s comments"
       },
       {
-        "label": "Citizen Digital · score and venue",
-        "url": "https://citizen.digital/article/nairobi-city-thunder-knocked-out-of-2027-bal-race-n394645"
+        "url": "https://eyeradio.org/patriots-crowned-east-division-elite-16-champions-after-defeating-dar-city/",
+        "label": "Eye Radio · Patriots win the East Division"
+      },
+      {
+        "url": "https://www.fiba.basketball/en/players/187515-tylor-okari-ongwae",
+        "label": "FIBA · Tylor Ongwae player profile"
+      },
+      {
+        "url": "https://www.fiba.basketball/en/events/fiba-africa-champions-clubs-road-to-bal-2025/news/nairobi-city-thunder-becomes-first-team-to-qualify-for-the-bal",
+        "label": "FIBA · Thunder’s first BAL qualification"
       }
     ],
-    "photo": "taylor-ongwae"
+    "photo": "taylor-ongwae",
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "58d98c645b3724d9c8cfc401",
     "country": "UG",
     "topic": "Music",
     "publisher": "Matooke Republic",
-    "url": "https://www.matookerepublic.com/entertainment/events/20261126/kingdom-kampala-to-host-racheal-magoolas-still-shining-concert-as-singer-celebrates-60th-birthday-and-40-years-in-music",
-    "headline": "Racheal Magoola is bringing “Still Shining” to Kingdom Kampala",
-    "body": "Kingdom Kampala will host Racheal Magoola for a concert called “Still Shining”, according to Matooke Republic. The concert marks 60th birthday and 40 years in music, the outlet reports.",
-    "sourceHeadline": "Kingdom Kampala to host Racheal Magoola’s ‘Still Shining’ Concert as singer celebrates 60th birthday and 40 years in music",
-    "sourceDate": "2026-11-26T09:52:54+00:00",
+    "url": "https://www.matookerepublic.com/entertainment/20261129/racheal-magoola-celebrates-60-years-of-life-40-years-in-music-at-still-shining-concert/",
+    "headline": "Racheal Magoola marks 60 years and four decades in music at “Still Shining”",
+    "body": "Racheal Magoola celebrated her 60th birthday and 40 years in music at her “Still Shining” concert at Kingdom Kampala on Friday, 27 November.",
+    "sourceHeadline": "Racheal Magoola celebrates 60 years of life, 40 years in music at Still Shining concert",
+    "sourceDate": "2026-11-29",
     "publishedAt": "2026-11-27T17:09:07.398598+03:00",
     "photo": "rachael-magoola",
     "kind": "reported",
     "paragraphs": [
-      "The show is called **Still Shining**. Matooke Republic says it marks two milestones for the singer, her 60th birthday and four decades in music.",
-      "The venue named in the report is **Kingdom Kampala**."
-    ]
+      "Anne Kansiime, Joe Kahiri of Qwela Band, Tracy Melon, Cindy Sanyu and Akisa joined her during the night, and Vinka appeared in the finale, according to Matooke Republic and Pulse Uganda. Magoola also used the occasion to formally launch the Racheal Magoola Foundation, through which, according to Matooke Republic, she has supported vulnerable communities for about 15 years.",
+      "She performed “Sirina” in tribute to her late Afrigo Band colleague Moses Matovu, and closed the night with “Obangaina”, one of her best-known songs.",
+      "Editor’s note: This story was first published on the afternoon of 27 November, before the concert. It was updated on 2 December with details from the night."
+    ],
+    "references": [
+      {
+        "url": "https://www.pulse.ug/story/racheal-magoola-still-shining-concert-kampala-2026112907364976419",
+        "label": "Pulse Uganda · performers"
+      },
+      {
+        "url": "https://nilepost.co.ug/entertainment/368839/uganda-waragi-backs-racheal-magoolas-still-shining-60th-birthday-concert",
+        "label": "Nile Post · concert date and venue"
+      },
+      {
+        "url": "https://www.matookerepublic.com/entertainment/events/20261126/kingdom-kampala-to-host-racheal-magoolas-still-shining-concert-as-singer-celebrates-60th-birthday-and-40-years-in-music",
+        "label": "Matooke Republic · concert preview, 26 November"
+      }
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "2ca8f47ad98009d6d5d87050",
@@ -720,8 +812,8 @@
     "sourceHeadline": "Nikita Kering visits Tyler Perry Studios in Atlanta",
     "body": "Kenyan singer-songwriter Nikita Kering visited Tyler Perry Studios during a trip to the United States. TNX Africa and Mpasho both reported the Atlanta stop.",
     "paragraphs": [
-      "TNX Africa linked the visit to the **International Visitor Leadership Program**, a U.S. State Department exchange programme. It described the trip in the context of opportunities for Kenya’s creative economy.",
-      "The studio visit brought the Kenyan musician into a film and television setting. The photo on this page is from an earlier Capital FM interview."
+      "TNX Africa linked the visit to the **International Visitor Leadership Program**, a U.S. State Department exchange programme. HapaKenya reported on 12 November that the U.S. Embassy nominated her, and that the programme’s focus for her includes intellectual property in Kenya’s music industry.",
+      "The studio visit brought the Kenyan musician into a film and television setting. The photograph on this page is from an earlier Capital FM interview."
     ],
     "sourceDate": "2026-11-24T11:47:59Z",
     "publishedAt": "2026-11-27T15:02:11+00:00",
@@ -734,10 +826,15 @@
     ],
     "references": [
       {
-        "label": "Mpasho · coverage of the Atlanta visit",
-        "url": "https://beta.mpasho.co.ke/entertainment/2026-11-25-nikita-kerings-us-trip-leads-her-to-tyler-perry-studios"
+        "url": "https://beta.mpasho.co.ke/entertainment/2026-11-25-nikita-kerings-us-trip-leads-her-to-tyler-perry-studios",
+        "label": "Mpasho · coverage of the Atlanta visit"
+      },
+      {
+        "url": "https://hapakenya.com/2026/11/12/kenyan-musician-nikita-kering-joins-u-s-exchange-program-sparking-praise-debate/",
+        "label": "HapaKenya · the exchange programme"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   },
   {
     "id": "3d086ab8596c1128b2c67c80",
@@ -771,10 +868,10 @@
     "url": "https://musicinafrica.net/directory/aar-maanta/",
     "headline": "Aar Maanta brings dhaanto and qaraami into his own sound",
     "sourceHeadline": "Aar Maanta brings dhaanto and qaraami into his own sound",
-    "body": "Somali-British musician Aar Maanta brings different strands of Somali music into the same set. His catalogue draws on **dhaanto** and **qaraami**, according to his Music In Africa profile.",
+    "body": "Somali-British musician Aar Maanta blends **dhaanto** and **qaraami** styles with traditional Somali music, according to his Music In Africa profile.",
     "paragraphs": [
-      "Greenbelt’s artist profile traces his collaborations across generations and genres. It names Somali singers **Maryam Mursal** and **Ahmed “Hudeydi” Ismail Hussein** alongside Algerian raï singer Abdelkader Saadoun.",
-      "Aar Maanta is a useful starting point for listeners exploring how Somali music travels between East Africa and the diaspora. The photo shows the artist."
+      "Greenbelt’s artist profile names artists he has worked with across genres, including Somali musicians **Maryam Mursal** and **Ahmed “Hudeydi” Ismail Hussein** and Algerian raï singer Abdelkader Saadoun.",
+      "Aar Maanta is a useful starting point for listeners exploring how Somali music travels between East Africa and the diaspora."
     ],
     "sourceDate": "2016-05-04T09:00:00Z",
     "publishedAt": "2026-11-27T15:02:11+00:00",
@@ -794,6 +891,7 @@
         "label": "PRIO · public conversation with Aar Maanta",
         "url": "https://ccc.prio.org/events/15"
       }
-    ]
+    ],
+    "updatedAt": "2026-12-02T19:07:16+00:00"
   }
 ]
