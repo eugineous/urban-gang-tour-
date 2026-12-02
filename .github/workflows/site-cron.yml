@@ -34,6 +34,10 @@ jobs:
                 -H "x-ugt-cron: $UGT_CRON_SECRET" -H 'user-agent: ugt-site-cron/1' \
                 "$SITE_URL/api/internal/cron/$job" || echo 000)
               if [ "$status" -ge 200 ] && [ "$status" -lt 300 ]; then ok=1; break; fi
+              # A job the owner has switched off answers 503 *_disabled / *_not_configured: skip, don't fail.
+              if [ "$status" = 503 ] && grep -q -E '"error":"[a-z_]*(disabled|not_configured)"' /tmp/job.out; then
+                ok=1; status="503 (skipped: $(grep -o -E '[a-z_]*(disabled|not_configured)' /tmp/job.out | head -1))"; break
+              fi
               # 4xx means the request itself is wrong (bad secret, missing route): do not retry.
               if [ "$status" -ge 400 ] && [ "$status" -lt 500 ]; then break; fi
               sleep $((attempt * 10))
