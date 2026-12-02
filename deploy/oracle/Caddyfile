@@ -1,0 +1,31 @@
+# Caddy obtains and renews the HTTPS certificates automatically once the
+# domain's DNS points at this server.
+{
+	email admin@urbangangtour.co.ke
+}
+
+(site) {
+	encode zstd gzip
+	@immutable path /_next/static/*
+	header @immutable Cache-Control "public, max-age=31536000, immutable"
+	reverse_proxy 127.0.0.1:3000 {
+		# The app keys rate limits on CF-Connecting-IP. Overwrite it (and
+		# X-Forwarded-For) with the real peer address so no visitor can forge it.
+		header_up CF-Connecting-IP {remote_host}
+		header_up X-Forwarded-For {remote_host}
+	}
+}
+
+urbangangtour.co.ke {
+	import site
+}
+
+www.urbangangtour.co.ke {
+	redir https://urbangangtour.co.ke{uri} permanent
+}
+
+# Pre-launch testing by IP address over plain HTTP. Remove this block after the
+# domain points here (secure cookies, such as admin sign-in, need HTTPS).
+:80 {
+	import site
+}

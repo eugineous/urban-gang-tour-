@@ -1,0 +1,26 @@
+[Unit]
+Description=Urban Gang Tour website (Next.js)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=ugt
+Group=ugt
+WorkingDirectory=/srv/ugt/current
+EnvironmentFile=/etc/ugt/ugt.env
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOSTNAME=127.0.0.1
+Environment=UGT_STORAGE_DIR=/srv/ugt/storage
+ExecStart=/opt/node/bin/node /srv/ugt/current/node_modules/next/dist/bin/next start -p 3000 -H 127.0.0.1
+Restart=always
+RestartSec=3
+# The site only needs to write its own release cache and upload storage.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ReadWritePaths=/srv/ugt
+
+[Install]
+WantedBy=multi-user.target
