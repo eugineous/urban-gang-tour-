@@ -9,6 +9,8 @@ import {JsonLd} from '@/app/_components/JsonLd';
 import {SITE} from '@/lib/site';
 import {briefCountry,briefModifiedAt,briefPhoto,getPublisherBrief,isFullNewsReport,publisherBriefHref} from '@/lib/server/urban-news-briefs';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
+import {newsArchiveHref} from '@/lib/shared/news-archive';
+import {newsPublisher} from '@/app/_lib/blog';
 import styles from '@/app/music/kenya-chart/report.module.css';
 
 type Props={params:Promise<{day:string;id:string}>};
@@ -21,10 +23,11 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
  if(!brief)return {title:'Story unavailable | Urban News',robots:{index:false,follow:true}};
  const path=publisherBriefHref(brief);
  const photo=briefPhoto(brief);
- const images=photo?[SITE.domain+photo.path]:undefined;
+ // Next replaces (not merges) the layout's openGraph, so restate site name, locale and a fallback image.
+ const images=[photo?SITE.domain+photo.path:SITE.defaultOg];
  return {title:brief.headline+' | Urban News',description:brief.body,alternates:{canonical:SITE.domain+path},
    robots:{index:isFullNewsReport(brief),follow:true,googleBot:{'max-image-preview':'large'}},
-   openGraph:{type:'article',title:brief.headline,description:brief.body,url:SITE.domain+path,images,publishedTime:brief.publishedAt,modifiedTime:briefModifiedAt(brief)},
+   openGraph:{type:'article',siteName:SITE.name,locale:'en_KE',title:brief.headline,description:brief.body,url:SITE.domain+path,images,publishedTime:brief.publishedAt,modifiedTime:briefModifiedAt(brief)},
    twitter:{card:'summary_large_image',title:brief.headline,description:brief.body,images}};
 }
 
@@ -44,9 +47,9 @@ export default async function PublisherBriefPage({params}:Props){
      headline:brief.headline,description:brief.body,articleSection:brief.topic,articleBody:[brief.body,...(brief.paragraphs??[])].join(' '),
      inLanguage:'en-KE',datePublished:brief.publishedAt,dateModified:modifiedAt,...(photo?{image:[SITE.domain+photo.path]}:{}),
      author:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/news'},
-     publisher:{'@type':'Organization',name:'Urban News',url:SITE.domain+'/news'},
+     publisher:newsPublisher(),
      citation:references.map(source=>({'@type':'CreativeWork',name:source.label,url:source.url}))}}/>
-   <Link href={'/news?country='+brief.country} className={styles.back}>← Urban News</Link>
+   <Link href={newsArchiveHref({q:'',category:'all',page:1,country:brief.country})} className={styles.back}>← Urban News</Link>
    <header><p className={styles.section}>{brief.topic} · {country}{brief.kind==='feature'?' · Feature':''}</p>
      <h1>{brief.headline}</h1>
      <p>Urban News · <time dateTime={brief.publishedAt}>{timestamp.format(new Date(brief.publishedAt))} EAT</time> · {readingMinutes} min read</p>

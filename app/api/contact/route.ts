@@ -11,7 +11,10 @@ const headers={'Cache-Control':'private, no-store'};
 // Public role: create an enquiry only. No listing, recipient or payload reads.
 export async function POST(req:Request){
  if(!sameOrigin(req))return NextResponse.json({error:'bad_origin'},{status:403,headers});
- if(!rateLimit('contact:'+clientIp(req),5,600000,req,300))return NextResponse.json({error:'too_many_requests'},{status:429,headers:{...headers,'Retry-After':'600'}});
+ // Each enquiry emails the owner through the shared Resend key, so the network
+ // backstop is small: a contact form is not a crowd-burst endpoint, and rotating
+ // the client-set device cookie must not buy hundreds of provider sends.
+ if(!rateLimit('contact:'+clientIp(req),5,600000,req,20))return NextResponse.json({error:'too_many_requests'},{status:429,headers:{...headers,'Retry-After':'600'}});
  const body=await readJsonObject(req,16384);if(!body.ok)return NextResponse.json({error:body.error},{status:body.status,headers});
  let parsed:ReturnType<typeof parseContactEnquiry>;
  try{parsed=parseContactEnquiry(body.value);}catch(error){return NextResponse.json({error:error instanceof Error?error.message:'invalid_request'},{status:400,headers});}

@@ -147,9 +147,8 @@ test('activates the two configured writers and the chart policy in one revision-
 test('revalidates chart facts, leaves edits private and atomically records just one paced publication across retries',async()=>{
  const store=await import('@/lib/server/urban-news-store');
  await fixture.schema('CREATE TABLE IF NOT EXISTS posts(slug TEXT PRIMARY KEY,headline TEXT NOT NULL,section TEXT,image TEXT,dek TEXT,body JSONB,published BOOLEAN NOT NULL DEFAULT false,date DATE NOT NULL DEFAULT CURRENT_DATE,updated_at TIMESTAMPTZ NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS audit_log(id BIGSERIAL PRIMARY KEY,actor TEXT,action TEXT,detail JSONB)');
- const {NEWS_MARKETS}=await import('@/lib/shared/news-preferences');
- const tick=Math.floor(Date.now()/900000),countries=NEWS_MARKETS.filter(m=>m.code!=='Global');
- const country=countries[tick%countries.length].code,cc=country.toLowerCase(),observedAt=new Date().toISOString();
+ const tick=Math.floor(Date.now()/900000),countries=store.AUTOMATIC_CHART_MARKETS;
+ const country=countries[tick%countries.length],cc=country.toLowerCase(),observedAt=new Date().toISOString();
  const feed='https://rss.marketingtools.apple.com/api/v2/'+cc+'/music/most-played/10/songs.json';
  const track=(id:string,name:string)=>({id,name,artistName:'Fixture Singer',kind:'songs',url:'https://music.apple.com/'+cc+'/album/fixture/1?i='+id});
  const tracks=[track('1001','Private edit'),track('1002','Neutral title'),track('1003','Another track')];
@@ -172,7 +171,8 @@ test('revalidates chart facts, leaves edits private and atomically records just 
  expect(record).toMatchObject({stage:'live',revision:'2',actor:'scheduler',headline:expect.stringContaining('ranks No. 2')});
  expect(JSON.parse(record.approval)).toMatchObject({method:'automatic_chart',configRevision:active.revision});
  expect(JSON.parse(record.approval)).not.toHaveProperty('checks');
- expect(JSON.parse(record.urban_news_public)).toMatchObject({publicationMethod:'automatic_chart',sources:[expect.objectContaining({url:feed}),expect.objectContaining({url:tracks[1].url})]});
+ expect(JSON.parse(record.urban_news_public)).toMatchObject({publicationMethod:'automatic_chart',sources:[expect.objectContaining({id:'chart-track',url:tracks[1].url})]});
+ expect(record.urban_news_public).not.toContain(feed);
  expect(JSON.parse(record.detail)).toMatchObject({marketTrack:country+':1002',observedAt});
  expect(await store.publishScheduledChartBrief(active.revision,lease,tick)).toBe(0);
  await fixture.query('UPDATE urban_news_chart_publications SET tick=tick-1');

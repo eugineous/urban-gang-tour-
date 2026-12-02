@@ -1,6 +1,6 @@
 import {describe,it,expect,vi} from 'vitest';
 vi.mock('@/lib/server/db',()=>({hasDb:()=>true,q:vi.fn()}));
-vi.mock('@/app/_lib/jsonld',()=>({NEWS_PUBLISHER_ID:'ugt'}));
+vi.mock('@/app/_lib/jsonld',()=>({NEWS_PUBLISHER_ID:'ugt',NEWSORG:{'@context':'https://schema.org','@type':'NewsMediaOrganization','@id':'ugt',name:'Urban News'}}));
 import {q} from '@/lib/server/db';
 import {getBlogPosts,articleJsonLd} from '@/app/_lib/blog';
 describe('published newsroom reads',()=>{

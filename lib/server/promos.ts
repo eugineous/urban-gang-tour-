@@ -181,7 +181,7 @@ export function discountFromCodeRow(row: PromoRow, productId: string): ActiveDis
 // checkout attempt — so max_uses tracks real redemptions, not attempts.
 export async function recordPromoCodeUse(promoId: number): Promise<void> {
   try {
-    await q(`UPDATE ops_promos SET uses = uses + 1 WHERE id=$1`, [promoId]);
+    await q(`UPDATE ops_promos SET uses = uses + 1 WHERE id=$1 AND (max_uses IS NULL OR uses < max_uses)`, [promoId]);
   } catch {
     // non-fatal — a missed usage-counter increment must never fail an order
   }
@@ -192,5 +192,16 @@ export async function recordPromoCodeUseOnce(promoId:number,orderId:string){
  await q(`WITH recorded AS (
   INSERT INTO promo_order_redemptions(order_id,promo_id) VALUES($1,$2)
   ON CONFLICT(order_id) DO NOTHING RETURNING promo_id
- ) UPDATE ops_promos SET uses=uses+1 WHERE id IN (SELECT promo_id FROM recorded)`,[orderId,promoId]);
+ ) UPDATE ops_promos SET uses=uses+1 WHERE id IN (SELECT promo_id FROM recorded) AND (max_uses IS NULL OR uses<max_uses)`,[orderId,promoId]);
+}
+/** Hosted Paystack checkout counts its accepted code when the order is PAID,
+ * never when an unpaid attempt is created: abandoned checkouts must not use up
+ * a limited code. Runs from the durable paid-order effect, so webhook and
+ * reconciliation replays count one order once (promo_order_redemptions). */
+export async function recordPaidOrderPromoUse(orderId:string):Promise<void>{
+ let rows:{promo_id:string|null}[];
+ try{rows=await q<{promo_id:string|null}>(`SELECT context->>'promoId' AS promo_id FROM paystack_checkout_attempts WHERE order_id=$1`,[orderId])}
+ catch(error){if((error as {code?:unknown})?.code==='42P01')return;throw error}
+ const promoId=Number(rows[0]?.promo_id);
+ if(Number.isSafeInteger(promoId)&&promoId>0)await recordPromoCodeUseOnce(promoId,orderId);
 }

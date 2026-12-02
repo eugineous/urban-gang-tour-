@@ -118,19 +118,24 @@ function parseTiers(v: unknown): MarketplaceTier[] {
   }
 }
 
+// Public reads never run migrations (ALTER TABLE takes an ACCESS EXCLUSIVE
+// lock even as a no-op). ensureMarketplaceColumns stays on the organizer,
+// admin and checkout paths that write these tables.
+// The listing shows only events that can actually be sold right now: an
+// approved organizer with a payout subaccount, and a dated event that has not
+// passed (Nairobi calendar day) — the same rules checkout enforces.
 export async function getPublishedMarketplaceEvents(): Promise<MarketplaceEventRow[]> {
-  await ensureMarketplaceColumns();
   const rows = await q<any>(
     `SELECT e.*, e.event_date::text AS event_date, o.business_name AS organizer_business_name, o.paystack_subaccount_code AS organizer_subaccount_code, o.status AS organizer_status
        FROM marketplace_events e JOIN marketplace_organizers o ON o.id = e.organizer_id
-      WHERE e.status='published' AND (e.event_date IS NULL OR e.event_date >= CURRENT_DATE - INTERVAL '1 day')
+      WHERE e.status='published' AND o.status='approved' AND COALESCE(o.paystack_subaccount_code,'') <> ''
+        AND e.event_date IS NOT NULL AND e.event_date >= (now() AT TIME ZONE 'Africa/Nairobi')::date
       ORDER BY e.event_date ASC NULLS LAST, e.created_at DESC`
   );
   return rows.map((r: any) => ({ ...r, tiers: parseTiers(r.tiers) }));
 }
 
 export async function getMarketplaceEventById(id: string): Promise<MarketplaceEventRow | null> {
-  await ensureMarketplaceColumns();
   const rows = await q<any>(
     `SELECT e.*, e.event_date::text AS event_date, o.business_name AS organizer_business_name, o.paystack_subaccount_code AS organizer_subaccount_code, o.status AS organizer_status
        FROM marketplace_events e JOIN marketplace_organizers o ON o.id = e.organizer_id

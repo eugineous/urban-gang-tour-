@@ -4,7 +4,7 @@
 // (WHERE status IN pending/unknown/reconciling + amount match) so the sweep
 // can never double-fulfil or fight a live callback. Paid rows mint tickets
 // exactly once via ensureTickets' advisory lock, same as the webhooks.
-import { q, hasDb } from './db';
+import { q, qSchema, hasDb } from './db';
 import { stkPushQuery } from './mpesa';
 import { paystackVerify, paystackConfigured } from './paystack';
 import { releaseReservation } from './ticket-inventory';
@@ -36,9 +36,23 @@ export interface ReconcileOutcome {
   skipped: string[];
 }
 
+// Abandoned hosted checkouts legitimately stay pending (Paystack may still
+// complete them), so the sweep is a rotating queue: never-checked rows first,
+// then least-recently-checked. Ordering by created_at alone let the oldest
+// dead sessions fill every batch and starve newer paid orders indefinitely.
+let queueSchema: Promise<void> | undefined;
+function ensureReconcileQueueSchema(): Promise<void> {
+  if (!queueSchema) queueSchema = qSchema(`ALTER TABLE orders ADD COLUMN IF NOT EXISTS last_reconciled_at TIMESTAMPTZ;
+    CREATE INDEX IF NOT EXISTS idx_orders_reconcile_queue ON orders (last_reconciled_at NULLS FIRST, created_at)
+      WHERE status IN ('pending','unknown','reconciling')`)
+    .catch(() => { queueSchema = undefined; throw new Error('database_unavailable'); });
+  return queueSchema;
+}
+
 export async function reconcileStuckOrders(limit = 25): Promise<ReconcileOutcome> {
   const out: ReconcileOutcome = { checked: 0, paid: [], failed: [], stillPending: [], skipped: [] };
   if (!hasDb()) throw new Error('db_not_configured');
+  await ensureReconcileQueueSchema();
   const rows = await q<{
     id: string; total: number; status: string; mpesa_ref: string | null; paystack_ref: string | null; pay_method: string | null;
   }>(
@@ -48,10 +62,11 @@ export async function reconcileStuckOrders(limit = 25): Promise<ReconcileOutcome
        FROM orders
       WHERE status = ANY($2)
         AND created_at < now() - interval '2 minutes'
-      ORDER BY created_at ASC LIMIT $1`,
+        AND (NULLIF(mpesa_ref,'') IS NOT NULL OR (pay_method='card' AND NULLIF(paystack_ref,'') IS NOT NULL))
+      ORDER BY last_reconciled_at ASC NULLS FIRST, created_at ASC LIMIT $1`,
     [limit, RECOVERABLE_PAYMENT_STATUSES],
   ).catch(() => { throw new Error('database_unavailable'); });
-  for (const o of rows) {
+  try { for (const o of rows) {
     out.checked++;
     try {
       if (o.mpesa_ref) {
@@ -119,6 +134,10 @@ export async function reconcileStuckOrders(limit = 25): Promise<ReconcileOutcome
     } catch {
       out.stillPending.push(o.id);
     }
+  } } finally {
+    // Every examined row moves to the back of the queue, whatever its outcome.
+    if (rows.length) await q(`UPDATE orders SET last_reconciled_at=now() WHERE id = ANY($1::text[])`, [rows.map(o => o.id)])
+      .catch(() => console.error('[reconcile] queue_stamp_failed'));
   }
   return out;
 }

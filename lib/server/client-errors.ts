@@ -18,6 +18,33 @@ export interface ClientErrorRow {
   created_at: string;
 }
 
+// Same private-route list as lib/client/consent.ts optionalReportingAllowedOn():
+// /t/<code>, /tickets/ORD-..., receipts and verify pages are bearer
+// capabilities, so their identifying segment never reaches logs or the table.
+const PRIVATE_PATH_RE = /^\/(api|admin|organizer|account|search|my-tickets|cart|checkout|pay|receipt|receipts|tickets|t|verify|orders|book\/status)(\/|$)/;
+const TOKEN_RE = /\b(TKT|ORD)-[A-Z0-9-]+/gi;
+function redactPathname(path: string): string {
+  const m = path.match(PRIVATE_PATH_RE);
+  return m ? '/' + m[1] + (m[2] ? '/[redacted]' : '') : path;
+}
+/** Keep only origin + pathname of a URL (or a bare path), with private capability segments removed. */
+export function redactClientUrl(value: string): string {
+  if (!value) return '';
+  try {
+    if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) { const u = new URL(value); return u.origin + redactPathname(u.pathname); }
+    return value.startsWith('/') ? redactPathname(value.split(/[?#]/)[0]) : '';
+  } catch { return ''; }
+}
+/** Redact beacons server-side too: older cached pages and forged requests skip the client redaction. */
+export function redactClientError(row: { msg: string; src: string; line: number; page: string; ua: string }) {
+  return {
+    ...row,
+    msg: row.msg.replace(/https?:\/\/[^\s'"<>()]+/g, (url) => redactClientUrl(url) || '[url]').replace(TOKEN_RE, '$1-[redacted]'),
+    src: redactClientUrl(row.src),
+    page: redactClientUrl(row.page),
+  };
+}
+
 let ensured: Promise<void> | null = null;
 
 export function ensureClientErrorsSchema(): Promise<void> {

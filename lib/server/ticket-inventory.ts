@@ -220,6 +220,57 @@ export async function releaseReservation(orderId: string): Promise<void> {
   );
 }
 
+// A Paystack hold (hosted checkout issued, or initiation uncertain) is kept
+// conservatively until Paystack itself reports a final non-success result.
+// Only holds whose attempt has been idle past the hosted-checkout lifetime are
+// candidates, so a buyer still retrying a declined card keeps their seats.
+export const PAYSTACK_HOLD_FINAL_STATUSES = ['failed', 'reversed', 'abandoned'] as const;
+export async function stalePaystackTicketHolds(limit = 25): Promise<{ orderId: string; reference: string }[]> {
+  if (!hasDb()) throw new Error('db_not_configured');
+  await ensureTicketInventorySchema();
+  const rows = await q<{ id: string; paystack_ref: string }>(
+    `SELECT o.id, o.paystack_ref FROM orders o JOIN paystack_checkout_attempts p ON p.order_id=o.id
+      WHERE p.state IN ('ready','unknown') AND p.updated_at < now() - interval '24 hours'
+        AND o.pay_method='card' AND NULLIF(o.paystack_ref,'') IS NOT NULL
+        AND o.status IN ('pending','unknown','reconciling','failed','declined','timed_out')
+        AND EXISTS (SELECT 1 FROM ticket_reservations r WHERE r.order_id=o.id AND r.status='held')
+      ORDER BY p.updated_at ASC LIMIT $1`,
+    [limit],
+  ).catch(() => { throw new Error('database_unavailable'); });
+  return rows.map((r) => ({ orderId: r.id, reference: r.paystack_ref }));
+}
+/** One statement: the attempt closes, the unpaid order fails and its hold is
+ * released together, or nothing changes (e.g. a payment settled meanwhile).
+ * Late money on a closed order still goes through settlement, which re-checks
+ * capacity under the event lock and routes an oversell to refund_review. */
+export async function closeFailedPaystackHold(orderId: string, reference: string, providerStatus: string): Promise<boolean> {
+  if (!(PAYSTACK_HOLD_FINAL_STATUSES as readonly string[]).includes(providerStatus)) return false;
+  const rows = await q<{ closed: number }>(
+    `WITH attempt AS (
+       SELECT id FROM paystack_checkout_attempts
+        WHERE order_id=$1 AND state IN ('ready','unknown') AND updated_at < now() - interval '24 hours' FOR UPDATE
+     ), ord AS (
+       UPDATE orders SET status=$3
+        WHERE id=$1 AND paystack_ref=$2 AND pay_method='card' AND EXISTS (SELECT 1 FROM attempt)
+          AND status IN ('pending','unknown','reconciling','failed','declined','timed_out') RETURNING id
+     ), closed AS (
+       UPDATE paystack_checkout_attempts SET state='closed', updated_at=now()
+        WHERE id IN (SELECT id FROM attempt) AND EXISTS (SELECT 1 FROM ord) RETURNING id
+     ), released AS (
+       UPDATE ticket_reservations SET status='released'
+        WHERE order_id=$1 AND status='held' AND EXISTS (SELECT 1 FROM closed) RETURNING id
+     ) SELECT (SELECT COUNT(*) FROM closed)::int AS closed, (SELECT COUNT(*) FROM released)::int AS released`,
+    [orderId, reference, providerStatus === 'abandoned' ? 'timed_out' : 'failed'],
+  );
+  const closed = Number(rows[0]?.closed || 0) > 0;
+  if (closed) {
+    await q(`INSERT INTO audit_log (actor, action, detail) VALUES ('ticket-sweeper','paystack_hold_closed',$1)`, [
+      JSON.stringify({ order_id: orderId, provider_status: providerStatus }),
+    ]).catch(() => {});
+  }
+  return closed;
+}
+
 export async function expireStaleReservations(): Promise<number> {
   if (!hasDb()) throw new Error('db_not_configured');
   await ensureTicketInventorySchema();

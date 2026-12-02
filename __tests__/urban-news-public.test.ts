@@ -10,7 +10,9 @@ describe('new public news journeys',()=>{
   expect(query).toMatchObject({category:'music',country:'KE',page:2});
   const stories=Array.from({length:30},(_,i)=>({slug:'fixture-'+i,headline:'Fictional studio report '+i,section:'music',newsCountry:i<25?'KE':'UG',datePublished:'2026-11-17T12:00:00Z'}));
   const archive=newsArchive(stories,query,options);expect(archive.matches).toHaveLength(25);expect(archive.visible).toHaveLength(12);
-  expect(newsArchiveHref(query)).toBe('/news?q=studio&category=music&country=KE&page=2');
+  // Kenya is the default edition, so its URL never carries country=KE.
+  expect(newsArchiveHref(query)).toBe('/news?q=studio&category=music&page=2');
+  expect(newsArchiveHref({...query,country:'UG'})).toBe('/news?q=studio&category=music&country=UG&page=2');
  });
  it('keeps unknown geography in the explicitly approved Global filter',()=>{const query=newsArchiveQuery({country:'Global'},options);expect(query.country).toBe('Global');expect(newsArchive([{slug:'fixture-global',headline:'Fictional global culture report',section:'culture',newsCountry:'Global',datePublished:'2026-11-17'}],query,options).visible).toHaveLength(1);});
  it('does not apply legacy slug classifications to new news',()=>{

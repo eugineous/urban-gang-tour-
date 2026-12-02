@@ -105,6 +105,13 @@ for age in range(7):
         if age == 0:
             stories = edition['stories']
 
+# Retract for the Git lane: a listed id is never rebuilt and is dropped from every output,
+# so deleting a story from an edition cannot be undone by the next run.
+retractions_file = Path(__file__).resolve().parent.parent / 'data/urban-news-retractions.json'
+retracted = set(json.loads(retractions_file.read_text())['ids']) if retractions_file.exists() else set()
+seen.update(retracted)
+stories = [story for story in stories if story['id'] not in retracted]
+
 for market, (publisher, hosts) in OUTLETS.items():
     xml = data['press'].get(market, '')
     if not xml or '<!DOCTYPE' in xml.upper():
@@ -164,14 +171,14 @@ for offset in range(max((len(group) for group in drafts_by_market.values()), def
                 continue
             stories.append(story)
 
-if stories:
+if stories or today.exists():
     today.write_text(json.dumps(dict(day=day, stories=stories), ensure_ascii=False, separators=(',', ':')))
 recent = []
 for age in range(3):
     date = (now.date() - timedelta(days=age)).isoformat()
     file = editions / f'{date}.json'
     if file.exists():
-        recent.extend(json.loads(file.read_text())['stories'])
+        recent.extend(item for item in json.loads(file.read_text())['stories'] if item['id'] not in retracted)
 (root / 'latest-briefs.json').write_text(json.dumps(recent, ensure_ascii=False, separators=(',', ':')))
 if len(sys.argv) > 2 and sys.argv[2] != '-':
     Path(sys.argv[2]).write_text(json.dumps(recent, ensure_ascii=False, separators=(',', ':')))
@@ -179,5 +186,5 @@ if len(sys.argv) > 2 and sys.argv[2] != '-':
 
 archived = []
 for file in sorted(editions.glob('20??-??-??.json'), reverse=True)[:90]:
-    archived.extend(json.loads(file.read_text())['stories'])
+    archived.extend(item for item in json.loads(file.read_text())['stories'] if item['id'] not in retracted)
 (root / 'archive-briefs.json').write_text(json.dumps(archived, ensure_ascii=False, separators=(',', ':')))

@@ -37,7 +37,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   pages.push({url:SITE.domain+'/watch',changeFrequency:'weekly',priority:0.6});
-  for(const country of ['KE','UG','TZ','SO'])pages.push({url:SITE.domain+'/news?country='+country,changeFrequency:'daily',priority:0.7});
+  // /news (from ROUTES) is the Kenya edition; listing /news?country=KE would be a duplicate URL.
+  for(const country of ['UG','TZ','SO'])pages.push({url:SITE.domain+'/news?country='+country,changeFrequency:'daily',priority:0.7});
   pages.push({url:SITE.domain+'/editorial-policy',changeFrequency:'monthly',priority:0.4});
 
   const posts = (await getPublicNewsList()).map((p) => ({

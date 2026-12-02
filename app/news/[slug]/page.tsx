@@ -33,16 +33,18 @@ export async function generateMetadata(
   // before Next's root loading boundary can begin a response stream.
   if (!post) notFound();
   const url = `${SITE.domain}/news/${post.slug}`;
-  const img = publicImageUrl(post.ogImage||post.image);
+  // publicImageUrl('') is the site card. Next replaces (not merges) the layout's
+  // openGraph, so site name and locale are restated here.
+  const img = publicImageUrl(post.ogImage||post.image||'');
   return {
     title: `${post.headline} — Urban News`,
     description: post.description,
     alternates: { canonical: url, types: { 'application/rss+xml': `${SITE.domain}/feed.xml` } },
     openGraph: {
-      type: 'article', title: post.headline, description: post.description, url,
-      ...(post.image?{images:[{url:img}]}:{}), publishedTime: post.datePublished, modifiedTime: post.dateModified,
+      type: 'article', siteName: SITE.name, locale: 'en_KE', title: post.headline, description: post.description, url,
+      images: [{ url: img, alt: post.imageAlt || post.headline }], publishedTime: post.datePublished, modifiedTime: post.dateModified,
     },
-    twitter: { card: 'summary_large_image', title: post.headline, description: post.description, ...(post.image?{images:[img]}:{}) },
+    twitter: { card: 'summary_large_image', title: post.headline, description: post.description, images: [img] },
   };
 }
 

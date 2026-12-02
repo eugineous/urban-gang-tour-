@@ -3,7 +3,7 @@ import { SITE } from '@/lib/site';
 import {publicImageUrl} from '@/lib/public-image-url';
 import { cached } from '@/lib/server/microcache';
 import { q, hasDb } from '@/lib/server/db';
-import { NEWS_PUBLISHER_ID } from './jsonld';
+import { NEWSORG } from './jsonld';
 import {getPublicPostSelect,getPublicPostSummarySelect} from '@/lib/server/editorial-publication';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import type {PublicNewsSource,NewsVerification} from '@/lib/shared/urban-news';
@@ -95,6 +95,12 @@ export async function getBlogPost(slug: string): Promise<BlogPost | undefined> {
   return (await getBlogPosts()).find((p) => p.slug === slug);
 }
 
+/** The full Urban News publisher node (same @id as /news), so an article page resolves its name and logo on its own. */
+export function newsPublisher(): Record<string, unknown> {
+  const { '@context': _context, ...org } = NEWSORG as Record<string, unknown>;
+  return org;
+}
+
 export function articleJsonLd(post: BlogPost) {
   const url = `${SITE.domain}/news/${post.slug}`;
   return {
@@ -104,6 +110,7 @@ export function articleJsonLd(post: BlogPost) {
     datePublished: post.datePublished,
     dateModified: post.dateModified,
     articleSection: post.section,
+    // Documentary image metadata stays truthful: the site card is never claimed as the story's photo.
     ...(post.image?{image:[publicImageUrl(post.image)]}:{}),
     description: post.description,
     articleBody: post.body.join('\n\n'),
@@ -112,7 +119,7 @@ export function articleJsonLd(post: BlogPost) {
     // The current Content desk has no verified per-article author field.
     // Do not turn the founders or an article's subject into its author.
     author: { '@type': 'Organization', name: post.author||'Urban Gang Tour Newsroom', url: `${SITE.domain}/news` },
-    publisher: { '@id': NEWS_PUBLISHER_ID },
+    publisher: newsPublisher(),
     ...(post.newsSources?.length?{citation:post.newsSources.map(source=>({'@type':'CreativeWork',url:source.url,name:source.title,publisher:{'@type':'Organization',name:source.publisher},...(source.publishedAt?{datePublished:source.publishedAt}:{})}))}:{}),
   };
 }

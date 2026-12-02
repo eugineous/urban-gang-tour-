@@ -2,8 +2,7 @@ import type {Metadata} from 'next';
 import {cache} from 'react';
 import {notFound} from 'next/navigation';
 import {LiveCommerce} from '@/app/_components/LiveCommerce';
-import {discoveryImageUrl} from '@/app/_lib/seo';
-import {readPublicProducts} from '@/lib/server/public-products';
+import {readPublicProducts,productShareImageUrl} from '@/lib/server/public-products';
 import {buildShopCatalogue} from '@/lib/shop-discovery';
 import {isSafeShopCategorySlug,shopCategoryLinks} from '@/lib/shop-categories';
 import {SITE} from '@/lib/site';
@@ -31,7 +30,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
  const category=await categoryForPage((await params).slug);
  const title=`${category.name} Merchandise | Urban Gang Tour`;
  const description=`Browse Urban Gang Tour ${category.name} merchandise. Live products and design previews are clearly labelled.`;
- const url=SITE.domain+category.href,image=discoveryImageUrl(category.image)||SITE.defaultOg;
+ const url=SITE.domain+category.href,image=productShareImageUrl(category.image)||SITE.defaultOg;
  return {
   title,description,alternates:{canonical:url},
   openGraph:{type:'website',siteName:SITE.name,locale:'en_KE',title,description,url,images:[{url:image,alt:category.name}]},

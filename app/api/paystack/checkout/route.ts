@@ -2,7 +2,7 @@ import {recordOrderReferral} from '@/lib/server/affiliate-program';
 import { NextResponse,after } from 'next/server';
 import { randomUUID } from 'crypto';
 import { getProducts, serverTotalWithPromos } from '@/lib/server/catalog';
-import { recordPromoCodeUse } from '@/lib/server/promos';
+import { notifyNewOrder } from '@/lib/server/notify';
 import { rateLimit, clientIp, PURCHASE_NETWORK_LIMIT } from '@/lib/server/ratelimit';
 import { sameOrigin } from '@/lib/server/origin';
 import { alertCritical } from '@/lib/server/alert';
@@ -163,7 +163,10 @@ async function checkout(req:Request){
       attempt=prepared.attempt;
       if(prepared.created){
         if(referralCode)await recordOrderReferral(attempt.orderId,referralCode,buyer?.id).catch(()=>false);
-        if(appliedPromoCode)await recordPromoCodeUse(appliedPromoCode.promoId);
+        // The accepted promo is saved in the attempt context and counted only
+        // when the order is paid (recordPaidOrderPromoUse), never here.
+        const created={id:attempt.orderId,total:attempt.total,name:contact.name,email:emailStr,phone:contact.phone,status:'pending'};
+        try{after(()=>notifyNewOrder(created))}catch{/* Checkout never depends on owner notification. */}
       }
     }
     claim=await claimPaystackInitiation(identity);

@@ -11,11 +11,11 @@ import { SITE } from '@/lib/site';
 import { ProductGallery } from '@/app/_components/ProductGallery';
 import styles from '@/app/_components/Commerce.module.css';
 import { hasDb, q } from '@/lib/server/db';
-import {getMerchProduct,ARTWORK} from '@/data/color-blast';
+import {getMerchProduct,isMerchSaleHeld,ARTWORK} from '@/data/color-blast';
+import {productShareImageUrl} from '@/lib/server/public-products';
 import ColorBlastShop from '@/app/_components/merch/ColorBlastShop';
 import ColorBlastPurchaseGallery from '@/app/_components/merch/ColorBlastPurchaseGallery';
 import {ShareActions} from '@/ui/components/ShareActions';
-import {discoveryImageUrl} from '@/app/_lib/seo';
 
 // A design can become a real, owner-approved product. Never bake the build's
 // absent database/stock into a five-minute concept page for that same ID.
@@ -39,7 +39,8 @@ type Product = {
 };
 
 const productForPage = cache(async (id: string): Promise<Product | null> => {
-  if (!/^[a-z0-9-]{1,80}$/.test(id) || !hasDb()) return null;
+  // A sale-held design is never a purchasable product; it renders as its preview.
+  if (!/^[a-z0-9-]{1,80}$/.test(id) || isMerchSaleHeld(id) || !hasDb()) return null;
   await ensureOpsSchema();
   const rows = await q<Product>(
     `SELECT p.id, p.name, p.price, p.image, p.category, p.description,
@@ -49,7 +50,7 @@ const productForPage = cache(async (id: string): Promise<Product | null> => {
             CASE WHEN p.inventory_tracked AND NOT p.made_to_order THEN (SELECT COALESCE(SUM(quantity),0)::int FROM merch_inventory_moves WHERE product_id=p.id) ELSE NULL END AS stock,
             COALESCE(
               jsonb_agg(jsonb_build_object('label', v.label, 'priceAdjustment', v.price_adjustment, 'sku', v.sku,'stock',(SELECT CASE WHEN p.made_to_order THEN NULL WHEN COUNT(*)>0 THEN COALESCE(SUM(quantity),0)::int ELSE NULL END FROM merch_inventory_moves WHERE variant_id=v.id))
-                ORDER BY v.label) FILTER (WHERE v.id IS NOT NULL),
+                ORDER BY v.id) FILTER (WHERE v.id IS NOT NULL),
               '[]'::jsonb
             ) AS variants
      FROM products p
@@ -89,20 +90,21 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const title = preview.name + ' | Color Blast Design Preview';
     const description = preview.description + ' Proposed design; samples and stock unconfirmed.';
     const url = `${SITE.domain}/shop/${encodeURIComponent(id)}`;
-    const image = discoveryImageUrl(ARTWORK) || SITE.defaultOg;
+    const image = productShareImageUrl(ARTWORK) || SITE.defaultOg;
     return {
       title, description, alternates: {canonical: url},
       openGraph: {type: 'website', siteName: SITE.name, title, description, url, images: [{url: image, alt: preview.name}]},
       twitter: {card: 'summary_large_image', title, description, images: [image]},
     };
   }
-  // Metadata is blocking for every visitor (htmlLimitedBots in next.config).
-  // Reject absent/retired products here, before the loading shell sends 200.
+  // Absent/retired products take the not-found metadata. Next only sets the
+  // HTTP 404 when notFound() fails the shell; while AppShell's Suspense
+  // boundaries wrap the page this is still a streamed 200 (soft 404).
   if (!product) notFound();
   const path = `/shop/${product.id}`;
   const description = product.description || `Official Urban Gang Tour ${product.name}.`;
   const title = `${product.name} | Urban Gang Merch`;
-  const image = discoveryImageUrl(product.image) || SITE.defaultOg;
+  const image = productShareImageUrl(product.image) || SITE.defaultOg;
   return {
     title,
     description,
@@ -128,12 +130,23 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const extra=Array.isArray(product.photos)?product.photos.filter((x):x is string=>typeof x==='string'&&(/^(https?:\/\/|\/(?!\/))/.test(x))):[];
   const photos=[...new Set([product.image,...extra].filter(Boolean))].map((url,i)=>({id:product.id+'-'+i,url,kind:'productPhotograph' as const,ordinal:i+1}));
   const path = `/shop/${product.id}`;
-  const reviewRows = await q<{ author: string; rating: number; body: string; created_at: string }>(
-    `SELECT author, rating, body, created_at::text AS created_at
-     FROM product_reviews WHERE product_id=$1 AND approved ORDER BY created_at DESC LIMIT 3`,
-    [product.id],
-  ).catch(() => []);
+  // The page shows the newest three reviews; the rating summary covers every
+  // approved review so structured data matches the real totals.
+  const [reviewRows, totals] = await Promise.all([
+    q<{ author: string; rating: number; body: string; created_at: string }>(
+      `SELECT author, rating, body, created_at::text AS created_at
+       FROM product_reviews WHERE product_id=$1 AND approved ORDER BY created_at DESC LIMIT 3`,
+      [product.id],
+    ).catch(() => []),
+    q<{ n: number; avg: number | null }>(
+      `SELECT COUNT(*)::int AS n, ROUND(AVG(rating)::numeric, 1)::float AS avg
+       FROM product_reviews WHERE product_id=$1 AND approved AND author <> '' AND body <> ''`,
+      [product.id],
+    ).catch(() => []),
+  ]);
   const reviews = reviewRows.filter((review) => review.author && review.body && Number.isFinite(Number(review.rating)));
+  const reviewCount = Math.max(0, Number(totals[0]?.n) || 0);
+  const ratingValue = Number(totals[0]?.avg);
   const productJsonLd: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'Product',
@@ -152,14 +165,16 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
       priceCurrency: 'KES',
     },
   };
-  if (reviews.length) {
+  if (reviewCount > 0 && Number.isFinite(ratingValue)) {
     productJsonLd.aggregateRating = {
       '@type': 'AggregateRating',
-      ratingValue: Math.round((reviews.reduce((sum, review) => sum + Number(review.rating), 0) / reviews.length) * 10) / 10,
-      reviewCount: reviews.length,
+      ratingValue,
+      reviewCount,
       bestRating: 5,
       worstRating: 1,
     };
+  }
+  if (reviews.length) {
     productJsonLd.review = reviews.map((review) => ({
       '@type': 'Review',
       author: { '@type': 'Person', name: review.author },

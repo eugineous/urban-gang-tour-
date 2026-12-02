@@ -6,12 +6,15 @@ export const newsSnapshotLimits = {
 export const newsSnapshotKey = path => 'urban-news:public-snapshot:v1:' + path;
 
 export async function fetchNewsSnapshot(path, maxBytes) {
+  // workerd rejects redirect:'error'. 'manual' plus an exact 200 check still
+  // fails closed on any 3xx, including an opaque redirect (status 0).
   const response = await fetch(newsroomArchive + path, {
-    redirect: 'error', cache: 'no-store', signal: AbortSignal.timeout(4000),
+    redirect: 'manual', cache: 'no-store', signal: AbortSignal.timeout(4000),
   });
-  if (!response.ok || Number(response.headers.get('content-length')) > maxBytes || !response.body) {
+  if (response.status !== 200 || Number(response.headers.get('content-length')) > maxBytes || !response.body) {
     await response.body?.cancel();
-    throw Error('news_edition_unavailable');
+    // A 404 is a confirmed absence (no edition for that day); anything else is a failed read.
+    throw Error(response.status === 404 ? 'news_edition_missing' : 'news_edition_unavailable');
   }
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf-8', {fatal:true});

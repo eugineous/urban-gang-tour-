@@ -79,14 +79,42 @@ function discovered(value:DiscoveredNews):DiscoveredNews{
 }
 function initialDraft(source:DiscoveredNews):UrbanNewsDraft{return {headline:source.title,dek:'',body:[],category:deskForNewsLead(source)??'celebrity',country:NEWS_MARKETS.find(m=>m.code===source.country||m.name===source.country)?.code??(/^[A-Z]{2}$/.test(source.country)?source.country:'Global'),verification:'developing',subjectKind:'unknown',risk:'unknown',evidence:[{id:'discovery',url:source.url,publisher:source.publisher,title:source.title,observedAt:source.observedAt,publishedAt:source.publishedAt??null,excerpt:'',rights:'unknown',role:'report',independenceKey:new URL(source.url).hostname,checked:false}],claims:[],image:'',imageAlt:'',imageRights:'none',author:'Urban News',disclosure:''}}
 
-function discoveryDraft(source:DiscoveredNews):UrbanNewsDraft{
+/** Automatic chart briefs run only for markets with an Urban News edition desk (see the outlets in urban-news-briefs), never US/UK/SE/NL/KZ/IN. */
+export const AUTOMATIC_CHART_MARKETS=['KE','UG','TZ','SO','NG'] as const;
+// Country names that take a definite article in running text ("in the Netherlands").
+const definiteArticle=new Set(['US','GB','NL','AE','PH','CZ','DO','BS','GM','CD','CG','CF','KM','MV','MH','SB','SC','VA']);
+const regionName=new Intl.DisplayNames(['en'],{type:'region',fallback:'code'});
+export function marketPlace(code:string){
+ const name=NEWS_MARKETS.find(m=>m.code===code)?.name??(/^[A-Z]{2}$/.test(code)?regionName.of(code)??code:code);
+ return (definiteArticle.has(code)?'the ':'')+name;
+}
+const chartDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'long',timeZone:'UTC'});
+/** Artist, track and position from the title chartRows() builds from Apple's own feed row. */
+export function chartTrack(title:string):{artist:string;track:string;position:number}|null{
+ const ranked=/^(.+)’s “(.+)” ranks No\. (\d{1,2}) on Apple Music’s .+ songs chart$/u.exec(title);
+ if(ranked)return {artist:ranked[1],track:ranked[2],position:Number(ranked[3])};
+ const lead=/^(.+)’s “(.+)” leads Apple Music’s .+ songs chart$/u.exec(title);
+ return lead?{artist:lead[1],track:lead[2],position:1}:null;
+}
+const songKey=(title:string)=>{const song=chartTrack(title);return song?(song.artist+'’s “'+song.track+'”').toLowerCase():null};
+
+export function discoveryDraft(source:DiscoveredNews,leader?:DiscoveredNews):UrbanNewsDraft{
  const draft=initialDraft(source);
  if(source.provider==='apple_chart'||source.provider==='market_chart'){
   draft.category='music';draft.country=source.country;draft.subjectKind='organization';draft.verification='attributed';draft.risk='routine';
-  const date=source.observedAt.slice(0,10);
-  const market=NEWS_MARKETS.find(m=>m.code===source.country)?.name??source.country;
-  draft.dek='Apple Music’s most-played songs in '+market+' on '+date+'.';
-  draft.body=[source.title+' in Apple’s '+date+' update. The ranking covers listening on Apple Music in '+market+'.'];
+  const date=chartDate.format(new Date(source.observedAt));
+  const place=marketPlace(source.country);
+  const song=chartTrack(source.title),top=leader&&leader.url!==source.url?chartTrack(leader.title):null;
+  if(song){
+   const named=song.artist+'’s “'+song.track+'”';
+   draft.dek=named+' is No. '+song.position+' on Apple Music’s most-played songs chart in '+place+' for '+date+'.';
+   draft.body=[named+' sits at No. '+song.position+' in Apple’s '+date+' update of the most-played songs in '+place+'.'+
+    (song.position===1?' It is the most-played song on Apple Music there.':top&&top.position===1?' The chart is led by '+top.artist+'’s “'+top.track+'”.':''),
+    'The ranking counts plays on Apple Music in '+place+' only. It does not measure radio, sales or other streaming services.'];
+  }else{
+   draft.dek=source.title+' in Apple’s '+date+' update.';
+   draft.body=[source.title+' in Apple’s '+date+' update. The ranking covers listening on Apple Music in '+place+'.'];
+  }
   draft.claims=[{text:source.title+' on '+date+'.',evidenceIds:['discovery']}];
   draft.disclosure='Chart brief compiled from Apple Music’s public chart feed.';
   draft.evidence[0]={...draft.evidence[0],url:marketChartUrl(source.country),role:'primary',rights:'public_facts',checked:true,excerpt:source.title+' in the chart snapshot dated '+date+'.',independenceKey:'music.apple.com'};
@@ -94,9 +122,9 @@ function discoveryDraft(source:DiscoveredNews):UrbanNewsDraft{
  return draft;
 }
 
-async function createCandidate(input:DiscoveredNews,actor:string,requestId:string):Promise<{item:UrbanNewsItem;added:boolean}>{
+async function createCandidate(input:DiscoveredNews,actor:string,requestId:string,leader?:DiscoveredNews):Promise<{item:UrbanNewsItem;added:boolean}>{
  const source=discovered(input);actorId(actor);if(typeof requestId!=='string'||!requestId.trim()||requestId.length>200)throw Error('invalid_news_request');await ensureUrbanNewsSchema();
- const id=randomUUID(),draft=discoveryDraft(source);
+ const id=randomUUID(),draft=discoveryDraft(source,leader);
  const hash=urbanNewsDraftHash(draft),requestKey=createHash('sha256').update(actor+'\0'+requestId).digest('hex');
  for(let attempt=0;attempt<5;attempt++){
   const rows=await q<Row>(`WITH saved AS (
@@ -163,6 +191,13 @@ export async function saveUrbanNewsDraft(id:string,expectedRevision:number,value
 
 function publicationSlug(current:UrbanNewsItem){
  return current.draft.headline.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,110).replace(/-$/,'')+'-'+current.id.slice(0,8);
+}
+/** New chart publications only: truncate the artist/track part, never the position and market. */
+export function chartSlug(id:string,title:string,country:string):string|null{
+ const song=chartTrack(title);
+ if(!song||!/^[A-Z]{2}$/.test(country))return null;
+ const part=(song.artist+' '+song.track).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,60).replace(/-$/,'');
+ return (part?part+'-':'')+'no-'+song.position+'-'+country.toLowerCase()+'-apple-music-chart-'+id.slice(0,8);
 }
 function publicSnapshot(draft:UrbanNewsDraft,revision:number,hash:string,note:string|null){
  const sources:PublicNewsSource[]=draft.evidence.map(source=>({id:source.id,url:canonicalNewsUrl(source.url),title:source.title,publisher:source.publisher,publishedAt:source.publishedAt}));
@@ -275,24 +310,30 @@ export async function publishScheduledChartBrief(configRevision:number,lease:str
  await ensureUrbanNewsSchema();
  const authority=[configRevision,lease,tick];
  if(!(await q(chartAllowance,authority)).length)return 0;
- const markets=NEWS_MARKETS.filter(market=>market.code!=='Global');
- let country=markets[tick%markets.length].code;
+ const markets=AUTOMATIC_CHART_MARKETS;
+ let country:string=markets[tick%markets.length];
  let leads=await fetchAutomaticChartRows(country).catch(()=>[]);
  if(!leads.length && country!=='KE'){
   country='KE';
   leads=await fetchAutomaticChartRows(country);
  }
  if(!leads.length)return 0;
- const trackKey=(lead:DiscoveredNews)=>country+':'+new URL(lead.url).searchParams.get('i');
+ const trackId=(lead:DiscoveredNews)=>new URL(lead.url).searchParams.get('i')??'';
+ const trackKey=(lead:DiscoveredNews)=>country+':'+trackId(lead);
+ const leader=leads.find(lead=>chartTrack(lead.title)?.position===1);
  const known=await q<{canonical_url:string;usable:boolean}>(`SELECT canonical_url,
   (stage='discovered' AND live_revision IS NULL AND published_at IS NULL) AS usable
   FROM urban_news_candidates WHERE canonical_url=ANY($1::text[])`,[leads.map(lead=>lead.url)]);
- const published=await q<{market_track:string}>('SELECT market_track FROM urban_news_chart_publications WHERE market_track=ANY($1::text[])',[leads.map(trackKey)]);
+ // One brief per song: the same track (Apple id, or artist and title) already published in any market is skipped.
+ const published=await q<{market_track:string;title:string|null}>(`SELECT p.market_track,c.source->>'title' AS title FROM urban_news_chart_publications p JOIN urban_news_candidates c ON c.id=p.candidate_id
+  WHERE p.market_track=ANY($1::text[]) OR split_part(p.market_track,':',2)=ANY($2::text[]) OR lower(split_part(c.source->>'title',' ranks No. ',1))=ANY($3::text[])`,
+  [leads.map(trackKey),leads.map(trackId),leads.flatMap(lead=>songKey(lead.title)??[])]);
+ const alreadyPublished=(lead:DiscoveredNews)=>published.some(row=>row.market_track===trackKey(lead)||row.market_track.split(':')[1]===trackId(lead)||!!row.title&&songKey(row.title)!==null&&songKey(row.title)===songKey(lead.title));
  for(const lead of leads){
-  if(published.some(row=>row.market_track===trackKey(lead))||known.some(row=>row.canonical_url===lead.url&&!row.usable))continue;
-  const created=await createCandidate(lead,'scheduler:chart-feed',createHash('sha256').update(lead.url).digest('hex'));
+  if(alreadyPublished(lead)||known.some(row=>row.canonical_url===lead.url&&!row.usable))continue;
+  const created=await createCandidate(lead,'scheduler:chart-feed',createHash('sha256').update(lead.url).digest('hex'),leader);
   const candidate=created.item;
-  const draft=discoveryDraft(lead),hash=urbanNewsDraftHash(draft);
+  const draft=discoveryDraft(lead,leader),hash=urbanNewsDraftHash(draft);
   if(candidate.stage!=='discovered')continue;
   let revision=candidate.revision;
   if(candidate.draftHash!==hash){
@@ -311,7 +352,8 @@ export async function publishScheduledChartBrief(configRevision:number,lease:str
    if(!refreshed.length)continue;
    revision=Number(refreshed[0].revision);
   }
-  const snapshot={...publicSnapshot(draft,revision,hash,null),publicationMethod:'automatic_chart',imageAlt:'',sources:[...draft.evidence.map(e=>({id:e.id,url:e.url,publisher:e.publisher,title:e.title,publishedAt:e.publishedAt})),{id:'chart-track',publisher:'Apple Music',title:lead.title,url:lead.url,publishedAt:null}],disclosure:'Automatically compiled from Apple Music’s public song rankings.'};
+  // Readers get the song's public Apple Music page; the JSON feed URL stays internal (draft evidence and audit).
+  const snapshot={...publicSnapshot(draft,revision,hash,null),publicationMethod:'automatic_chart',imageAlt:'',sources:[{id:'chart-track',publisher:'Apple Music',title:lead.title,url:lead.url,publishedAt:null}],disclosure:'Automatically compiled from Apple Music’s public song rankings.'};
   const rows=await q(`WITH allowance AS MATERIALIZED (${chartAllowance}), eligible AS MATERIALIZED (
    SELECT c.id FROM urban_news_candidates c JOIN urban_news_revisions r ON r.candidate_id=c.id AND r.revision=$13
    WHERE c.id=$4 AND c.revision=$13 AND c.live_revision IS NULL AND c.published_at IS NULL AND c.stage='discovered'
@@ -334,7 +376,7 @@ export async function publishScheduledChartBrief(configRevision:number,lease:str
     updated_at=clock_timestamp() WHERE id IN(SELECT urban_news_id FROM projection) RETURNING id
   ) INSERT INTO urban_news_audit(candidate_id,actor,action,revision,detail)
    SELECT id,'scheduler','automatic_chart_publication',$13,jsonb_build_object('hash',$7::text,'feedUrl',$11::text,'observedAt',$12::text,'marketTrack',$8::text,'configRevision',$1::bigint)
-   FROM saved RETURNING candidate_id`,[...authority,candidate.id,JSON.stringify(lead),JSON.stringify(draft),hash,trackKey(lead),publicationSlug(candidate),JSON.stringify(snapshot),marketChartUrl(country),lead.observedAt,revision]);
+   FROM saved RETURNING candidate_id`,[...authority,candidate.id,JSON.stringify(lead),JSON.stringify(draft),hash,trackKey(lead),chartSlug(candidate.id,lead.title,country)??publicationSlug(candidate),JSON.stringify(snapshot),marketChartUrl(country),lead.observedAt,revision]);
   if(rows.length){refreshPublic();return 1}
   if(!(await q(chartAllowance,authority)).length)return 0;
  }

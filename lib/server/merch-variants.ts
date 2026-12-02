@@ -41,9 +41,13 @@ export async function applyVerifiedMerchVariants(
     const line = lines[item.index];
     if (!line || line.id !== item.id) throw new Error("unknown_product");
     const priceAdjustment = Number(rows[0].price_adjustment || 0);
+    // A negative variant adjustment applied after a sale discount can push a
+    // line below zero, which would silently discount the rest of the cart.
+    const unit = line.unit + priceAdjustment;
+    if (!Number.isSafeInteger(priceAdjustment) || !Number.isSafeInteger(unit) || unit < 0) throw new Error("invalid_variant_price");
     line.variant = rows[0].label;
     line.name = `${line.name} (${rows[0].label})`;
-    line.unit += priceAdjustment;
+    line.unit = unit;
     adjustment += priceAdjustment * line.qty;
   }
   return { lines, adjustment };

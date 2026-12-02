@@ -13,6 +13,7 @@
 // fallback. Staff maintain the catalogue in the Control Room. A database
 // outage therefore serves only a recently cached live value, or refuses the
 // requested sale.
+import { isMerchSaleHeld } from '@/data/color-blast';
 import {
   getActivePromos,
   bestAutoDiscountForProduct,
@@ -40,7 +41,9 @@ export async function getProducts(fresh = false): Promise<Record<string, Product
       `SELECT id, name, price FROM products WHERE active ORDER BY id`
     );
     const map: Record<string, ProductCacheRow> = {};
-    for (const r of rows) map[r.id] = { name: r.name, price: Number(r.price) };
+    // Items on a sale hold (e.g. awaiting safety paperwork) cannot be priced, so
+    // every checkout, quote and review route refuses them on the server too.
+    for (const r of rows) if (!isMerchSaleHeld(r.id)) map[r.id] = { name: r.name, price: Number(r.price) };
     productsCache = { at: Date.now(), data: map };
     return map;
   } catch {

@@ -2,6 +2,7 @@ import { NextResponse, after } from 'next/server';
 import crypto from 'crypto';
 import { alertCritical } from '@/lib/server/alert';
 import { notifyWhatsAppMessage } from '@/lib/server/notify';
+import { readTextBounded } from '@/lib/server/json-body';
 
 // Signature-failure burst detector: a spike of bad signatures means either a
 // misconfigured app secret or someone probing the webhook. Alert once per
@@ -39,20 +40,23 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const secret = process.env.WHATSAPP_APP_SECRET;
-  const raw = await req.text();
-  if (secret) {
-    const sig = req.headers.get('x-hub-signature-256') || '';
-    const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
-    const a = Buffer.from(sig);
-    const b = Buffer.from(expected);
-    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
-      noteSignatureFailure();
-      return new NextResponse('bad signature', { status: 401 });
-    }
-  } else {
+  if (!secret) {
     // without the app secret we cannot authenticate senders; refuse rather
     // than process unverifiable input
     return new NextResponse('webhook not configured', { status: 503 });
+  }
+  // Meta webhook payloads are small; never buffer an unbounded body before
+  // the signature check.
+  const read = await readTextBounded(req, 1024 * 1024);
+  if (!read.ok) return new NextResponse(read.error, { status: read.status });
+  const raw = read.value;
+  const sig = req.headers.get('x-hub-signature-256') || '';
+  const expected = 'sha256=' + crypto.createHmac('sha256', secret).update(raw).digest('hex');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expected);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    noteSignatureFailure();
+    return new NextResponse('bad signature', { status: 401 });
   }
 
   try {
@@ -61,8 +65,10 @@ export async function POST(req: Request) {
       for (const change of entry.changes || []) {
         const v = change.value || {};
         for (const m of v.messages || []) {
+          // No phone number or message text in Worker logs: the owner gets the
+          // content through the opt-in notification below.
           console.log('[whatsapp] message', JSON.stringify({
-            from: m.from, type: m.type, text: m.text?.body?.slice(0, 200),
+            type: m.type, hasText: Boolean(m.text?.body), id: typeof m.id === 'string' ? m.id.slice(-8) : undefined,
           }));
           if (m.from) after(() => notifyWhatsAppMessage({ from: m.from, text: m.text?.body || `[${m.type || 'message'}]` }));
         }

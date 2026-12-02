@@ -12,7 +12,8 @@ import { SITE } from '@/lib/site';
 import {EventCalendar} from '@/app/_components/EventCalendar';
 import { hasDb, q } from '@/lib/server/db';
 import { formatEventDate } from '@/lib/server/catalog';
-import { PUBLIC_EVENT_STATUSES, isEventIndexable, eventSchemaStatus } from '@/lib/server/event-lifecycle';
+import { PUBLIC_EVENT_STATUSES, isEventIndexable, eventSchemaStatus, effectiveEventStatus } from '@/lib/server/event-lifecycle';
+import {requestTime} from '@/lib/server/request-time';
 import { matchEventRoute } from '@/lib/server/event-route';
 import { resolveEventTruth } from '@/lib/server/event-truth';
 import PartnerEventDetails from '@/app/_components/PartnerEventDetails';
@@ -112,7 +113,8 @@ function safeTiers(value: TicketedEvent['tiers']): Tier[] {
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const resolved = await eventForPage(slug);
-  if (!resolved) return {};
+  // A missing event takes the not-found metadata (noindex), never the home title.
+  if (!resolved) notFound();
   const event = resolved.event;
   const path = `/events/${event.slug}`;
   const description = event.description || `${event.name}${event.venue?' at '+event.venue:''}${event.city ? `, ${event.city}` : ''}. Event details from Urban Gang Tour.`;
@@ -144,8 +146,10 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const tiers = safeTiers(event.tiers);
   const startDate = dateTime(event);
   const path = `/events/${event.slug}`;
-  const status = String(event.status || 'published');
-  const sellable = availabilityKnown && truth.isSellable;
+  // A published event whose day has passed is presented as completed.
+  const status = effectiveEventStatus(event.status || 'published', event.event_date, requestTime());
+  const completed = status === 'completed';
+  const sellable = availabilityKnown && truth.isSellable && !completed;
   const onlineCheckoutAvailable = sellable && truth.onlineCheckoutAvailable === true;
   const soldOut = status === 'sold_out' || (status!=='announced'&&truth?.isSoldOut === true);
   const prev = eventDiscoveryDate(event.previous_start_at);
@@ -155,7 +159,8 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   // Offers only where the public can actually buy (Google's requirement):
   // Inventory alone is not a supported online purchase. Other lifecycle and
   // provider states carry event information without purchase offers.
-  const eventJsonLd = startDate && event.venue ? {
+  // A completed event is archive content, not active Event discovery inventory.
+  const eventJsonLd = startDate && event.venue && !completed ? {
     '@context': 'https://schema.org',
     '@type': 'Event',
     '@id': `${SITE.domain}${path}#event`,
@@ -184,8 +189,8 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
     <div className="detail-breadcrumbs"><a href="/events"><MessageText catalogue={discoveryMessages} message="events.all"/></a><span>/</span><span lang="en-KE">{event.name}</span></div>
     <section className="event-detail-hero"><div><p className="eyebrow"><MessageText catalogue={discoveryMessages} message="event.presents"/></p><h1 lang="en-KE">{event.name}</h1><p>{event.description?<OriginalContent inline disclose>{event.description}</OriginalContent>:<MessageText catalogue={discoveryMessages} message="event.moreDetails"/>}</p><p><EventDay day={String(event.event_date||'').slice(0,10)} long/> · {event.venue?<span lang="en-KE">{event.venue}</span>:<MessageText catalogue={discoveryMessages} message="card.venue"/>}</p></div><EventArtwork name={event.name} image={event.image}/></section>
     {currentStatus&&<p className="modern-alert" role="status"><MessageText catalogue={discoveryMessages} message={currentStatus} values={{previous:<span lang="en-KE">{prev}</span>}}/></p>}
-    <section className="event-detail-grid"><div><h2><MessageText catalogue={discoveryMessages} message="event.planVisit"/></h2><dl><div><dt><MessageText catalogue={discoveryMessages} message="details.date"/></dt><dd><EventDay day={String(event.event_date||'').slice(0,10)} long/></dd></div>{([['details.time',event.event_time],['details.venue',event.venue],['details.city',event.city||'Kenya']] as const).map(([label,value])=><div key={label}><dt><MessageText catalogue={discoveryMessages} message={label}/></dt><dd>{value?<span lang="en-KE">{value}</span>:<MessageText catalogue={discoveryMessages} message="details.confirm"/>}</dd></div>)}</dl><div className="modern-actions"><a href={`https://wa.me/?text=${shareText}%20${shareUrl}`} target="_blank" rel="noopener noreferrer"><MessageText catalogue={discoveryMessages} message="event.whatsapp"/></a><a href={`https://x.com/intent/tweet?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noopener noreferrer"><MessageText catalogue={discoveryMessages} message="event.x"/></a>{/^\d{4}-\d{2}-\d{2}$/.test(String(event.event_date).slice(0,10))&&<EventCalendar name={event.name} date={String(event.event_date).slice(0,10)} start={startDate} venue={event.venue||''} url={`${SITE.domain}${path}`}/>}</div></div>
-    <aside className="modern-card"><h2><MessageText catalogue={discoveryMessages} message="event.options"/></h2>{tiers.length?<dl>{tiers.map(tier=><div key={tier.name}><dt lang="en-KE">{tier.name}</dt><dd><EventAmount value={tier.price}/></dd></div>)}</dl>:<p><MessageText catalogue={discoveryMessages} message="event.noOptions"/></p>}{onlineCheckoutAvailable?<a className="button" href={ticketHref}><MessageText catalogue={discoveryMessages} message="event.getTickets"/></a>:<p role="status"><MessageText catalogue={discoveryMessages} message={soldOut?'status.sold_out':sellable?'status.onlineUnavailable':'event.notOnSale'}/></p>}{sellable&&!onlineCheckoutAvailable&&<a className="button" href="/contact-us"><MessageText catalogue={discoveryMessages} message="event.contactTickets"/></a>}{onlineCheckoutAvailable&&<p className="form-note"><MessageText catalogue={discoveryMessages} message="event.checkoutCheck"/></p>}<a href="/book"><MessageText catalogue={discoveryMessages} message="event.planOwn"/></a></aside></section>
+    <section className="event-detail-grid"><div><h2><MessageText catalogue={discoveryMessages} message={completed?'details.archive':'event.planVisit'}/></h2><dl><div><dt><MessageText catalogue={discoveryMessages} message="details.date"/></dt><dd><EventDay day={String(event.event_date||'').slice(0,10)} long/></dd></div>{([['details.time',event.event_time],['details.venue',event.venue],['details.city',event.city||'Kenya']] as const).map(([label,value])=><div key={label}><dt><MessageText catalogue={discoveryMessages} message={label}/></dt><dd>{value?<span lang="en-KE">{value}</span>:<MessageText catalogue={discoveryMessages} message="details.confirm"/>}</dd></div>)}</dl><div className="modern-actions"><a href={`https://wa.me/?text=${shareText}%20${shareUrl}`} target="_blank" rel="noopener noreferrer"><MessageText catalogue={discoveryMessages} message="event.whatsapp"/></a><a href={`https://x.com/intent/tweet?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noopener noreferrer"><MessageText catalogue={discoveryMessages} message="event.x"/></a>{!completed&&/^\d{4}-\d{2}-\d{2}$/.test(String(event.event_date).slice(0,10))&&<EventCalendar name={event.name} date={String(event.event_date).slice(0,10)} start={startDate} venue={event.venue||''} url={`${SITE.domain}${path}`}/>}</div></div>
+    <aside className="modern-card"><h2><MessageText catalogue={discoveryMessages} message={completed?'details.archive':'event.options'}/></h2>{completed?<p role="status"><MessageText catalogue={discoveryMessages} message="details.ended"/></p>:<>{tiers.length?<dl>{tiers.map(tier=><div key={tier.name}><dt lang="en-KE">{tier.name}</dt><dd><EventAmount value={tier.price}/></dd></div>)}</dl>:<p><MessageText catalogue={discoveryMessages} message="event.noOptions"/></p>}{onlineCheckoutAvailable?<a className="button" href={ticketHref}><MessageText catalogue={discoveryMessages} message="event.getTickets"/></a>:<p role="status"><MessageText catalogue={discoveryMessages} message={soldOut?'status.sold_out':sellable?'status.onlineUnavailable':'event.notOnSale'}/></p>}</>}{sellable&&!onlineCheckoutAvailable&&<a className="button" href="/contact-us"><MessageText catalogue={discoveryMessages} message="event.contactTickets"/></a>}{onlineCheckoutAvailable&&<p className="form-note"><MessageText catalogue={discoveryMessages} message="event.checkoutCheck"/></p>}<a href="/book"><MessageText catalogue={discoveryMessages} message="event.planOwn"/></a></aside></section>
     {onlineCheckoutAvailable&&<div className="event-ticket-dock"><span>{fromPrice!==null&&<EventAmount value={fromPrice} from/>}</span><a className="button" href={ticketHref}><MessageText catalogue={discoveryMessages} message="event.getTickets"/></a></div>}
   </section>;
 }

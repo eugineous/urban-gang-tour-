@@ -8,7 +8,7 @@ import {useRouter} from 'next/navigation';
 import {paymentPresentation} from '@/lib/client/payment-presentation';
 import {useRef,useState} from 'react';
 interface Tier{name:string;price:number;capacity:number|null}
-export default function BuyBox({eventId,tiers}:{eventId:string;tiers:Tier[]}){
+export default function BuyBox({eventId,tiers,sellable}:{eventId:string;tiers:Tier[];sellable:boolean}){
  const router=useRouter();
  const t=useMessages(commerceMessages);const {locale}=useInterfaceLanguage();const money=(amount:number)=>formatKes(amount,locale)??'';
  const [tier,setTier]=useState(0),[qty,setQty]=useState(1),[name,setName]=useState(''),[email,setEmail]=useState(''),[busy,setBusy]=useState(false),[err,setErr]=useState<CommerceIssue|null>(null),[accepted,setAccepted]=useState(false);const lock=useRef(false);
@@ -35,6 +35,9 @@ export default function BuyBox({eventId,tiers}:{eventId:string;tiers:Tier[]}){
   }catch{setErr({key:'marketplace.connectionFailed'})}finally{if(timer)clearTimeout(timer);lock.current=false;setBusy(false)}
  }
 
+ // Ended events and organizers without an approved payout account cannot
+ // sell; show that up front instead of a form checkout will always reject.
+ if(!sellable)return <div className="current-card current-buybox"><h2>{t('tickets.choose')}</h2><p role="status">{t('tickets.closed')}</p></div>;
  const unavailable=!tiers.length||!Number.isSafeInteger(tiers[tier]?.capacity)||Number(tiers[tier]?.capacity)<qty;
  return <form className="current-card current-buybox" onSubmit={buy}>
   <h2>{t('tickets.choose')}</h2>

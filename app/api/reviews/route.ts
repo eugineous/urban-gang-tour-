@@ -2,6 +2,7 @@ import { NextResponse, after } from 'next/server';
 import { q, hasDb } from '@/lib/server/db';
 import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 import { sameOrigin } from '@/lib/server/origin';
+import { readJsonObject } from '@/lib/server/json-body';
 import { getProducts } from '@/lib/server/catalog';
 import { notifyNewReview } from '@/lib/server/notify';
 import { validatedCurrentBuyer } from '@/lib/server/customer-account';
@@ -48,7 +49,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'too_many_requests' }, { status: 429 });
   }
   let body: any;
-  try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid_json' }, { status: 400 }); }
+  // Bounded read: field limits only run after the parse, so cap the bytes first.
+  const parsed = await readJsonObject(req, 16384);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.status === 400 ? 'invalid_json' : parsed.error }, { status: parsed.status });
+  body = parsed.value;
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return NextResponse.json({ error: 'invalid_body' }, { status: 400 });
   }

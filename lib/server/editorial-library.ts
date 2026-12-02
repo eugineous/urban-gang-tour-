@@ -1,5 +1,5 @@
-import {getCloudflareContext} from '@opennextjs/cloudflare';
 import {editorialBundle} from '../editorial-import';
+import {mediaKvStore} from './kv-store';
 import {importEditorial} from './editorial';
 import {applyOwnerEditorialApproval} from './owner-editorial-release';
 import {applyEditorialCompletion} from './editorial-completion';
@@ -9,7 +9,7 @@ import {applyColorBlastActivation} from './color-blast-activation';
 import {bumpProductPublicTruth} from './public-cache';
 type LibraryStore={get(key:string):Promise<string|null>;put(key:string,value:string):Promise<void>};
 function libraryStore():LibraryStore|undefined{
-  try{return (getCloudflareContext().env as unknown as {UGT_MEDIA?:LibraryStore}).UGT_MEDIA}catch{return undefined}
+  return mediaKvStore()??undefined;
 }
 
 /** Operator-staged private KV input, never a public upload URL or webhook.

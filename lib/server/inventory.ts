@@ -1,6 +1,8 @@
 import { db, q } from "@/lib/server/db";
 import { ensureOpsSchema } from "@/lib/server/ops";
 import { isConfirmedPayment } from "@/lib/server/payment-status";
+import { recordPaidOrderPromoUse } from "@/lib/server/promos";
+import { alertCritical } from "@/lib/server/alert";
 
 type OrderLine = { id?: unknown; qty?: unknown; variant?: unknown };
 type StockLine = { productId: string; variant?: string; qty: number };
@@ -24,8 +26,10 @@ function paidLines(raw: unknown): StockLine[] | null {
   );
 }
 
-// Checkout's early read gives buyers a useful immediate response. It is not
-// the final correctness boundary: settlement repeats the checks under locks.
+// Checkout's early read gives buyers a useful immediate response. It is NOT a
+// reservation: two buyers can both pass it for the last unit and both pay.
+// recordPaidMerchOrder repeats the check under locks after payment and, when
+// a paid order cannot be covered, records an oversold review and alerts.
 export async function assertMerchStockAvailable(items: unknown): Promise<void> {
   await ensureOpsSchema();
   const lines = paidLines(items);
@@ -62,6 +66,8 @@ export async function assertMerchStockAvailable(items: unknown): Promise<void> {
 export async function recordPaidMerchOrder(order: { id: string; items: unknown; status?: unknown }): Promise<void> {
   if (!isConfirmedPayment(order.status)) return;
   await ensureOpsSchema();
+  // The buyer paid with the accepted code, so it counts whatever stock does.
+  await recordPaidOrderPromoUse(order.id);
   let raw: unknown = order.items;
   if (typeof raw === "string") {
     try { raw = JSON.parse(raw); } catch { throw new Error("invalid_inventory_lines"); }
@@ -144,6 +150,20 @@ export async function recordPaidMerchOrder(order: { id: string; items: unknown; 
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => {});
+    const reason = error instanceof Error ? error.message : "";
+    if (reason === "insufficient_inventory" || reason === "variant_out_of_stock") {
+      // A paid order the stock cannot cover must not stay a silent retry: leave
+      // one durable staff-only review marker and alert once. Not on the
+      // fulfilment timeline: the public tracking route returns that table.
+      try {
+        await client.query(`CREATE TABLE IF NOT EXISTS merch_oversold_reviews (order_id TEXT PRIMARY KEY, reason TEXT NOT NULL, created_at TIMESTAMPTZ NOT NULL DEFAULT now())`);
+        const marked = await client.query<{ order_id: string }>(
+          `INSERT INTO merch_oversold_reviews (order_id, reason) VALUES ($1,$2) ON CONFLICT (order_id) DO NOTHING RETURNING order_id`,
+          [order.id, reason],
+        );
+        if (marked.rows.length) await alertCritical("Merch oversold", `Order ${order.id} is paid but stock cannot cover it (${reason}). Do not pick or promise these goods; restock or refund.`);
+      } catch { console.error("[inventory] oversold_review_mark_failed"); }
+    }
     throw error;
   } finally {
     client.release();

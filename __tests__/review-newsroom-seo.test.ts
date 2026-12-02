@@ -1,0 +1,60 @@
+import {afterEach,beforeEach,expect,it,vi} from 'vitest';
+import seed from '../data/urban-news-local-briefs.json';
+const state=vi.hoisted(()=>({post:null as null|Record<string,unknown>,brief:null as unknown}));
+vi.mock('@/lib/server/db',()=>({hasDb:()=>false,q:vi.fn()}));
+vi.mock('@/app/_lib/blog',async original=>{const actual=await original<typeof import('@/app/_lib/blog')>();return {...actual,getBlogPost:async()=>state.post,getBlogPosts:async()=>[]};});
+vi.mock('@/lib/server/urban-news-briefs',async original=>{const actual=await original<typeof import('@/lib/server/urban-news-briefs')>();return {...actual,getPublisherBrief:async()=>state.brief,getBriefArchive:async()=>[],getKenyaXLinks:async()=>[]};});
+vi.mock('next/navigation',()=>({notFound:()=>{throw Error('NEXT_NOT_FOUND')},permanentRedirect:(to:string)=>{throw Error('NEXT_REDIRECT '+to)},useRouter:()=>({refresh:vi.fn()}),usePathname:()=>'/news',useSearchParams:()=>new URLSearchParams()}));
+import {generateMetadata as storyMetadata} from '@/app/news/[slug]/page';
+import {generateMetadata as briefMetadata} from '@/app/news/brief/[day]/[id]/page';
+import {generateMetadata as indexMetadata} from '@/app/news/page';
+import {articleJsonLd,newsPublisher,type BlogPost} from '@/app/_lib/blog';
+import {NEWS_PUBLISHER_ID} from '@/app/_lib/jsonld';
+import {parsePublisherBriefs} from '@/lib/server/urban-news-briefs';
+import sitemap from '@/app/sitemap';
+import {SITE} from '@/lib/site';
+
+const chart:BlogPost={slug:'asake-s-gratitude-no-4-ke-apple-music-chart-d0845f5f',headline:'Asake’s “Gratitude” ranks No. 4',datePublished:'2026-12-01T09:00:00.000Z',dateModified:'2026-12-01T09:00:00.000Z',section:'music',image:'',description:'Chart dek',body:['One.']};
+beforeEach(()=>{vi.stubEnv('URBAN_NEWS_ENABLED','true');state.post=chart;});
+afterEach(()=>vi.unstubAllEnvs());
+
+it('#12 an article without a photo still has og/twitter images, site name and locale',async()=>{
+ const meta=await storyMetadata({params:Promise.resolve({slug:chart.slug})});
+ expect(meta.openGraph).toMatchObject({siteName:SITE.name,locale:'en_KE',images:[expect.objectContaining({url:SITE.defaultOg})]});
+ expect(meta.twitter).toMatchObject({card:'summary_large_image',images:[SITE.defaultOg]});
+ state.post={...chart,image:'/news/photos/test.webp'};
+ expect((await storyMetadata({params:Promise.resolve({slug:chart.slug})})).openGraph).toMatchObject({images:[expect.objectContaining({url:'https://urbangangtour.co.ke/news/photos/test.webp'})]});
+});
+
+it('#12 brief pages restate site name and locale and always carry an image',async()=>{
+ state.brief=parsePublisherBriefs([seed[2]])[0];
+ const meta=await briefMetadata({params:Promise.resolve({day:'2026-11-27',id:seed[2].id})});
+ expect(meta.openGraph).toMatchObject({siteName:SITE.name,locale:'en_KE'});
+ expect((meta.openGraph as {images:string[]}).images).toHaveLength(1);
+ expect((meta.twitter as {images:string[]}).images).toHaveLength(1);
+});
+
+it('#36 the article publisher is a full node that resolves on the article page',()=>{
+ const publisher=articleJsonLd(chart).publisher as Record<string,unknown>;
+ expect(publisher).toMatchObject({'@id':NEWS_PUBLISHER_ID,'@type':'NewsMediaOrganization',name:'Urban News',logo:expect.objectContaining({url:expect.any(String)})});
+ expect(publisher).not.toHaveProperty('@context');
+ expect(newsPublisher()).toEqual(publisher);
+});
+
+it('#14/#32/#51 canonicals: Kenya is /news, unknown codes fall back to it, later pages get their own title',async()=>{
+ const meta=(params:Record<string,string>)=>indexMetadata({searchParams:Promise.resolve(params)});
+ expect((await meta({country:'KE'})).alternates?.canonical).toBe('https://urbangangtour.co.ke/news');
+ expect((await meta({country:'ZZ'})).alternates?.canonical).toBe('https://urbangangtour.co.ke/news');
+ expect((await meta({country:'ZZ'})).title).toBe('Urban News | Kenya entertainment, sport and culture');
+ const second=await meta({page:'2'});
+ expect(second.title).toBe('Urban News | Kenya entertainment, sport and culture | Page 2');
+ expect(second.description).toMatch(/Page 2\.$/);
+ // A supported edition with no stories yet is noindex.
+ expect((await meta({country:'SO'})).robots).toEqual({index:false,follow:true});
+});
+
+it('#14/#32 the sitemap lists /news once and no /news?country=KE duplicate',async()=>{
+ const urls=(await sitemap()).map(page=>page.url);
+ expect(urls).not.toContain(SITE.domain+'/news?country=KE');
+ expect(urls).toContain(SITE.domain+'/news?country=UG');
+});

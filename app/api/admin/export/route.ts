@@ -2,6 +2,7 @@ import { q, db } from '@/lib/server/db';
 import { hasPerm, verifyAdminSession } from '@/lib/server/session';
 import { ensureOpsSchema } from '@/lib/server/ops';
 import { ensureBookingsSchema } from '@/lib/server/bookings-schema';
+import { ensureSubscriberConsentSchema } from '@/lib/server/marketing-preferences';
 
 const OPS_KINDS = new Set(['invoices', 'payments', 'contacts', 'expenses', 'payouts']);
 
@@ -73,8 +74,12 @@ function buildKindQuery(kind: string, search: string | null, from: string | null
       }
       if (from) w.push(`created_at >= ${push(from)}`);
       if (to)   w.push(`created_at < (${push(to)}::date + interval '1 day')`);
+      // The list is for mailing: only confirmed (double opt-in) addresses that
+      // have not unsubscribed since. Pending sign-ups never leave the database.
+      w.push('confirmed_at IS NOT NULL');
+      w.push('NOT EXISTS (SELECT 1 FROM marketing_suppressions x WHERE x.email=lower(subscribers.email) AND x.created_at>=subscribers.confirmed_at)');
       return {
-        cols: 'email, created_at',
+        cols: 'email, created_at, confirmed_at',
         from: 'subscribers',
         where: w,
         orderBy: 'created_at DESC',
@@ -228,6 +233,7 @@ export async function GET(req: Request) {
   try {
     if (OPS_KINDS.has(kind)) await ensureOpsSchema();
     if (kind === 'bookings') await ensureBookingsSchema();
+    if (kind === 'subscribers') await ensureSubscriberConsentSchema();
     if (kind === 'orders') {
       // The refunds ledger is created on first refund; the export must not
       // fail on a database that has never recorded one.
@@ -257,7 +263,8 @@ export async function GET(req: Request) {
   const cols = Object.keys(rows[0]);
   const esc = (v: any) => {
     const raw = String(v ?? '');
-    const safe = /^[=+\-@]/.test(raw) ? "'" + raw : raw;
+    // OWASP CSV-injection prefixes, including a leading tab or carriage return.
+    const safe = /^[=+\-@\t\r]/.test(raw) ? "'" + raw : raw;
     return `"${safe.replace(/"/g, '""')}"`;
   };
   const csv = [cols.join(','), ...rows.map((r: any) => cols.map((c) => esc(r[c])).join(','))].join('\n');

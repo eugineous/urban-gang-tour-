@@ -1,6 +1,20 @@
 import {q, hasDb} from './db';
 import {ensureOpsSchema} from './ops';
 import {cached} from './microcache';
+import {SALE_HELD_MERCH_IDS} from '../../data/color-blast';
+import {SITE} from '../site';
+
+/** Link-preview image for a product or category. Same-origin raster images go
+ * through the edge resizer as a 1200px JPEG: crawlers often skip multi-MB
+ * originals (the Color Blast artwork PNG is ~3 MB). */
+export function productShareImageUrl(raw: unknown): string | undefined {
+  if (typeof raw !== 'string' || !raw.trim()) return undefined;
+  let url: URL;
+  try { url = new URL(raw.trim(), SITE.domain); } catch { return undefined; }
+  if (!/^https?:$/.test(url.protocol) || url.username || url.password) return undefined;
+  if (url.origin !== new URL(SITE.domain).origin || url.search || url.pathname.startsWith('/cdn-cgi/') || !/\.(png|jpe?g|webp)$/i.test(url.pathname)) return url.href;
+  return `${url.origin}/cdn-cgi/image/width=1200,quality=80,format=jpeg${url.pathname}`;
+}
 
 export type PublicProduct = {
   id: string;
@@ -42,14 +56,15 @@ export async function readPublicProducts(): Promise<PublicProduct[]> {
               CASE WHEN p.inventory_tracked AND NOT p.made_to_order THEN (SELECT COALESCE(SUM(quantity),0)::int FROM merch_inventory_moves WHERE product_id=p.id) ELSE NULL END AS stock,
               COALESCE(
                 jsonb_agg(jsonb_build_object('label',v.label,'priceAdjustment',v.price_adjustment,'sku',v.sku,'stock',(SELECT CASE WHEN p.made_to_order THEN NULL WHEN COUNT(*)>0 THEN COALESCE(SUM(quantity),0)::int ELSE NULL END FROM merch_inventory_moves WHERE variant_id=v.id))
-                  ORDER BY v.label) FILTER (WHERE v.id IS NOT NULL),
+                  ORDER BY v.id) FILTER (WHERE v.id IS NOT NULL),
                 '[]'::jsonb
               ) AS variants
        FROM products p
        LEFT JOIN merch_variants v ON v.product_id=p.id AND v.active=true
-       WHERE p.active
+       WHERE p.active AND NOT (p.id = ANY($1::text[]))
        GROUP BY p.id, p.name, p.price, p.image, p.category, p.description, p.inventory_tracked
        ORDER BY p.id`,
+      [[...SALE_HELD_MERCH_IDS]],
     );
     let rows: ProductRow[];
     try { rows = await read(); }

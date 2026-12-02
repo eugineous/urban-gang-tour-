@@ -115,3 +115,34 @@ export async function retryEmailOutbox(id:string) {
       AND (first_send_at IS NULL OR first_send_at>now()-interval '20 hours') RETURNING id`,[id]);
   return rows.length?deliverReceiptEmailJob(id):'manual_review_required';
 }
+
+// Durable per-day provider budget for email that a public form can trigger.
+// Receipts above stay unbudgeted so paid-order delivery always keeps quota
+// headroom on the shared RESEND_API_KEY; public-form classes stop at their cap.
+let budgetReady:Promise<void>|undefined;
+async function ensureEmailBudget(){
+  if(!budgetReady)budgetReady=qSchema(`CREATE TABLE IF NOT EXISTS email_send_budget (day DATE NOT NULL, kind TEXT NOT NULL, count INT NOT NULL DEFAULT 0, PRIMARY KEY(day,kind))`).then(()=>undefined).catch(error=>{budgetReady=undefined;throw error});
+  return budgetReady;
+}
+/** Reserve one send for `kind` today. False means the class is over its daily cap and the caller must not dispatch. */
+export async function takeEmailBudget(kind:string,max:number):Promise<boolean> {
+  if(!/^[a-z0-9_-]{1,40}$/.test(kind)||!Number.isSafeInteger(max)||max<1)throw new Error('invalid_email_budget');
+  await ensureEmailBudget();
+  const rows=await q<{count:number|string}>(`INSERT INTO email_send_budget(day,kind,count) VALUES(CURRENT_DATE,$1,1)
+    ON CONFLICT(day,kind) DO UPDATE SET count=email_send_budget.count+1 RETURNING count`,[kind]);
+  return Number(rows[0]?.count)<=max;
+}
+
+export type ProviderEmail={idempotencyKey:string;to:string;subject:string;text:string;html?:string;from?:string;headers?:Record<string,string>};
+/** One transactional message with a provider idempotency key and a bounded wait. True only when the provider accepted it. */
+export async function sendProviderEmail(message:ProviderEmail):Promise<boolean> {
+  if(!process.env.RESEND_API_KEY)return false;
+  try {
+    const response=await fetch('https://api.resend.com/emails',{
+      method:'POST',headers:{Authorization:`Bearer ${process.env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':message.idempotencyKey},
+      body:JSON.stringify({from:message.from||process.env.BOOKINGS_FROM||'news@urbangangtour.co.ke',to:message.to,subject:message.subject.slice(0,200),text:message.text,...(message.html?{html:message.html}:{}),...(message.headers?{headers:message.headers}:{})}),
+      signal:AbortSignal.timeout(12_000),
+    });
+    return response.ok;
+  } catch {return false;}
+}

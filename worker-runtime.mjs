@@ -71,6 +71,11 @@ export function createWorker(app) {
         }));
         const newsOptions={newsMode:env.URBAN_NEWS_ENABLED==='true'};
         const query=newsArchiveQuery(params,newsOptions);
+        // Kenya is the default edition: fold /news?country=KE into its one URL, keeping other parameters.
+        if(newsOptions.newsMode&&typeof params.country==='string'&&params.country.toUpperCase()==='KE'){
+          const destination=new URL(url);destination.searchParams.delete('country');
+          return new Response(null,{status:308,headers:{Location:destination.href,'Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store','X-UGT-Release':release}});
+        }
         if(query.page>1){
           let unavailable=false,missing=false;
           try{
@@ -103,10 +108,11 @@ export function createWorker(app) {
       // starting a leaf response. No private preview/auth bypass is introduced.
       const story=/^\/news\/([^/]+)\/?$/.exec(url.pathname);
       if(story&&['GET','HEAD'].includes(request.method)){
-        let available=false,unavailable=false;
+        let available=false,unavailable=false,slug=null;
+        // Malformed percent-encoding is a bad link (404), not a feed outage.
+        try{slug=decodeURIComponent(story[1])}catch{slug=null}
         try{
-          const slug=decodeURIComponent(story[1]);
-          if(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)&&slug.length<=240){
+          if(slug!==null&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)&&slug.length<=240){
             const headers=new Headers(request.headers);headers.set('Accept','application/json');
             for(const key of ['RSC','Next-Router-State-Tree','Next-Router-Prefetch','Next-Url'])headers.delete(key);
             const feed=await app.fetch(new Request(new URL('/api/site-data/posts',url),{headers}),env,ctx);
@@ -119,6 +125,16 @@ export function createWorker(app) {
           if(unavailable)return new Response(request.method==='HEAD'?null:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Urban News temporarily unavailable</title><main><h1>Please try again shortly.</h1><p>We couldn’t check this story right now.</p><a href="/news">Back to Urban News</a></main></html>',{status:503,headers:{...headers,'Retry-After':'5'}});
           return new Response(request.method==='HEAD'?null:storyNotFound,{status:404,headers});
         }
+      }
+      // Git-lane briefs (/news/brief/<day>/<24-hex id>): a malformed path is a
+      // 404 without a Next render. Well-formed paths render as before; an
+      // existence lookup waits for /api/site-data/news-brief to exist (it would
+      // otherwise cost a second Next render per view). The photo subroute
+      // (/photo/<width>) is longer and passes through untouched.
+      const briefPage=/^\/news\/brief(?:\/[^/]*){0,2}\/?$/.test(url.pathname);
+      if(briefPage&&['GET','HEAD'].includes(request.method)&&!/^\/news\/brief\/20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\/[a-f0-9]{24}\/?$/.test(url.pathname)){
+        const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store','X-UGT-Release':release,'X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
+        return new Response(request.method==='HEAD'?null:storyNotFound,{status:404,headers});
       }
       // A finite public namespace, checked before Next starts a streaming
       // response. dynamicParams=false makes valid prerendered locales 404 in
@@ -160,7 +176,7 @@ export function createWorker(app) {
     async scheduled(_controller,env) {
       // Preserve the existing authenticated self-service cron jobs and bindings.
       const mirror=()=>env.URBAN_NEWS_ENABLED==='true'&&env.UGT_MEDIA
-        ? storePublicNewsSnapshot(env.UGT_MEDIA).catch(()=>console.warn('[scheduled-job] public-news-snapshot unavailable'))
+        ? storePublicNewsSnapshot(env.UGT_MEDIA).catch(error=>console.warn('[scheduled-job] public-news-snapshot unavailable',error instanceof Error?error.message:String(error)))
         : Promise.resolve();
       if (!env.UGT_CRON_SECRET || !env.WORKER_SELF_REFERENCE) return mirror();
       const jobs=['payment-reconcile','urban-news','ticket-sweeper','editorial','email-delivery','content-announcements'];
