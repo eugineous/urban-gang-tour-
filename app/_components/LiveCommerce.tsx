@@ -30,6 +30,27 @@ function PrintedNameEditor({value,id,disabled,onSave}:{value?:string;id:string;d
  useEffect(()=>setDraft(value||''),[value]);
  return <details className={styles.nameEditor}><summary>{value?t('personalization.edit'):t('personalization.add')}</summary><form onSubmit={event=>{event.preventDefault();try{const name=normalizePrintableName(draft.trim()?draft:undefined);onSave(name);setDraft(name||'');setError(null)}catch{setError({key:'personalization.invalid'})}}}><label htmlFor={id}>{t('personalization.label')}<input id={id} maxLength={PRINTABLE_NAME_MAX_LENGTH} disabled={disabled} value={draft} onChange={event=>setDraft(event.target.value)} placeholder={t('personalization.placeholder')}/></label><p>{t('personalization.blank')}</p><button className="button secondary" type="submit" disabled={disabled}>{t('personalization.save')}</button>{error&&<p role="alert" className={styles.error}>{t(error.key,error.values)}</p>}</form></details>;
 }
+// Which purchase a saved Paystack key was first submitted for, as a SHA-256 of
+// the canonical request (no contact details). A changed cart must never be
+// silently redirected to the earlier order's payment page.
+export const PAYSTACK_REQUEST_KEY='ugt-paystack-attempt-request-v1';
+function canonicalJson(value:unknown):string{
+ if(Array.isArray(value))return '['+value.map(canonicalJson).join(',')+']';
+ if(value&&typeof value==='object'){const record=value as Record<string,unknown>;return '{'+Object.keys(record).filter(name=>record[name]!==undefined).sort().map(name=>JSON.stringify(name)+':'+canonicalJson(record[name])).join(',')+'}'}
+ return JSON.stringify(value)??'null';
+}
+export async function paystackRequestFingerprint(request:unknown){
+ const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(canonicalJson(request)));
+ return Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');
+}
+/** The fingerprint saved for this key, or undefined when none was recorded (an attempt made before fingerprints existed). */
+export function savedPaystackRequest(key:string):string|undefined{
+ try{const value=JSON.parse(localStorage.getItem(PAYSTACK_REQUEST_KEY)||'null');return value&&value.key===key&&typeof value.req==='string'?value.req:undefined}catch{return undefined}
+}
+/** First submission defines the key's purchase; later same-key retries never rewrite it. */
+export function rememberPaystackRequest(key:string,req:string){
+ try{if(savedPaystackRequest(key)===undefined)localStorage.setItem(PAYSTACK_REQUEST_KEY,JSON.stringify({key,req}))}catch{}
+}
 type CommerceProps={view?:'shop'|'cart'|'checkout';eventId?:string;embedded?:boolean;initialProducts?:LiveShopProduct[];categoryName?:string};
 /** Keep the first server/client tree identical. Browser storage and fast
  * catalogue responses belong to a child mounted only after this shell hydrates. */
@@ -62,6 +83,7 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
  const [search,setSearch]=useState('');const [sort,setSort]=useState('featured');const [category,setCategory]=useState('');const [availability,setAvailability]=useState('all');const [printableNames,setPrintableNames]=useState<Record<string,string>>({});
  const [selected,setSelected]=useState('');const [products,setProducts]=useState<Product[]>(initialProducts||[]);const [event,setEvent]=useState<Event>();const [items,setCartItems]=useState<Item[]>([]);const [ready,setReady]=useState(false);const [loading,setLoading]=useState(initialProducts===undefined||!!eventId);const [error,setError]=useState<CommerceIssue|null>(null);const [notice,setNotice]=useState<CommerceIssue|null>(null);const [retry,setRetry]=useState(0);const [tier,setTier]=useState(0);const [qty,setQty]=useState(1);const [variants,setVariants]=useState<Record<string,string>>({});const [promo,setPromo]=useState('');const [busy,setBusy]=useState(false);const pending=useRef(false);const key=useRef('');const [form,setForm]=useState({name:'',email:'',phone:''});
  const cartRef=useRef<Item[]>([]);
+ const [heldPayment,setHeldPayment]=useState<{id:string;total:number;href:string}|null>(null);
  function setItems(update:Item[]|((current:Item[])=>Item[])){
   const next=typeof update==='function'?update(cartRef.current):update;
   cartRef.current=next;setCartItems(next);
@@ -96,6 +118,9 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
  const matches=filterShopCatalogue(catalogue,{selected,category:categoryName||category,query:search,availability,sort});
  const resetDiscovery=()=>{setSelected('');setSearch('');setCategory('');setAvailability('all');setSort('featured')};
  const categories=[...new Set(catalogue.map(p=>p.category).filter((value):value is string=>!!value))];
+ // The grid select (ShopCatalogueView) has no empty placeholder yet, so it must
+ // stay controlled by the option it shows: the first in-stock one. The product
+ // page (ProductPurchase) already asks for an explicit colour/size.
  const variationFor=(p:Product)=>variants[p.id]||p.variants.find(v=>v.stock!==0)?.label||p.variants[0]?.label;
  const selectionFull=(p:Product)=>{const variation=variationFor(p);const variant=p.variants.find(v=>v.label===variation);const productQty=items.filter(i=>i.id===p.id).reduce((sum,i)=>sum+i.qty,0);const variantQty=items.filter(i=>i.id===p.id&&i.variant===variation).reduce((sum,i)=>sum+i.qty,0);return typeof p.stock==='number'&&productQty>=p.stock||typeof variant?.stock==='number'&&variantQty>=variant.stock};
  const quoteKey=JSON.stringify({items,promo,fulfillment});const approvedQuote=quote?.key===quoteKey?quote:null;
@@ -134,16 +159,24 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
  const handleRecoverMpesa=()=>recoverSavedPayment('mpesa');
  const handleRecoverCard=()=>recoverSavedPayment('paystack');
  async function checkQuote(){quoteRequest.current?.abort();const controller=new AbortController();quoteRequest.current=controller;setQuoting(true);setQuoteError(null);const requestKey=quoteKey;try{const r=await fetchWithTimeout('/api/checkout/quote',{method:'POST',signal:controller.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({items,promoCode:promo||undefined,fulfillment})});const d=await r.json();if(controller.signal.aborted)return;if(!r.ok||!Number.isSafeInteger(d.total)||d.total<1)throw Error();setQuote({key:requestKey,total:d.total,promoApplied:d.promoApplied,savings:Number.isSafeInteger(d.savings)&&d.savings>=0?d.savings:0,deliveryFee:Number.isSafeInteger(d.deliveryFee)&&d.deliveryFee>=0?d.deliveryFee:0});if(promo&&!d.promoApplied)setQuoteError({key:'quote.promoNotApplied'})}catch{if(!controller.signal.aborted)setQuoteError({key:'quote.failed'})}finally{if(!controller.signal.aborted)setQuoting(false)}}
- function add(p:Product){if(selectionFull(p))return;const variant=variationFor(p);let printableName:string|undefined;try{printableName=normalizePrintableName(p.name_on_back_enabled&&printableNames[p.id]?.trim()?printableNames[p.id]:undefined)}catch{setNotice({key:'personalization.invalidPrintedName'});return}setItems(old=>addCartItem(old,{id:p.id,qty:1,variant,...(printableName?{printableName}:{})}));;setNotice({key:'cart.productAdded',values:{name:p.name}})}
+ function add(p:Product){if(selectionFull(p))return;const variant=variationFor(p);if(p.variants.length&&!p.variants.some(option=>option.label===variant)){setNotice({key:'cart.chooseVariant'});return}let printableName:string|undefined;try{printableName=normalizePrintableName(p.name_on_back_enabled&&printableNames[p.id]?.trim()?printableNames[p.id]:undefined)}catch{setNotice({key:'personalization.invalidPrintedName'});return}setItems(old=>addCartItem(old,{id:p.id,qty:1,variant,...(printableName?{printableName}:{})}));;setNotice({key:'cart.productAdded',values:{name:p.name}})}
  async function pay(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(pending.current)return;if(fulfillmentLoading||fulfillmentError||!fulfillmentOptions){setFulfillmentError({key:'fulfillment.loadFailed'});return}if(!paymentAvailable){setError({key:'checkout.onlineUnavailable'});return}if(otherPaymentSaved()){setError({key:'checkout.recoverFirst'});return}if(eventId?(!event?.sellable||!event.tiers[tier]||event.tiers[tier].sellable===false):(!items.length||unavailable)){setError({key:'checkout.selectionUnavailable'});return}pending.current=true;setBusy(true);setError(null);
  try{
-   const saved=await paystackCheckoutAttempt();key.current=saved.key;
+   const purchase=eventId?{ticket:{eventId,tier,qty}}:{items,promoCode:promo||undefined,fulfillment,...(referralCode?{referralCode}:{})};
+   const fingerprint=await paystackRequestFingerprint(purchase);
+   const saved=await paystackCheckoutAttempt();key.current=saved.key;setHeldPayment(null);
    if(saved.recovered&&(paymentPresentation(saved.recovered.paymentStatus).terminal||saved.recovered.attemptState!=='prepared')){
-    const url=saved.recovered.authorizationUrl;
-    window.location.assign(!paymentPresentation(saved.recovered.paymentStatus).terminal&&saved.recovered.attemptState==='ready'&&typeof url==='string'&&new URL(url).protocol==='https:'?url:'/pay/success?ref='+encodeURIComponent(saved.recovered.id));return;
+    const terminal=paymentPresentation(saved.recovered.paymentStatus).terminal,url=saved.recovered.authorizationUrl;
+    const href=!terminal&&saved.recovered.attemptState==='ready'&&typeof url==='string'&&new URL(url).protocol==='https:'?url:'/pay/success?ref='+encodeURIComponent(saved.recovered.id);
+    // An unfinished earlier order for a different selection is shown, not
+    // silently resumed: resuming it would pay for the old cart and total.
+    const earlier=savedPaystackRequest(saved.key);
+    if(!terminal&&earlier!==undefined&&earlier!==fingerprint){setHeldPayment({id:saved.recovered.id,total:saved.recovered.total,href});setError({key:'checkout.recoverFirst'});return}
+    window.location.assign(href);return;
    }
+   rememberPaystackRequest(saved.key,fingerprint);
    const contact={name:form.name||undefined,phone:form.phone||undefined,email:form.email||undefined};
-   const body=eventId?{ticket:{eventId,tier,qty},...contact}:{items,...contact,promoCode:promo||undefined,fulfillment,...(referralCode?{referralCode}:{})};
+   const body={...purchase,...contact};
    const options={method:'POST',headers:{'Content-Type':'application/json'}};
    const r=await fetchWithTimeout('/api/paystack/checkout',{...options,body:JSON.stringify({...body,idempotencyKey:saved.key})});const d=await r.json();
     const id=typeof d.id==='string'&&d.id?d.id:typeof d.orderId==='string'&&d.orderId?d.orderId:null;
@@ -215,6 +248,7 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
   {view==='checkout'&&savedAttempts.map(({provider,attempt})=>attempt&&<p key={provider} role="status">{attempt.orderId?<MessageText catalogue={commerceMessages} message="checkout.saved" values={{order:<a data-saved-payment={provider} href={'/pay/success?ref='+encodeURIComponent(attempt.orderId)}>{t('checkout.existing')}</a>}}/>:<button type="button" data-saved-payment={provider} disabled={busy} onClick={provider==='mpesa'?handleRecoverMpesa:handleRecoverCard}>{t('checkout.existing')}</button>}</p>)}
   {(view==='checkout'||eventId)&&<>{fulfillmentLoading?<p role="status">{t('checkout.loadingMethods')}</p>:!fulfillmentError&&!paymentAvailable&&<p role="status">{t(eventId?'checkout.ticketsUnavailable':'checkout.onlineUnavailable')} <a href="/contact-us">{t('checkout.getHelp')}</a></p>}{fulfillmentError&&<div role="alert"><p>{t(fulfillmentError.key)}</p><button type="button" onClick={()=>setFulfillmentRetry(value=>value+1)}>{t('fulfillment.retry')}</button></div>}</>}
   {error&&<div className="modern-alert" role="alert">{t(error.key,error.values)} {!busy&&<button type="button" onClick={()=>setRetry(n=>n+1)}>{t('checkout.reload')}</button>}</div>}
+  {heldPayment&&<p role="status" data-held-payment={heldPayment.id}><MessageText catalogue={commerceMessages} message="checkout.saved" values={{order:<a href={heldPayment.href}>{heldPayment.id}{heldPayment.total>0?' · '+money(heldPayment.total):''}</a>}}/></p>}
   {!loading&&!error&&view==='shop'&&!products.length&&<div className={styles.empty}><ShopNoProductsNotice/></div>}
   {view==='shop'&&<ShopCatalogueView products={matches} categories={categories} availability={availability} search={search} sort={sort} category={categoryName||category} categoryPage={categoryName} printableNames={printableNames} onAvailability={setAvailability} onSearch={setSearch} onSort={setSort} onCategory={value=>{setSelected('');setCategory(value)}} onResetDiscovery={resetDiscovery} hasActiveDiscovery={!!(selected||search.trim()||category||availability!=='all'||sort!=='featured')} variationFor={variationFor} selectionFull={selectionFull} onVariation={(id,value)=>setVariants({...variants,[id]:value})} onName={(id,value)=>setPrintableNames({...printableNames,[id]:value})} onAdd={add}/>}
   {!loading&&!error&&view==='shop'&&catalogue.length>0&&!matches.length&&<div className={styles.empty} role="status"><h2>{selected?t('shop.unavailable'):t('shop.emptySearch')}</h2><p>{selected?t('shop.chooseAnother'):t('shop.trySearch')}</p>{categoryName?<a className="button" href="/shop">{t('shop.all')}</a>:<button type="button" className="button" onClick={resetDiscovery}>{t('shop.viewAll')}</button>}</div>}

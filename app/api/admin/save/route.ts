@@ -13,9 +13,12 @@ import { ensureContentWorkflowSchema } from '@/lib/server/content-workflow';
 import { isOrderStatus, canAdminSetOrderStatus } from '@/lib/server/payment-status';
 import { contentAutomationReady, dispatchArticleAnnouncement, ensureContentAutomationSchema } from '@/lib/server/content-automation';
 import {rateLimit,clientIp} from '@/lib/server/ratelimit';
+import {unsubscribeMarketing} from '@/lib/server/marketing-preferences';
 
 function slugify(s: string) {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, '').slice(0, 70);
+  // Cut before trimming: a cut right after a word gap must not leave a trailing
+  // '-', which the public story router rejects as an invalid slug.
+  return s.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 70).replace(/^-+|-+$/g, '');
 }
 
 const COMMS_SETTING_KEYS = new Set([
@@ -64,6 +67,9 @@ export async function POST(req: Request) {
       break;
     case 'submissionStatus':
       if (!hasPerm(req, 'newsroom')) return forbidden();
+      break;
+    case 'suppressSubscriber':
+      if (!hasPerm(req, 'people')) return forbidden();
       break;
     case 'setting': {
       // Settings are an allowlist, not an open key-value store. In particular
@@ -299,9 +305,24 @@ export async function POST(req: Request) {
         if (!changed.length) return NextResponse.json({error:'order_status_changed'}, {status:409});
         return NextResponse.json({ ok: true });
       }
-      case 'submissionStatus':
-        await q(`UPDATE submissions SET status=$2 WHERE id=$1`, [data.id, data.status]);
+      case 'submissionStatus': {
+        const id = Number(data?.id);
+        if (!Number.isSafeInteger(id) || id <= 0) return NextResponse.json({ error: 'invalid_submission_id' }, { status: 400 });
+        if (!['new', 'approved', 'rejected'].includes(data?.status)) return NextResponse.json({ error: 'invalid_submission_status' }, { status: 400 });
+        const changed = await q(`UPDATE submissions SET status=$2 WHERE id=$1 RETURNING id`, [id, data.status]);
+        if (!changed.length) return NextResponse.json({ error: 'not_found' }, { status: 404 });
+        await q(`INSERT INTO audit_log (actor, action, detail) VALUES ($1,'submission_status',$2)`, [adminActor(req), JSON.stringify({ id, status: data.status })]);
         return NextResponse.json({ ok: true });
+      }
+      case 'suppressSubscriber': {
+        // Handles emailed "STOP"/removal requests: removes the subscriber row,
+        // records the opt-out and blocks every later broadcast to the address.
+        const email = typeof data?.email === 'string' ? data.email.trim().toLowerCase() : '';
+        if (!email || email.length > 254 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return NextResponse.json({ error: 'invalid_email' }, { status: 400 });
+        await unsubscribeMarketing(email, 'admin');
+        await q(`INSERT INTO audit_log (actor, action, detail) VALUES ($1,'subscriber_suppressed',$2)`, [adminActor(req), JSON.stringify({ email })]);
+        return NextResponse.json({ ok: true });
+      }
       default:
         return NextResponse.json({ error: 'unknown_kind' }, { status: 400 });
     }

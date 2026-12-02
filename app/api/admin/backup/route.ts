@@ -32,8 +32,13 @@ function csvCell(v: unknown): string {
   if (typeof v === 'object') return JSON.stringify(v);
   return String(v);
 }
+// Public form text (booking names, pitches, order names) must not run as a
+// spreadsheet formula when the owner opens the backup. Only text cells are
+// guarded, and a plain number (pg returns NUMERIC as text) stays restorable.
 function csvEsc(v: unknown): string {
-  return `"${csvCell(v).replace(/"/g, '""')}"`;
+  const cell = csvCell(v);
+  const safe = typeof v === 'string' && /^[=+\-@\t\r]/.test(cell) && !/^[-+]?\d+(\.\d+)?$/.test(cell) ? "'" + cell : cell;
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 
 // --- Minimal hand-rolled ZIP writer (store or deflate, no external deps) ---

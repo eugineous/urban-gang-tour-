@@ -4,7 +4,7 @@ import { newsArchive, newsArchiveQuery } from './lib/shared/news-archive.ts';
 
 import {storePublicNewsSnapshot} from './news-snapshot.mjs';
 
-const release = 'urban-live-news-v5';
+const release = 'urban-live-news-v6';
 const welcomeLanguages = ['en','sw','fr','zh-Hans','ru','es'];
 const storyNotFound='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Story not available — Urban News</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}h1{line-height:1.2}a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:24px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This story isn’t available.</h1><p>It may be unpublished, moved or removed.</p><nav aria-label="Next steps"><a href="/news">Read Urban News</a><a href="/">Home</a></nav></main></body></html>';
 const languageNotFound = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Language not available — Urban Gang Tour</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}img{object-fit:contain}h1{line-height:1.2}nav{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:inherit;display:inline-flex;align-items:center;min-height:44px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This language page isn’t available.</h1><p>Choose an available welcome page. Booking, checkout and legal pages are currently in English.</p><nav aria-label="Available languages"><a href="/welcome/en" lang="en">English</a><a href="/welcome/sw" lang="sw">Kiswahili</a><a href="/welcome/fr" lang="fr">Français</a><a href="/welcome/zh-Hans" lang="zh-Hans">简体中文</a><a href="/welcome/ru" lang="ru">Русский</a><a href="/welcome/es" lang="es">Español</a></nav><p><a href="/contact-us">Contact the team</a></p></main></body></html>`;
@@ -71,6 +71,11 @@ export function createWorker(app) {
         }));
         const newsOptions={newsMode:env.URBAN_NEWS_ENABLED==='true'};
         const query=newsArchiveQuery(params,newsOptions);
+        // Kenya is the default edition: fold /news?country=KE into its one URL, keeping other parameters.
+        if(newsOptions.newsMode&&typeof params.country==='string'&&params.country.toUpperCase()==='KE'){
+          const destination=new URL(url);destination.searchParams.delete('country');
+          return new Response(null,{status:308,headers:{Location:destination.href,'Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store','X-UGT-Release':release}});
+        }
         if(query.page>1){
           let unavailable=false,missing=false;
           try{
@@ -103,10 +108,11 @@ export function createWorker(app) {
       // starting a leaf response. No private preview/auth bypass is introduced.
       const story=/^\/news\/([^/]+)\/?$/.exec(url.pathname);
       if(story&&['GET','HEAD'].includes(request.method)){
-        let available=false,unavailable=false;
+        let available=false,unavailable=false,slug=null;
+        // Malformed percent-encoding is a bad link (404), not a feed outage.
+        try{slug=decodeURIComponent(story[1])}catch{slug=null}
         try{
-          const slug=decodeURIComponent(story[1]);
-          if(/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)&&slug.length<=240){
+          if(slug!==null&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)&&slug.length<=240){
             const headers=new Headers(request.headers);headers.set('Accept','application/json');
             for(const key of ['RSC','Next-Router-State-Tree','Next-Router-Prefetch','Next-Url'])headers.delete(key);
             const feed=await app.fetch(new Request(new URL('/api/site-data/posts',url),{headers}),env,ctx);
@@ -119,6 +125,16 @@ export function createWorker(app) {
           if(unavailable)return new Response(request.method==='HEAD'?null:'<!doctype html><html lang="en"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Urban News temporarily unavailable</title><main><h1>Please try again shortly.</h1><p>We couldn’t check this story right now.</p><a href="/news">Back to Urban News</a></main></html>',{status:503,headers:{...headers,'Retry-After':'5'}});
           return new Response(request.method==='HEAD'?null:storyNotFound,{status:404,headers});
         }
+      }
+      // Git-lane briefs (/news/brief/<day>/<24-hex id>): a malformed path is a
+      // 404 without a Next render. Well-formed paths render as before; an
+      // existence lookup waits for /api/site-data/news-brief to exist (it would
+      // otherwise cost a second Next render per view). The photo subroute
+      // (/photo/<width>) is longer and passes through untouched.
+      const briefPage=/^\/news\/brief(?:\/[^/]*){0,2}\/?$/.test(url.pathname);
+      if(briefPage&&['GET','HEAD'].includes(request.method)&&!/^\/news\/brief\/20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])\/[a-f0-9]{24}\/?$/.test(url.pathname)){
+        const headers={'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store','X-UGT-Release':release,'X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"};
+        return new Response(request.method==='HEAD'?null:storyNotFound,{status:404,headers});
       }
       // A finite public namespace, checked before Next starts a streaming
       // response. dynamicParams=false makes valid prerendered locales 404 in
@@ -160,7 +176,7 @@ export function createWorker(app) {
     async scheduled(_controller,env) {
       // Preserve the existing authenticated self-service cron jobs and bindings.
       const mirror=()=>env.URBAN_NEWS_ENABLED==='true'&&env.UGT_MEDIA
-        ? storePublicNewsSnapshot(env.UGT_MEDIA).catch(()=>console.warn('[scheduled-job] public-news-snapshot unavailable'))
+        ? storePublicNewsSnapshot(env.UGT_MEDIA).catch(error=>console.warn('[scheduled-job] public-news-snapshot unavailable',error instanceof Error?error.message:String(error)))
         : Promise.resolve();
       if (!env.UGT_CRON_SECRET || !env.WORKER_SELF_REFERENCE) return mirror();
       const jobs=['payment-reconcile','urban-news','ticket-sweeper','editorial','email-delivery','content-announcements'];

@@ -1,8 +1,9 @@
-// Durable uploaded images and generated documents use Workers KV. Bundled
-// logos, photos, videos and fonts stay in ASSETS, not this upload store.
+// Durable uploaded images and generated documents use Workers KV on Cloudflare
+// and files under UGT_STORAGE_DIR on a Node server. Bundled logos, photos,
+// videos and fonts stay in static assets, not this upload store.
 import { createHash } from 'node:crypto';
-import { getCloudflareContext } from '@opennextjs/cloudflare';
 import {mediaBudgetKey,reserveMediaStorage,markMediaStored,releaseMediaStorage,mediaBudgetStatus} from './media-budget';
+import {mediaKvStore} from './kv-store';
 
 export type MediaMetadata = { contentType: string; size: number };
 interface MediaStore {
@@ -31,8 +32,7 @@ async function inventory(storage:MediaStore){
 }
 export async function mediaStorageStatus(){const storage=store();if(!storage)throw Error('media_not_configured');return mediaBudgetStatus(()=>inventory(storage))}
 function store(): MediaStore | null {
-  try { return (getCloudflareContext().env as unknown as { UGT_MEDIA?: MediaStore }).UGT_MEDIA || null; }
-  catch { return null; }
+  return mediaKvStore() as MediaStore | null;
 }
 export const mediaConfigured = () => Boolean(store());
 export function validMediaKey(key: string): boolean {

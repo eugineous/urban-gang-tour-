@@ -9,7 +9,7 @@ import {JsonLd} from '@/app/_components/JsonLd';
 import {getBlogPosts} from '@/app/_lib/blog';
 import {newestPublishedFirst} from '@/lib/shared/newsroom-chronology';
 import HostedSite from '@/ui/components/HostedSite';
-import {notFound} from 'next/navigation';
+import {notFound,permanentRedirect} from 'next/navigation';
 import {newsArchive,newsArchiveHref,newsArchiveQuery,type NewsArchiveParams} from '@/lib/shared/news-archive';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {requestTime} from '@/lib/server/request-time';
@@ -20,13 +20,21 @@ export async function generateMetadata({searchParams}:Props={}):Promise<Metadata
  const newsMode=urbanNewsEnabled();
  const query=newsArchiveQuery(await searchParams,{newsMode});
  const base=await metadataForPathDynamic('/news');
- if(newsMode){const countryName=query.country&&query.country!=='Global'?new Intl.DisplayNames(['en'],{type:'region'}).of(query.country):query.country==='Global'?'World':'Kenya'; const title='Urban News | '+countryName+' entertainment, sport and culture',description='Read the latest entertainment, music, screen, sport and culture stories in the '+countryName+' edition of Urban News.';Object.assign(base,{title,description,openGraph:{...base.openGraph,title,description},twitter:{...base.twitter,title,description}});}
+ // A supported edition with no stories yet stays out of the index until it has some.
+ const emptyEdition=newsMode&&!!query.country&&query.country!=='KE'&&!query.q&&query.category==='all'&&await readNewsDesk(query).then(desk=>desk.current&&desk.matches.length===0,()=>false);
+ if(newsMode){const countryName=query.country&&query.country!=='Global'?new Intl.DisplayNames(['en'],{type:'region'}).of(query.country):query.country==='Global'?'World':'Kenya'; const suffix=query.page>1?' | Page '+query.page:''; const title='Urban News | '+countryName+' entertainment, sport and culture'+suffix,description='Read the latest entertainment, music, screen, sport and culture stories in the '+countryName+' edition of Urban News.'+(suffix?' Page '+query.page+'.':'');Object.assign(base,{title,description,openGraph:{...base.openGraph,title,description},twitter:{...base.twitter,title,description}});}
  const url=SITE.domain+newsArchiveHref(query);
- return {...base,alternates:{...base.alternates,canonical:url},openGraph:{...base.openGraph,url},...(query.q||query.category!=='all'?{robots:{index:false,follow:true}}:{})};
+ return {...base,alternates:{...base.alternates,canonical:url},openGraph:{...base.openGraph,url},...(query.q||query.category!=='all'||emptyEdition?{robots:{index:false,follow:true}}:{})};
 }
 export default async function BlogIndex({searchParams}:Props={}){
   const newsMode=urbanNewsEnabled();
-  const query=newsArchiveQuery(await searchParams,{newsMode});
+  const params=await searchParams;
+  const query=newsArchiveQuery(params,{newsMode});
+  // /news?country=KE duplicates /news (the Kenya edition): one canonical URL, other parameters kept.
+  if(newsMode&&typeof params?.country==='string'&&params.country.toUpperCase()==='KE'){
+    const rest=new URLSearchParams(Object.entries(params).flatMap(([key,value])=>key==='country'||value===undefined?[]:(Array.isArray(value)?value:[value]).map(item=>[key,item])));
+    permanentRedirect('/news'+(rest.size?'?'+rest.toString():''));
+  }
   if(newsMode){
     const [{visible,pageCount,current,matches},xLinks]=await Promise.all([readNewsDesk(query),(!query.country||query.country==='KE')?getKenyaXLinks():[]]);
     if(query.page>pageCount){

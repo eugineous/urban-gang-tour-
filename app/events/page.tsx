@@ -12,12 +12,19 @@ export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
   return metadataForPathDynamic('/events');
 }
-export default async function EventsPage({searchParams}:{searchParams:Promise<{event?:string}>}) {
+type Query=Record<string,string|string[]|undefined>;
+const first=(value:Query[string])=>Array.isArray(value)?value[0]:value;
+export default async function EventsPage({searchParams}:{searchParams:Promise<Query>}) {
   const query=await searchParams;
-  if(query.event)redirect('/checkout?event='+encodeURIComponent(query.event));
+  const event=first(query.event);
+  if(event)redirect('/checkout?event='+encodeURIComponent(event));
+  // Server-render the requested filters so /events?period=all is not an empty
+  // "upcoming" list for crawlers, previews and no-JS clients.
+  // EventDiscovery validates each value against its allowed lists.
+  const initialFilters=Object.fromEntries(['q','period','kind','eventCategory','layout'].flatMap(key=>{const value=first(query[key]);return value===undefined?[]:[[key,value.slice(0,200)]]}));
   const [events, catalogue] = await Promise.all([eventsFromDb(), readPublicEvents().catch(() => null)]);
   return <>
     <JsonLd data={[events, breadcrumbFor('/events')].filter(Boolean)} />
-    <div className="public-page"><EventDiscovery events={catalogue ?? []} initialCurrent={catalogue !== null} initialNow={requestTime()}/></div>
+    <div className="public-page"><EventDiscovery events={catalogue ?? []} initialCurrent={catalogue !== null} initialNow={requestTime()} initialFilters={initialFilters}/></div>
   </>;
 }

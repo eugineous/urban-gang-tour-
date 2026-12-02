@@ -1,4 +1,4 @@
-import {isPubliclyVisible, isSellable} from '../../lib/server/event-lifecycle';
+import {eventDatePassed, isPubliclyVisible, isSellable} from '../../lib/server/event-lifecycle';
 import {publicPartnerDetails,partnerAdmission} from '../../lib/partner-events';
 import {publicEventCategory} from '../../lib/event-categories';
 
@@ -22,7 +22,7 @@ export function ownedEventPresentation(event: OwnedEvent, now: number) {
   const date = eventDate(event);
   const status = text(event.status);
   const publicEvent = isPubliclyVisible(status) && (school || event.kind === 'ticketed' || event.kind==='past' || (partner && !!partnerDetails));
-  const datePassed = date !== null && Date.parse(date.value + 'T23:59:59+03:00') < now;
+  const datePassed = date !== null && eventDatePassed(date.value, now);
   const past = event.kind==='past'||status === 'completed' || (datePassed && !['postponed','ongoing'].includes(status));
   const sellable = publicEvent && isSellable(status) && event.kind === 'ticketed' && !past && event.sellable === true;
   const onlineCheckoutAvailable = sellable && event.onlineCheckoutAvailable === true;

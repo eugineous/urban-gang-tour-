@@ -25,15 +25,19 @@ function tierAt(event:Event|undefined,index:number):{name:string;price:number;ca
  return tier&&typeof tier.name==='string'&&tier.name.trim()&&Number.isSafeInteger(tier.price)&&tier.price>0
   ?{name:tier.name,price:tier.price,capacity:Number.isSafeInteger(tier.capacity)&&tier.capacity>=0?tier.capacity:null}:null;
 }
-function scheduled(event:Pick<Event,'event_date'|'venue'>|undefined){
+function scheduled(event:{event_date?:string|null;venue?:string|null}|undefined|null){
  const date=event?.event_date||'';return !!event?.venue?.trim()&&/^\d{4}-\d{2}-\d{2}$/.test(date)&&Number.isFinite(Date.parse(date+'T23:59:59+03:00'))&&Date.parse(date+'T23:59:59+03:00')>=Date.now();
+}
+/** One sellability rule for the public page, BuyBox and checkout. */
+export function isMarketplaceEventSellable(ev:{status?:string;organizer_status?:string;organizer_subaccount_code?:string|null;event_date?:string|null;venue?:string|null}|null|undefined):boolean{
+ return !!ev&&ev.status==='published'&&ev.organizer_status==='approved'&&!!ev.organizer_subaccount_code&&scheduled(ev);
 }
 export async function priceMarketplaceTicket(selection:MarketplaceSelection):Promise<MarketplacePurchase>{
  const event=await getMarketplaceEventById(selection.eventId),tier=tierAt(event as Event|undefined,selection.tier);
- if(!event||event.status!=='published'||event.organizer_status!=='approved'||!event.organizer_subaccount_code||!scheduled(event as Event)||!tier||tier.capacity===null)throw Error('event_not_sellable');
+ if(!event||!isMarketplaceEventSellable(event)||!tier||tier.capacity===null)throw Error('event_not_sellable');
  const total=tier.price*selection.qty;if(!Number.isSafeInteger(total)||total<1||total>2147483647)throw Error('invalid_total');
  const commissionPercent=await checkoutCommissionPercent(),split=computeSplit(total,commissionPercent);
- return {...selection,version:1,organizerId:event.organizer_id,eventName:event.name,tierName:tier.name,name:event.name+' - '+tier.name,eventDate:event.event_date!,venue:event.venue,unit:tier.price,total,currency:'KES',commissionPercent,...split,subaccountCode:event.organizer_subaccount_code,bearer:'account',channels:['card','mobile_money']};
+ return {...selection,version:1,organizerId:event.organizer_id,eventName:event.name,tierName:tier.name,name:event.name+' - '+tier.name,eventDate:event.event_date!,venue:event.venue,unit:tier.price,total,currency:'KES',commissionPercent,...split,subaccountCode:event.organizer_subaccount_code!,bearer:'account',channels:['card','mobile_money']};
 }
 export function marketplacePurchase(value:unknown):MarketplacePurchase{
  const p=typeof value==='string'?JSON.parse(value):value;if(!p||typeof p!=='object')throw Error('marketplace_snapshot_invalid');

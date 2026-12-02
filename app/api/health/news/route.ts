@@ -1,13 +1,33 @@
-import {isFullNewsReport,getPublisherBriefs} from '@/lib/server/urban-news-briefs';
+import {isFullNewsReport,getPublisherBriefs,getNewsSnapshotHealth} from '@/lib/server/urban-news-briefs';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
+import {URBAN_NEWS_PUBLIC_PREDICATE} from '@/lib/server/editorial-publication';
+import {cached} from '@/lib/server/microcache';
+import {hasDb,q} from '@/lib/server/db';
+import {clientIp,deviceId,PUBLIC_READ_NETWORK_LIMIT,rateLimit} from '@/lib/server/ratelimit';
 
 export const dynamic='force-dynamic';
-export async function GET(){
-  const enabled=urbanNewsEnabled();
-  const stories=enabled?(await getPublisherBriefs()).filter(isFullNewsReport):[];
+const headers={'Cache-Control':'no-store'};
+const within48h=(value:string|null|undefined)=>!!value&&Date.now()-Date.parse(value)<48*3600_000;
+
+/** Public, anonymous. 503 only when no news lane can be read; a quiet news window is 200 'quiet'. */
+export async function GET(req:Request){
+  if(!rateLimit('health-news:'+clientIp(req),deviceId(req)?60:PUBLIC_READ_NETWORK_LIMIT,60_000,req,PUBLIC_READ_NETWORK_LIMIT))return Response.json({error:'too_many_requests'},{status:429,headers});
+  if(!urbanNewsEnabled())return Response.json({status:'disabled',latest:null,stories:0,sources:[]},{headers});
+  const [snapshot,stories,db]=await Promise.all([
+    getNewsSnapshotHealth(),
+    getPublisherBriefs().then(rows=>rows.filter(isFullNewsReport)),
+    hasDb()?cached('urban-news:health-db-latest',60_000,async()=>(await q<{latest:string|null}>(`SELECT max((to_jsonb(posts)->'urban_news_public'->>'publishedAt')::timestamptz)::text AS latest FROM posts WHERE ${URBAN_NEWS_PUBLIC_PREDICATE}`))[0]?.latest??null,false)
+      .then(latest=>({dbReadable:true,dbLatestPublishedAt:latest}),error=>{console.warn('[urban-news] health: database unreadable',error instanceof Error?error.message:String(error));return {dbReadable:false,dbLatestPublishedAt:null}})
+      :{dbReadable:null,dbLatestPublishedAt:null},
+  ]);
   const latest=stories.at(0)?.publishedAt??null;
   const sources=[...new Set(stories.map(story=>story.publisher))];
-  const current=stories.some(story=>story.kind!=='feature'&&Date.now()-Date.parse(story.sourceDate)<48*3600_000);
-  return Response.json({status:!enabled?'disabled':current?'current':'awaiting_sources',latest,stories:stories.length,sources},
-    {status:!enabled||current?200:503,headers:{'Cache-Control':'no-store'}});
+  const fullReportCurrent=stories.some(story=>story.kind!=='feature'&&within48h(story.sourceDate));
+  const fresh48h=fullReportCurrent||within48h(snapshot.snapshotLatestPublishedAt)||within48h(db.dbLatestPublishedAt);
+  // 503 only when no lane can be read; one failed lane (or the KV mirror) is 200 'degraded'.
+  const unreachable=!snapshot.snapshotReadable&&db.dbReadable!==true;
+  const degraded=!snapshot.snapshotReadable||db.dbReadable===false||snapshot.snapshotSource==='kv';
+  const status=unreachable?'source_unreachable':degraded?'degraded':fresh48h?'current':'quiet';
+  return Response.json({status,...snapshot,gitLatestPublishedAt:snapshot.snapshotLatestPublishedAt,...db,latest,stories:stories.length,sources,fresh48h,fullReportCurrent},
+    {status:unreachable?503:200,headers});
 }

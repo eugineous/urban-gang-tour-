@@ -7,6 +7,7 @@ import photos from '../../data/urban-news-photos.json';
 import portraits from '../../data/urban-news-press-portraits.json';
 import bundledBriefs from '../../data/urban-news-local-briefs.json';
 import publicBackup from '../../data/urban-news-public-backup.json';
+import retractions from '../../data/urban-news-retractions.json';
 import {blockedNewsMaterial} from '@/lib/shared/urban-news-editing';
 import {cached} from './microcache';
 import {canonicalNewsUrl} from './urban-news-policy';
@@ -24,6 +25,10 @@ const topics = ['Music','Screen','Culture','Sport'] as const;
 const dayFormat = new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Nairobi'});
 const validDay = /^20\d\d-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01])$/;
 const validId = /^[a-f0-9]{24}$/;
+/** The Git lane's Retract: ids listed in data/urban-news-retractions.json never render from any copy (feed, KV, bundled, backup). */
+const retracted = new Set<string>((retractions.ids as unknown[]).filter((id):id is string=>typeof id==='string'&&validId.test(id)));
+export const isRetractedBrief = (id:string) => retracted.has(id);
+const errorText = (error:unknown) => error instanceof Error ? error.message : String(error);
 
 type SourcePhoto={source:string;license:string;credit:string;licenseLabel:string;alt:string};
 const licenseUrl=/^https:\/\/creativecommons\.org\/(?:licenses\/(?:by|by-sa)\/(?:3\.0|4\.0)|publicdomain\/(?:mark|zero)\/1\.0)\/?$/;
@@ -71,7 +76,7 @@ function filePortrait(country:string, title:string){
 export function parsePublisherBriefs(input:unknown,limit=45):PublisherBrief[] {
   if(!Array.isArray(input)||input.length>limit)return [];
   return input.flatMap(row=>{
-    if(!isObject(row)||typeof row.country!=='string'||!Object.hasOwn(outlets,row.country))return [];
+    if(!isObject(row)||typeof row.country!=='string'||!Object.hasOwn(outlets,row.country)||typeof row.id==='string'&&retracted.has(row.id))return [];
     const outlet=outlets[row.country as keyof typeof outlets];
     const publisher=outlet.publisher===row.publisher?outlet.publisher:row.country==='KE'&&row.publisher==='The Standard Sport'?'The Standard Sport':null;
     if(!publisher||blockedNewsMaterial(row.headline as string,row.sourceHeadline as string,row.body as string,row.url as string)||!topics.some(topic=>topic===row.topic)||
@@ -134,19 +139,39 @@ async function readEdition(path:string,maxBytes?:number) {
     return data;
   } catch(error) {
     if(mirrored){
-      const kv=(getCloudflareContextSafe()?.env as {UGT_MEDIA?:{get(key:string):Promise<string|null>}}|undefined)?.UGT_MEDIA;
-      const copy=await kv?.get(newsSnapshotKey(path));
+      console.warn('[urban-news] snapshot read failed, trying KV copy',path,errorText(error));
+      const copy=await snapshotKv()?.get(newsSnapshotKey(path));
       if(copy&&copy.length<=max)return JSON.parse(copy) as unknown;
     }
     throw error;
   }
 }
 
+function snapshotKv(){
+  return (getCloudflareContextSafe()?.env as {UGT_MEDIA?:{get(key:string):Promise<string|null>}}|undefined)?.UGT_MEDIA;
+}
+
 function getCloudflareContextSafe(){
   try{return getCloudflareContext()}catch{return undefined}
 }
 
-const editorialReports=([...reports,...archiveRepairs] as PublisherBrief[]).filter(brief=>!blockedNewsMaterial(brief.headline,brief.body,...(brief.paragraphs??[])));
+const latestTime=(values:string[])=>values.reduce<string|null>((best,value)=>best===null||Date.parse(value)>Date.parse(best)?value:best,null);
+/** Health only: reads latest-briefs.json from origin, then the KV mirror, never the bundled copy, and reports which answered. */
+export async function getNewsSnapshotHealth(){
+  return cached('urban-news:snapshot-health',60_000,async()=>{
+    const path='latest-briefs.json',max=newsSnapshotLimits[path];
+    let rows:unknown,source:'origin'|'kv'|'none'='none';
+    try{rows=JSON.parse(await fetchNewsSnapshot(path,max));source='origin'}catch(error){
+      console.warn('[urban-news] health: snapshot origin unreadable',errorText(error));
+      try{const copy=await snapshotKv()?.get(newsSnapshotKey(path));if(copy&&copy.length<=max){rows=JSON.parse(copy);source='kv'}}catch(kvError){console.warn('[urban-news] health: KV copy unreadable',errorText(kvError))}
+    }
+    if(!Array.isArray(rows))source='none';
+    const briefs=source==='none'?[]:parsePublisherBriefs(rows,160);
+    return {snapshotReadable:source!=='none',snapshotSource:source,snapshotLatestPublishedAt:latestTime(briefs.map(brief=>brief.publishedAt)),snapshotLatestSourceDate:latestTime(briefs.map(brief=>brief.sourceDate))};
+  });
+}
+
+const editorialReports=([...reports,...archiveRepairs] as PublisherBrief[]).filter(brief=>!retracted.has(brief.id)&&!blockedNewsMaterial(brief.headline,brief.body,...(brief.paragraphs??[])));
 function mergeReports(rows:PublisherBrief[]) {
   const saved=parsePublisherBriefs(publicBackup);
   const newest=new Map(rows.map(story=>[story.id,story]));
@@ -163,10 +188,11 @@ export function isFullNewsReport(brief:PublisherBrief){
   return (brief.paragraphs?.length??0)>=2 && Boolean(briefPhoto(brief));
 }
 
+const archiveRows=()=>cached('urban-news:brief-archive',15*60_000,async()=>parsePublisherBriefs(await readEdition('archive-briefs.json',1_250_000),1500));
 export async function getBriefArchive(){
   const [latest,historical]=await Promise.all([
     getPublisherBriefs(),
-    cached('urban-news:brief-archive',15*60_000,async()=>parsePublisherBriefs(await readEdition('archive-briefs.json',1_250_000),1500)).catch(()=>[]),
+    archiveRows().catch(error=>{console.warn('[urban-news] archive-briefs unavailable',errorText(error));return []}),
   ]);
   return mergeReports([...historical,...latest]).filter(isFullNewsReport);
 }
@@ -185,25 +211,36 @@ export function briefPhoto(brief:PublisherBrief) {
 export async function getPublisherBriefs(country?:string) {
   const fresh=await cached('urban-news:local-edition',5*60_000,async()=>{
     return parsePublisherBriefs(await readEdition('latest-briefs.json'));
-  }).catch(()=>parsePublisherBriefs(bundledBriefs));
+  }).catch(error=>{console.warn('[urban-news] latest-briefs unavailable, serving bundled copy',errorText(error));return parsePublisherBriefs(bundledBriefs)});
   return mergeReports(fresh.filter(brief=>Date.now()-Date.parse(brief.sourceDate)<72*3600_000)).filter(brief=>(!country||brief.country===country)&&Date.parse(brief.publishedAt)>Date.now()-7*86400_000);
 }
 
-export async function getPublisherBrief(day:string,id:string) {
-  if(!validDay.test(day)||!validId.test(id))return;
+export type PublisherBriefStatus={brief:PublisherBrief}|{missing:true}|{unavailable:true};
+/** Tells a confirmed absence (404) apart from a failed read (503) for the edge guard. */
+export async function getPublisherBriefStatus(day:string,id:string):Promise<PublisherBriefStatus> {
+  if(!validDay.test(day)||!validId.test(id)||retracted.has(id))return {missing:true};
   const sameStory=(brief:PublisherBrief)=>brief.id===id&&dayFormat.format(new Date(brief.publishedAt))===day;
+  const found=(brief?:PublisherBrief):PublisherBriefStatus=>brief?{brief}:{missing:true};
   const report=editorialReports.find(sameStory)??parsePublisherBriefs(publicBackup).filter(isFullNewsReport).find(sameStory);
-  if(report)return report;
+  if(report)return {brief:report};
   const local=[...parsePublisherBriefs(publicBackup),...parsePublisherBriefs(bundledBriefs)].find(sameStory);
   const latest=await getPublisherBriefs();
   const active=latest.find(sameStory);
-  if(active)return active;
+  if(active)return {brief:active};
   const edition=await cached('urban-news:edition:'+day,15*60_000,async()=>{
-    const data=await readEdition('editions/'+day+'.json');
+    // No edition file for that day is a real absence, not an outage.
+    const data=await readEdition('editions/'+day+'.json').catch(error=>{if(errorText(error)==='news_edition_missing')return null;throw error});
     return isObject(data)&&data.day===day?parsePublisherBriefs(data.stories):[];
-  }).catch(()=>undefined);
-  if(edition) return edition.find(sameStory)??local;
-  return (await getBriefArchive()).find(sameStory)??local;
+  }).catch(error=>{console.warn('[urban-news] edition unavailable',day,errorText(error));return undefined});
+  if(edition)return found(edition.find(sameStory)??local);
+  const historical=await archiveRows().catch(error=>{console.warn('[urban-news] archive-briefs unavailable',errorText(error));return undefined});
+  if(historical)return found(mergeReports([...historical,...latest]).filter(isFullNewsReport).find(sameStory)??local);
+  return local?{brief:local}:{unavailable:true};
+}
+
+export async function getPublisherBrief(day:string,id:string) {
+  const status=await getPublisherBriefStatus(day,id);
+  return 'brief' in status?status.brief:undefined;
 }
 
 export async function fetchBriefPhoto(brief:PublisherBrief,width:string){

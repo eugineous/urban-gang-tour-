@@ -13,8 +13,10 @@ beforeEach(() => {
 it('gives an approved product matching individual canonical, OG and Twitter cards', async () => {
   const metadata = await generateMetadata({params: Promise.resolve({id: 'real-product'})});
   expect(metadata.alternates?.canonical).toBe('https://urbangangtour.co.ke/shop/real-product');
-  expect(metadata.openGraph).toMatchObject({url: 'https://urbangangtour.co.ke/shop/real-product', images: [{url: 'https://urbangangtour.co.ke/media/product.jpg', alt: 'An actual product'}]});
-  expect(metadata.twitter).toMatchObject({card: 'summary_large_image', title: metadata.title, description: metadata.description, images: ['https://urbangangtour.co.ke/media/product.jpg']});
+  // Same-origin raster images are shared as an edge-resized 1200px JPEG.
+  const shared = 'https://urbangangtour.co.ke/cdn-cgi/image/width=1200,quality=80,format=jpeg/media/product.jpg';
+  expect(metadata.openGraph).toMatchObject({url: 'https://urbangangtour.co.ke/shop/real-product', images: [{url: shared, alt: 'An actual product'}]});
+  expect(metadata.twitter).toMatchObject({card: 'summary_large_image', title: metadata.title, description: metadata.description, images: [shared]});
 });
 
 it('preserves external owned product artwork without double-prefixing the domain', async () => {

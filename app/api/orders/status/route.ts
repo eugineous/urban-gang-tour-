@@ -1,10 +1,15 @@
 import { NextResponse } from 'next/server';
 import { rateLimit, clientIp, PUBLIC_READ_NETWORK_LIMIT } from '@/lib/server/ratelimit';
 import {orderDeliveryStatus} from '@/lib/server/payment-confidence';
+import {accessibleReceiptOrder} from '@/lib/server/receipt-access';
 
 // Public order status poll for the checkout STK-waiting panels.
-// Roles: public (anon). The unguessable ORD- id is the bearer token; the
-// response NEVER includes name/email/phone (see CLAUDE.md privacy rules).
+// Roles: public (anon) for newly issued strong ORD- references, which carry
+// 96 random bits and act as the bearer token; historical weak references
+// need the owning signed-in buyer or an admin with the orders permission
+// (lib/server/receipt-access.ts). "Not allowed" and "not found" are the same
+// 404 so a weak reference cannot be probed for existence. The response NEVER
+// includes name/email/phone (see CLAUDE.md privacy rules).
 // GET /api/orders/status?id=ORD-... ->
 //   { status, total, receipt, method, created_at }
 // receipt is only revealed once the order is paid (M-Pesa receipt, Paystack
@@ -38,16 +43,15 @@ export async function GET(req: Request) {
   const { q, hasDb } = await import('@/lib/server/db');
   if (!hasDb()) return NextResponse.json({ error: 'db_not_configured' }, { status: 503,headers:privateHeaders });
 
-  let rows: any[];
+  let o: any;
   try {
-    rows = await q(`SELECT * FROM orders WHERE id=$1`, [id]);
+    o = await accessibleReceiptOrder(req, id);
   } catch (e: any) {
-    console.error('[order-status]', e);
+    console.error('[order-status] lookup failed');
     return NextResponse.json({ error: 'lookup_failed' }, { status: 500,headers:privateHeaders });
   }
-  if (!rows.length) return NextResponse.json({ error: 'not_found' }, { status: 404,headers:privateHeaders });
+  if (!o) return NextResponse.json({ error: 'not_found' }, { status: 404,headers:privateHeaders });
 
-  const o = rows[0];
   let attemptState:string|undefined;
   try{const attempts=await q<{state:string}>('SELECT state FROM mpesa_checkout_attempts WHERE order_id=$1',[id]);if(['prepared','initiating','reference_recorded','unknown','closed'].includes(attempts[0]?.state))attemptState=attempts[0].state}catch{/* Historical orders may predate durable attempt storage. */}
   const paid = o.status === 'paid' || o.status === 'fulfilled';

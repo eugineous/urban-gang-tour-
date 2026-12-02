@@ -624,7 +624,7 @@ export default function AdminApp({
     });
     setBusy(false);
     savePending.current=false;
-    const expectedSlug=String(data.slug||data.headline||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/(^-|-$)/g,'').slice(0,70);
+    const expectedSlug=String(data.slug||data.headline||'').toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,70).replace(/^-+|-+$/g,'');
     const confirmed=r.status>=200&&r.status<300&&r.data.ok&&(kind!=='post'||(r.data.slug===expectedSlug&&typeof r.data.version==='string'&&Number.isFinite(Date.parse(r.data.version))))&&(kind!=='deletePost'||r.data.recoverable===true);
     if (confirmed) {
       say("✓ Saved");

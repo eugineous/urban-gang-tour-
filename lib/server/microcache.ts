@@ -32,6 +32,26 @@ interface Entry<T> {
 }
 
 const store = new Map<string, Entry<unknown>>();
+// Hard ceiling on entries per isolate. Keys can vary per URL (editions by day,
+// search and filter variants) and some values are large (the news archive is up
+// to ~1.25 MB), so expiry alone let a crawl push an isolate past its memory limit.
+export const MAX_ENTRIES = 120;
+
+function trim(now: number) {
+  if (store.size <= MAX_ENTRIES) return;
+  for (const [k, v] of store) {
+    if (store.size <= MAX_ENTRIES) return;
+    if (!v.pending && now >= v.expires) store.delete(k);
+  }
+  // Still over: drop the least recently refreshed settled entries. In-flight
+  // queries are kept so concurrent callers keep sharing one database round trip.
+  for (const [k, v] of store) {
+    if (store.size <= MAX_ENTRIES) return;
+    if (!v.pending) store.delete(k);
+  }
+}
+
+export const cacheSize = () => store.size;
 
 /**
  * Run `fn` at most once per `ttlMs` per isolate, coalescing concurrent callers.
@@ -69,15 +89,10 @@ export function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>, serv
       throw err;
     });
 
+  // Re-insert so Map order tracks recency; the oldest entries come first.
+  store.delete(key);
   store.set(key, entry as Entry<unknown>);
-
-  // Keep the map from growing without bound in a long-lived isolate. There are
-  // only a handful of keys in practice, so this effectively never fires.
-  if (store.size > 100) {
-    for (const [k, v] of store) {
-      if (!v.pending && now > v.expires) store.delete(k);
-    }
-  }
+  trim(now);
 
   return entry.value;
 }

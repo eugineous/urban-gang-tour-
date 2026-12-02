@@ -19,7 +19,9 @@ export function ProductPurchase(props:PurchaseProps){
 }
 function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,madeToOrder=false}:PurchaseProps){
  const t=useMessages(commerceMessages),buyText=useMessages(directBuyMessages);const {locale}=useInterfaceLanguage();const money=(amount:number)=>formatKes(amount,locale)??'';
- const [variant,setVariant]=useState(variants.find(value=>value.stock!==0)?.label||variants[0]?.label||'');
+ // Several colour/size options need an explicit choice: a preselected first
+ // option silently ordered the wrong made-to-order size.
+ const [variant,setVariant]=useState(variants.length===1?variants[0].label:'');
  const [qty,setQty]=useState(1),[printedName,setPrintedName]=useState(''),[notice,setNotice]=useState<CommerceIssue|null>(null),[error,setError]=useState<CommerceIssue|null>(null),[added,setAdded]=useState(false);
  const checkoutStarted=useRef(false);const [checkingOut,setCheckingOut]=useState(false);
  useEffect(()=>{
@@ -38,6 +40,7 @@ function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,ma
  }
  function saveSelection(checkout=false){
   if(unavailable||checkoutStarted.current)return;
+  if(variants.length&&!option){setError({key:'cart.chooseVariant'});return}
   let printableName:string|undefined;
   try{printableName=normalizePrintableName(nameOnBackEnabled&&printedName.trim()?printedName:undefined)}catch{setError({key:'personalization.invalid'});return}
   try{
@@ -59,7 +62,7 @@ function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,ma
  }
  return <form className={`product-purchase ${styles.purchase}`} onSubmit={add} aria-busy={checkingOut}>
   <p className={styles.purchaseTotal}>{money(unit)} <span className={styles.availability}>{qty>1?t('each'):''}</span></p>
-  <div className={styles.optionRow}>{!!variants.length&&<label>{t('product.chooseOptions')}<select aria-label={t('product.optionsLabel')} value={variant} onChange={event=>{setVariant(event.target.value);resetNotice()}}>{variants.map(value=><option key={value.label} value={value.label} disabled={value.stock===0}>{value.label}{value.stock===0?' · '+t('stock.out'):''}{value.priceAdjustment?' · '+(value.priceAdjustment>0?'+':'')+money(value.priceAdjustment):''}</option>)}</select></label>}<label>{t('quantity')}<input aria-label={t('quantity.product')} type="number" min={1} max={Math.max(1,Math.min(20,stock??20,option?.stock??20))} value={qty} onChange={event=>{setQty(Math.max(1,Math.min(20,Number(event.target.value)||1)));resetNotice()}}/></label></div>
+  <div className={styles.optionRow}>{!!variants.length&&<label>{t('product.chooseOptions')}<select aria-label={t('product.optionsLabel')} required value={variant} onChange={event=>{setVariant(event.target.value);resetNotice()}}>{variants.length>1&&<option value="" disabled>{t('product.chooseOptions')}</option>}{variants.map(value=><option key={value.label} value={value.label} disabled={value.stock===0}>{value.label}{value.stock===0?' · '+t('stock.out'):''}{value.priceAdjustment?' · '+(value.priceAdjustment>0?'+':'')+money(value.priceAdjustment):''}</option>)}</select></label>}<label>{t('quantity')}<input aria-label={t('quantity.product')} type="number" min={1} max={Math.max(1,Math.min(20,stock??20,option?.stock??20))} value={qty} onChange={event=>{setQty(Math.max(1,Math.min(20,Number(event.target.value)||1)));resetNotice()}}/></label></div>
   {nameOnBackEnabled&&<div className={styles.personalization}><label htmlFor={'printed-name-'+id}>{t('personalization.printFree')}<input id={'printed-name-'+id} aria-describedby={'printed-name-help-'+id} maxLength={PRINTABLE_NAME_MAX_LENGTH} autoComplete="off" placeholder={t('personalization.placeholder')} value={printedName} onChange={event=>{setPrintedName(event.target.value);resetNotice()}}/></label><p id={'printed-name-help-'+id} className={styles.purchaseNote}>{t('personalization.help')}</p>{printedName.trim()&&<div className={styles.namePreview} aria-label={t('personalization.preview')}><span>{t('personalization.label')}</span><strong lang="">{printedName.trim()}</strong><small>{t('personalization.spelling')}</small></div>}</div>}
   <p className={styles.availability} data-unavailable={unavailable}>{madeToOrder?t('stock.madeToOrder'):unavailable?t('stock.optionOut'):typeof stock==='number'?t('stock.available',{count:stock}):t('stock.check')}</p>
   {madeToOrder&&<p className={styles.purchaseNote}>{t('purchase.madeToOrder')}</p>}

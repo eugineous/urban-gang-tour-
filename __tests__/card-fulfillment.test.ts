@@ -11,6 +11,7 @@ vi.mock('@/lib/server/origin',()=>({sameOrigin:()=>true}));
 vi.mock('@/lib/server/ratelimit',()=>({rateLimit:()=>true,clientIp:()=> 'test',PURCHASE_NETWORK_LIMIT:1000}));
 vi.mock('@/lib/server/catalog',()=>({getProducts:async()=>({tee:{id:'tee',price:100}}),serverTotalWithPromos:async()=>({total:100,lines:[{id:'tee',name:'T-shirt',qty:1,unit:100}],appliedPromoCode:null})}));
 vi.mock('@/lib/server/promos',()=>({recordPromoCodeUse:async()=>{}}));
+vi.mock('@/lib/server/notify',()=>({notifyNewOrder:vi.fn(async()=>{})}));
 vi.mock('@/lib/server/merch-variants',()=>({applyVerifiedMerchVariants:async(_:any,lines:any)=>({lines,adjustment:0})}));
 vi.mock('@/lib/server/inventory',()=>({assertMerchStockAvailable:async()=>{}}));
 vi.mock('@/lib/server/alert',()=>({alertCritical:async()=>{}}));

@@ -1,0 +1,3 @@
+# Urban Gang Tour scheduled jobs (logs: journalctl -t ugt-jobs)
+SHELL=/bin/bash
+*/15 * * * * ugt /usr/local/bin/ugt-run-jobs

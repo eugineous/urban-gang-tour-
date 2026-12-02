@@ -11,7 +11,9 @@ import {EventPosterCard} from './EventPosterCard';
 import {filterOwnedEvents, ownedEventPresentation, ownedEventSignature, publicEventCategories, publicOwnedEvents, type OwnedEvent} from '../lib/owned-event-presentation';
 import styles from './EventDiscovery.module.css';
 
-type Props = {events:OwnedEvent[]; initialNow?:number; initialCurrent?:boolean};
+type Props = {events:OwnedEvent[]; initialNow?:number; initialCurrent?:boolean; initialFilters?:Record<string,string>};
+export const EVENT_FILTER_DEFAULTS:Record<string,string> = {q:'', period:'upcoming', kind:'all', eventCategory:'all', layout:'grid'};
+const EVENT_FILTER_ALLOWED = {period:['upcoming','past','all'], kind:['all','ticketed','partner','school','past'], layout:['grid','list']} as const;
 
 export function sortEventDirectory(events:OwnedEvent[], now:number) {
   return events.slice().sort((a,b) => {
@@ -25,7 +27,7 @@ export function sortEventDirectory(events:OwnedEvent[], now:number) {
 }
 
 /** Only the public, administrator-published catalogue belongs in this directory. */
-export function EventDiscovery({events, initialNow=0, initialCurrent=true}:Props) {const t=useMessages(discoveryMessages);
+export function EventDiscovery({events, initialNow=0, initialCurrent=true, initialFilters}:Props) {const t=useMessages(discoveryMessages);
   const [catalogue, setCatalogue] = useState(events);
   const [now, setNow] = useState(initialNow);
   const [refreshState, setRefreshState] = useState<'current'|'stale'>(initialCurrent ? 'current' : 'stale');
@@ -33,10 +35,8 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true}:Props
   const [pagination, setPagination] = useState({key:'',limit:12});
   const signature = useRef(ownedEventSignature(events));
   const loaded = useRef(false);
-  const [filters, updateFilters, filtersReady] = useUrlFilters(
-    {q:'', period:'upcoming', kind:'all', eventCategory:'all', layout:'grid'},
-    {period:['upcoming','past','all'], kind:['all','ticketed','partner','school','past'], layout:['grid','list']}
-  );
+  // The server passes the request's filters so its first render matches the URL.
+  const [filters, updateFilters, filtersReady] = useUrlFilters(EVENT_FILTER_DEFAULTS, EVENT_FILTER_ALLOWED, {...EVENT_FILTER_DEFAULTS, ...initialFilters});
 
   useEffect(() => {
     let stopped=false, controller:AbortController|undefined;
@@ -84,7 +84,12 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true}:Props
 
   const unavailable=refreshState==='stale' && catalogue.length===0;
   const categories=publicEventCategories(catalogue, now);
-  const visible=sortEventDirectory(filterOwnedEvents(catalogue, {kind:filters.kind, period:filters.period, q:filters.q, category:filters.eventCategory}, now), now);
+  const requested=sortEventDirectory(filterOwnedEvents(catalogue, {kind:filters.kind, period:filters.period, q:filters.q, category:filters.eventCategory}, now), now);
+  // With nothing upcoming, the default view shows recent events instead of an empty page.
+  const defaultView=!unavailable && requested.length===0 && filters.period==='upcoming' && !filters.q.trim() && filters.kind==='all' && filters.eventCategory==='all';
+  const recent=defaultView ? sortEventDirectory(filterOwnedEvents(catalogue, {kind:'all', period:'past', q:'', category:'all'}, now), now) : [];
+  const showingRecent=recent.length>0;
+  const visible=showingRecent ? recent : requested;
   const featured=publicOwnedEvents(catalogue, now).filter(event => {
     const view=ownedEventPresentation(event,now);
     return !view.past && !!view.dateTime && ['published','ongoing','rescheduled'].includes(String(event.status));
@@ -135,7 +140,7 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true}:Props
             {(categories.length>0 || filters.eventCategory!=='all') && <label><span><MessageText catalogue={discoveryMessages} message="events.category"/></span><select disabled={!filtersReady} value={filters.eventCategory} onChange={event => updateFilters({eventCategory:event.target.value})}><option value="all">{t('events.allCategories')}</option>{filters.eventCategory!=='all' && !categories.some(category => category.id===filters.eventCategory) && <option value={filters.eventCategory}>{t('events.selectedCategory')}</option>}{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>}
           </div>
         </div>
-        {!unavailable && <div className={styles.resultSummary}><p role="status" aria-live="polite">{t(filters.q.trim()?'events.matching':'events.count',{count:visible.length,query:filters.q.trim()})}</p>{modified && <button type="button" onClick={reset}><MessageText catalogue={discoveryMessages} message="events.reset"/></button>}</div>}
+        {!unavailable && <div className={styles.resultSummary}><p role="status" aria-live="polite">{showingRecent?t('events.recentInstead'):t(filters.q.trim()?'events.matching':'events.count',{count:visible.length,query:filters.q.trim()})}</p>{modified && <button type="button" onClick={reset}><MessageText catalogue={discoveryMessages} message="events.reset"/></button>}</div>}
         {shown.length>0 ? <div className={styles.eventGrid} data-layout={filters.layout}>
           {shown.map(event => <EventPosterCard key={String(event.id)} event={event} now={now} availabilityCurrent={refreshState==='current'}/>)}
         </div> : <div className={styles.empty}>

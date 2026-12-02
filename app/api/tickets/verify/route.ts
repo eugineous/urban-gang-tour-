@@ -16,10 +16,39 @@ import { readJsonObject } from '@/lib/server/json-body';
 // design note for why this stays on the admin session rather than a
 // separate lightweight credential. Atomically flips used_at exactly once
 // per code and audit-logs every scan (valid, used and invalid alike).
-// POST {code} -> { result: 'valid'|'used'|'invalid', ticket?, usedAt?, reason? }
+// POST {code, eventId?, eventKind?} -> { result: 'valid'|'used'|'invalid', ticket?, usedAt?, reason? }
+// A ticket for a cancelled/completed/archived (or rejected marketplace) event
+// is never admitted. When the scanner names the event it is working
+// ({eventKind:'tour'|'marketplace', eventId}), a ticket for any other event is
+// reported as wrong_event and is never burned.
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
+
+const CLOSED_TOUR = `'cancelled','completed','archived'`;
+const CLOSED_MARKETPLACE = `'cancelled','completed','rejected'`;
+// Legacy tour tickets may reference a catalog row that no longer exists, so a
+// tour ticket is only refused for an explicitly closed event; a marketplace
+// ticket requires its (always DB-backed) event row to exist and be open.
+const TICKET_EVENT_OPEN_SQL = `(CASE WHEN tickets.marketplace_event_id IS NOT NULL
+  THEN EXISTS (SELECT 1 FROM marketplace_events m WHERE m.id=tickets.marketplace_event_id AND m.status NOT IN (${CLOSED_MARKETPLACE}))
+  ELSE NOT EXISTS (SELECT 1 FROM tour_events e WHERE e.id=tickets.event_id AND e.status IN (${CLOSED_TOUR})) END)`;
+type EventRef = { kind: 'tour' | 'marketplace'; id: string };
+
+async function ticketEventOpen(t: { event_id: string; marketplace_event_id?: string | null }): Promise<boolean> {
+  if (t.marketplace_event_id) return (await q(`SELECT 1 FROM marketplace_events WHERE id=$1 AND status NOT IN (${CLOSED_MARKETPLACE})`, [t.marketplace_event_id])).length > 0;
+  return !(await q(`SELECT 1 FROM tour_events WHERE id=$1 AND status IN (${CLOSED_TOUR})`, [t.event_id])).length;
+}
+// The event a scanner selects must exist and be open (no legacy tolerance).
+async function selectedEventOpen(ev: EventRef): Promise<boolean> {
+  const rows = ev.kind === 'marketplace'
+    ? await q(`SELECT 1 FROM marketplace_events WHERE id=$1 AND status NOT IN (${CLOSED_MARKETPLACE})`, [ev.id])
+    : await q(`SELECT 1 FROM tour_events WHERE id=$1 AND status NOT IN (${CLOSED_TOUR})`, [ev.id]);
+  return rows.length > 0;
+}
+function sameEvent(t: { event_id: string; marketplace_event_id?: string | null }, ev: EventRef): boolean {
+  return ev.kind === 'marketplace' ? t.marketplace_event_id === ev.id : !t.marketplace_event_id && t.event_id === ev.id;
+}
 
 async function ticketPayload(t: { event_id: string; tier_name: string; holder: string; position: number; of_count: number; marketplace_event_id?: string | null }) {
   const [event, meta] = await Promise.all([getEventName(t.event_id, t.marketplace_event_id), getEventMeta(t.event_id, t.marketplace_event_id)]);
@@ -52,14 +81,22 @@ export async function POST(req: Request) {
   if (!parsed.ok) return NextResponse.json({ error: parsed.error }, { status: parsed.status, headers: { 'Cache-Control': 'no-store' } });
   const body = parsed.value;
   for (const k of Object.keys(body || {})) {
-    if (k !== 'code') return NextResponse.json({ error: `unexpected_field:${k}` }, { status: 400 });
+    if (k !== 'code' && k !== 'eventId' && k !== 'eventKind') return NextResponse.json({ error: `unexpected_field:${k}` }, { status: 400 });
   }
   const code = String(body?.code || '').trim().toUpperCase().slice(0, 40);
+  let selected: EventRef | null = null;
+  if (body.eventId !== undefined || body.eventKind !== undefined) {
+    const id = body.eventId, kind = body.eventKind;
+    if ((kind !== 'tour' && kind !== 'marketplace') || typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,80}$/.test(id) || (kind === 'marketplace') !== id.startsWith('mkt-')) {
+      return NextResponse.json({ error: 'invalid_event' }, { status: 400 });
+    }
+    selected = { kind, id };
+  }
 
   const audit = async (result: string, extra: Record<string, unknown> = {}) => {
     try {
       await q(`INSERT INTO audit_log (actor, action, detail) VALUES ('gate','ticket_scan',$1)`, [
-        JSON.stringify({ code, result, ...extra }),
+        JSON.stringify({ code, result, ...(selected ? { event: selected } : {}), ...extra }),
       ]);
     } catch { /* audit must never break the gate */ }
   };
@@ -71,14 +108,21 @@ export async function POST(req: Request) {
   }
 
   try {
-    // Atomic single-use flip: only succeeds while unused AND the order is paid.
     await ensureTicketSchema();
+    if (selected && !(await selectedEventOpen(selected))) {
+      await audit('invalid', { reason: 'event_not_open' });
+      return NextResponse.json({ result: 'invalid', reason: 'event_not_open' });
+    }
+    // Atomic single-use flip: only succeeds while unused, the order is paid,
+    // the ticket's event is still open and (when named) is the scanned event.
     const rows = await q(
       `UPDATE tickets SET used_at=now(), used_by='gate'
         WHERE code=$1 AND used_at IS NULL AND voided_at IS NULL
           AND EXISTS (SELECT 1 FROM orders o WHERE o.id=tickets.order_id AND (o.status IN ('paid','fulfilled') OR (o.status='partially_refunded' AND to_jsonb(o)->>'ticket_refund_policy'='allocated')))
+          AND ${TICKET_EVENT_OPEN_SQL}
+          AND ($2::text IS NULL OR ($3::text='marketplace' AND tickets.marketplace_event_id=$2) OR ($3::text='tour' AND tickets.marketplace_event_id IS NULL AND tickets.event_id=$2))
         RETURNING *`,
-      [code]
+      [code, selected?.id ?? null, selected?.kind ?? null]
     );
     if (rows.length) {
       const t = rows[0];
@@ -97,6 +141,14 @@ export async function POST(req: Request) {
     if (t.voided_at) {
       await audit('invalid', { reason: 'ticket_voided', order_id: t.order_id });
       return NextResponse.json({ result: 'invalid', reason: 'ticket_voided' });
+    }
+    if (selected && !sameEvent(t, selected)) {
+      await audit('invalid', { reason: 'wrong_event', order_id: t.order_id });
+      return NextResponse.json({ result: 'invalid', reason: 'wrong_event', ticket: await ticketPayload(t) });
+    }
+    if (!(await ticketEventOpen(t))) {
+      await audit('invalid', { reason: 'event_not_open', order_id: t.order_id });
+      return NextResponse.json({ result: 'invalid', reason: 'event_not_open', ticket: await ticketPayload(t) });
     }
     if (t.used_at) {
       await audit('used', { order_id: t.order_id, used_at: t.used_at });

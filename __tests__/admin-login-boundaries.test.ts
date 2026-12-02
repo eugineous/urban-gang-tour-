@@ -32,7 +32,7 @@ describe('administrator sign-in boundaries', () => {
     expect(state.fetch).not.toHaveBeenCalled();
   });
   it('does not promote an environment-allowlisted crew account when its directory is unavailable', async () => {
-    state.fetch.mockResolvedValue(new Response(JSON.stringify({ aud: 'fixture-client', iss: 'https://accounts.google.com', exp: Math.floor(Date.now() / 1000) + 600, email: 'owner@example.test', email_verified: true })));
+    state.fetch.mockResolvedValue(new Response(JSON.stringify({ aud: 'fixture-client', iss: 'https://accounts.google.com', exp: Math.floor(Date.now() / 1000) + 600, email: 'owner@example.test', hd: 'example.test', sub: 'fixture-subject', email_verified: true })));
     state.account.mockRejectedValue(new Error('fixture database outage'));
     const response = await googleLogin(req(JSON.stringify({ credential: 'x'.repeat(20) })));
     expect(response.status).toBe(503);

@@ -18,7 +18,7 @@ describe('public contact submission',()=>{
   expect(await response.json()).toEqual({ok:true,id:'C-reference',delivery:'queued'});expect(saveContactEnquiry).toHaveBeenCalledWith({name:valid.name,email:valid.email,subject:valid.subject,message:valid.message},valid.requestId);
   expect(deliverContactEmailJob).not.toHaveBeenCalled();expect(state.after).toHaveLength(1);await state.after[0]();expect(deliverContactEmailJob).toHaveBeenCalledWith('contact-job');
  });
- it('passes the actual request to per-device limiting with a network backstop',async()=>{const req=request();await POST(req);expect(rateLimit).toHaveBeenCalledWith('contact:test-ip',5,600000,req,300);});
+ it('passes the actual request to per-device limiting with a network backstop',async()=>{const req=request();await POST(req);expect(rateLimit).toHaveBeenCalledWith('contact:test-ip',5,600000,req,20);});
  it('rejects an untrusted origin before storage',async()=>{expect((await POST(request(valid,'https://attacker.test'))).status).toBe(403);expect(saveContactEnquiry).not.toHaveBeenCalled();});
  it('bounds real streamed bodies and rejects arrays and extra fields',async()=>{
   expect((await POST(request({...valid,message:'x'.repeat(17000)}))).status).toBe(413);

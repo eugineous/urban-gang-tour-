@@ -246,10 +246,13 @@ export async function ensureTickets(order: any): Promise<TicketRow[]> {
   }
 }
 
+// Public reads (ticket pages, PDFs, receipts, gate fallback) never run DDL:
+// ALTER TABLE takes an ACCESS EXCLUSIVE lock even as a no-op. Minting
+// (ensureTickets) and authorized mutation paths bootstrap the schema.
 export async function ticketsForOrder(orderId: string): Promise<TicketRow[]> {
   const pool = db();
   if (!pool) return [];
-  try{await ensureTicketSchema();
+  try{
    const r = await pool.query('SELECT * FROM tickets WHERE order_id=$1 ORDER BY position', [orderId]);
    return r.rows as TicketRow[];
   }finally{await pool.end();}
@@ -265,9 +268,10 @@ export async function getTicket(
   const pool = db();
   if (!pool) return null;
   try{
-  await ensureTicketSchema();
+  // Defensive JSON reads instead of DDL, so a missing optional column never
+  // fails (or locks) this public read.
   const r = await pool.query(
-    `SELECT t.*, COALESCE(o.status,'') AS order_status, COALESCE(o.pay_method,'') AS pay_method,to_jsonb(o)->>'ticket_refund_policy' AS ticket_refund_policy
+    `SELECT t.*, COALESCE(o.status,'') AS order_status, COALESCE(to_jsonb(o)->>'pay_method','') AS pay_method,to_jsonb(o)->>'ticket_refund_policy' AS ticket_refund_policy
        FROM tickets t LEFT JOIN orders o ON o.id = t.order_id
       WHERE t.code=$1`,
     [code]

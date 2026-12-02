@@ -10,7 +10,7 @@ vi.mock('@/lib/server/catalog',()=>({getProducts:s.products,serverTotalWithPromo
 vi.mock('@/lib/server/merch-variants',()=>({applyVerifiedMerchVariants:async(_:unknown,lines:unknown[])=>({lines,adjustment:0})}));
 vi.mock('@/lib/server/merch-personalization',()=>({applyVerifiedMerchPersonalization:async(_:unknown,lines:unknown[])=>lines}));
 vi.mock('@/lib/server/inventory',()=>({assertMerchStockAvailable:s.stock}));
-vi.mock('@/lib/server/promos',()=>({recordPromoCodeUse:async()=>{}}));
+vi.mock('@/lib/server/notify',()=>({notifyNewOrder:vi.fn(async()=>{})}));
 vi.mock('@/lib/server/affiliate-program',()=>({recordOrderReferral:async()=>false}));
 vi.mock('@/lib/server/alert',()=>({alertCritical:async()=>{}}));
 vi.mock('@/lib/server/paystack',()=>({paystackConfigured:()=>true,paystackInit:s.init}));

@@ -4,7 +4,7 @@ import {beforeEach,expect,it,vi} from 'vitest';
 import type {PublicProduct} from '@/lib/server/public-products';
 
 const readProducts=vi.hoisted(()=>vi.fn());
-vi.mock('@/lib/server/public-products',()=>({readPublicProducts:readProducts}));
+vi.mock('@/lib/server/public-products',async original=>({...await original<typeof import('@/lib/server/public-products')>(),readPublicProducts:readProducts}));
 import CategoryPage,{generateMetadata} from '@/app/shop/category/[slug]/page';
 import {LiveCommerce} from '@/app/_components/LiveCommerce';
 import {shopCategoryLinks} from '@/lib/shop-categories';

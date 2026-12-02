@@ -32,4 +32,9 @@ const definitions:Definition[]=[
 ];
 export const merchProducts:MerchProduct[]=definitions.map(([slug,name,category,price,eventPrice,description,shape,colorNames,productSizes,details])=>({id:'cb-'+slug,name,category,price,eventPrice,description,shape,colorNames,sizes:productSizes,details,image:'/assets/color-blast/'+slug+'.svg',stock:null,name_on_back_enabled:false,care:category==='Apparel'?'Wash cool and inside out. Do not iron the printed area.':category==='Stationery'||category==='Collectibles'?'Keep dry. Store flat where appropriate.':category==='Drinkware'?'Hand wash only; do not microwave.':'Spot clean with a damp cloth; air dry.',variants:colorNames.flatMap((color,i)=>productSizes.map((size,j)=>({label:color+' / '+size,priceAdjustment:0,sku:'UGT-CB-'+slug.toUpperCase()+'-'+(i+1)+'-'+(j+1)})))}));
 export const getMerchProduct=(id:string)=>merchProducts.find(p=>p.id===id);
+/** Designs whose own description says they may not be sold yet. They stay as
+ * non-paying design previews even if an active product row exists. The
+ * transfer sheet needs supplier skin-contact documentation before sale. */
+export const SALE_HELD_MERCH_IDS:readonly string[]=['cb-tattoo-sheet'];
+export const isMerchSaleHeld=(id:string)=>SALE_HELD_MERCH_IDS.includes(id);
 for(const p of merchProducts){p.image=ARTWORK;p.description=p.description.replaceAll('exact original','supplied original');}

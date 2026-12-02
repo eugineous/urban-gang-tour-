@@ -7,6 +7,7 @@ import { getAdminAccount, type AdminAccount } from '@/lib/server/admin-accounts'
 import { notifyAdminLogin, notifyFailedAdminLogin } from '@/lib/server/notify';
 import { readJsonObject } from '@/lib/server/json-body';
 import { registerAdminSession } from '@/lib/server/admin-sessions';
+import { authoritativeGoogleIdentity } from '@/lib/server/google-identity';
 
 // Google Sign-In for the Control Room. The client posts the Google Identity
 // Services ID token; Google verifies its signature and expiry through the
@@ -65,18 +66,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'verify_unavailable' }, { status: 502 });
   }
 
-  const email = String(info?.email || '').toLowerCase();
-  const issuer = String(info?.iss || '');
-  const expiresAt = Number(info?.exp || 0);
-  const emailVerified = info?.email_verified === true || info?.email_verified === 'true';
-  if (
-    !info || info.aud !== clientId
-    || !['accounts.google.com', 'https://accounts.google.com'].includes(issuer)
-    || !Number.isSafeInteger(expiresAt) || expiresAt * 1000 <= Date.now()
-    || !emailVerified
-  ) {
+  // Same authoritative-domain proof as buyer and organizer sign-in: a
+  // non-empty subject and either a Gmail address or a Workspace token whose
+  // hosted domain matches the email. email_verified alone is not enough for a
+  // mailbox Google does not host (a lapsed domain or an ex-staff address).
+  const email = authoritativeGoogleIdentity(info, clientId);
+  if (!email || !Number.isSafeInteger(Number(info?.exp))) {
     after(() => notifyFailedAdminLogin({ method: 'google', reason: 'token_mismatch', ip: clientIp(req) }));
-    return NextResponse.json({ error: 'not_authorised', email }, { status: 401 });
+    return NextResponse.json({ error: 'not_authorised' }, { status: 401 });
   }
   let account: AdminAccount | null;
   try { account = await dbAccount(email); }

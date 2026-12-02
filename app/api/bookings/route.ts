@@ -1,6 +1,7 @@
 import { NextResponse, after } from 'next/server';
 import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 import { sameOrigin } from '@/lib/server/origin';
+import { readJsonObject } from '@/lib/server/json-body';
 import { notifyNewBooking } from '@/lib/server/notify';
 import {signToken,sessionSecretConfigured} from '@/lib/server/session';
 import { ensureBookingsSchema } from '@/lib/server/bookings-schema';
@@ -44,7 +45,10 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'too_many_requests' }, { status: 429 });
   }
   let body: any;
-  try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid_json' }, { status: 400 }); }
+  // Bounded read: field limits only run after the parse, so cap the bytes first.
+  const parsed = await readJsonObject(req, 16384);
+  if (!parsed.ok) return NextResponse.json({ error: parsed.status === 400 ? 'invalid_json' : parsed.error }, { status: parsed.status });
+  body = parsed.value;
   if(!body||typeof body!=='object'||Array.isArray(body))return NextResponse.json({error:'invalid_body'},{status:400});
   for(const [field,limit]of [['name',100],['org',200],['email',254],['phone',20],['message',3000],['eventBrief',1000]] as const){if(body[field]!==undefined&&(typeof body[field]!=='string'||body[field].length>limit))return NextResponse.json({error:'invalid_'+field},{status:400});}
 

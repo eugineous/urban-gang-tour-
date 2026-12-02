@@ -1,6 +1,7 @@
 import {NEWS_CATEGORIES} from './urban-news';
 import categories from '@/ui/data/news-categories.json';
 import {newestPublishedFirst} from './newsroom-chronology';
+import {isNewsMarket} from './news-preferences';
 
 export const NEWS_PAGE_SIZE=12;
 export type NewsArchiveQuery={q:string;category:string;page:number;country?:string};
@@ -12,14 +13,18 @@ type Story={id?:string;slug?:string;headline:string;section?:string;dek?:string;
 export function newsArchiveQuery(params:NewsArchiveParams={},options:NewsArchiveOptions={}):NewsArchiveQuery{
  const single=(key:string)=>typeof params[key]==='string'?params[key] as string:'';
  const page=single('page'),category=single('category');
- return {q:single('q').slice(0,200).trim(),category:(options.newsMode?NEWS_CATEGORIES.some(value=>value===category):categories.categories.some(value=>value.id===category))?category:'all',page:/^[1-9]\d{0,5}$/.test(page)?Number(page):1,...(options.newsMode?{country:single('country').toLowerCase()==='global'?'Global':/^[A-Za-z]{2}$/.test(single('country'))?single('country').toUpperCase():''}:{})};
+ return {q:single('q').slice(0,200).trim(),category:(options.newsMode?NEWS_CATEGORIES.some(value=>value===category):categories.categories.some(value=>value.id===category))?category:'all',page:/^[1-9]\d{0,5}$/.test(page)?Number(page):1,...(options.newsMode?{country:newsEditionCode(single('country'))}:{})};
 }
+
+/** Only supported editions become archive URLs; an unknown code (ZZ) is the default front page. */
+function newsEditionCode(raw:string){const code=raw.toLowerCase()==='global'?'Global':raw.toUpperCase();return isNewsMarket(code)?code:''}
 
 export function newsArchiveHref(query:NewsArchiveQuery,page=query.page):string{
  const params=new URLSearchParams();
  if(query.q)params.set('q',query.q);
  if(query.category!=='all')params.set('category',query.category);
- if(query.country)params.set('country',query.country);
+ // Kenya is the default edition: its one URL is /news, never /news?country=KE.
+ if(query.country&&query.country!=='KE')params.set('country',query.country);
  if(page>1)params.set('page',String(page));
  return '/news'+(params.size?'?'+params.toString():'');
 }

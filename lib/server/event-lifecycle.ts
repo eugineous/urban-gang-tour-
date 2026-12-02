@@ -119,6 +119,27 @@ export function isEventSellable(row: {
 }
 
 /**
+ * Whether an event's calendar day (Nairobi time) has fully ended. A missing or
+ * malformed date is never treated as passed.
+ */
+export function eventDatePassed(eventDate: unknown, now: number): boolean {
+  const value = typeof eventDate === 'string' ? eventDate.trim().slice(0, 10) : '';
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const end = Date.parse(value + 'T23:59:59+03:00');
+  return Number.isFinite(end) && end < now;
+}
+
+/**
+ * The status a public page should present. A published event whose date has
+ * passed is shown as completed even before an operator flips the record;
+ * postponed/ongoing/cancelled keep their own, more specific, state.
+ */
+export function effectiveEventStatus(status: unknown, eventDate: unknown, now: number): string {
+  const value = String(status || '');
+  return value === 'completed' || (eventDatePassed(eventDate, now) && !['postponed', 'ongoing', 'cancelled'].includes(value)) ? 'completed' : value;
+}
+
+/**
  * The structured-data state for an event, per Google's Event schema
  * (eventStatus). Only cancelled/postponed/rescheduled differ from scheduled.
  */
