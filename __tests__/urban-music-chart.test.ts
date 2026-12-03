@@ -23,11 +23,14 @@ it('preserves source positions across invalid rows and duplicate songs', () => {
   expect(parseKenyaMusicChart(payload, asOf - 61_000)).toBeNull();
 });
 
-it('renders the exact first-party lead player, source date and accessible song links when the live feed fails', async () => {
+it('renders the lead listen link (no Apple player), source date and accessible song links when the live feed fails', async () => {
   vi.useFakeTimers().setSystemTime(asOf + 3600_000);
   vi.stubGlobal('fetch', vi.fn().mockRejectedValue(Error('offline')));
   const html = renderToStaticMarkup(await UrbanMusicChart());
-  expect(html).toContain(snapshot.feed.results[0].url.replace('music.apple.com', 'embed.music.apple.com'));
+  // Owner rule: no Apple player (album art, logo) - a text link to the leader instead.
+  expect(html).not.toContain('embed.music.apple.com');
+  expect(html).not.toContain('<iframe');
+  expect(listenHref(html)).toBe(snapshot.feed.results[0].url.replace(/&/g, '&amp;'));
   for (const track of snapshot.feed.results) expect(html).toContain(track.url);
   expect(html).toContain(new Date(asOf).toISOString());
   vi.setSystemTime(Math.max(asOf,Date.parse(archived.charts.KE.feed.updated)) + 49 * 3600_000);
@@ -40,6 +43,11 @@ it('uses only the fresh upstream snapshot when its leader changes', async () => 
   live.feed.results.reverse();
   vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json(live)));
   const html = renderToStaticMarkup(await UrbanMusicChart());
-  expect(html).toContain(live.feed.results[0].url.replace('music.apple.com', 'embed.music.apple.com'));
-  expect(html).not.toContain(snapshot.feed.results[0].url.replace('music.apple.com', 'embed.music.apple.com'));
+  expect(listenHref(html)).toBe(live.feed.results[0].url.replace(/&/g, '&amp;'));
+  expect(listenHref(html)).not.toBe(snapshot.feed.results[0].url.replace(/&/g, '&amp;'));
+  expect(html).not.toContain('embed.music.apple.com');
 });
+
+function listenHref(html: string) {
+  return html.match(/<a[^>]*href="([^"]+)"[^>]*>Listen to “/)?.[1];
+}

@@ -1,7 +1,7 @@
 import type {Metadata} from 'next';
 import Link from 'next/link';
 import {notFound} from 'next/navigation';
-import {ChartPlayer, reportHeadline} from '@/app/_components/UrbanMusicChart';
+import {reportHeadline} from '@/app/_components/UrbanMusicChart';
 import {requestTime} from '@/lib/server/request-time';
 import {getKenyaMusicChart} from '@/lib/server/urban-music-chart';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
@@ -40,10 +40,7 @@ export default async function KenyaChartReport() {
       {third && <p>{leader && third.artist === leader.artist
         ? <>{leader.artist} also holds third place with “{third.title}”, giving the artist two of the top three tracks.</>
         : <>“{third.title}” by {third.artist} takes third place in the Kenya ranking.</>}</p>}
-      {leader && <figure>
-        <ChartPlayer track={leader} />
-        <figcaption><a href={leader.url}>Listen to “{leader.title}” on Apple Music ↗</a></figcaption>
-      </figure>}
+      {leader && <p className={styles.listen}><a href={leader.url} rel="noopener noreferrer" target="_blank">Listen to “{leader.title}” on Apple Music <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a></p>}
       <p>This chart ranks songs played on Apple Music in Kenya. The feed gives each song’s position and artist credit. Apple publishes no play counts in this feed.</p>
       <h2>On the chart</h2>
       <ol className={styles.tracks}>

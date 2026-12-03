@@ -187,6 +187,15 @@ describe('Release 6.1: imageless chart stories',()=>{
   expect((own.openGraph as {images:{alt:string}[]}).images[0].alt).toBe('Fixture stage photo');
   expect(await render()).toContain('class="article-caption"');
  });
+ it('links to the chart song as text and never embeds Apple’s player (owner rule: no third-party artwork)',async()=>{
+  state.posts=[chart()];
+  const html=await render(chart().slug);
+  expect(html).not.toContain('embed.music.apple.com');
+  expect(html).not.toContain('<iframe');
+  expect(html).toMatch(/<a href="https:\/\/music\.apple\.com\/tz\/album\/x\/1\?i=2" rel="noopener noreferrer" target="_blank">Listen on Apple Music <span aria-hidden="true">↗<\/span><span class="sr-only"> \(opens in a new tab\)<\/span><\/a>/);
+  state.posts=[{...chart(),newsSources:[{id:'chart-track',publisher:'Apple Music',title:'Tubonge',url:'https://evil.example/tz/album/x/1?i=2',publishedAt:null}] as unknown as BlogPost['newsSources']}];
+  expect(await render(chart().slug)).not.toContain('Listen on Apple Music');
+ });
  it('shows the card on the page as a modest cover with intrinsic size, async decoding and an honest alt',async()=>{
   state.posts=[chart()];
   const html=await render(chart().slug);

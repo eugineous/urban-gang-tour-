@@ -7,12 +7,13 @@ import styles from './UrbanMusicChart.module.css';
 type Chart = NonNullable<Awaited<ReturnType<typeof getKenyaMusicChart>>>;
 type Track = Chart['tracks'][number];
 
-export function ChartPlayer({track}: {track: Track}) {
-  const player = new URL(track.url);
-  player.hostname = 'embed.music.apple.com';
-  return <iframe className={styles.player} src={player.href}
-    title={`Apple Music player for ${track.title} by ${track.artist}`}
-    loading="lazy" allow="encrypted-media" referrerPolicy="no-referrer" height="175" />;
+// Owner rule: no third-party artwork or logos on our pages. The song is a
+// plain text link to Apple Music; Apple's embedded player (album art, logo)
+// is not used.
+function ChartListenLink({track}: {track: Track}) {
+  return <a className={styles.player} href={track.url} rel="noopener noreferrer" target="_blank">
+    Listen to “{track.title}” by {track.artist} on Apple Music <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span>
+  </a>;
 }
 
 export function reportHeadline(track?: Track) {
@@ -30,7 +31,7 @@ export default async function UrbanMusicChart() {
       <p>Apple Music · <time dateTime={chart.updated}>{date}</time></p>
       <h2><Link href="/music/kenya-chart">{reportHeadline(leader)}</Link></h2>
     </header>
-    {leader && <ChartPlayer track={leader} />}
+    {leader && <ChartListenLink track={leader} />}
     <ol className={styles.songs}>
       {chart.tracks.map(track => <li key={track.id} value={track.rank}>
         <a href={track.url} rel="noopener noreferrer">
