@@ -16,7 +16,7 @@ it('leads with News, Events and Shop (the three reasons people come), with the l
  expect(SITE_MENU_GROUPS.map(group=>group.items[0][1])).toEqual(['/news','/events','/gallery','/shop','/apply']);
  expect(SITE_MENU_GROUPS[0].items.map(([,href])=>href)).toEqual(['/news','/news/east-africa','/news/global','/news#trending']);
  expect(SITE_MENU_GROUPS[1].items.map(([,href])=>href)).toEqual(['/events','/events?kind=ticketed','/events?kind=school','/events?period=past']);
- expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets'],['Track an order','/orders/track']]);
+ expect(SITE_UTILITY_NAVIGATION).toEqual([['Join the Gang','/membership'],['My tickets','/my-tickets'],['Track an order','/orders/track']]);
  for(const href of ['/about','/contact-us','/advertise','/editorial-policy','/corrections','/ownership','/privacy-policy','/terms'])expect(SITE_HELP_NAVIGATION.some(([,target])=>target===href),href).toBe(true);
  // Newsroom-only shortcuts drop out when the newsroom is off (those pages 404 then).
  expect(menuGroupsFor(false)[0].items).toEqual([['News','/news']]);
@@ -50,7 +50,7 @@ it('links the header search to /search whether or not the newsroom is on',()=>{
 it('keeps a compact footer with newsroom trust, support and seller entry without deleting canonical routes',()=>{
  expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Explore','Newsroom','Help']);
  const footer=FOOTER_NAVIGATION.flatMap(group=>group.items);
- expect(footer).toHaveLength(20);
+ expect(footer).toHaveLength(21);
  for(const href of ['/events','/shop','/gallery','/watch','/news','/about','/partners','/advertise','/my-tickets','/apply','/organizer/login','/contact-us','/editorial-policy','/corrections','/ownership','/settings/notifications','/accessibility','/app','/orders/track','/faq'])expect(footer.some(([,target])=>target===href)).toBe(true);
 });
 

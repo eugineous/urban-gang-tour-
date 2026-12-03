@@ -52,7 +52,7 @@ jobs:
           done
           echo "urban-news -> HTTP $status"
           # Print only known count and code fields, never the raw body.
-          summary=$(jq -c '{ok,state,code,counts,engine:(.engine // {} | {ok,code})}' "$out" 2>/dev/null || echo '{}')
+          summary=$(jq -c '{ok,state,code,counts,engine}' "$out" 2>/dev/null || echo '{}')
           echo "$summary"
           counts=$(jq -r '.counts // {} | to_entries | map("\(.key)=\(.value)") | join(" ")' "$out" 2>/dev/null || true)
           if [ -n "$counts" ]; then echo "counts: $counts"; fi

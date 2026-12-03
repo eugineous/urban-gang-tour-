@@ -1864,3 +1864,17 @@ Roles: super_admin, or crew_admin with the `content` perm for GET/POST/PATCH; DE
 - Every event page (upcoming, past, school, partner) carries Event JSON-LD with its images; ticket offers only on bookable pages.
 - `GET /video-sitemap.xml` (public) lists every owned film; listed in robots.txt and IndexNow.
 - `POST /api/internal/cron/search-console` (scheduler only, `x-ugt-cron`) every 6 hours resubmits all sitemaps to Google Search Console (needs the service account as an Owner of the property; otherwise reports `not_owner`) and pings IndexNow. `?force=1` runs it immediately.
+
+## Urban Gang membership (owner decision, 3 December 2026)
+
+Tiers (server-side prices, `lib/shared/membership.ts`): Fan KES 5, Insider KES 50, VIP KES 100; each payment gives 30 days, extended from the end of a current membership. One member number per person (email, else phone) across renewals.
+
+- `POST /api/membership/checkout` - anyone; same-origin; signed checkout cookie required (428); 8/min per device on the purchase backstop. Strict body `{tier,email,name,phone,idempotencyKey,paymentMethod?}`; no amount accepted. Paystack (M-PESA first, then card). 200 `{ok,orderId,total,attemptState:'ready',authorizationUrl}` | 202 | 400 | 409 | 428 | 429 | 503.
+- `GET /api/membership/status?ref=ORD-...` - holder of the order reference; 60/min per device. `{tier,tierName,status,memberNumber,expiresAt}`, never contact details. A pending order is confirmed with Paystack directly (verified amount) at most 6 times a minute.
+- `GET /api/admin/members` - super_admin or crew_admin with `orders`; 60/min per IP. Members with contact details.
+- Activation runs in the payment-effects worker after settlement and sends one welcome email (Resend).
+- Pages: `/membership` (ProgramMembership JSON-LD with Offers), `/membership/success` (noindex).
+
+## Video files (3 December 2026)
+
+Owned videos under `/media-library/**.mp4|webm` and `/assets/video/*.mp4` are served by `video-range.mjs` with `Accept-Ranges: bytes`, 206 partial responses and `Cache-Control: public, max-age=2592000`, so playback starts after the first bytes and seeking works on iOS.

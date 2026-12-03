@@ -52,9 +52,12 @@ export type EngineRunResult={ok:boolean;code?:string;headlines:number;clusters:n
  /** Live engine stories republished with new coverage of the same event (follow-ups, never new stories). */
  updated:number;
  /** Corroborated clusters skipped because another story (engine, chart, brief or desk) already covers the event. */
- covered:number};
+ covered:number;
+ /** Why stories were not published this pass: reason code to count (diagnostics, counts only). */
+ reasons?:Record<string,number>};
 
 const ACTOR='scheduler:news-engine';
+const reasonOf=(decision:PublishDecision)=>decision.publish?'publishable':decision.reason;
 /** Follow-ups per pass, outside the new-story allowance. */
 const MAX_UPDATES=2;
 /** A live story is republished with new coverage at most this often. */
@@ -182,10 +185,12 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
  const claimed=await claimedSourceUrls([...new Set(ranked.flatMap(cluster=>cluster.items.map(item=>item.url)))]);
  // C2: event keys our briefs already cover (same article, song, album, or subject+kind in the same 48 hours).
  const briefs=await optional(()=>briefEventKeys(),new Map<string,string>());
- const result:EngineRunResult={...empty(),headlines:headlines.length,clusters:clusters.length,corroborated:ranked.filter(cluster=>corroboratingReports(cluster).length>=2).length};
+ const result:EngineRunResult={...empty(),reasons:{},headlines:headlines.length,clusters:clusters.length,corroborated:ranked.filter(cluster=>corroboratingReports(cluster).length>=2).length};
  const {config}=snapshot;
  // Autonomous newsroom (owner decision, 3 Dec 2026): any saved key that is switched on lets the engine write.
  const aiReady=settings.aiDrafts&&await deps.hasProviderKey(config.provider).catch(()=>false);
+ const why=(reason:string)=>{const key=reason.replace(/[^a-z0-9_]/gi,'_').slice(0,40);result.reasons![key]=(result.reasons![key]??0)+1};
+ if(!aiReady)why(settings.aiDrafts?'ai_no_key_for_'+config.provider:'ai_drafts_off');
  // Held, covered and unpublishable clusters are skipped without spending an
  // attempt, so they can never block fresher stories ranked below them. Only
  // clusters that reach storage count against the per-tick attempt cap.
@@ -237,7 +242,7 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
  };
  for(const cluster of ranked){
   if(result.published>=allowance||result.attempted>=maxAttempts)break;
-  if(mentions(cluster,tainted)){result.held++;continue}
+  if(mentions(cluster,tainted)){result.held++;why('tainted');continue}
   // One failing cluster (storage conflict, capacity) never stops the rest of the run.
   try{
   // Event identity replaces the old 24-hour subject block: the same event is
@@ -262,6 +267,7 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
    // developing story) becomes a private priority draft and a proposal, so the
    // hosts hear about it. It is never published from here.
    const score=await breakingFor(cluster).catch(()=>null);
+   why(!aiReady&&!brief?'ai_off_single_report':!brief?'no_fact_brief':'policy_'+reasonOf(publicationDecision(cluster,brief.draft)));
    if(!score?.proposal){result.held++;continue}
    if(!await deps.heartbeat())return {...result,ok:false,code:'news_lease_lost'};
    result.attempted++;
@@ -284,6 +290,7 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
    const evidenceOnly=await saveUrbanNewsDraft(item.id,item.revision,withContext({...bare,evidence:facts}),ACTOR);
    const generated=await deps.generateDraft(evidenceOnly.id,evidenceOnly.revision,'engine-'+cluster.key,'scheduler',{configRevision:snapshot.revision,provider:config.provider,model:config.model,mode:'scheduled'}).catch(():NewsJobResult=>({ok:false,state:'failed'}));
    item=(await getUrbanNewsItem(item.id))??evidenceOnly;
+   if(!generated.ok)why('ai_'+(generated.code||generated.state||'failed'));
    if(generated.ok&&item.stage==='draft'&&item.draft.claims.length){
     result.aiDrafted++;
     // The provider that actually wrote it (Release 5 failover may differ from the saved primary).
@@ -292,7 +299,9 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
     // Model quick facts survive only with an evidence id or one of our archive slugs (checked before policy).
     draft=withContext({...item.draft,author,disclosure:COMPILED_LINE+' Written with AI assistance from the facts in these reports.'});
     method='ai_draft';
-    if(!publicationDecision(cluster,draft).publish){
+    const decision=publicationDecision(cluster,draft);
+    if(!decision.publish){
+     why('policy_'+decision.reason);
      await saveUrbanNewsDraft(item.id,item.revision,draft,ACTOR);
      await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;
      await own(cluster,candidateRef(item.id));
@@ -301,7 +310,7 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
    }
   }
   if(!draft&&brief&&publicationDecision(cluster,brief.draft).publish){draft=brief.draft;method='fact_brief'}
-  if(!draft||!method){await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await own(cluster,candidateRef(item.id));await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
+  if(!draft||!method){why(brief?'policy_'+reasonOf(publicationDecision(cluster,brief.draft)):'no_draft');await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await own(cluster,candidateRef(item.id));await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
   const saved=await saveUrbanNewsDraft(item.id,item.revision,draft,ACTOR);
   // Only the story's own subject may lead the story: a co-star, a mourned
   // relative or the other side of a dispute never does. No match = placeholder.
@@ -311,14 +320,14 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
   const slug=await publishEngineStory({item:saved,clusterKey:cluster.key,eventKey:cluster.eventKey,subject,method,provider:method==='ai_draft'?draftedBy??config.provider:null,image:libraryImage,sourceImage,
    // No automatic breaking state: a host approval sets it (approveBreakingProposal).
    breaking:null,lease,dailyLimit:settings.dailyStoryLimit});
-  if(!slug){await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await own(cluster,candidateRef(item.id));await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
+  if(!slug){why('publish_refused');await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await own(cluster,candidateRef(item.id));await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
   await claimClusterSources(cluster.key,urls,item.id,'published');
   await own(cluster,postRef(slug));
   result.published++;
   try{deps.onPublished?.(slug)}catch{/* a listener never fails the run */}
   if(method==='fact_brief')result.factBriefs++;
   await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));
-  }catch{result.failed++}
+  }catch(error){result.failed++;why('error_'+(error instanceof Error&&/^[a-z_]{1,40}$/.test(error.message)?error.message:'unexpected'))}
  }
  return result;
 }

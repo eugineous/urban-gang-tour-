@@ -45,7 +45,7 @@ export function menuGroupsFor(newsMode:boolean):NavigationGroup[]{
  return newsMode?SITE_MENU_GROUPS:SITE_MENU_GROUPS.map(group=>({...group,items:group.items.filter(([,href])=>!NEWSROOM_ONLY.has(href))}));
 }
 /** Drawer account rows (the alerts entry renders beside them once push is configured). */
-export const SITE_UTILITY_NAVIGATION:NavigationItem[]=[['My tickets','/my-tickets'],['Track an order','/orders/track']];
+export const SITE_UTILITY_NAVIGATION:NavigationItem[]=[['Join the Gang','/membership'],['My tickets','/my-tickets'],['Track an order','/orders/track']];
 /** Drawer 'About & help': collapsed by default; trust and legal pages stay one tap away. */
 export const SITE_HELP_NAVIGATION:NavigationItem[]=[['About','/about'],['Contact','/contact-us'],['Advertise','/advertise'],['Partners','/partners'],['Sell tickets','/organizer/login'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Privacy','/privacy-policy'],['Terms','/terms']];
 /**
@@ -71,7 +71,7 @@ export const DOCK_EXCLUDED=/^\/(checkout|pay|admin|organizer|receipt|tickets|t|v
  * noindex) stays under Help as the lasting route to change or stop alerts.
  */
 export const FOOTER_NAVIGATION:NavigationGroup[]=[
- {title:'Explore',items:[['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['Book Us','/apply'],['Partners','/partners']]},
+ {title:'Explore',items:[['News','/news'],['Events','/events'],['Join the Gang','/membership'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['Book Us','/apply'],['Partners','/partners']]},
  {title:'Newsroom',items:[['About','/about'],['Contact','/contact-us'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]},
  {title:'Help',items:[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Notifications','/settings/notifications'],['FAQ','/faq'],['Sell tickets','/organizer/login'],['Get the app','/app'],['Accessibility','/accessibility']]},
 ];

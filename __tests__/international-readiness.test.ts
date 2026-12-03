@@ -28,7 +28,7 @@ describe('actual translated welcome pages',()=>{
  it('keeps new routes discoverable, distinct and task-led',()=>{
   const links=[...SITE_MENU_GROUPS.flatMap(group=>group.items),...SITE_UTILITY_NAVIGATION];
   // Sections with their shortcut chips, plus My tickets and Track an order.
-  expect(links).toHaveLength(14);
+  expect(links).toHaveLength(15);
   expect(links.filter(([,href])=>href==='/gallery')).toEqual([['Gallery','/gallery']]);
   expect(FOOTER_NAVIGATION.flatMap(group=>group.items).some(([,href])=>href==='/accessibility')).toBe(true);
   expect(renderToStaticMarkup(createElement(ContactPage))).toContain('href="/international"');

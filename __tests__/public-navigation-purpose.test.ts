@@ -10,7 +10,7 @@ it('names the public journeys with short labels and keeps every menu destination
  // One Events section; its other links are filtered shortcuts into the same page.
  expect(links.filter(([,href])=>href==='/events')).toHaveLength(1);
  expect(links.filter(([,href])=>href.startsWith('/events')).every(([,href])=>href==='/events'||href.startsWith('/events?'))).toBe(true);
- expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets'],['Track an order','/orders/track']]);
+ expect(SITE_UTILITY_NAVIGATION).toEqual([['Join the Gang','/membership'],['My tickets','/my-tickets'],['Track an order','/orders/track']]);
  expect(new Set(PRIMARY_NAVIGATION.map(([,href])=>href)).size).toBe(PRIMARY_NAVIGATION.length);
 });
 it('keeps active section context without confusing similarly prefixed routes',()=>{

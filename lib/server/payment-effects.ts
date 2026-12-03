@@ -185,6 +185,8 @@ export async function processPaymentEffects(limit = 25, orderId?: string): Promi
         // Digital products (magazine PDF): email the download link. Idempotent per
         // order, never throws, and the magazine cron retries anything unsent.
         await import('./magazine/access').then(m => m.deliverDigitalOrder(order)).catch(() => { console.error('[payment-effects] digital_delivery_deferred'); });
+        // Urban Gang membership: activate and send the welcome email. Idempotent per order, never throws.
+        await import('./membership').then(m => m.activateMembershipForOrder(order)).catch(() => { console.error('[payment-effects] membership_activation_deferred'); });
       }
       else receiptId = await enqueueReceiptEmail(order.id);
     } catch { failed = true; }

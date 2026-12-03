@@ -235,7 +235,10 @@ export async function runUrbanNewsAutomation():Promise<NewsJobResult>{
 export function engineRunCounts(outcome:NewsJobResult):Record<string,unknown>{
  const engine=(outcome as NewsJobResult&{engine?:Partial<EngineRunResult>&{code?:string}}).engine;
  const counts:Record<string,unknown>={ok:outcome.ok,state:outcome.state,...(outcome.code?{code:outcome.code}:{}),released:outcome.released??0,automaticPublished:outcome.automaticPublished??0,drafted:outcome.drafted??0,added:outcome.added??0};
- if(engine)for(const [key,value] of Object.entries(engine))counts['engine_'+key]=value;
+ if(engine)for(const [key,value] of Object.entries(engine)){
+  if(key==='reasons'&&value&&typeof value==='object'){for(const [reason,n] of Object.entries(value as Record<string,number>))counts['why_'+reason]=n;continue}
+  counts['engine_'+key]=value;
+ }
  return counts;
 }
 

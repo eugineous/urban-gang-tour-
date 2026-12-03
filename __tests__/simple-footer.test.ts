@@ -19,7 +19,7 @@ describe('premium public footer',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,props()));
   expect(FOOTER_NAVIGATION).toHaveLength(3);
   // Release 7: Explore, Newsroom (the trust pages together) and Help.
-  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([7,6,7]);
+  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([8,6,7]);
   // Phones: one accordion per group, each a real <h2> holding a disclosure
   // button; the links stay in the server HTML while collapsed.
   expect(html.match(/<div[^>]*data-footer-group/g)).toHaveLength(3);
@@ -32,7 +32,7 @@ describe('premium public footer',()=>{
   expect(html.indexOf('<h2>Let’s talk</h2>')).toBeLessThan(html.indexOf('aria-label="Explore"'));
   expect(html).not.toContain('<form');expect(html).not.toContain('<video');
   expect(html).toContain('data-site-footer');
-  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(33);
+  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(34);
   expect(html).toContain('href="/app"');
   expect(html).toContain('href="/apply"');
  });
