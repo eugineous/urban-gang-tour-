@@ -9,9 +9,11 @@ import {paymentPresentation} from '@/lib/client/payment-presentation';
 import type {PaymentDelivery} from '@/lib/client/payment-feedback';
 import {formatKes} from '@/lib/i18n/format';
 import styles from './PaymentResult.module.css';
+import TicketConfirmationScreen from './TicketConfirmationScreen';
+import type {TicketConfirmation} from './ticket-confirmation';
 
-type Props={orderId:string;status:string;refundReview?:boolean;delivery:PaymentDelivery;total?:number;method?:string;remainingTickets:boolean;offline:boolean;error:boolean;stopped:boolean;checking:boolean;onCheck:()=>void};
-export default function PaymentResultScreen({orderId,status,refundReview=false,delivery,total,method,remainingTickets,offline,error,stopped,checking,onCheck}:Props){
+type Props={orderId:string;status:string;refundReview?:boolean;delivery:PaymentDelivery;total?:number;method?:string;remainingTickets:boolean;offline:boolean;error:boolean;stopped:boolean;checking:boolean;onCheck:()=>void;ticket?:TicketConfirmation};
+export default function PaymentResultScreen({orderId,status,refundReview=false,delivery,total,method,remainingTickets,offline,error,stopped,checking,onCheck,ticket}:Props){
  const t=useMessages(accountMessages),p=useMessages(paymentMessages),r=useMessages(paymentResultMessages),{locale}=useInterfaceLanguage();
  const [copy,setCopy]=useState<'none'|'copied'|'failed'>('none');
  const view=paymentPresentation(status),refund=['refunded','partially_refunded'].includes(status);
@@ -24,6 +26,8 @@ export default function PaymentResultScreen({orderId,status,refundReview=false,d
  const methodKey=method==='paystack'?'method.paystack':method==='mpesa'?'method.mpesa':method==='card'?'method.card':method==='comp'?'method.comp':null;
  const track='/orders/track?ref='+encodeURIComponent(orderId),receipt='/receipt/'+encodeURIComponent(orderId),tickets='/tickets/'+encodeURIComponent(orderId);
  async function copyReference(){try{await navigator.clipboard.writeText(orderId);setCopy('copied');}catch{setCopy('failed');}}
+ // Ticket orders get the event confirmation once the server reports payment.
+ if(view.paid&&!refundReview&&ticket)return <TicketConfirmationScreen orderId={orderId} ticket={ticket} delivery={delivery} total={total} method={methodKey?r(methodKey):null} amount={amount} offline={offline} error={error} stopped={stopped} checking={checking} onCheck={onCheck}/>;
  return <section className={styles.screen} data-payment-state={state} aria-labelledby="payment-result-title">
   <header className={styles.top}><a href="/shop"><ArrowLeft size={18} aria-hidden="true"/>{r('back')}</a><span>URBAN GANG TOUR</span></header>
   <div className={styles.hero} aria-live="polite">

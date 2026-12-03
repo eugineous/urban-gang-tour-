@@ -9,8 +9,13 @@ import {q} from './db';
 import {paystackAttemptIdentity,recoverPaystackAttempt,preparePaystackAttempt,recordPaystackAuthorization,markPaystackInitiationUnknown,PaystackAttemptConflict,type PaystackAttempt} from './paystack-attempts';
 import {claimPaystackTicket,ensurePaystackTicketSchema,parseTicketSelection,pricePaystackTicket,savedPaystackTicket} from './paystack-tickets';
 const respond=(attempt:PaystackAttempt)=>NextResponse.json({ok:true,id:attempt.orderId,orderId:attempt.orderId,total:attempt.total,attemptState:attempt.state,...(attempt.authorizationUrl?{authorizationUrl:attempt.authorizationUrl}:{})},{status:attempt.authorizationUrl?200:202});
+/** Buyer preferences that never change price, stock or the attempt identity.
+ * channel orders Paystack's hosted channels (mobile_money first for M-PESA) and
+ * is recorded as preferred_channel; referralCode (already validated by the
+ * route) is recorded as referral_code in the Paystack metadata. */
+export type TicketCheckoutOptions={channel?:'card'|'mobile_money';referralCode?:string|null};
 /** The parent route already enforces same-origin, crowd budgets and JSON shape. */
-export async function checkoutPaystackTicket(req:Request,body:Record<string,unknown>):Promise<Response>{
+export async function checkoutPaystackTicket(req:Request,body:Record<string,unknown>,options:TicketCheckoutOptions={}):Promise<Response>{
  if(!paystackTicketsEnabled())return NextResponse.json({error:'ticket_payments_unavailable'},{status:503});
  let contact:ReturnType<typeof checkoutDeliveryContact>,selection:ReturnType<typeof parseTicketSelection>,email:string;
  try{
@@ -38,7 +43,7 @@ export async function checkoutPaystackTicket(req:Request,body:Record<string,unkn
   const claim=await claimPaystackTicket(identity,attempt.orderId,purchase);
   if(!claim){const recovered=await recoverPaystackAttempt(identity);if(!recovered)throw Error('recovery_unavailable');return respond(recovered)}
   try{
-   const result=await paystackInit({email:email||'guest+'+attempt.orderId.toLowerCase()+'@urbangangtour.co.ke',amountKes:claim.attempt.total,reference:attempt.orderId,callbackUrl:'https://urbangangtour.co.ke/pay/success?ref='+encodeURIComponent(attempt.orderId),metadata:{order_id:attempt.orderId},channels:['card','mobile_money']});
+   const result=await paystackInit({email:email||'guest+'+attempt.orderId.toLowerCase()+'@urbangangtour.co.ke',amountKes:claim.attempt.total,reference:attempt.orderId,callbackUrl:'https://urbangangtour.co.ke/pay/success?ref='+encodeURIComponent(attempt.orderId),metadata:{order_id:attempt.orderId,...(options.channel?{preferred_channel:options.channel}:{}),...(options.referralCode?{referral_code:options.referralCode}:{})},channels:options.channel==='mobile_money'?['mobile_money','card']:['card','mobile_money']});
    if(!result.ok||!result.url||!await recordPaystackAuthorization(claim.attempt.id,claim.nonce,result.url))throw Error('initialization_uncertain');
    return respond({...claim.attempt,state:'ready',authorizationUrl:result.url});
   }catch{await markPaystackInitiationUnknown(claim.attempt.id,claim.nonce).catch(()=>false);return respond({...claim.attempt,state:'unknown'})}

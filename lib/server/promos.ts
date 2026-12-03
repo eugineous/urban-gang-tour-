@@ -135,7 +135,9 @@ export async function activeDiscountForProduct(productId: string): Promise<Activ
 
 // basePrice -> discounted integer KES. Percent rounds sensibly; fixed floors
 // at 0. Never negative, never non-integer, never above basePrice.
-export function applyDiscount(basePrice: number, discount: ActiveDiscount | null): number {
+// Also accepts an affiliate/promoter discount ({percent, fixed}) from
+// resolveAffiliate(); apply that one to the ticket subtotal once per order.
+export function applyDiscount(basePrice: number, discount: Pick<ActiveDiscount, 'percent' | 'fixed'> | null): number {
   const base = Number.isFinite(basePrice) ? Math.max(0, basePrice) : 0;
   if (!discount) return Math.round(base);
   if (discount.percent != null) {
@@ -204,4 +206,22 @@ export async function recordPaidOrderPromoUse(orderId:string):Promise<void>{
  catch(error){if((error as {code?:unknown})?.code==='42P01')return;throw error}
  const promoId=Number(rows[0]?.promo_id);
  if(Number.isSafeInteger(promoId)&&promoId>0)await recordPromoCodeUseOnce(promoId,orderId);
+}
+
+/** One entry point for the checkout's promo field. A real promo code wins;
+ * otherwise the same text is tried as an affiliate/promoter code. One code per
+ * order: the two never stack. Neither result carries owner contact data.
+ * (affiliate-program is loaded lazily so the pricing module's import graph,
+ * and every test that mocks it, stays unchanged.) */
+export async function resolveCheckoutCode(code: unknown): Promise<
+  | { kind: 'promo'; promo: PromoRow }
+  | { kind: 'affiliate'; affiliate: import('./affiliate-program').ResolvedAffiliate }
+  | null
+> {
+  if (typeof code !== 'string' || !code.trim() || code.length > 60) return null;
+  const promo = await validatePromoCode(code);
+  if (promo) return { kind: 'promo', promo };
+  const { resolveAffiliate } = await import('./affiliate-program');
+  const affiliate = await resolveAffiliate(code);
+  return affiliate ? { kind: 'affiliate', affiliate } : null;
 }

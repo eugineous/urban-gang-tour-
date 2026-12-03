@@ -1074,8 +1074,10 @@ For migration, a first PUT may include a validated `legacySendKey` from the old
 tab's opaque recovery record; subsequent writes cannot change it. Provider
 acceptance is distinct from delivery. Draft clearing is distinct from cancellation.
 
-- `POST /api/checkout/session`: public same-origin, empty body only; creates a
+- `POST /api/checkout/session`: public same-origin. An empty body creates a
   signed HttpOnly guest-checkout cookie. Not an account or admin login. No-store.
+  Release 4 adds a ticket-hold body and a `GET`; see "Release 4: ticketing" →
+  "POST/GET /api/checkout/session (ticket holds)" at the end of this file.
 - `POST /api/checkout/recovery`: same-origin signed guest scope; `{key,provider?}` is an
   opaque 32–128 character attempt key. Returns only order ID, total, attempt state
   and payment state. Provider defaults to `mpesa`; `paystack` uses a distinct
@@ -1083,6 +1085,8 @@ acceptance is distinct from delivery. Draft clearing is distinct from cancellati
   authorization URL only while its exact bound card order remains recoverable.
   No contact, address, provider secret or claim nonce is returned. A copied key without the original signed cookie cannot
   recover the order. Missing = 404, missing scope = 428, unavailable = 503.
+  Release 4 adds `action:'resend'` (Paystack only); see "Release 4: ticketing" →
+  "POST /api/checkout/recovery, action resend".
 - `POST /api/paystack/checkout`: same-origin signed guest scope
   Hosted merchandise checkout requests `channels: ['card','mobile_money']` in
   KES. The owner confirmed M-Pesa enabled in the merchant dashboard on10November.
@@ -1466,3 +1470,170 @@ Roles: public (anon). All three are rate-limited and same-origin, and unknown fi
 - **`breaking.clear`**: super_admin only (403 otherwise), same origin check and write rate limit as the other actions. Body: `{action:'breaking.clear'}`; any other field returns 400. Sets the `urban-news:breaking` flag to `active:false`, whoever raised it, clears the cached copies and writes an `audit_log` row (`urbanNews.breaking.clear` with the flag's id, url and source). Returns `200 {ok:true, cleared}`, where `cleared` is false when no active flag existed. There is no `breaking.set`.
 
 `POST /api/internal/cron/urban-news` (requires the `x-ugt-cron` secret) now also reports engine counts: published, held and attempted. The engine publishes only stories with at least 2 independent outlets (3 for a death), no gambling or adult material, no sensitive subjects, a host byline, clean text and sourced claims.
+
+## Release 4: ticketing (3 December 2026)
+
+Owner defaults that are not confirmed yet: 10-minute holds, at most 10 tickets
+per order, a 30-minute hold window per session and event, at most 40 tickets
+held per network per event, no booking fee, no Turnstile, and promoter codes
+that do not discount tickets.
+
+### POST/GET /api/checkout/session (ticket holds)
+Roles: public (anon) holding the signed guest-checkout cookie. A hold belongs
+only to the caller's own guest scope; no response contains contact details.
+All responses are `Cache-Control: no-store`. Same-origin is required for POST.
+
+- **POST, empty body**: unchanged. Creates the guest cookie when missing.
+  `200 {ok, created}`. Rate limit 30/min per device (crowd tier,
+  `PURCHASE_NETWORK_LIMIT` network backstop). 503 `checkout_session_unavailable`.
+- **POST `{eventId, lines:[{tier, qty}]}`**: creates or replaces this session's
+  hold on one event. Strict schema: any other field (including a browser price)
+  returns 400 `invalid_hold`; `qty:0` drops a tier; `lines:[]` releases the hold.
+  - Needs the guest cookie from the empty-body call: without it a non-empty
+    hold returns **428 `checkout_session_required`**, and no session is minted.
+    (`lines:[]` without a cookie returns `200 {ok, created:false, hold:null}`.)
+  - `200 {ok, created:false, hold, serverTime}`; `hold` is
+    `{holdId, eventId, expiresAt, lines:[{tier, name, qty, unit, subtotal}], tickets, total, free}`
+    priced on the server, or `null` after a release. Correct a device clock with
+    `serverTime`.
+  - 409 `insufficient_stock` | `max_10_per_order` | `below_min` | `above_max` |
+    `event_not_sellable` | `tier_not_sellable` (also every price-0 tier: no free
+    order path exists yet) | `hold_expired` | `hold_limit_reached`. A refused
+    change leaves the previous hold in place.
+  - **Clock**: one clock per session and event. Changing quantities, or releasing
+    and re-adding, keeps the first `expiresAt`. A hold that lapsed inside the
+    30-minute window (first placement + 30 min) is refused `hold_expired`; after
+    the window a fresh 10 minutes may start.
+  - **Network cap**: one network (hashed `CF-Connecting-IP`; the raw IP is never
+    stored) may hold at most 40 tickets per event at once, across sessions.
+    Past it: 409 `hold_limit_reached`. Buyers can still pay without a hold.
+  - **Rate limits**: 60/min per device with the `PURCHASE_NETWORK_LIMIT` backstop,
+    plus 20/min per guest session (keyed on the signed session, so rotating the
+    device cookie gives no extra budget). 429 `too_many_requests`.
+  - **Lock**: hold writers serialise per event on an advisory lock and wait at
+    most 1 s (`lock_timeout`) for it and the event row, so they cannot queue
+    Paystack claim/settlement. A busy event answers **503 `holds_busy`** with
+    `Retry-After: 2`. 503 `holds_unavailable` for any other storage failure.
+  - Clients: the event-page ticket panel sends one hold on "Continue to
+    Checkout" (never per stepper click) and `lines:[]` when the buyer clears
+    the selection. Load-test before adding per-click hold writes.
+- **GET `?eventId=`** (optional): `200 {ok, holds, serverTime}` for this session
+  only; lapsed holds are dropped. Any other parameter: 400 `unexpected_parameter`;
+  a bad id: 400 `invalid_event`. Rate limit 120/min per device
+  (`PUBLIC_READ_NETWORK_LIMIT`). Without a cookie it returns `holds:[]` and
+  creates nothing.
+- **Stock**: active holds count as reserved on the event page, Paystack claim,
+  organiser tier edits and complimentary issue. The buyer's own hold never
+  blocks their own claim. **Paid settlement ignores other buyers' cart holds**
+  (`CAPACITY_COUNTS_PAID_SQL`), so a hold can never turn received money into
+  `refund_review`. `POST /api/internal/cron/ticket-sweeper` marks lapsed holds
+  `expired` and deletes inactive hold rows older than 7 days.
+- **Event truth** gains `maxPerOrder: 10` and `holdMinutes: 10`. Price-0 tiers are
+  reported `sellable:false` (no free-order path), so the panel, checkout and
+  JSON-LD offers agree.
+- **Schema (runs on first hold or ticket write, not on public reads)**:
+  `ALTER TABLE ticket_reservations ADD COLUMN IF NOT EXISTS holder_net TEXT` and
+  partial index `idx_ticket_reservations_cart_net`.
+
+### Ticket checkout changes (POST /api/paystack/checkout, POST /api/marketplace/checkout)
+Roles unchanged (public same-origin guest scope).
+- **10 tickets per order everywhere**: owned and marketplace ticket selections
+  above 10 return 400 `above_max` (owned) / `invalid_ticket` (marketplace
+  request parse); tier `per_order_max` is capped at 10. Orders saved before
+  Release 4 with up to 20 tickets still settle.
+- `paymentMethod` (`card` | `mobile_money`, else 400 `invalid_payment_method`)
+  and `referralCode` are accepted on ticket bodies and removed before the strict
+  ticket schema. For tickets the method orders Paystack's hosted channels
+  (`mobile_money` first for M-PESA) and is recorded as `preferred_channel` in the
+  Paystack metadata; a referral code is recorded as `referral_code`. Neither
+  changes price, stock or the attempt identity.
+- M-PESA is the **hosted Paystack page** today: the CTA reads "Continue to M-PESA
+  on Paystack" and the phone field is optional (Paystack asks for the number).
+  No direct STK prompt is sent and the buyer is not sent to `/pay` yet.
+- Ticket error codes: `invalid_ticket`, `event_not_sellable`, `sold_out`,
+  `insufficient_inventory`, `below_min`, `above_max`, `ticket_snapshot_conflict`,
+  `reservation_conflict`, `attempt_request_conflict`, `ticket_checkout_unavailable`.
+- Admin tier editor (`POST /api/admin/ops` `tourEvent.save`): `per_order_max`
+  defaults to 10 and above 10 returns 400 `invalid_tier_order_limits`.
+
+### POST /api/checkout/recovery, action resend
+Roles: public (anon) with the signed guest cookie that created the Paystack
+attempt. Body `{key, provider:'paystack', action:'resend'}`; other fields 400.
+Rate limit 6 per device per 10 minutes (crowd tier) on top of the route's
+30/min.
+
+| Response | When |
+|---|---|
+| `200 {ok, id, resendsRemaining, authorizationUrl}` | Resend allowed: the same Paystack session for the same reference (it can only be paid once) |
+| `409 {error:'resend_limit_reached', resendsRemaining:0}` | 2 resends already used (`PAYSTACK_MAX_PROMPT_RESENDS`) |
+| `409 {error:'already_paid', id}` | Ledger or Paystack verify says paid |
+| `409 {error:'payment_processing', id}` | Paystack is processing or queued |
+| `409 {error:'resend_unavailable'}` | No open Paystack session, or not a Paystack attempt |
+| `404` / `428` / `429` / `503` | As for recovery |
+
+Schema on first use: `paystack_prompt_resends(order_id, count)`; the cap is
+checked before Paystack is called and the count rises by one atomic update. A
+true new M-PESA prompt needs a new Paystack reference, which settlement does
+not accept yet (it requires reference = order id).
+
+### GET /pay?ref=ORD-…
+Public, noindex, canonical `https://urbangangtour.co.ke/pay`. The payment-waiting
+screen: polls the existing order status every 3 s for 3 minutes, then every 15 s
+up to 15 minutes, then manual. Offers Resend (above), "use a different method"
+(the same Paystack session), My Tickets and WhatsApp support. A missing or bad
+`ref` shows a "Check your payment" card. **Not linked from checkout yet**: the
+ticket checkout still opens Paystack's hosted page, which returns to
+`/pay/success`.
+
+### GET /api/calendar/<eventId> (or <eventId>.ics)
+Roles: public (anon). Rate limit 30/min per device with the
+`PUBLIC_READ_NETWORK_LIMIT` backstop. Any query parameter: 400
+`unexpected_param:<name>`; a bad id: 400 `invalid_event`; unknown, hidden or
+undated events: 404 `not_found`; lookup failure: 503 `unavailable`; 429 when
+limited. Returns `text/calendar` as an attachment (CRLF, lines folded at 75
+octets, `DTSTART;TZID=Africa/Nairobi` with a VTIMEZONE block, or an all-day
+event when the start time cannot be read). Only public event facts; no order,
+ticket or customer data.
+
+### POST /api/tickets/verify: repeat-scan message
+Roles unchanged (admin session with `gate_scanner`). A repeat scan
+(`result:'used'`) also returns `message: "Already scanned at HH:MM EAT, D Mon YYYY"`;
+the gate scanner shows it as the heading. Existing fields are unchanged.
+
+### Affiliate and promoter codes
+There are two kinds of code. The existing account programme (24-hex codes, commission in basis points, documented under "Engagement additions") is unchanged. Release 4 adds **promoter codes**: short codes such as `ABC` that an admin issues to a named promoter with a phone number. Both kinds are resolved only on the server.
+
+Rules (server-side, `lib/server/affiliate-program.ts`):
+- **Entry.** A code arrives from `?ref=` on the event page or `/checkout` (the event-page panel passes `ref` through to `/checkout`). `resolveCheckoutCode(code)` in `lib/server/promos.ts` tries a real promo code first, then an affiliate code; no ticket path calls it today.
+- **Public result.** `resolveAffiliate(code)` returns `{code, kind:'promoter'|'account', discount:{percent,fixed}|null}` or `null`. It never returns the owner's name, phone or earnings.
+- **Discount: NOT applied to tickets.** Ticket checkout uses promoter codes for attribution only; the buyer pays the full ticket price. A stored discount (a percentage 1-90 or a flat KES amount, never both) is kept for the owner's pending decision. If the owner approves ticket discounts, they must be applied on the server only (`pricePaystackTicket` and the stored purchase snapshot), never in the browser. Do not tell promoters their code gives buyers a discount.
+- **Attribution.** `attachAffiliateCode(orderId, code)` records the promoter code when the ticket order is created. As a fallback, the reward step also reads `context.affiliateCode` from the Paystack attempt.
+- **Reward.** `creditAffiliateReward(orderId)` runs from the paid-order `tickets` effect, after `ensureTickets`; a failure is logged and never fails ticket issue or the receipt. It does nothing until the order status is `paid` or `fulfilled`, so a replay after payment still credits it. Each order is decided once.
+  - **Payer identity** comes from Paystack's verify API, never from the phone the buyer typed: the M-PESA number Paystack charged (`authorization.mobile_money_number`) or the card's `authorization.signature`. No verified identity (verify unavailable or no field): `unverified_payer`, no reward, flagged for review.
+  - The verified M-PESA number, or the typed contact phone, equals the promoter's phone: `self_referral`, no reward, an `affiliate.reward_flagged` audit row.
+  - The same verified payer already earned a reward for this event (with any code): `duplicate_payer`, no reward, flagged. A partial unique index on `(event_id, payer_key) WHERE outcome='credited'` enforces this.
+  - `rewardKes` × tickets is more than the order total: `reward_exceeds_price`, no reward, flagged.
+  - Credited orders reached the code's `cap`: `cap_reached`, no reward. The code also stops resolving.
+  - Not a single-event ticket order: no reward.
+  - Otherwise `credited`, with reward = `rewardKes` × tickets in the order.
+  - A later refund drops the reward from the payable totals.
+- **Tables.** `promoter_codes`, `promoter_order_codes` and `promoter_rewards` (with `payer_key`), created on first use: the first admin code request, or the first paid ticket order's `tickets` effect.
+
+### GET/POST/PATCH /api/admin/affiliates/codes
+Roles: super_admin, or crew_admin with the `people` or `ops_promos` module. Everyone else gets 403. Writes need a same-origin request. A write that sets `rewardKes` or `cap` (every create sets `rewardKes`) also needs super_admin or the `ops_payouts` module: otherwise 403 `payout_permission_required`.
+- `GET` returns `{codes:[{code, ownerName, ownerPhone, discountPct, flatKes, rewardKes, cap, active, createdAt, orders, creditedOrders, paidTickets, grossKes, rewardKesPayable, flagged}]}`.
+- `POST` creates a code. Body: `{code, ownerName, ownerPhone, rewardKes, discountPct?, flatKes?, cap?, active?}`.
+  - `code` is 3-24 characters of A-Z, 0-9, `_` or `-`, case-insensitive, and stored upper-case.
+  - `ownerPhone` must be a Kenyan mobile number. It is stored as `2547XXXXXXXX`.
+  - Returns 201 `{code}`, or 409 `code_exists` / `code_conflict` (the code is already used by an `ops_promos` promo code).
+- `PATCH` updates a code. Body: `{code, …any of the fields above}`. Setting one discount kind clears the other. Returns 404 `code_not_found` when the code does not exist.
+- Unknown fields, bad types or both discount kinds together return 400.
+- Every write adds an `affiliate.code_created` or `affiliate.code_updated` audit row. The row lists the changed field names; it does not store the owner's name or phone.
+
+### GET /api/admin/affiliates/sales?code=ABC&format=json|csv
+Roles: the same as `/codes`. Without `code`, it covers all codes. Any other query parameter returns 400.
+- Rows: `{paidAt, code, orderId, eventId, tickets, totalKes, orderStatus, outcome, rewardKes, payerPhone}`. Only orders decided by the paid-order hook appear. `outcome` is one of `credited`, `self_referral`, `duplicate_payer`, `unverified_payer`, `reward_exceeds_price`, `cap_reached`, `not_ticket_order` (`missing_payer_phone` only on rows decided before the payer-identity fix).
+- `payerPhone` is the Paystack-verified M-PESA number, masked (`254722***222`); it is empty for card payers.
+- `rewardKes` is 0 once the order is no longer paid, for example after a refund.
+- `format=csv` downloads `ugt-affiliate-sales-<code|all>-<date>.csv`. Cells that start with `=`, `+`, `-` or `@` are prefixed with `'` so spreadsheets do not run them as formulas.
+- Each read writes an `affiliate.sales_view` or `affiliate.sales_export` audit row.

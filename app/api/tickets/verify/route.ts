@@ -7,6 +7,7 @@ import { codeAuthentic, getTicket, getEventName, getEventMeta,ensureTicketSchema
 import { q, hasDb } from '@/lib/server/db';
 import { notifyTicketScan } from '@/lib/server/notify';
 import { readJsonObject } from '@/lib/server/json-body';
+import { alreadyScannedMessage } from '@/lib/server/ticket-entitlement';
 
 // Gate check-in. Roles: any admin session (super_admin or crew_admin) that
 // carries the 'gate_scanner' perm - the /admin/gate scanner runs on the same
@@ -16,7 +17,8 @@ import { readJsonObject } from '@/lib/server/json-body';
 // design note for why this stays on the admin session rather than a
 // separate lightweight credential. Atomically flips used_at exactly once
 // per code and audit-logs every scan (valid, used and invalid alike).
-// POST {code, eventId?, eventKind?} -> { result: 'valid'|'used'|'invalid', ticket?, usedAt?, reason? }
+// POST {code, eventId?, eventKind?} -> { result: 'valid'|'used'|'invalid', ticket?, usedAt?, reason?, message? }
+// A repeat scan ('used') also carries message: 'Already scanned at HH:MM EAT, D Mon YYYY'.
 // A ticket for a cancelled/completed/archived (or rejected marketplace) event
 // is never admitted. When the scanner names the event it is working
 // ({eventKind:'tour'|'marketplace', eventId}), a ticket for any other event is
@@ -152,7 +154,7 @@ export async function POST(req: Request) {
     }
     if (t.used_at) {
       await audit('used', { order_id: t.order_id, used_at: t.used_at });
-      return NextResponse.json({ result: 'used', ticket: await ticketPayload(t), usedAt: t.used_at });
+      return NextResponse.json({ result: 'used', ticket: await ticketPayload(t), usedAt: t.used_at, message: alreadyScannedMessage(t.used_at) });
     }
     await audit('invalid', { reason: 'order_not_paid', order_id: t.order_id });
     return NextResponse.json({ result: 'invalid', reason: 'order_not_paid' });

@@ -1,7 +1,7 @@
 export type GateTicket={event:string;eventDate:string;tier:string;holder:string;position:number;ofCount:number};
 export type GateProblem='network'|'timeout'|'rate_limited'|'response'|'offline';
 export type GateVerdict=
- |{result:'valid'|'used';ticket:GateTicket;usedAt:string}
+ |{result:'valid'|'used';ticket:GateTicket;usedAt:string;message?:string}
  |{result:'invalid';reason?:string}
  |{result:'unverified';reason:GateProblem};
 export type GateAccess={result:'allowed'|'signed_out'|'forbidden'}|{result:'unverified';reason:GateProblem};
@@ -36,7 +36,7 @@ export async function verifyGateTicket(code:string,signal?:AbortSignal):Promise<
  const value=reply.value;if(!object(value))return {result:'unverified',reason:'response'};
  if(value.result==='invalid')return {result:'invalid',...(typeof value.reason==='string'?{reason:value.reason.slice(0,120)}:{})};
  const details=ticket(value.ticket);
- if((value.result==='valid'||value.result==='used')&&details&&typeof value.usedAt==='string'&&value.usedAt.length<=80&&Number.isFinite(Date.parse(value.usedAt)))return {result:value.result,ticket:details,usedAt:value.usedAt};
+ if((value.result==='valid'||value.result==='used')&&details&&typeof value.usedAt==='string'&&value.usedAt.length<=80&&Number.isFinite(Date.parse(value.usedAt)))return {result:value.result,ticket:details,usedAt:value.usedAt,...(value.result==='used'&&typeof value.message==='string'&&value.message.length>0&&value.message.length<=120?{message:value.message}:{})};
  return {result:'unverified',reason:'response'};
 }
 export async function getGateAccess(signal?:AbortSignal):Promise<GateAccess>{

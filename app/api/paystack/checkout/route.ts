@@ -1,4 +1,4 @@
-import {recordOrderReferral} from '@/lib/server/affiliate-program';
+import {recordOrderReferral,attachAffiliateCode,normalizePromoterCode} from '@/lib/server/affiliate-program';
 import { NextResponse,after } from 'next/server';
 import { randomUUID } from 'crypto';
 import { getProducts, serverTotalWithPromos } from '@/lib/server/catalog';
@@ -28,6 +28,7 @@ export const runtime = 'nodejs';
 
 const CALLBACK_URL = 'https://urbangangtour.co.ke/pay/success';
 const EMAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+const PAYMENT_METHODS = new Set<unknown>(['card', 'mobile_money']);
 
 let columnsReady = false;
 async function ensureColumns(q: (sql: string, params?: any[]) => Promise<any[]>) {
@@ -58,16 +59,34 @@ async function checkout(req:Request){
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return NextResponse.json({ error: 'invalid_body' }, { status: 400 });
   }
+  // paymentMethod only states the buyer's preferred Paystack channel. It never
+  // affects price, stock or the attempt identity (a retry may switch method).
+  if(body.paymentMethod!==undefined&&!PAYMENT_METHODS.has(body.paymentMethod))return NextResponse.json({error:'invalid_payment_method'},{status:400});
   if(Object.prototype.hasOwnProperty.call(body,'ticket')){
+    // Tickets accept an approved-account code (24 hex) or an admin-issued
+    // promoter code (?ref=ABC). Either is attribution only: price is unchanged.
+    const ticketReferral:string|null=body.referralCode===undefined?null:typeof body.referralCode==='string'&&/^[a-f0-9]{24}$/.test(body.referralCode)?body.referralCode:normalizePromoterCode(body.referralCode);
+    if(body.referralCode!==undefined&&!ticketReferral)return NextResponse.json({error:'invalid_referral_code'},{status:400});
     const {checkoutPaystackTicket}=await import('@/lib/server/paystack-ticket-checkout');
-    return checkoutPaystackTicket(req,body);
+    const {paymentMethod:_method,referralCode:_referral,...ticketBody}=body;
+    const response=await checkoutPaystackTicket(req,ticketBody,{channel:body.paymentMethod,referralCode:ticketReferral});
+    // Recorded against the durable order only after the ticket attempt exists.
+    // Both recorders validate the code server-side (approval, terms, caps,
+    // self-referral), are idempotent and never block checkout.
+    if(ticketReferral&&response.ok){
+      try{
+        const data=await response.clone().json();
+        if(typeof data?.orderId==='string')await(/^[a-f0-9]{24}$/.test(ticketReferral)?recordOrderReferral(data.orderId,ticketReferral):attachAffiliateCode(data.orderId,ticketReferral)).catch(()=>false);
+      }catch{/* Checkout never depends on attribution. */}
+    }
+    return response;
   }
-  const allowed = new Set(['items', 'email', 'promoCode', 'fulfillment', 'referralCode', 'name', 'phone','idempotencyKey']);
+  if(body.referralCode!==undefined&&(typeof body.referralCode!=='string'||!/^[a-f0-9]{24}$/.test(body.referralCode)))return NextResponse.json({error:'invalid_referral_code'},{status:400});
+  const allowed = new Set(['items', 'email', 'promoCode', 'fulfillment', 'referralCode', 'name', 'phone','idempotencyKey','paymentMethod']);
   for (const k of Object.keys(body)) {
     if (!allowed.has(k)) return NextResponse.json({ error: `unexpected_field:${k}` }, { status: 400 });
   }
-  const { items, email, promoCode, fulfillment, referralCode, name, phone,idempotencyKey } = body;
-  if(referralCode!==undefined&&(typeof referralCode!=='string'||!/^[a-f0-9]{24}$/.test(referralCode)))return NextResponse.json({error:'invalid_referral_code'},{status:400});
+  const { items, email, promoCode, fulfillment, referralCode, name, phone,idempotencyKey,paymentMethod } = body;
   let contact:ReturnType<typeof checkoutDeliveryContact>;
   try{contact=checkoutDeliveryContact({name,phone},false)}catch(e:any){return NextResponse.json({error:String(e.message)},{status:400})}
   if (promoCode !== undefined && (typeof promoCode !== 'string' || promoCode.length > 60)) {
@@ -109,7 +128,7 @@ async function checkout(req:Request){
   const owner=checkoutPrincipal(req);
   if(!owner)return NextResponse.json({error:'checkout_session_required'},{status:428});
   if(!hasDb())return NextResponse.json({error:'db_not_configured'},{status:503});
-  const identity=paystackAttemptIdentity(owner,idempotencyKey,{...Object.fromEntries(Object.entries(body).filter(([key])=>key!=='idempotencyKey')),name:contact.name,phone:contact.phone,email:emailStr,fulfillment:fulfillment===undefined?{method:'pickup'}:fulfillment});
+  const identity=paystackAttemptIdentity(owner,idempotencyKey,{...Object.fromEntries(Object.entries(body).filter(([key])=>key!=='idempotencyKey'&&key!=='paymentMethod')),name:contact.name,phone:contact.phone,email:emailStr,fulfillment:fulfillment===undefined?{method:'pickup'}:fulfillment});
   let prior:PaystackAttempt|null;
   let buyer:Awaited<ReturnType<typeof validatedCurrentBuyer>>;
   try{
@@ -182,7 +201,7 @@ async function checkout(req:Request){
     amountKes: claim.attempt.total,
     reference,
     callbackUrl: `${CALLBACK_URL}?ref=${reference}`,
-    metadata: { order_id: reference },
+    metadata: { order_id: reference, ...(paymentMethod ? { preferred_channel: paymentMethod } : {}), ...(referralCode ? { referral_code: referralCode } : {}) },
     channels: ['card', 'mobile_money'],
   });
   if(!r.ok||!r.url||!await recordPaystackAuthorization(claim.attempt.id,claim.nonce,r.url))throw Error('initialization_uncertain');

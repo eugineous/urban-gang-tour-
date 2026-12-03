@@ -89,10 +89,18 @@ function safeJson(v: string): RecoveryInfo | null {
   try { const p = JSON.parse(v); return p && typeof p === 'object' ? p : null; } catch { return null; }
 }
 
+/** Per-order cap the server enforces (MAX_TICKETS_PER_ORDER). Older events may
+ * store 11-20; the editor shows and saves them clamped so a save never fails. */
+const ORDER_CAP = 10;
+const capTier = (t: Tier): Tier => t && typeof t === 'object' ? {
+  ...t,
+  ...(typeof t.per_order_min === 'number' ? { per_order_min: Math.min(ORDER_CAP, t.per_order_min) } : {}),
+  ...(typeof t.per_order_max === 'number' ? { per_order_max: Math.min(ORDER_CAP, t.per_order_max) } : {}),
+} : t;
 function parseTiers(v: Tier[] | string): Tier[] {
   try {
     const arr = typeof v === 'string' ? JSON.parse(v) : v;
-    return Array.isArray(arr) ? arr : [];
+    return Array.isArray(arr) ? arr.map(capTier) : [];
   } catch { return []; }
 }
 
@@ -388,8 +396,8 @@ export default function Events() {
                 <label style={label}>Name<input aria-label={`Ticket tier ${i + 1} name`} style={inp} value={t.name} onChange={(e) => setTier(i, { name: e.target.value })} placeholder="Tier name" /></label>
                 <label style={label}>Price · KES<input aria-label={`Ticket tier ${i + 1} price in KES`} style={inp} type="number" min={0} step={1} value={t.price} onChange={(e) => setTier(i, { price: Number(e.target.value) || 0 })} /></label>
                 <label style={label}>Total capacity<input aria-label={`Ticket tier ${i + 1} capacity`} style={inp} type="number" min={0} step={1} value={t.capacity ?? ''} onChange={(e) => setTier(i, { capacity: e.target.value === '' ? null : Number(e.target.value) })} placeholder="Required to open sales" /></label>
-                <label style={label}>Minimum per order<input aria-label={`Ticket tier ${i + 1} minimum per order`} style={inp} type="number" min={1} max={20} step={1} value={t.per_order_min ?? 1} onChange={(e) => setTier(i, { per_order_min: Number(e.target.value) })} /></label>
-                <label style={label}>Maximum per order<input aria-label={`Ticket tier ${i + 1} maximum per order`} style={inp} type="number" min={t.per_order_min ?? 1} max={20} step={1} value={t.per_order_max ?? 20} onChange={(e) => setTier(i, { per_order_max: Number(e.target.value) })} /></label>
+                <label style={label}>Minimum per order<input aria-label={`Ticket tier ${i + 1} minimum per order`} style={inp} type="number" min={1} max={ORDER_CAP} step={1} value={t.per_order_min ?? 1} onChange={(e) => setTier(i, { per_order_min: Number(e.target.value) })} /></label>
+                <label style={label}>Maximum per order<input aria-label={`Ticket tier ${i + 1} maximum per order`} style={inp} type="number" min={t.per_order_min ?? 1} max={ORDER_CAP} step={1} value={t.per_order_max ?? ORDER_CAP} onChange={(e) => setTier(i, { per_order_max: Number(e.target.value) })} /></label>
                 <button style={btnSmall} onClick={() => setEdit({ ...edit, tiers: edit.tiers.filter((_, idx) => idx !== i) })}>Remove</button>
               </fieldset>
             ))}

@@ -4,7 +4,9 @@ import {chromium,type Browser} from 'playwright';
 import {existsSync,mkdirSync,readFileSync} from 'node:fs';
 import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
 
-const enabled=existsSync('/usr/bin/chromium');
+// CI images ship /usr/bin/chromium; UGT_CHROMIUM points at a local Chrome/Chromium elsewhere.
+const executablePath=process.env.UGT_CHROMIUM||'/usr/bin/chromium';
+const enabled=existsSync(executablePath);
 it.skipIf(!enabled)('keeps the payment radio compact and its label inside the payment tile',async()=>{
  const fixture=await open(false,390),{page}=fixture;
  try{
@@ -35,7 +37,7 @@ beforeAll(async()=>{
  }}]});
  script=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text;
  componentStyles=bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
+ browser=await chromium.launch({executablePath,args:['--no-sandbox','--disable-dev-shm-usage']});
 },30000);
 afterAll(async()=>{await browser?.close()});
 
@@ -70,7 +72,8 @@ it.skipIf(!enabled)('keeps the first checkout action reachable in the initial ph
  }finally{await fixture.context.close()}
 },20000);
 
-async function open(event=false,width=390,wide=false,touchTablet=false,mobileMoney=false){
+type Fixture={online?:boolean;hold?:number;checkout?:object};
+async function open(event=false,width=390,wide=false,touchTablet=false,mobileMoney=false,fixture:Fixture={},query=''){
  const context=await browser.newContext({viewport:{width,height:wide?2122:844},...(wide?{screen:{width:393,height:851},hasTouch:true}:{}),...(touchTablet?{screen:{width:1024,height:1366},hasTouch:true,isMobile:true}:{}),serviceWorkers:'block',reducedMotion:'reduce'});
  if(wide)await context.addInitScript(()=>{Object.defineProperty(screen,'orientation',{value:{type:'portrait-primary'}})});
  const posts:{path:string;body:unknown}[]=[],unexpected:string[]=[];
@@ -83,15 +86,18 @@ async function open(event=false,width=390,wide=false,touchTablet=false,mobileMon
   if(url.pathname==='/fixture.css')return route.fulfill({contentType:'text/css',body:componentStyles});
   if(request.isNavigationRequest())return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>'+globalStyles+'</style><link rel="stylesheet" href="/fixture.css"><header class="site-header" data-public-surface="navigation"><div class="header-content"></div></header><main id="main-content" class="application-content"><div id="app"></div></main><script src="/fixture.js"></script>'});
   if(url.pathname==='/api/site-data/products')return route.fulfill({json:{ok:true,products:[{id:'fixture',name:'Fixture shirt',price:1000,variants:[{label:'Black / M',priceAdjustment:0}]}]}});
-  if(url.pathname==='/api/site-data/events')return route.fulfill({json:{ok:true,events:[{id:'fixture-event',name:'Fixture event',sellable:true,tiers:[{name:'Standard',price:900,sellable:true,remaining:4,per_order_min:2,per_order_max:4}]}]}});
+  if(url.pathname==='/api/site-data/events')return route.fulfill({json:{ok:true,events:[{id:'fixture-event',name:'Fixture event',sellable:true,...(fixture.online?{onlineCheckoutAvailable:true}:{}),tiers:[{name:'Standard',price:900,sellable:true,remaining:4,per_order_min:2,per_order_max:4}]}]}});
   if(url.pathname==='/api/checkout/fulfillment')return route.fulfill({json:{pickup:{enabled:true,fee:0,location:'Fixture desk'},delivery:{enabled:true,fee:300},payments:{mpesa:false,card:true,paystackMobileMoney:mobileMoney}}});
+  if(url.pathname==='/api/checkout/session'&&request.method()==='GET')return route.fulfill({json:{ok:true,holds:fixture.hold?[{holdId:'fixture-hold',eventId:'fixture-event',expiresAt:new Date(fixture.hold).toISOString(),tickets:2}]:[],serverTime:new Date().toISOString()}});
   if(url.pathname==='/api/checkout/session')return route.fulfill({json:{ok:true,created:false}});
+  if(url.pathname==='/api/checkout/recovery')return route.fulfill({status:404,json:{error:'attempt_not_found'}});
+  if(url.pathname==='/api/paystack/checkout'&&fixture.checkout){const body=fixture.checkout;return new Promise(resolve=>setTimeout(resolve,150)).then(()=>route.fulfill({json:body}))}
   if(url.pathname==='/api/orders')return route.abort();
   if(/^\/(?:payment-brands\/|fonts\/|assets\/)/.test(url.pathname)&&existsSync('public'+url.pathname))return route.fulfill({...(url.pathname.endsWith('.svg')?{contentType:'image/svg+xml'}:{}),body:readFileSync('public'+url.pathname)});
   unexpected.push(url.pathname);return route.abort();
  });
  const page=await context.newPage();page.setDefaultTimeout(5000);
- await page.goto('http://127.0.0.1/checkout'+(event?'?event=fixture-event':''));
+ await page.goto('http://127.0.0.1/checkout'+(event?'?event=fixture-event'+query:''));
  await page.getByLabel('Your full name',{exact:true}).waitFor();
  return {page,context,posts,unexpected};
 }
@@ -195,14 +201,69 @@ it.skipIf(!enabled)('keeps ticket tier capacity bounds while unsupported Paystac
  const {page,context,posts,unexpected}=await open(true);
  try{
   await page.getByRole('status').filter({hasText:'Ticket payments are currently unavailable'}).waitFor();
-  await page.locator('[data-checkout-next]:visible').click();
-  const quantity=page.locator('[data-checkout-step="1"] input[type="number"]');
-  expect(await quantity.getAttribute('min')).toBe('2');expect(await quantity.getAttribute('max')).toBe('4');
-  await quantity.fill('3');await page.locator('[data-checkout-next]:visible').click();
+  expect(await page.locator('[data-checkout-next]').count()).toBe(0);
+  const fewer=page.getByRole('button',{name:'One fewer ticket',exact:true}),more=page.getByRole('button',{name:'One more ticket',exact:true});
+  expect(await page.locator('[data-ticket-qty]').textContent()).toBe('2');expect(await fewer.isDisabled()).toBe(true);
+  await more.click();await more.click();
+  expect(await page.locator('[data-ticket-qty]').textContent()).toBe('4');expect(await more.isDisabled()).toBe(true);
   expect(await page.locator('input[name="paymentMethod"][value="card"]').count()).toBe(0);
   expect(await page.locator('input[name="paymentMethod"][value="mpesa"]').count()).toBe(0);
   expect(await page.getByRole('button',{name:'Payment unavailable',exact:true}).isDisabled()).toBe(true);
   await page.locator('form').dispatchEvent('submit');
   expect(posts).toEqual([]);expect(unexpected).toEqual([]);
+ }finally{await context.close()}
+},20000);
+
+const readyTicket={ok:true,id:'ORD-FIXTURE1',orderId:'ORD-FIXTURE1',total:1800,attemptState:'unknown'};
+it.skipIf(!enabled).each([375,1440])('takes a guest from details to the payment hand-off with one action and one Paystack call (%s)',async width=>{
+ const {page,context,posts,unexpected}=await open(true,width,false,false,true,{online:true,checkout:readyTicket},'&tier=0&qty=2');
+ try{
+  expect(await page.getByText('Your Cart',{exact:true}).isVisible()).toBe(true);
+  expect(await page.getByText('1 event · 2 tickets',{exact:true}).isVisible()).toBe(true);
+  expect(await page.locator('[data-state="current"]').getAttribute('aria-current')).toBe('step');
+  expect(await page.locator('input[name="paymentMethod"][value="mobile_money"]').isChecked()).toBe(true);
+  await page.getByLabel('Your full name',{exact:true}).fill('Fixture Guest');
+  await page.getByLabel('M-Pesa phone number',{exact:true}).fill('0712 345 678');
+  await page.locator('form input[type="checkbox"]').first().check();
+  const pay=page.getByRole('button',{name:'Send M-PESA Request',exact:true});
+  expect((await pay.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+  await pay.dblclick();
+  await page.waitForURL('**/pay/success?ref=ORD-FIXTURE1');
+  const checkout=posts.filter(post=>post.path==='/api/paystack/checkout');
+  expect(checkout).toHaveLength(1);
+  expect(checkout[0].body).toMatchObject({ticket:{eventId:'fixture-event',tier:0,qty:2},name:'Fixture Guest',phone:'254712345678',paymentMethod:'mobile_money'});
+  expect(posts.some(post=>/login|auth|account/.test(post.path))).toBe(false);expect(unexpected).toEqual([]);
+ }finally{await context.close()}
+},30000);
+
+it.skipIf(!enabled)('shows an inline live phone error and keeps focus on the phone field',async()=>{
+ const {page,context,posts}=await open(true,375,false,false,true,{online:true,checkout:readyTicket});
+ try{
+  await page.getByLabel('Your full name',{exact:true}).fill('Fixture Guest');
+  const phone=page.getByLabel('M-Pesa phone number',{exact:true});await phone.fill('12345');
+  await page.locator('form input[type="checkbox"]').first().check();
+  await page.getByRole('button',{name:'Send M-PESA Request',exact:true}).click();
+  const error=page.locator('#checkout-phone-error');
+  await error.filter({hasText:'Enter a Kenyan mobile number'}).waitFor();
+  expect(await error.getAttribute('aria-live')).toBe('polite');
+  expect(await phone.getAttribute('aria-invalid')).toBe('true');
+  expect(await phone.evaluate(node=>node===document.activeElement)).toBe(true);
+  expect(posts.filter(post=>post.path==='/api/paystack/checkout')).toHaveLength(0);
+  await page.locator('input[name="paymentMethod"][value="card"]').check();
+  expect(await page.getByRole('button',{name:'Pay by Card',exact:true}).isVisible()).toBe(true);
+ }finally{await context.close()}
+},20000);
+
+it.skipIf(!enabled)('shows the server hold as a countdown pill',async()=>{
+ const {page,context}=await open(true,375,false,false,true,{online:true,hold:Date.now()+90000});
+ try{
+  const pill=page.locator('[data-hold-pill]');await pill.waitFor();
+  expect(await pill.getAttribute('data-tone')).toBe('danger');
+  expect(await pill.textContent()).toMatch(/Held 1:[0-3]\d/);
+  for(const control of await page.locator('form :is(button,input[type=radio],input[type=checkbox]):visible').all()){
+   const box=(await control.evaluate(node=>(node.closest('label')||node).getBoundingClientRect().toJSON()));
+   expect(box.height).toBeGreaterThanOrEqual(44);
+  }
  }finally{await context.close()}
 },20000);

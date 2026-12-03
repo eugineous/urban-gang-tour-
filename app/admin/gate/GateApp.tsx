@@ -228,7 +228,7 @@ export default function GateApp() {
       {verdict ? (
         <div role="status" aria-live="polite" style={{ position: 'absolute', inset: 0, zIndex: 10, background: verdictBg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center',overflowY:'auto',overflowWrap:'anywhere' }}>
           <h1 style={{ fontFamily: headingFont, fontSize: 'clamp(28px, 8vw, 44px)', lineHeight: 1.2,margin:0 }}>
-            {verdict.result === 'valid' ? 'Valid ticket' : verdict.result === 'used' ? 'Already used' : verdict.result==='unverified'?'Check-in not confirmed':'Invalid ticket'}
+            {verdict.result === 'valid' ? 'Valid ticket' : verdict.result === 'used' ? (verdict.message || 'Already used') : verdict.result==='unverified'?'Check-in not confirmed':'Invalid ticket'}
           </h1>
           {'ticket' in verdict ? (
             <div style={{ marginTop: 18, background: 'rgba(0,0,0,.3)', border: '2px solid rgba(255,255,255,.5)', borderRadius: 14, padding: '14px 20px', fontSize: 15, lineHeight: 1.7, maxWidth: 340 }}>

@@ -3,7 +3,7 @@ import {randomUUID} from 'node:crypto';
 import type {PoolClient} from '@neondatabase/serverless';
 import {db,q,qSchema} from './db';
 import {ensureMarketplaceColumns,getMarketplaceEventById,checkoutCommissionPercent,computeSplit} from './marketplace';
-import {CAPACITY_COUNTS_SQL,canSellQty,ensureTicketInventorySchema} from './ticket-inventory';
+import {CAPACITY_COUNTS_SQL,CAPACITY_COUNTS_PAID_SQL,MAX_TICKETS_PER_ORDER,canSellQty,ensureTicketInventorySchema} from './ticket-inventory';
 import type {AttemptIdentity,PaystackAttempt} from './paystack-attempts';
 import type {OrderRow} from './receipt-email';
 export type MarketplaceSelection={eventId:string;tier:number;qty:number};
@@ -15,8 +15,12 @@ export type MarketplacePurchase=MarketplaceSelection&{
 type Event={id:string;organizer_id:string;name:string;event_date:string;venue:string;city:string;description:string;image:string;status:string;tiers:unknown};
 type Organizer={id:string;status:string;paystack_subaccount_code:string};
 export async function ensureMarketplaceTicketSchema(){await ensureMarketplaceColumns();await ensureTicketInventorySchema()}
-export function parseMarketplaceSelection(v:Record<string,unknown>):MarketplaceSelection{
- if(typeof v.eventId!=='string'||!/^mkt-[A-Za-z0-9_-]{1,76}$/.test(v.eventId)||!Number.isSafeInteger(v.tier)||Number(v.tier)<0||Number(v.tier)>11||!Number.isSafeInteger(v.qty)||Number(v.qty)<1||Number(v.qty)>20)throw Error('invalid_ticket');
+/** Snapshots saved before Release 4 may carry up to 20 tickets and must still
+ * settle; new selections are capped at MAX_TICKETS_PER_ORDER (above_max). */
+const LEGACY_MAX_TICKETS_PER_ORDER=20;
+export function parseMarketplaceSelection(v:Record<string,unknown>,maxQty:number=MAX_TICKETS_PER_ORDER):MarketplaceSelection{
+ if(typeof v.eventId!=='string'||!/^mkt-[A-Za-z0-9_-]{1,76}$/.test(v.eventId)||!Number.isSafeInteger(v.tier)||Number(v.tier)<0||Number(v.tier)>11||!Number.isSafeInteger(v.qty)||Number(v.qty)<1||Number(v.qty)>LEGACY_MAX_TICKETS_PER_ORDER)throw Error('invalid_ticket');
+ if(Number(v.qty)>maxQty)throw Error('above_max');
  return {eventId:v.eventId,tier:Number(v.tier),qty:Number(v.qty)};
 }
 function tierAt(event:Event|undefined,index:number):{name:string;price:number;capacity:number|null}|null{
@@ -41,7 +45,7 @@ export async function priceMarketplaceTicket(selection:MarketplaceSelection):Pro
 }
 export function marketplacePurchase(value:unknown):MarketplacePurchase{
  const p=typeof value==='string'?JSON.parse(value):value;if(!p||typeof p!=='object')throw Error('marketplace_snapshot_invalid');
- parseMarketplaceSelection(p);
+ parseMarketplaceSelection(p,LEGACY_MAX_TICKETS_PER_ORDER);
  if(p.version!==1||p.currency!=='KES'||p.bearer!=='account'||JSON.stringify(p.channels)!=='["card","mobile_money"]'||!['organizerId','eventName','tierName','name','eventDate','venue','subaccountCode'].every(k=>typeof p[k]==='string'&&p[k].length>0)
   ||!Number.isSafeInteger(p.unit)||p.unit<1||!Number.isSafeInteger(p.total)||p.total!==p.unit*p.qty||p.total>2147483647||!Number.isFinite(p.commissionPercent)||p.commissionPercent<0||p.commissionPercent>100
   ||p.commissionAmount!==computeSplit(p.total,p.commissionPercent).commissionAmount||p.organizerAmount!==p.total-p.commissionAmount)throw Error('marketplace_snapshot_invalid');
@@ -79,7 +83,7 @@ export async function claimMarketplaceTicket(identity:AttemptIdentity,id:string,
   if(!event||event.status!=='published'||organizer?.status!=='approved'||organizer.paystack_subaccount_code!==p.subaccountCode||!scheduled(event)||!tier||tier.capacity===null)throw Error('event_not_sellable');
   if(tier.name!==p.tierName||tier.price!==p.unit||event.event_date!==p.eventDate||event.venue!==p.venue)throw Error('ticket_snapshot_conflict');
   const counts=(await client.query(CAPACITY_COUNTS_SQL,[p.eventId,p.tier,p.tierName,id,'ticket:'+p.eventId+':'+p.tier])).rows[0];
-  const check=canSellQty({capacity:tier.capacity,sold:Number(counts.sold),reserved:Number(counts.reserved),qty:p.qty,per_order_min:1,per_order_max:20});if(!check.ok)throw Error(check.reason);
+  const check=canSellQty({capacity:tier.capacity,sold:Number(counts.sold),reserved:Number(counts.reserved),qty:p.qty,per_order_min:1,per_order_max:MAX_TICKETS_PER_ORDER});if(!check.ok)throw Error(check.reason);
   await reserve(client,id,p);const nonce=randomUUID();await client.query("UPDATE paystack_checkout_attempts SET state='initiating',claim_nonce=$2,updated_at=now() WHERE id=$1",[attempt.id,nonce]);
   return {attempt:{id:attempt.id,orderId:id,total:p.total,state:'initiating'},nonce};
  });
@@ -111,7 +115,7 @@ export async function settleMarketplaceTicket(input:{orderId:string;reference:st
   const holds=(await client.query("SELECT * FROM ticket_reservations WHERE order_id=$1 AND status='held' FOR UPDATE",[input.orderId])).rows;
   const held=holds.length===1&&holds[0].event_id===p.eventId&&Number(holds[0].tier_index)===p.tier&&Number(holds[0].qty)===p.qty,tier=tierAt(event,p.tier);
   let fulfill=!!event&&scheduled(event)&&!!tier&&tier.capacity!==null&&tier.name===p.tierName&&event.event_date===p.eventDate&&event.venue===p.venue&&event.status==='published';
-  if(fulfill){const counts=(await client.query(CAPACITY_COUNTS_SQL,[p.eventId,p.tier,p.tierName,input.orderId,'ticket:'+p.eventId+':'+p.tier])).rows[0];fulfill=Number(counts.sold)+Number(counts.reserved)+p.qty<=tier!.capacity!}
+  if(fulfill){const counts=(await client.query(CAPACITY_COUNTS_PAID_SQL,[p.eventId,p.tier,p.tierName,input.orderId,'ticket:'+p.eventId+':'+p.tier])).rows[0];fulfill=Number(counts.sold)+Number(counts.reserved)+p.qty<=tier!.capacity!}
   if(fulfill)await reserve(client,input.orderId,p);else if(held)await client.query("UPDATE ticket_reservations SET status='released' WHERE order_id=$1 AND status='held'",[input.orderId]);
   const paid=(await client.query("UPDATE orders SET status='paid',ticket_fulfillment_status=$2,ticket_payment_received_at=now() WHERE id=$1 RETURNING *",[input.orderId,fulfill?'reserved':'refund_review'])).rows[0];
   await client.query(`INSERT INTO payment_effect_outbox(order_id,effect,gateway) SELECT $1,effect.name,'paystack' FROM (VALUES ('reservation'),('inventory'),('tickets'),('receipt')) AS effect(name) ON CONFLICT(order_id,effect) DO NOTHING`,[input.orderId]);

@@ -46,7 +46,7 @@ export async function POST(req:Request){
    return respond({...claim.attempt,state:'ready',authorizationUrl:result.url});
   }catch{await markPaystackInitiationUnknown(claim.attempt.id,claim.nonce).catch(()=>false);return respond({...claim.attempt,state:'unknown'})}
  }catch(error){
-  const code=error instanceof Error?error.message:'',invalid=['invalid_ticket','event_not_sellable','invalid_total','sold_out','insufficient_inventory','ticket_snapshot_conflict','reservation_conflict'].includes(code);
+  const code=error instanceof Error?error.message:'',invalid=['invalid_ticket','event_not_sellable','above_max','invalid_total','sold_out','insufficient_inventory','ticket_snapshot_conflict','reservation_conflict'].includes(code);
   return reply({error:error instanceof PaystackAttemptConflict?'attempt_request_conflict':invalid?code:'marketplace_checkout_unavailable',...(attempt?{id:attempt.orderId,total:attempt.total,attemptState:attempt.state}:{})},error instanceof PaystackAttemptConflict?409:invalid?400:503);
  }
 }

@@ -3,7 +3,7 @@
 import {randomUUID} from 'node:crypto';
 import type {PoolClient} from '@neondatabase/serverless';
 import {db,q,qSchema} from './db';
-import {CAPACITY_COUNTS_SQL,canSellQty,ensureTicketInventorySchema,parseTierInventory} from './ticket-inventory';
+import {CAPACITY_COUNTS_SQL,CAPACITY_COUNTS_PAID_SQL,MAX_TICKETS_PER_ORDER,canSellQty,ensureTicketInventorySchema,parseTierInventory} from './ticket-inventory';
 import {ensurePaystackAttemptSchema,type AttemptIdentity,type PaystackAttempt} from './paystack-attempts';
 import type {OrderRow} from './receipt-email';
 
@@ -20,11 +20,16 @@ export function ensurePaystackTicketSchema():Promise<void>{
    ALTER TABLE orders ADD COLUMN IF NOT EXISTS ticket_payment_received_at TIMESTAMPTZ;`);
  })().catch(error=>{schema=undefined;throw error});return schema;
 }
-export function parseTicketSelection(value:unknown):TicketSelection{
+/** Orders saved before Release 4 could hold up to 20 tickets. Their stored
+ * snapshots must still parse so a late payment settles instead of erroring. */
+export const LEGACY_MAX_TICKETS_PER_ORDER=20;
+/** New selections are capped at MAX_TICKETS_PER_ORDER (10): above it is above_max. */
+export function parseTicketSelection(value:unknown,maxQty:number=MAX_TICKETS_PER_ORDER):TicketSelection{
  if(!value||typeof value!=='object'||Array.isArray(value))throw Error('invalid_ticket');
  const v=value as Record<string,unknown>;
  if(Object.keys(v).some(key=>!['eventId','tier','qty'].includes(key))||typeof v.eventId!=='string'||!/^[A-Za-z0-9_-]{1,80}$/.test(v.eventId)
-  ||!Number.isSafeInteger(v.tier)||Number(v.tier)<0||!Number.isSafeInteger(v.qty)||Number(v.qty)<1||Number(v.qty)>20)throw Error('invalid_ticket');
+  ||!Number.isSafeInteger(v.tier)||Number(v.tier)<0||!Number.isSafeInteger(v.qty)||Number(v.qty)<1||Number(v.qty)>LEGACY_MAX_TICKETS_PER_ORDER)throw Error('invalid_ticket');
+ if(Number(v.qty)>maxQty)throw Error('above_max');
  return {eventId:v.eventId,tier:Number(v.tier),qty:Number(v.qty)};
 }
 function scheduleReady(event:EventRow):boolean{
@@ -47,7 +52,7 @@ export async function pricePaystackTicket(selection:TicketSelection):Promise<Tic
 function storedPurchase(value:unknown):TicketPurchase{
  const v=typeof value==='string'?JSON.parse(value):value;
  if(!v||typeof v!=='object')throw Error('ticket_snapshot_invalid');
- const selection=parseTicketSelection({eventId:v.eventId,tier:v.tier,qty:v.qty});
+ const selection=parseTicketSelection({eventId:v.eventId,tier:v.tier,qty:v.qty},LEGACY_MAX_TICKETS_PER_ORDER);
  if(typeof v.tierName!=='string'||!v.tierName||typeof v.name!=='string'||!Number.isSafeInteger(v.unit)||v.unit<1||v.unit*selection.qty>2147483647)throw Error('ticket_snapshot_invalid');
  return {...selection,tierName:v.tierName,unit:v.unit,name:v.name};
 }
@@ -111,7 +116,7 @@ export async function settleOwnedPaystackTicket(input:{orderId:string;reference:
   let fulfill=matchingLines(order.items,purchase)&&!!event&&event.kind==='ticketed'&&scheduleReady(event)&&!!tier&&tier.capacity!==null&&tier.name===purchase.tierName
    &&(held?['published','sales_paused','sold_out','ongoing'].includes(event.status):event.status==='published'&&windowOpen(event));
   if(fulfill){
-   const counts=(await client.query(CAPACITY_COUNTS_SQL,[purchase.eventId,purchase.tier,purchase.tierName,input.orderId,'ticket:'+purchase.eventId+':'+purchase.tier])).rows[0];
+   const counts=(await client.query(CAPACITY_COUNTS_PAID_SQL,[purchase.eventId,purchase.tier,purchase.tierName,input.orderId,'ticket:'+purchase.eventId+':'+purchase.tier])).rows[0];
    fulfill=Number(counts.sold)+Number(counts.reserved)+purchase.qty<=tier.capacity!;
   }
   if(fulfill)await reserve(client,input.orderId,purchase);

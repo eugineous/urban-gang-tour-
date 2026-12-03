@@ -5,6 +5,7 @@ import { isConfirmedPayment, RECOVERABLE_PAYMENT_STATUSES } from './payment-stat
 import { consumeReservation } from './ticket-inventory';
 import { recordPaidMerchOrder } from './inventory';
 import { ensureTickets } from './tickets';
+import { creditAffiliateReward } from './affiliate-program';
 import { enqueueReceiptEmail, ensureEmailOutbox, deliverReceiptEmailJob } from './email-outbox';
 import {settleMarketplaceTicket} from './paystack-marketplace-tickets';
 import {settleOwnedPaystackTicket} from './paystack-tickets';
@@ -176,7 +177,12 @@ export async function processPaymentEffects(limit = 25, orderId?: string): Promi
     try {
       if (job.effect === 'reservation') await consumeReservation(order.id);
       else if (job.effect === 'inventory') await recordPaidMerchOrder(order);
-      else if (job.effect === 'tickets') await ensureTickets(order);
+      else if (job.effect === 'tickets') {
+        await ensureTickets(order);
+        // Promoter reward (Release 4). Idempotent per order; it never fails or
+        // delays ticket issue or the receipt that waits on this effect.
+        await creditAffiliateReward(order.id).catch(() => { console.error('[payment-effects] promoter_reward_deferred'); return null; });
+      }
       else receiptId = await enqueueReceiptEmail(order.id);
     } catch { failed = true; }
     if (receiptId) {
