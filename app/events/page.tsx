@@ -8,13 +8,47 @@ import {readPublicEvents} from '@/lib/server/public-events';
 import {requestTime} from '@/lib/server/request-time';
 import {loadSponsorTile} from '@/lib/server/ad-inventory';
 
+import {publicEventCategories, type OwnedEvent} from '@/ui/lib/owned-event-presentation';
+import {SITE} from '@/lib/site';
+
 export const revalidate = 0;
 export const dynamic = 'force-dynamic';
-export async function generateMetadata(): Promise<Metadata> {
-  return metadataForPathDynamic('/events');
-}
 type Query=Record<string,string|string[]|undefined>;
 const first=(value:Query[string])=>Array.isArray(value)?value[0]:value;
+// The category chips on /events (EventDiscovery's eventCategoryChips) link to
+// ?kind= and ?eventCategory=. Each valid chip gets its own title, description
+// and self-canonical so it is not a duplicate of /events.
+const KIND_PAGES:Record<string,{name:string;description:string}>={
+  ticketed:{name:'Ticketed events',description:'Ticketed Urban Gang Tour events in Kenya, with dates, venues and ticket options.'},
+  partner:{name:'Partner events',description:'Urban Gang Tour partner events in Kenya, with dates, venues and how to attend.'},
+  school:{name:'School tour events',description:'Urban Gang Tour school tour stops, with dates and venues.'},
+  past:{name:'Previous clients',description:'Events Urban Gang Tour has produced for previous clients.'},
+};
+async function eventCategoryPage(query:Query):Promise<{name:string;description:string;path:string}|null>{
+  const categoryId=first(query.eventCategory)?.slice(0,200);
+  if(categoryId && categoryId!=='all'){
+    const catalogue=await readPublicEvents().catch(() => null);
+    const category=catalogue ? publicEventCategories(catalogue as OwnedEvent[], requestTime()).find(item => item.id===categoryId) : undefined;
+    if(category)return {name:`${category.name} events`, description:`Urban Gang Tour ${category.name} events in Kenya, with dates, venues and ticket options.`, path:'/events?eventCategory='+encodeURIComponent(category.id)};
+    return null;
+  }
+  const kind=first(query.kind);
+  if(kind && Object.hasOwn(KIND_PAGES, kind))return {...KIND_PAGES[kind], path:'/events?kind='+kind};
+  return null;
+}
+export async function generateMetadata({searchParams}:{searchParams:Promise<Query>}): Promise<Metadata> {
+  const base=await metadataForPathDynamic('/events');
+  const page=await eventCategoryPage(await searchParams);
+  if(!page)return base;
+  const title=`${page.name} | ${SITE.name}`, url=SITE.domain+page.path;
+  return {
+    ...base,
+    title, description:page.description,
+    alternates:{...base.alternates, canonical:url},
+    openGraph:{...base.openGraph, title, description:page.description, url},
+    twitter:{...base.twitter, title, description:page.description},
+  };
+}
 export default async function EventsPage({searchParams}:{searchParams:Promise<Query>}) {
   const query=await searchParams;
   const event=first(query.event);

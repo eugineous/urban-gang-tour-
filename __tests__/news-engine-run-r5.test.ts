@@ -1,11 +1,12 @@
-import {beforeEach,describe,expect,it,vi} from 'vitest';
+import {beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import type {NewsConfigState,UrbanNewsDraft,UrbanNewsItem} from '@/lib/shared/urban-news';
 import type {EngineHeadline} from '@/lib/server/urban-news-market-sources';
 
 const s=vi.hoisted(()=>({headlines:vi.fn(),create:vi.fn(),get:vi.fn(),save:vi.fn(),settings:vi.fn(),allowance:vi.fn(),claimed:vi.fn(),claim:vi.fn(),publish:vi.fn(),flag:vi.fn(),recent:vi.fn()}));
 vi.mock('@/lib/server/urban-news-market-sources',async original=>({...await original<typeof import('@/lib/server/urban-news-market-sources')>(),readEngineHeadlines:s.headlines}));
+vi.mock('@/lib/server/news-events',()=>({findEvent:async()=>null,claimEvent:async()=>({claimed:true,keys:1}),touchEvent:async()=>true,postRef:(slug:string)=>'/news/'+slug,candidateRef:(id:string)=>'candidate:'+id,slugFromRef:()=>null}));
 vi.mock('@/lib/server/urban-news-store',()=>({createUrbanNewsCandidate:s.create,getUrbanNewsItem:s.get,saveUrbanNewsDraft:s.save}));
-vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.settings,remainingEngineAllowance:s.allowance,claimedSourceUrls:s.claimed,claimClusterSources:s.claim,publishEngineStory:s.publish,raiseEngineBreakingFlag:s.flag,recentEngineSubjects:s.recent,BREAKING_SETTING_KEY:'urban-news:breaking',ensureEngineSchema:async()=>{}}));
+vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.settings,remainingEngineAllowance:s.allowance,claimedSourceUrls:s.claimed,claimClusterSources:s.claim,publishEngineStory:s.publish,raiseEngineBreakingFlag:s.flag,recentEngineSubjects:s.recent,engineStoryBySlug:async()=>null,updateEngineStory:async()=>null,relatedEngineSlugs:async()=>[],BREAKING_SETTING_KEY:'urban-news:breaking',ensureEngineSchema:async()=>{}}));
 
 const now=Math.floor(Date.now()/60_000)*60_000;
 const row=(title:string,url:string,owner:string,minutesAgo:number,country='KE'):EngineHeadline=>{const at=new Date(now-minutesAgo*60_000).toISOString();return {title,url,owner,publisher:owner,feedId:owner,country,language:'English',observedAt:at,publishedAt:at,provider:'publisher_feed'}};
@@ -22,6 +23,8 @@ function candidate(revision:number,draft:Partial<UrbanNewsDraft>={},stage:UrbanN
 }
 const deps=(over:Partial<import('@/lib/server/news-engine/run').EngineDependencies>={})=>({generateDraft:vi.fn(async()=>({ok:false,state:'blocked' as const,code:'news_key_unavailable'})),hasProviderKey:vi.fn(async()=>false),heartbeat:vi.fn(async()=>true),proposeBreaking:vi.fn(async()=>'d4444444-4444-4444-8444-444444444444'),...over});
 
+// Load the engine module graph once, outside the per-test timeout (it is large).
+beforeAll(async()=>{await import('@/lib/server/news-engine/run')},60_000);
 beforeEach(()=>{
  for(const fn of Object.values(s))fn.mockReset();
  s.headlines.mockResolvedValue(burst('Khaligraph Jones'));

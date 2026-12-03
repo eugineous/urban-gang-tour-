@@ -13,7 +13,7 @@ describe('plain-language public copy',()=>{
  it('names the events page directly without a generic experience slogan',()=>{
   const html=renderToStaticMarkup(createElement(EventDiscovery,{events:[],initialNow:Date.parse('2026-10-23T12:00:00+03:00')}));
   expect(html).toContain('Events &amp; tickets.');expect(html).not.toContain('next best event experience');
-  for(const label of ['Search events, schools or venues','Upcoming','Past events','All events'])expect(html).toContain(label);
+  for(const label of ['Search events, schools or venues','Upcoming','All events'])expect(html).toContain(label);
  });
  it('names the services and their booking actions instead of an unexplained experience',()=>{
   const html=render(ExperiencePage);

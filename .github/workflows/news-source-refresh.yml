@@ -1,4 +1,9 @@
 name: Refresh public newsroom sources
+# The Worker dispatches this when GH_DISPATCH_TOKEN is set (scheduler.mjs:
+# workflow_dispatch on ref main, once per 30-minute slot of the Cloudflare
+# cron). The schedule below is only a throttled fallback: GitHub ran about 1%
+# of its due ticks. The concurrency group stops a dispatch and a scheduled run
+# from overlapping (one runs, at most one waits).
 on:
   schedule:
     - cron: '2-57/5 * * * *'

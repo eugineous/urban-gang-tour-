@@ -1,0 +1,37 @@
+/* Product detail on our design system (app/tokens.css). Layered over the shared
+   Commerce.module.css with higher specificity; the gallery and thumbnails are
+   reached through ProductGallery's data attributes. Goal on phones: the photo
+   never fills more than ~55% of the screen, so the price, options and the buy
+   buttons sit within one short scroll. */
+.detail{overflow-x:clip;font-family:var(--font-body)}
+.detail .crumbs.crumbs{display:flex;align-items:center;gap:8px;min-width:0;font-size:14px;color:var(--ink-2)}
+.detail .crumbs a{display:inline-flex;align-items:center;min-height:44px;flex:none;color:var(--ink);font-weight:600;text-underline-offset:3px}
+.detail .crumbs>span:last-child{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* Gallery cocoon: same 4:5 frame, radius and placeholder as the product cards.
+   The height cap is applied through the width (height x 0.8), so the frame
+   stays 4:5 and a cover-fit photo is never cropped beyond that ratio. */
+.detail [data-product-stage]{aspect-ratio:4/5;width:min(100%,calc(min(72svh,720px)*.8));max-height:none;margin-inline:auto;border-radius:var(--radius-card,20px);background:#E5E5E5;overflow:hidden}
+.detail [data-product-stage]>button{display:block;width:100%;height:100%;padding:0;border-radius:inherit}
+.detail [data-product-stage] img{display:block;width:100%;height:100%;max-height:none;object-fit:cover;object-position:center}
+.detail [data-product-stage] [data-product-counter]{left:12px;bottom:12px;border-radius:var(--radius-pill,999px);padding:4px 10px;font-weight:600;color:var(--ink)}
+.detail [data-product-thumbs]{gap:8px;margin-top:10px;padding:2px 2px 6px;scrollbar-width:none}
+.detail [data-product-thumbs] button{flex:0 0 64px;width:64px;height:80px;padding:0;border-radius:12px;overflow:hidden;background:#E5E5E5;border:2px solid transparent}
+.detail [data-product-thumbs] button[aria-pressed=true]{border-color:var(--primary)}
+.detail [data-product-thumbs] img{display:block;width:100%;height:100%;object-fit:cover}
+
+/* Information column */
+.detail .info.info.info{gap:14px}
+.detail .info.info.info h1{margin:0;font-family:var(--font-display);font-weight:700;font-size:clamp(28px,3.4vw,48px);line-height:1.08;letter-spacing:-.03em;overflow-wrap:break-word;text-wrap:balance}
+.detail .info.info :global(.eyebrow){margin:0;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2)}
+.detail .info.info .about{margin:0;font-size:16px;line-height:1.6;color:var(--ink-2);text-wrap:pretty}
+
+@media (max-width:767px),(max-device-width:600px) and (pointer:coarse){
+ .detail [data-product-stage]{width:min(100%,calc(56svh*.8))}
+ .detail .info.info.info h1{font-size:clamp(24px,7.4vw,32px)}
+ .detail .info.info .about{font-size:15px}
+}
+@media (max-width:360px){
+ .detail [data-product-thumbs] button{flex-basis:56px;width:56px;height:70px}
+ .detail .info.info.info h1{font-size:24px}
+}

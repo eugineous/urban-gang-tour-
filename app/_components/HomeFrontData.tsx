@@ -134,7 +134,8 @@ export function homeStories(stories:readonly HomeStoryInput[],limit=5):HomeStory
     const summary=cleanNewsText(story.summary||story.description);
     if(!headline||blockedNewsMaterial(headline,summary,story.section))continue;
     seen.add(story.href);
-    const image=story.image&&(realNewsImage(story.image)||(/^\/(?:media-library|assets)\//.test(story.image)?story.image:''));
+    // Own photos, library images, or the first-party Urban News story card (/news-cards/…).
+    const image=story.image&&(realNewsImage(story.image)||(/^\/(?:media-library|assets)\//.test(story.image)||/^\/news-cards\/[a-z-]+-v\d+-[0-9x-]+\.jpg$/.test(story.image)?story.image:''));
     result.push({
       href:story.href,headline,summary:summary===headline?'':summary,section:cleanNewsText(story.section)||'News',
       image:image||'',imageAlt:image?cleanNewsText(story.imageAlt):'',imageSrcSet:image?story.imageSrcSet:undefined,

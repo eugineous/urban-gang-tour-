@@ -1787,3 +1787,61 @@ Roles: public (anon).
 ### New public pages
 - `/ownership` (founders, newsroom and accountability; the masthead for the Urban News publisher JSON-LD) and `/advertise` are in the sitemap, `data/public-page-routes.json` and the footer.
 - `/settings/notifications` (push alert settings) is linked from the footer, is `noindex, follow` and stays out of the sitemap.
+
+## Urban News read side (Group D, 3 December 2026)
+
+### POST /api/news/read
+Roles: public (anon). The engaged-read beacon behind Trending, sent by story pages (`ReadBeacon`) after 10 seconds on screen or half the page scrolled, once per story per browser session. Body: exactly `{"id":"<post slug or brief id>"}` (at most 256 bytes; any other field, a non-string or a malformed id is `400`). The id must be a listed public story (`400 unknown_story` otherwise). `403` cross-origin (`sameOrigin`, so a missing Origin from `sendBeacon` is accepted), `404` when Urban News is off, `429` past 30 reads a minute per device (per-device tier, `PUBLIC_READ_NETWORK_LIMIT` backstop per IP), `503` when the counter cannot be written, `204` when counted. Crawler, preview and script user agents get `204` and are not counted. Storage: `news_reads(story_id, hour, reads)` hourly totals only, deleted after 30 days. No IP address, cookie, device id, user id or user agent is stored; the IP and device cookie are used only in memory by the rate limiter.
+
+### Trending, Top Stories and Latest
+- Trending covers stories reported within 7 days and never repeats Top Stories or the headline strip. A story with at least 20 reads in 24 hours scores 0.7 × its share of the busiest story's decayed reads (Σ reads·0.5^(age_h/8) over 48 hours, cached 5 minutes) plus 0.3 × the editorial score (freshness, independent sources, confirmation); other stories use the editorial score alone.
+- Top Stories rank by publication freshness. A story whose source is older than 7 days cannot lead, and Top carries at most one chart story. The headline strip shows the newest five of Latest.
+- Stories without a photo are listed with their first-party Urban News card (`/news-cards/…`). Until the chart lane only publishes on a change, list pages show at most two chart stories each and one chart story per artist per week (search shows all).
+- Lists show one story per event (`lib/shared/news-event-key.ts`, C1: shared Apple track or album, the same normalized article URL, or alike wording in one 48-hour bucket), keeping the newest. This also applies to `/feed.xml` and the sitemaps. A post whose public snapshot has `supersededBy` answers 301 to that story and is not listed.
+- `/news/latest`: every edition, newest first, the past 48 hours, 20 per page (`?page=n`), its own canonical, `no-store`. Read dots and "new since you last looked" come from this browser's storage only.
+
+### GET /api/health/news (additions)
+`frontNewestPublishedAt` (the newest story the edition fronts can list) and `lastEngineRunAt` (the engine's newest logged pass, `urban_news_engine_runs`, cached 60 seconds; `null` before the first pass or without a database), beside the existing `dbLatestPublishedAt`.
+
+## Urban News Magazine (monthly digital issue, 3 December 2026)
+
+Fully automatic: on the 1st (Africa/Nairobi) the previous month's issue is built from our own published Urban News stories (ranked by engaged reads, then page hits, then recency, per edition), our chart tracking and UGT events; the AI provider chain writes the editors' letter, cover lines and section intros from those stories only (template copy when no key or every provider fails). GitHub Actions renders the A4 PDF and a 6-10 slide 1080x1350 carousel, uploads them to private KV storage, the issue is published at `/magazine/YYYY-MM`, and the carousel is posted to Instagram when connected. Byline: Eugine Micah and Lucy Ogunde. Tables (created on first use): `magazine_issues(id 'YYYY-MM', title, cover, sections, price_kes, status building|built|published|unpublished, pdf_key, slides, instagram, revision, ...)`, `magazine_purchases(order_id -> orders, issue_id, amount_kes, emailed_at)`. No contact details are stored in either; orders keep them under the existing admin rules.
+
+### Digital product kind
+An order line id `digital:magazine:YYYY-MM` (qty 1, unit = the issue's `price_kes`) is a digital product: no stock movement, no merch fulfilment, no ticket, no tracking link. Settlement is the unchanged Paystack webhook -> `settlePaystackOrder` path (paid only when Paystack's KES amount equals the stored total); the `tickets` payment effect then emails the download link (idempotent per order; `/api/internal/cron/magazine` retries unsent ones).
+
+### Public pages
+`/magazine` (issue list, CollectionPage + BreadcrumbList JSON-LD), `/magazine/YYYY-MM` (cover, cover lines, contents preview, price, buy form; Product + Offer JSON-LD in KES), `/magazine/success?ref=ORD-...` and `/magazine/library` (both `noindex`). Each has its own canonical.
+
+### GET /api/magazine
+Roles: public. Per-device rate limit, public-read backstop. `200 {issues:[{id,title,monthLabel,priceKes,publishedAt,cover:{headline,standfirst,coverLines,image,slide},contents:[{title,items}],pageCount}]}`. Published, rendered issues only; never storage keys or buyer data.
+
+### GET /api/magazine/{YYYY-MM}/slides/{n}
+Roles: public (Instagram fetches these). JPEG 1080x1350 for a published issue, `n` 1-10; `404` otherwise. The PDF has no public path.
+
+### POST /api/magazine/checkout
+Roles: anyone (guest or signed-in buyer). Same-origin; requires the guest checkout cookie from `POST /api/checkout/session` (`428`). Rate limit 8/min per device, `PURCHASE_NETWORK_LIMIT` backstop. Body (strict; any other field, e.g. a price, is `400 unexpected_field:<name>`): `{issueId:'YYYY-MM', email, name?, phone?, idempotencyKey (32-128 [A-Za-z0-9_-]), paymentMethod?:'card'|'mobile_money'}`. The amount is the issue record's `price_kes` read on the server. Idempotent through the Paystack attempt ledger: the same session + key returns the same order and Paystack session. `200 {ok,orderId,total,attemptState:'ready',authorizationUrl}` | `202 {ok,orderId,total,attemptState}` | `400` | `404 issue_not_available` | `409 attempt_request_conflict` | `429` | `503 card_not_configured|magazine_checkout_unavailable`. Paystack returns the buyer to `/magazine/success?ref=ORD-...`.
+
+### POST /api/magazine/download-link
+Roles: the order's holder, exactly as receipts (`accessibleReceiptOrder`): a strong `ORD-` reference is the capability, a legacy reference needs the signed-in owning buyer, admins need the `orders` perm; anyone else `404`. Same-origin; 30/min per device. Body exactly `{orderId}` (`400` otherwise). If Paystack already confirms payment the order is settled here (verify -> `settlePaystackOrder`, amount must match; verification is limited to 6/min per order). `200 {ok,state:'ready',url:'/api/magazine/download?token=…',expiresAt,issueId,title}` (link valid 15 minutes) | `202 {ok,state:'pending'}` | `409 {ok:false,state:'unavailable'}` (refunded/failed) | `404`.
+
+### GET /api/magazine/download?token=
+Roles: holder of an unexpired HMAC link for one order and one issue (`MAGAZINE_DOWNLOAD_SECRET`, else `SESSION_SECRET`). Re-checks on every request that the order is still paid at the exact server price (a refund ends access). `200 application/pdf` attachment, `private, no-store`, `noindex` | `403` bad/expired link or unpaid | `404` | `429`. Email links are valid 24 hours; `/magazine/success?ref=` mints fresh ones.
+
+### GET /api/magazine/library
+Roles: signed-in buyer, own rows only (server-validated session user id); `401` otherwise. `200 {issues:[{orderId,issueId,title,purchasedAt}]}`.
+
+### Admin: /api/admin/magazine (Control Room -> Magazine, `app/admin/MagazineDesk.tsx`)
+Roles: super_admin, or crew_admin with the `content` perm for GET/POST/PATCH; DELETE is super_admin only. Mutations need a trusted Origin and are written to `audit_log`.
+- `GET` -> `{issues:[admin view incl. status, price, revision, slides, buyers (count only)], instagram:{autopost}, defaults:{priceKes:200}, storage, renderDispatch}`
+- `POST {action:'build'|'rebuild'|'render'|'post_instagram', id}` (rebuild keeps price and an edited title; `409 insufficient_stories|issue_exists|build_in_progress|instagram_not_connected|issue_not_published`)
+- `PATCH {id, expectedRevision, title?, priceKes? (20-100000 whole KES), status?:'published'|'unpublished'}` (`409 issue_changed|issue_not_rendered`); a new price or title re-renders the slides.
+- `DELETE ?id=YYYY-MM` (`409 issue_has_buyers` while any paid buyer holds it; unpublish instead).
+- `GET /api/admin/magazine/preview?id=&kind=pdf|slide|slides|html|slide-html&n=` same read roles: PDF, one slide, all slides as a `.zip`, or the layout HTML.
+
+### Scheduler and render hand-off (secret `x-ugt-cron` = `UGT_CRON_SECRET`, constant-time; 401 otherwise)
+- `POST /api/internal/cron/magazine` (empty body; scheduler.mjs every 15-minute slot): `200 {ok,due:'YYYY-MM'|null,build:'built'|'issue_exists'|'build_in_progress'|'insufficient_stories'|'not_due',render?,emails:{sent,failed}}`; `503 magazine_disabled` when `UGT_MAGAZINE_ENABLED=false`, `magazine_not_configured`, `magazine_cron_failed`.
+- `GET|PUT|POST /api/internal/cron/magazine/render` (`.github/workflows/magazine.yml`, `scripts/magazine/render.mjs`): GET `?issue=&ensure=1` layout HTML; PUT `?issue=&revision=&kind=pdf|slide&n=` raw bytes (PDF <=24 MB; slide JPEG exactly 1080x1350 and <400 KB, else `400`); POST `?issue=&revision=` completes, publishes (unless the owner unpublished) and posts to Instagram. `409 issue_changed` for a stale render.
+
+### Configuration
+`INSTAGRAM_USER_ID` + `META_ACCESS_TOKEN` (or the existing `META_IG_USER_ID` + `META_IG_TOKEN`) enable the carousel auto-post; without them the desk shows the slides with a download-all button. `GH_DISPATCH_TOKEN` (already used by the scheduler) starts the render right after a build; otherwise the workflow's `0 3 1 * *` schedule renders it. Storage is the existing `UGT_MEDIA` KV binding under the private `magazine-private/` prefix, which `/media/*` never serves. `UGT_MAGAZINE_ENABLED=false` pauses the monthly build.

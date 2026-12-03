@@ -25,7 +25,19 @@ it('keeps showing upcoming events only when there are some',()=>{
  const html=renderToStaticMarkup(createElement(EventDiscovery,{events:[...past,upcoming],initialNow:now}));
  expect(html).toContain('Next Show');
  expect(html).not.toContain('Here are our recent events');
- expect(html).not.toContain('Senior Chief Koinange Girls');
+ // Past events stay out of the upcoming grid, in a collapsed section below it.
+ const pastAt=html.indexOf('data-past-events');
+ expect(pastAt).toBeGreaterThan(html.indexOf('Next Show'));
+ expect(html.indexOf('Senior Chief Koinange Girls')).toBeGreaterThan(pastAt);
+ expect(html).toMatch(/<details class="[^"]*" data-past-events=""/);
+});
+
+it('never says "No events match" above past events that do match a chip',()=>{
+ const html=renderToStaticMarkup(createElement(EventDiscovery,{events:past,initialNow:now,initialFilters:{kind:'school'}}));
+ expect(html).not.toContain('No events match your search.');
+ expect(html).toContain('No upcoming events yet. Here are our recent events.');
+ expect(html).toContain('Senior Chief Koinange Girls');
+ expect(html).toMatch(/<details class="[^"]*" open="" data-past-events=""/);
 });
 
 it('does not replace an explicit search that finds nothing',()=>{

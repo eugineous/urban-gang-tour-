@@ -7,23 +7,51 @@ import {expect,it,vi} from 'vitest';
 vi.mock('next/navigation',()=>({usePathname:vi.fn()}));
 import {usePathname} from 'next/navigation';
 import {AppShell} from '@/app/_components/AppShell';
-import {FOOTER_NAVIGATION,PRIMARY_NAVIGATION,SITE_MENU_GROUPS,SITE_UTILITY_NAVIGATION,isNavigationCurrent} from '@/lib/site-navigation';
+import {FOOTER_NAVIGATION,PRIMARY_NAVIGATION,SITE_HELP_NAVIGATION,SITE_MENU_GROUPS,SITE_UTILITY_NAVIGATION,isNavigationCurrent,menuCurrent,menuGroupsFor} from '@/lib/site-navigation';
 
-it('leads with Home, News and Events before shopping, photos and booking, with Gallery in the main navigation',()=>{
- expect(PRIMARY_NAVIGATION).toEqual([['Home','/'],['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Book Us','/apply']]);
- expect(SITE_MENU_GROUPS).toHaveLength(2);
- expect(SITE_MENU_GROUPS[0].items).toEqual(PRIMARY_NAVIGATION);
- expect(SITE_MENU_GROUPS[1].items).toEqual([['Watch','/watch'],['About','/about'],['Partners','/partners'],['Search','/search']]);
- expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets']]);
+it('leads with News, Events and Shop (the three reasons people come), with the logo as Home',()=>{
+ expect(PRIMARY_NAVIGATION).toEqual([['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Book Us','/apply']]);
+ expect(SITE_MENU_GROUPS.map(group=>group.title)).toEqual(['News','Events','Gallery & videos','Shop','Book Us']);
+ // Each drawer section starts with the section itself, then its shortcuts.
+ expect(SITE_MENU_GROUPS.map(group=>group.items[0][1])).toEqual(['/news','/events','/gallery','/shop','/apply']);
+ expect(SITE_MENU_GROUPS[0].items.map(([,href])=>href)).toEqual(['/news','/news/east-africa','/news/global','/news#trending']);
+ expect(SITE_MENU_GROUPS[1].items.map(([,href])=>href)).toEqual(['/events','/events?kind=ticketed','/events?kind=school','/events?period=past']);
+ expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets'],['Track an order','/orders/track']]);
+ for(const href of ['/about','/contact-us','/advertise','/editorial-policy','/corrections','/ownership','/privacy-policy','/terms'])expect(SITE_HELP_NAVIGATION.some(([,target])=>target===href),href).toBe(true);
+ // Newsroom-only shortcuts drop out when the newsroom is off (those pages 404 then).
+ expect(menuGroupsFor(false)[0].items).toEqual([['News','/news']]);
+ expect(menuGroupsFor(true)).toEqual(SITE_MENU_GROUPS);
  expect(isNavigationCurrent('/shop/cb-oversized-tee','/shop')).toBe(true);
  expect(isNavigationCurrent('/shopper','/shop')).toBe(false);
+ expect(menuCurrent('/news','/news')).toBe('page');
+ expect(menuCurrent('/news/east-africa','/news')).toBe('true');
+ expect(menuCurrent('/events','/events?kind=ticketed')).toBeUndefined();
+ // On /contact-us only the Contact row is current in the drawer, not Book Us too.
+ expect(menuCurrent('/contact-us','/contact-us')).toBe('page');
+ expect(menuCurrent('/contact-us','/apply')).toBeUndefined();
+ expect(menuCurrent('/book','/apply')).toBeUndefined();
+ expect(menuCurrent('/apply','/apply')).toBe('page');
 });
 
-it('keeps a compact footer with support and seller entry without deleting canonical routes',()=>{
- expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Explore','Help']);
+it('links the header search to /search whether or not the newsroom is on',()=>{
+ vi.mocked(usePathname).mockReturnValue('/about');
+ for(const newsMode of [false,true]){
+  const html=renderToStaticMarkup(createElement(AppShell,{newsMode},createElement('h1',null,'Example')));
+  const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));
+  expect(header).toContain('class="mobile-search" href="/search"');
+  expect(header).not.toContain('#event-search');
+ }
+ // Focus falls back to the header menu button before the logo when the opener has gone.
+ const source=readFileSync('app/_components/AppShell.tsx','utf8');
+ expect(source.indexOf('trigger.current.focus()')).toBeGreaterThan(source.indexOf('returnFocus.focus()'));
+ expect(source.indexOf('trigger.current.focus()')).toBeLessThan(source.indexOf("querySelector<HTMLAnchorElement>('.brand')?.focus()"));
+});
+
+it('keeps a compact footer with newsroom trust, support and seller entry without deleting canonical routes',()=>{
+ expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Explore','Newsroom','Help']);
  const footer=FOOTER_NAVIGATION.flatMap(group=>group.items);
- expect(footer).toHaveLength(18);
- for(const href of ['/events','/shop','/gallery','/watch','/news','/about','/partners','/advertise','/my-tickets','/apply','/organizer/login','/contact-us','/editorial-policy','/corrections','/ownership','/settings/notifications','/accessibility','/app'])expect(footer.some(([,target])=>target===href)).toBe(true);
+ expect(footer).toHaveLength(20);
+ for(const href of ['/events','/shop','/gallery','/watch','/news','/about','/partners','/advertise','/my-tickets','/apply','/organizer/login','/contact-us','/editorial-policy','/corrections','/ownership','/settings/notifications','/accessibility','/app','/orders/track','/faq'])expect(footer.some(([,target])=>target===href)).toBe(true);
 });
 
 it('routes the cart symbol to the basket and preserves canonical discovery links',()=>{
@@ -31,13 +59,24 @@ it('routes the cart symbol to the basket and preserves canonical discovery links
  const html=renderToStaticMarkup(createElement(AppShell,null,createElement('h1',null,'Example')));
  expect(html).toContain('class="cart-link" href="/cart"');
  expect(html).not.toContain('aria-label="View your cart"');
+ // Phone order in the DOM too: menu, logo (Home), search, cart; the empty badge is marked for hiding.
+ const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));
+ expect(header.indexOf('class="menu-toggle"')).toBeLessThan(header.indexOf('class="brand"'));
+ expect(header.indexOf('class="mobile-search"')).toBeLessThan(header.indexOf('class="cart-link"'));
+ expect(header).toContain('class="cart-count" data-empty="true"');
  const menu=html.slice(html.indexOf('<div class="menu-groups">'),html.indexOf('<div class="menu-bottom">'));
- expect(menu.match(/<a\s/g)).toHaveLength(10);
+ // Newsroom off (the default here): News, Events + 3 event types, Gallery + Watch, Shop, Book Us.
+ expect(menu.match(/<a\s/g)).toHaveLength(9);
  expect(menu).toContain('href="/gallery"');
- const desktop=html.slice(html.indexOf('<nav class="desktop-nav"'),html.indexOf('</nav>'));
- expect(desktop.match(/<a\s/g)).toHaveLength(6);
+ const desktop=html.slice(html.indexOf('<nav class="desktop-nav"'),html.indexOf('</nav>',html.indexOf('<nav class="desktop-nav"')));
+ expect(desktop.match(/<a\s/g)).toHaveLength(5);
  expect(desktop).toContain('href="/gallery"');
  expect(menu).not.toContain('<h2');
+ // About & help is collapsed, not deleted.
+ const bottom=html.slice(html.indexOf('<div class="menu-bottom">'),html.indexOf('</dialog>'));
+ expect(bottom).toContain('<details class="menu-more">');
+ expect(bottom).not.toContain('<details class="menu-more" open');
+ for(const [,href] of [...SITE_UTILITY_NAVIGATION,...SITE_HELP_NAVIGATION])expect(bottom).toContain('href="'+href+'"');
  expect(html).toContain('class="tickets-link" href="/my-tickets"');
  expect(html).not.toContain('role="search" action="/shop" method="get"');
  expect(html.match(/<header class="site-header"/g)).toHaveLength(1);

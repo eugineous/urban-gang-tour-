@@ -10,6 +10,7 @@ import {discoverMarketSources,fetchKenyaChartBackup,eligibleGlobalNewsLead} from
 import {hasDb} from './db';
 import {pingNewsStories} from './indexnow';
 import {runNewsEngine,type EngineRunResult} from './news-engine/run';
+import {finishEngineRun,startEngineRun} from './news-events';
 import {providerEnabled} from './urban-news-budget';
 import {ENGINE_DRAFT_MODELS,type EngineProvider} from './news-engine/provider-catalog';
 export {getUrbanNewsConfigState,getUrbanNewsConfig,saveUrbanNewsConfig,getUrbanNewsProviderStatus,saveUrbanNewsBudget} from './urban-news-secrets';
@@ -223,6 +224,22 @@ export async function runUrbanNewsAutomation():Promise<NewsJobResult>{
  if(process.env.URBAN_NEWS_ENABLED!=='true')return blocked('news_mode_disabled');
  const lease=await claimUrbanNewsLease();
  if(!lease)return {ok:false,state:'processing',code:'news_job_busy'};
+ // C4 run log: every pass that holds the lease is recorded (state and counts only).
+ const runId=await startEngineRun();
+ const outcome=await leasedAutomationPass(lease);
+ await finishEngineRun(runId,outcome.ok?outcome.state:outcome.code??outcome.state,engineRunCounts(outcome));
+ return outcome;
+}
+
+/** Counts for urban_news_engine_runs: the job totals plus the engine pass's own counters (never text). */
+export function engineRunCounts(outcome:NewsJobResult):Record<string,unknown>{
+ const engine=(outcome as NewsJobResult&{engine?:Partial<EngineRunResult>&{code?:string}}).engine;
+ const counts:Record<string,unknown>={ok:outcome.ok,state:outcome.state,...(outcome.code?{code:outcome.code}:{}),released:outcome.released??0,automaticPublished:outcome.automaticPublished??0,drafted:outcome.drafted??0,added:outcome.added??0};
+ if(engine)for(const [key,value] of Object.entries(engine))counts['engine_'+key]=value;
+ return counts;
+}
+
+async function leasedAutomationPass(lease:string):Promise<NewsJobResult>{
  // Every story this run makes live (scheduled releases, chart briefs, engine
  // stories) is sent to IndexNow once, after the lease is released.
  const liveSlugs:string[]=[];

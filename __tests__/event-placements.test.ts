@@ -1,5 +1,8 @@
-import {describe,it,expect} from 'vitest';
+import {describe,it,expect,vi} from 'vitest';
+import {createElement} from 'react';
+import {renderToStaticMarkup} from 'react-dom/server';
 import {recentEventPlacements} from '@/lib/event-placements';
+import {EventPlacements,PLACEMENT_HIDDEN_PATHS} from '@/ui/components/EventPlacements';
 const now=Date.parse('2026-10-22T12:00:00+03:00');
 const event=(slug:string,extra:Record<string,unknown>={})=>({id:slug,slug,name:slug,kind:'school',status:'published',eventDate:'2026-11-06',image:'/assets/gal/loreto.jpg',...extra});
 describe('public recent-event placements',()=>{
@@ -22,5 +25,21 @@ describe('public recent-event placements',()=>{
  it('uses only safe artwork and the owned logo when an image is absent',()=>{
   const items=recentEventPlacements([event('missing',{image:''}),event('unsafe',{image:'javascript:alert(1)'})],now);
   expect(items.every(e=>e.image==='/assets/ugt-logo.png')).toBe(true);
+ });
+});
+// The full icon barrel is what made rendering this component slow (and time out
+// on a cold cache); the strip's behaviour does not depend on the icon.
+vi.mock('@phosphor-icons/react',()=>({ArrowUpRight:()=>null}));
+describe('EventPlacements on the directory itself',()=>{
+ it('hides the strip only on /events (trailing slash included)',()=>{
+  expect(PLACEMENT_HIDDEN_PATHS.has('/events')).toBe(true);
+  expect(PLACEMENT_HIDDEN_PATHS.has('/events/future-soon')).toBe(false);
+  expect(PLACEMENT_HIDDEN_PATHS.has('/about-us')).toBe(false);
+ });
+ it('does not repeat the "On the calendar" strip on /events, which already lists every event',()=>{
+  const rows=[event('future-soon')];
+  expect(renderToStaticMarkup(createElement(EventPlacements,{events:rows,initialNow:now,path:'/events'}))).toBe('');
+  expect(renderToStaticMarkup(createElement(EventPlacements,{events:rows,initialNow:now,path:'/events/'}))).toBe('');
+  expect(renderToStaticMarkup(createElement(EventPlacements,{events:rows,initialNow:now,path:'/about-us'}))).toContain('href="/events/future-soon"');
  });
 });

@@ -74,7 +74,7 @@ export function ShopLiveProductCard({product, variation, full, printableName = '
   const hasOptions = !!product.variants.length || product.name_on_back_enabled;
   return <article className={styles.productCard} data-shop-product={product.id}>
     <a className={styles.productImage} href={href} aria-label={t('product.view',{name:product.name})}>
-      {product.made_to_order&&product.id.startsWith('cb-')?<GeneratedProductImage id={product.id} colour={variation?.split(' / ')[0]}/>:product.image ? <img src={product.image} alt={product.name} loading="lazy" decoding="async" /> : <span className={styles.imageEmpty}>{t('product.photoSoon')}</span>}
+      {product.made_to_order&&product.id.startsWith('cb-')?<GeneratedProductImage id={product.id} colour={variation?.split(' / ')[0]} fit="cover"/>:product.image ? <img src={product.image} alt={product.name} width={400} height={500} loading="lazy" decoding="async" /> : <span className={styles.imageEmpty}>{t('product.photoSoon')}</span>}
       {soldOut && <span className={styles.imageStatus}>{t('stock.out')}</span>}
     </a>
     <div className={styles.productInfo}>
@@ -100,8 +100,9 @@ export function ShopLiveProductCard({product, variation, full, printableName = '
       {variation && <p className={styles.selectedOption} lang="en-KE">{variation}</p>}
       <p className={styles.stockNote}>{product.made_to_order?t('stock.madeToOrder'):typeof product.stock === 'number' ? product.stock > 0 ? t('stock.available',{count:product.stock}) : t('stock.out') : ''}{full && !soldOut ? t('stock.cartFull') : ''}</p>
       <div className={styles.cardActions}>
+        {/* Image and title already link to the product page; the extra
+            "details" link was a third copy that only made cards taller. */}
         <button type="button" disabled={full} onClick={onAdd}>{soldOut ? t('stock.out') : full ? t('stock.inCart') : t('cart.add')}</button>
-        <a href={href}>{t('product.details')} <span aria-hidden="true"><ArrowUpRight size={14} weight="bold" /></span></a>
       </div>
     </div>
   </article>;
@@ -112,7 +113,7 @@ export function ShopDesignCard({product}: {product: ShopCatalogueProduct}) {
   const href = productHref(product.id);
   return <article className={styles.productCard} data-shop-design={product.id}>
     <a className={styles.productImage} href={href} aria-label={t('design.viewName',{name:product.name})}>
-      <GeneratedProductImage id={product.id} />
+      <GeneratedProductImage id={product.id} fit="cover" />
       <span className={styles.imageStatus}>{t('design.notOnSale')}</span>
     </a>
     <div className={styles.productInfo}>
@@ -164,7 +165,7 @@ export default function ShopCatalogueView(props: ShopCatalogueProps) {
       <div className={styles.collectionHeading}><h2>{t('collection')}</h2><a href="#shop-product-grid" onClick={resetDiscovery}>{t('shop.shopAll')} <span aria-hidden="true"><ArrowDownRight size={16}/></span></a></div>
       <div className={styles.collectionGrid}>
         {collections.map(({name,href,product})=><a key={name} href={href} className={styles.collectionCard} data-shop-collection={name}>
-          <span className={styles.collectionArtwork} aria-hidden="true">{product!.id.startsWith('cb-')?<GeneratedProductImage id={product!.id}/>:product!.image?<img src={product!.image} alt="" loading="lazy" decoding="async"/>:null}</span>
+          <span className={styles.collectionArtwork} aria-hidden="true">{product!.id.startsWith('cb-')?<GeneratedProductImage id={product!.id} fit="cover"/>:product!.image?<img src={product!.image} alt="" width={400} height={500} loading="lazy" decoding="async"/>:null}</span>
           <span className={styles.collectionCopy}><strong lang="en-KE">{name}</strong><span>{t('shop.shopAll')} <ArrowUpRight size={16} aria-hidden="true"/></span></span>
         </a>)}
       </div>

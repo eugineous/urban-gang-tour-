@@ -1,40 +1,54 @@
 import {afterEach,expect,it,vi} from 'vitest';
 // @ts-expect-error The Worker wrapper is an unbundled ES module.
 import {createWorker} from '../worker-runtime.mjs';
-afterEach(()=>vi.restoreAllMocks());
-// urban-news is scheduled only by .github/workflows/urban-news-publisher.yml (Release 5).
-const names=['payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements'];
+afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
+// The Worker is the only clock: urban-news every tick, the five site jobs every 15-minute slot (scheduler.mjs).
+const names=['urban-news','payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements'];
+const quarter={scheduledTime:Date.UTC(2026,11,3,9,15)};
 const worker=createWorker({fetch:async()=>new Response('fixture')});
+const ctx=()=>({waitUntil:vi.fn()});
 it('reports failed scheduled HTTP responses without exposing their bodies or replaying jobs',async()=>{
  const warning=vi.spyOn(console,'warn').mockImplementation(()=>{});
  const fetch=vi.fn(async(_request:Request)=>new Response('private customer/database detail',{status:503}));
- await expect(worker.scheduled({}, {UGT_CRON_SECRET:'fictional-secret',WORKER_SELF_REFERENCE:{fetch}})).rejects.toThrow('scheduled_job_failed');
+ await expect(worker.scheduled(quarter,{UGT_CRON_SECRET:'fictional-secret',WORKER_SELF_REFERENCE:{fetch}},ctx())).rejects.toThrow('scheduled_job_failed');
  expect(fetch).toHaveBeenCalledTimes(names.length);
- for(const [index,name]of names.entries()){
-  const request=fetch.mock.calls[index][0] as Request;
-  expect(new URL(request.url).pathname).toBe('/api/internal/cron/'+name);
+ const paths=fetch.mock.calls.map(call=>new URL((call[0] as Request).url).pathname);
+ expect(paths.sort()).toEqual(names.map(name=>'/api/internal/cron/'+name).sort());
+ for(const [request] of fetch.mock.calls as unknown as [Request][]){
   expect(request.method).toBe('POST');expect(request.headers.get('x-ugt-cron')).toBe('fictional-secret');
-  expect(warning).toHaveBeenCalledWith('[scheduled-job]',name,'http_failure',503);
  }
+ for(const name of names)expect(warning).toHaveBeenCalledWith('[scheduled-job]',name,'http_failure',503,'no_code');
  expect(JSON.stringify(warning.mock.calls)).not.toMatch(/private customer|fictional-secret/);
 });
 it('keeps all other natural dispatches when one transport throws, without raw errors',async()=>{
- const warning=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ const warning=vi.spyOn(console,'warn').mockImplementation(()=>{});vi.spyOn(console,'log').mockImplementation(()=>{});
  const fetch=vi.fn((request:Request)=>{if(request.url.endsWith('/ticket-sweeper'))throw Error('private driver detail');return Promise.resolve(new Response('ok'));});
- await expect(worker.scheduled({}, {UGT_CRON_SECRET:'fictional-secret',WORKER_SELF_REFERENCE:{fetch}})).rejects.toThrow('scheduled_job_failed');
+ await expect(worker.scheduled(quarter,{UGT_CRON_SECRET:'fictional-secret',WORKER_SELF_REFERENCE:{fetch}},ctx())).rejects.toThrow('scheduled_job_failed');
  expect(fetch).toHaveBeenCalledTimes(names.length);
  expect(warning).toHaveBeenCalledTimes(1);expect(warning).toHaveBeenCalledWith('[scheduled-job]','ticket-sweeper','transport_failure');
  expect(JSON.stringify(warning.mock.calls)).not.toContain('private driver');
 });
 it('does not dispatch when scheduled authorization is not configured',async()=>{
- const fetch=vi.fn(),waitUntil=vi.fn();await worker.scheduled({}, {WORKER_SELF_REFERENCE:{fetch}},{waitUntil});
+ const fetch=vi.fn(),waitUntil=vi.fn();await worker.scheduled(quarter,{WORKER_SELF_REFERENCE:{fetch}},{waitUntil});
  expect(fetch).not.toHaveBeenCalled();expect(waitUntil).not.toHaveBeenCalled();
 });
-
-it('bounds concurrent self-requests and waits for downstream work to finish',async()=>{
+it('bounds concurrent self-requests, registers each job with waitUntil and waits for all of them',async()=>{
+ vi.spyOn(console,'log').mockImplementation(()=>{});
  let open=0,peak=0,complete=0;
- const fetch=vi.fn(async()=>{open++;peak=Math.max(peak,open);await new Promise(r=>setTimeout(r,5));open--;complete++;return new Response('ok')});
- await worker.scheduled({}, {UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch}});
- expect(peak).toBe(2);expect(complete).toBe(names.length);
- expect(fetch.mock.calls.map(call=>new URL((call as unknown as [Request])[0].url).pathname)).not.toContain('/api/internal/cron/urban-news');
+ const fetch=vi.fn(async()=>{open++;peak=Math.max(peak,open);await new Promise(r=>setTimeout(r,5));open--;complete++;return new Response('{"ok":true}')});
+ const context=ctx();
+ await worker.scheduled(quarter,{UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch}},context);
+ expect(peak).toBe(2);expect(complete).toBe(names.length);expect(context.waitUntil).toHaveBeenCalledTimes(names.length);
+});
+it('sends urban-news the publisher body on an off-slot tick and skips the 15-minute jobs and KV copy',async()=>{
+ vi.spyOn(console,'log').mockImplementation(()=>{});
+ const fetch=vi.fn(async(_request:Request)=>new Response('{"ok":true,"state":"done"}')),put=vi.fn();
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}')));
+ await worker.scheduled({scheduledTime:Date.UTC(2026,11,3,9,20)},{UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch},URBAN_NEWS_ENABLED:'true',UGT_MEDIA:{put}},ctx());
+ expect(fetch).toHaveBeenCalledTimes(1);
+ const request=fetch.mock.calls[0][0] as Request;
+ expect(new URL(request.url).pathname).toBe('/api/internal/cron/urban-news');
+ expect(request.headers.get('content-type')).toBe('application/json');
+ expect(await request.text()).toBe('{"job":"publisher"}');
+ expect(put).not.toHaveBeenCalled();
 });

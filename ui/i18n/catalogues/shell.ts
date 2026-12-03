@@ -37,6 +37,7 @@ export const shellMessages = defineCatalogue({
     "nav.home": "Home", "nav.bookUs": "Book Us", "nav.partners": "Partners", "nav.search": "Search", "nav.searchShop": "Search merchandise", "nav.more": "More", "nav.cartCount": "Cart ({count})",
     "nav.close": "Close navigation",
     "nav.closeVisible": "Close ×",
+    "nav.eastAfrica": "East Africa", "nav.global": "Global", "nav.trending": "Trending", "nav.ticketed": "Ticketed", "nav.schoolShows": "School shows", "nav.pastEvents": "Past events", "nav.trackOrder": "Track an order", "nav.faq": "FAQ", "nav.galleryVideos": "Gallery & videos", "nav.account": "Your account", "nav.aboutHelp": "About & help", "nav.newsroom": "Newsroom", "nav.ticketsShort": "Tickets", "nav.dockNews": "News", "nav.dockEvents": "Events",
     "contact.talk": "Let’s talk",
     "footer.label": "Urban Gang Tour footer",
     "footer.summary": "Events, hosting and production in Kenya.",
@@ -137,6 +138,7 @@ export const shellMessages = defineCatalogue({
     "nav.home": "Mwanzo", "nav.bookUs": "Tuajiri", "nav.partners": "Washirika", "nav.search": "Tafuta", "nav.searchShop": "Tafuta bidhaa", "nav.more": "Zaidi", "nav.cartCount": "Kikapu ({count})",
     "nav.close": "Funga urambazaji",
     "nav.closeVisible": "Funga ×",
+    "nav.eastAfrica": "Afrika Mashariki", "nav.global": "Kimataifa", "nav.trending": "Zinazovuma", "nav.ticketed": "Zenye tiketi", "nav.schoolShows": "Maonyesho ya shule", "nav.pastEvents": "Matukio yaliyopita", "nav.trackOrder": "Fuatilia agizo", "nav.faq": "Maswali ya kawaida", "nav.galleryVideos": "Picha na video", "nav.account": "Akaunti yako", "nav.aboutHelp": "Kuhusu na msaada", "nav.newsroom": "Chumba cha habari", "nav.ticketsShort": "Tiketi", "nav.dockNews": "Habari", "nav.dockEvents": "Matukio",
     "contact.talk": "Tuzungumze",
     "footer.label": "Kijachini cha Urban Gang Tour",
     "footer.summary": "Matukio, uendeshaji na uzalishaji nchini Kenya.",
@@ -237,6 +239,7 @@ export const shellMessages = defineCatalogue({
     "nav.home": "Accueil", "nav.bookUs": "Réservez-nous", "nav.partners": "Partenaires", "nav.search": "Rechercher", "nav.searchShop": "Rechercher des articles", "nav.more": "Plus", "nav.cartCount": "Panier ({count})",
     "nav.close": "Fermer la navigation",
     "nav.closeVisible": "Fermer ×",
+    "nav.eastAfrica": "Afrique de l’Est", "nav.global": "Monde", "nav.trending": "Tendances", "nav.ticketed": "Avec billets", "nav.schoolShows": "Spectacles scolaires", "nav.pastEvents": "Événements passés", "nav.trackOrder": "Suivre une commande", "nav.faq": "Questions fréquentes", "nav.galleryVideos": "Galerie et vidéos", "nav.account": "Votre compte", "nav.aboutHelp": "À propos et aide", "nav.newsroom": "Rédaction", "nav.ticketsShort": "Billets", "nav.dockNews": "Actus", "nav.dockEvents": "Agenda",
     "contact.talk": "Parlons-en",
     "footer.label": "Pied de page Urban Gang Tour",
     "footer.summary": "Événements, animation et production au Kenya.",
@@ -337,6 +340,7 @@ export const shellMessages = defineCatalogue({
     "nav.home": "首页", "nav.bookUs": "预约我们", "nav.partners": "合作伙伴", "nav.search": "搜索", "nav.searchShop": "搜索商品", "nav.more": "更多", "nav.cartCount": "购物车（{count}）",
     "nav.close": "关闭导航",
     "nav.closeVisible": "关闭 ×",
+    "nav.eastAfrica": "东非", "nav.global": "全球", "nav.trending": "热门", "nav.ticketed": "售票活动", "nav.schoolShows": "校园演出", "nav.pastEvents": "往期活动", "nav.trackOrder": "追踪订单", "nav.faq": "常见问题", "nav.galleryVideos": "图库与视频", "nav.account": "您的账户", "nav.aboutHelp": "关于与帮助", "nav.newsroom": "新闻编辑部", "nav.ticketsShort": "门票", "nav.dockNews": "新闻", "nav.dockEvents": "活动",
     "contact.talk": "聊一聊",
     "footer.label": "Urban Gang Tour 页脚",
     "footer.summary": "肯尼亚的活动、主持与制作服务。",
@@ -437,6 +441,7 @@ export const shellMessages = defineCatalogue({
     "nav.home": "Главная", "nav.bookUs": "Пригласить нас", "nav.partners": "Партнёры", "nav.search": "Поиск", "nav.searchShop": "Поиск товаров", "nav.more": "Ещё", "nav.cartCount": "Корзина ({count})",
     "nav.close": "Закрыть навигацию",
     "nav.closeVisible": "Закрыть ×",
+    "nav.eastAfrica": "Восточная Африка", "nav.global": "Мир", "nav.trending": "В тренде", "nav.ticketed": "С билетами", "nav.schoolShows": "Школьные шоу", "nav.pastEvents": "Прошедшие события", "nav.trackOrder": "Отследить заказ", "nav.faq": "Вопросы и ответы", "nav.galleryVideos": "Галерея и видео", "nav.account": "Ваш аккаунт", "nav.aboutHelp": "О нас и помощь", "nav.newsroom": "Редакция", "nav.ticketsShort": "Билеты", "nav.dockNews": "Новости", "nav.dockEvents": "События",
     "contact.talk": "Давайте поговорим",
     "footer.label": "Нижняя часть сайта Urban Gang Tour",
     "footer.summary": "Мероприятия, ведение и продакшн в Кении.",
@@ -537,6 +542,7 @@ export const shellMessages = defineCatalogue({
     "nav.home": "Inicio", "nav.bookUs": "Contrátanos", "nav.partners": "Socios", "nav.search": "Buscar", "nav.searchShop": "Buscar productos", "nav.more": "Más", "nav.cartCount": "Carrito ({count})",
     "nav.close": "Cerrar navegación",
     "nav.closeVisible": "Cerrar ×",
+    "nav.eastAfrica": "África Oriental", "nav.global": "Mundo", "nav.trending": "Tendencias", "nav.ticketed": "Con entradas", "nav.schoolShows": "Shows escolares", "nav.pastEvents": "Eventos pasados", "nav.trackOrder": "Seguir un pedido", "nav.faq": "Preguntas frecuentes", "nav.galleryVideos": "Galería y vídeos", "nav.account": "Tu cuenta", "nav.aboutHelp": "Acerca de y ayuda", "nav.newsroom": "Redacción", "nav.ticketsShort": "Entradas", "nav.dockNews": "Noticias", "nav.dockEvents": "Eventos",
     "contact.talk": "Hablemos",
     "footer.label": "Pie de página de Urban Gang Tour",
     "footer.summary": "Eventos, presentación y producción en Kenia.",
@@ -609,10 +615,17 @@ const destinationKeys = {
 '/':'nav.home','/apply':'nav.bookUs','/partners':'nav.partners',
 '/app':'nav.app',
 '/vendors':'nav.vendors',
+'/news/east-africa':'nav.eastAfrica','/news/global':'nav.global','/news#trending':'nav.trending',
+'/events?kind=ticketed':'nav.ticketed','/events?kind=school':'nav.schoolShows','/events?period=past':'nav.pastEvents',
+'/orders/track':'nav.trackOrder','/faq':'nav.faq',
 '/my-tickets':'nav.tickets',
 '/events':'nav.events','/portfolio':'nav.work','/gallery':'nav.gallery','/clients':'nav.clients','/shop':'nav.shop','/about':'nav.about','/book':'nav.book','/account':'nav.tickets','/news':'nav.news','/organizer/login':'nav.sellTickets','/contact-us':'nav.contact','/accessibility':'nav.accessibility','/editorial-policy':'nav.editorialPolicy','/corrections':'nav.corrections','/ownership':'nav.ownership','/advertise':'nav.advertise','/settings/notifications':'nav.notifications','/privacy-policy':'policy.privacy','/cookie-policy':'policy.cookies','/terms':'policy.terms','/refund-policy':'policy.refunds',
 } as const satisfies Record<string,ShellMessageKey>;
-const groupKeys = {Explore:'nav.explore',Help:'nav.help',More:'nav.more'} as const satisfies Record<string,ShellMessageKey>;
+const groupKeys = {
+Explore:'nav.explore',Help:'nav.help',More:'nav.more',Newsroom:'nav.newsroom',
+News:'nav.news',Events:'nav.events','Gallery & videos':'nav.galleryVideos',Shop:'nav.shop','Book Us':'nav.bookUs',
+Account:'nav.account','About & help':'nav.aboutHelp',
+} as const satisfies Record<string,ShellMessageKey>;
 
 /** Only owned, exact destinations and group identifiers can select messages. */
 export function navigationMessageKey(href:string):ShellMessageKey|undefined {

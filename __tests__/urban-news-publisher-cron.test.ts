@@ -109,10 +109,10 @@ describe('scheduled workflows',()=>{
   return out;
  };
  const crons=(text:string)=>[...text.matchAll(/-\s*cron:\s*'([^']+)'/g)].map(match=>match[1]);
- it('runs the publisher every 10 minutes with the required guard rails',()=>{
+ it('keeps the publisher as a manual fallback with the required guard rails (the Worker is the clock)',()=>{
   const text=read('urban-news-publisher.yml');
-  expect(crons(text)).toEqual(['4-59/10 * * * *']);
-  expect([...minutes('4-59/10 * * * *')]).toEqual([4,14,24,34,44,54]);
+  expect(crons(text)).toEqual([]);
+  expect(text).not.toMatch(/^\s*schedule:/m);
   expect(text).toMatch(/workflow_dispatch:/);
   expect(text).toMatch(/concurrency:\s*\n\s*group:\s*urban-news-publisher\s*\n\s*cancel-in-progress:\s*false/);
   expect(text).toMatch(/timeout-minutes:\s*8\b/);
@@ -124,11 +124,17 @@ describe('scheduled workflows',()=>{
   // The raw body is never echoed; only selected fields go through jq.
   expect(text).not.toMatch(/cat\s+"\$out"/);
  });
- it('is offset from the newsroom source refresh and never double-schedules urban-news',()=>{
-  const publisher=minutes('4-59/10 * * * *');
-  for(const expr of crons(read('news-source-refresh.yml')))for(const m of minutes(expr))expect(publisher.has(m),`minute ${m}`).toBe(false);
-  for(const expr of crons(read('site-cron.yml')))for(const m of minutes(expr))expect(publisher.has(m),`minute ${m}`).toBe(false);
+ it('leaves only the throttled source-refresh fallback on a GitHub schedule and never double-schedules urban-news',()=>{
   const site=read('site-cron.yml');
+  expect(crons(site)).toEqual([]);
+  expect(site).not.toMatch(/^\s*schedule:/m);
+  expect(site).toMatch(/workflow_dispatch:/);
+  const refresh=read('news-source-refresh.yml');
+  expect(crons(refresh)).toEqual(['2-57/5 * * * *','13,43 * * * *']);
+  expect(refresh).toMatch(/workflow_dispatch:/);
+  expect(refresh).toMatch(/concurrency:\s*\n\s*group:\s*public-news-snapshot\s*\n\s*cancel-in-progress:\s*false/);
+  expect(refresh).toContain('The Worker dispatches this when GH_DISPATCH_TOKEN is set');
+  expect(minutes('13,43 * * * *')).toEqual(new Set([13,43]));
   const jobs=site.match(/for job in ([^;]+);/)![1].split(/\s+/);
   expect(jobs).not.toContain('urban-news');
   expect(jobs).toEqual(['payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements']);

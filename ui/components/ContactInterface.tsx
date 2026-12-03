@@ -3,8 +3,10 @@ import {shellMessages,navigationMessageKey,navigationGroupKey,type ShellMessageK
 import {privacyMessages} from '@/ui/i18n/catalogues/privacy';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 import chrome from './ContactChrome.module.css';
-import {FOOTER_NAVIGATION} from '@/lib/site-navigation';
-import {InlineArrow} from './InlineArrow';import Link from './DocumentLink';import {useEffect,useRef,useState,type FormEvent} from 'react';import {MediaImage} from './MediaLibrary';
+import {FOOTER_NAVIGATION,FOOTER_POLICIES} from '@/lib/site-navigation';
+import {discoveryMessages} from '@/ui/i18n/catalogues/urban-discovery';
+import {CaretDown} from '@phosphor-icons/react';
+import {InlineArrow} from './InlineArrow';import Link from './DocumentLink';import {useEffect,useId,useRef,useState,type FormEvent} from 'react';import {MediaImage} from './MediaLibrary';
 import {fetchWithTimeout} from '@/lib/client/fetch-with-timeout';
 import LanguageChooser from '@/app/_components/LanguageChooser';
 const phone='254799886247';const email='admin@urbangangtour.co.ke';
@@ -49,17 +51,46 @@ export function ContactForm({id='contact'}:{id?:string}){
 }
 export function FloatingTalk(){const t=useMessages(shellMessages);const [footerVisible,setFooterVisible]=useState(false);useEffect(()=>{const footer=document.querySelector('[data-site-footer]');if(!footer||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(([entry])=>setFooterVisible(entry.isIntersecting));observer.observe(footer);return()=>observer.disconnect()},[]);return <Link className={chrome.floatingTalk} hidden={footerVisible} data-contact-launcher href="/contact-us"><MediaImage id="M231" alt=""/><span>{t('contact.talk')}</span><InlineArrow/></Link>}
 export function ContactPage(){const t=useMessages(shellMessages);return <><section className="page-intro wrap"><div><p className="eyebrow">{t('contact.pageLabel')}</p><h1>{t('contact.pageTitle')}</h1></div><p>{t('contact.pageDescription')}</p></section><section className="contact-page-grid wrap"><article className="contact-person"><MediaImage id="M231" alt={t('contact.personAlt')} priority/><div><p className="eyebrow">{t('contact.services')}</p><h2>Eugine Micah</h2><p>{t('contact.personRole')}</p><div className={chrome.personLinks}><a href={'tel:+'+phone}>+254 799 886247</a><a href={'mailto:'+email}>{email}</a><a className="button" href={'https://wa.me/'+phone} target="_blank" rel="noopener noreferrer">{t('contact.whatsappChat')} <InlineArrow/></a></div></div></article><div className="contact-page-form"><ContactForm id="page-contact"/></div></section><section className="wrap contact-next"><div><h2>{t('contact.beforeConfirm')}</h2><p>{t('contact.agreement')}</p><Link href="/international">{t('contact.international')} <InlineArrow/></Link></div></section></>}
+/**
+ * Footer groups become open columns once the footer's own content box reaches
+ * this width. ContactChrome.module.css uses the same number in its
+ * `@container site-footer (min-width:700px)` query, and both measure the same
+ * box, so the layout and the accordion state switch at exactly one point.
+ */
+export const FOOTER_COLUMNS_MIN_WIDTH=700;
 export function ContactFooter({onCookies,focusView,onFocus,form=true,path='/'}:{onCookies:()=>void;focusView:boolean;onFocus:()=>void;form?:boolean;path?:string}){
- const t=useMessages(shellMessages),p=useMessages(privacyMessages);
- const navLabel=(label:string,href:string)=>{const key=navigationMessageKey(href);return key?t(key):label};
+ const t=useMessages(shellMessages),p=useMessages(privacyMessages),discovery=useMessages(discoveryMessages);
+ const navLabel=(label:string,href:string)=>{if(href==='/watch')return discovery('watch');const key=navigationMessageKey(href);return key?t(key):label};
  const groupLabel=(group:string)=>{const key=navigationGroupKey(group);return key?t(key):group};
- return <footer className={chrome.footer} data-site-footer aria-label={t('footer.label')}><div className={chrome.inner}>
+ const footer=useRef<HTMLElement>(null),groupId=useId();
+ // Server HTML (and the first client render) is the phone accordion; the
+ // container query already shows every group as a column on wide screens
+ // before scripts load, so nothing jumps. Once measured, wide footers render
+ // plain headings instead of disclosure buttons.
+ const [columns,setColumns]=useState(false),[openGroups,setOpenGroups]=useState<ReadonlySet<string>>(()=>new Set());
+ useEffect(()=>{
+  const node=footer.current;if(!node)return;
+  const measure=(width:number)=>setColumns(width>=FOOTER_COLUMNS_MIN_WIDTH);
+  if(typeof ResizeObserver==='undefined'){const sync=()=>measure(node.clientWidth);sync();addEventListener('resize',sync);return()=>removeEventListener('resize',sync)}
+  const observer=new ResizeObserver(([entry])=>measure(entry.contentRect.width));
+  observer.observe(node);return()=>observer.disconnect();
+ },[]);
+ const toggleGroup=(title:string)=>setOpenGroups(current=>{const next=new Set(current);if(!next.delete(title))next.add(title);return next});
+ return <footer ref={footer} className={chrome.footer} data-site-footer aria-label={t('footer.label')}><div className={chrome.inner}>
   {form&&<section className={chrome.invitation} aria-label={t('contact.label')}><div><p>{t('contact.services')}</p><h2>{t('contact.talk')}</h2></div><Link className={chrome.contactButton} href="/contact-us">{t('contact.talk')} <InlineArrow/></Link></section>}
   <div className={chrome.columns}>
    <div className={chrome.brand}><Link href="/" aria-label={t('brand.home')}><img src="/assets/ugt-logo.png" alt="Urban Gang Tour" width="72" height="54"/></Link><p>{t('footer.summary')}</p><nav className={chrome.contactLinks} aria-label={t('contact.label')}><a href={'mailto:'+email}>{t('contact.email')}</a><a href={'https://wa.me/'+phone} target="_blank" rel="noopener noreferrer">WhatsApp</a></nav><div className={chrome.socials} aria-label={t('footer.follow')}>{[['Instagram','https://www.instagram.com/urban_newsgang'],['YouTube','https://www.youtube.com/@urban_newsgang'],['TikTok','https://www.tiktok.com/@urban_newsgang'],['Facebook','https://www.facebook.com/profile.php?id=61572771956199'],['X','https://x.com/urban_newsgang']].map(([label,url])=><a key={label} href={url} target="_blank" rel="noopener noreferrer" aria-label={label}><img src={`/design-assets/social/${label.toLowerCase()}.svg`} width="22" height="22" alt=""/><span>{label}</span></a>)}</div></div>
-   {FOOTER_NAVIGATION.map(group=><nav className={chrome.linkGroup} key={group.title} aria-label={groupLabel(group.title)}><h2>{groupLabel(group.title)}</h2>{group.items.map(([label,href])=><Link key={href} href={href}>{navLabel(label,href)}</Link>)}</nav>)}
+   <div className={chrome.groups} data-columns={columns||undefined}>{FOOTER_NAVIGATION.map((group,index)=>{
+    const label=groupLabel(group.title),panel=`${groupId}-footer-group-${index}`,expanded=columns||openGroups.has(group.title);
+    // Every link stays in the server HTML whether collapsed or not; the <h2> is
+    // always a real heading, with the disclosure button inside it on phones.
+    return <div className={chrome.linkGroup} key={group.title} data-footer-group data-open={expanded||undefined}>
+     <h2>{columns?label:<button type="button" aria-expanded={expanded} aria-controls={panel} onClick={()=>toggleGroup(group.title)}><span>{label}</span><CaretDown className={chrome.caret} size={18} aria-hidden="true"/></button>}</h2>
+     <nav id={panel} aria-label={label} hidden={!expanded}>{group.items.map(([itemLabel,href])=><Link key={href} href={href}>{navLabel(itemLabel,href)}</Link>)}</nav>
+    </div>;
+   })}</div>
   </div>
   <div className={chrome.language}><LanguageChooser path={path}/></div>
-  <div className={chrome.bottom}><p>© {new Date().getFullYear()} Urban Gang Tour</p><nav className={chrome.legal} aria-label={t('footer.policies')}>{[['Privacy','/privacy-policy'],['Cookies','/cookie-policy'],['Terms','/terms'],['Refunds','/refund-policy']].map(([label,href])=><Link key={href} href={href}>{navLabel(label,href)}</Link>)}</nav><div className={chrome.preferences}><button type="button" onClick={onCookies}>{p('consent.settings')}</button><button type="button" aria-pressed={focusView} onClick={onFocus}>{p('focus.prefix')}{p(focusView?'focus.on':'focus.off')}</button></div></div>
+  <div className={chrome.bottom}><p>© {new Date().getFullYear()} Urban Gang Tour</p><nav className={chrome.legal} aria-label={t('footer.policies')}>{FOOTER_POLICIES.map(([label,href])=><Link key={href} href={href}>{navLabel(label,href)}</Link>)}</nav><div className={chrome.preferences}><button type="button" onClick={onCookies}>{p('consent.settings')}</button><button type="button" aria-pressed={focusView} onClick={onFocus}>{p('focus.prefix')}{p(focusView?'focus.on':'focus.off')}</button></div></div>
  </div></footer>
 }

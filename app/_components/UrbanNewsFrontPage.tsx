@@ -3,6 +3,7 @@ import {NEWS_EDITIONS,newsEdition} from '@/lib/shared/news-preferences';
 import {NEWS_CATEGORIES} from '@/lib/shared/urban-news';
 import {newsArchiveHref,queryEdition,type NewsArchiveQuery} from '@/lib/shared/news-archive';
 import {selectNewsFront} from '@/lib/shared/news-ranking';
+import {newestPublishedFirst} from '@/lib/shared/newsroom-chronology';
 import {cleanNewsText} from '@/lib/shared/urban-news-editing';
 import * as Icons from '@phosphor-icons/react/dist/ssr';
 import type {AdFill} from '@/lib/shared/ad-placement';
@@ -29,6 +30,18 @@ export function EditionSwitcher({query}:{query:NewsArchiveQuery}){
       <span><span className={styles.srOnly}>Switch edition to </span>{edition.name}</span>
     </a></li>)}
   </ul></nav>;
+}
+
+/**
+ * What an edition front shows above the fold: Top Stories (page 1 of an
+ * unfiltered edition), the rest as Latest, and the headline strip (the newest
+ * five of Latest, never a repeat of Top). `shown` is every href already on
+ * screen, which Trending must not repeat.
+ */
+export function editionFrontLayout<T extends NewsDeskStory>(stories:readonly T[],query:NewsArchiveQuery,now:number){
+  const {top,latest}=selectNewsFront(stories,!query.q&&query.category==='all'&&query.page===1,now);
+  const strip=newestPublishedFirst(latest.length?latest:stories).slice(0,5);
+  return {top,latest,strip,shown:new Set([...top,...strip].map(story=>story.href))};
 }
 
 const X_SEARCH={ke:'Kenya entertainment music',ea:'East Africa entertainment music',global:'entertainment news'} as const;
@@ -64,7 +77,9 @@ function BentoTile({story,lead=false}:{story:NewsDeskStory;lead?:boolean}){
 export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLinks,sponsor}:{stories:NewsDeskStory[];trending:NewsDeskStory[];query:NewsArchiveQuery;now:number;pages:number;xLinks:{url:string;user:string;date:string}[];sponsor?:AdFill|null}){
   const editionId=queryEdition(query),edition=newsEdition(editionId),marketName=edition.name;
   const editionQuery={...query,edition:editionId,country:undefined};
-  const {top,latest}=selectNewsFront(stories,!query.q&&query.category==='all'&&query.page===1);
+  const {top,latest,strip,shown}=editionFrontLayout(stories,query,now);
+  // Trending never repeats Top Stories or the headline strip.
+  const trendingShown=trending.filter(story=>!shown.has(story.href)).slice(0,5);
   const [lead,...supporting]=top;
   const latestTitle=query.q?'Search results':query.category==='all'?'Latest News':categoryName(query.category);
   const searchTerms=X_SEARCH[editionId];
@@ -84,11 +99,11 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
       </div>
     </header>
     <EditionSwitcher query={editionQuery}/>
-    <NewsHeadlines posts={top.length?top:stories} now={now} alerts/>
+    <NewsHeadlines posts={strip} now={now} alerts/>
     {storyCategoryLinks(editionQuery)}
     {lead&&<section className={styles.topStories} aria-labelledby="top-stories-heading">
       <header className={styles.sectionBar}><h2 id="top-stories-heading">Top Stories</h2>
-        <div className={styles.topLinks}>{latest.length>0&&<a href="#latest-news">Latest News</a>}{trending.length>0&&<a href="#trending">Trending <Icons.ArrowDown size={14} aria-hidden="true"/></a>}</div>
+        <div className={styles.topLinks}>{latest.length>0&&<a href="#latest-news">Latest News</a>}{trendingShown.length>0&&<a href="#trending">Trending <Icons.ArrowDown size={14} aria-hidden="true"/></a>}</div>
       </header>
       <div className={styles.bento} data-count={top.length}>
         <BentoTile story={lead} lead/>
@@ -107,8 +122,8 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
       <aside className={styles.rail} aria-label="News side panels">
         <section id="trending" className={styles.latest} aria-labelledby="trending-heading" data-reveal-item>
           <h2 id="trending-heading"><Icons.TrendUp size={21} aria-hidden="true"/> Trending</h2>
-          {trending.length?<ol>{trending.map(story=><li key={story.href}><Link href={story.href}>{cleanNewsText(story.headline)}</Link><StoryCredit story={story}/></li>)}</ol>:<p>No recent stories meet the trending threshold in this edition.</p>}
-          <details className={styles.method}><summary>How stories are ranked</summary><p>Stories reported within the past week qualify. Recent reports and those backed by independent sources rank higher.</p></details>
+          {trendingShown.length?<ol>{trendingShown.map(story=><li key={story.href}><Link href={story.href}>{cleanNewsText(story.headline)}</Link><StoryCredit story={story}/></li>)}</ol>:<p>No recent stories meet the trending threshold in this edition.</p>}
+          <details className={styles.method}><summary>How stories are ranked</summary><p>Stories reported within the past week qualify, except those already shown above. Where enough people have read a story in the past 24 hours, recent reading counts for most of its place, weighted toward the last few hours; otherwise, and for the rest of its place, recent reports and those backed by independent sources rank higher. Reads are anonymous hourly totals per story: no cookie, IP address or account is recorded.</p></details>
         </section>
         <section className={styles.advertise} aria-labelledby="advertise-heading" data-reveal-item>
           <h2 id="advertise-heading"><Icons.Megaphone size={21} aria-hidden="true"/> Advertise with Urban News</h2>

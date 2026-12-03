@@ -13,4 +13,49 @@
  .categoryBar button{min-height:44px}.categoryBar>div{touch-action:auto;overscroll-behavior-x:contain}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 14px}.card h2{font-size:18px;overflow-wrap:normal;word-break:normal}.cardMeta{flex-direction:column;font-size:12px;gap:5px}.cardMeta strong{white-space:nowrap}.card>p{display:none}.cardBottom{font-size:12px}.cardBottom>a{min-height:44px;display:inline-flex;align-items:center;gap:6px}
  .views button,.sizes button,.swatches button{min-height:44px;font-size:13px}.imageNote{font-size:12px}.info h1{font-size:36px!important}.purchaseNote{font-size:13px}.zoomTrigger>span{min-height:40px;display:inline-flex;align-items:center}.models h2{font-size:48px}.original h2{font-size:32px}
 }
-@media(max-width:320px), (max-device-width:320px) and (pointer:coarse){.grid{grid-template-columns:1fr}}
+/* Cocoon cards (same language as the shop catalogue and event posters): a
+   rounded white surface around a fixed 4:5, cover-fit image frame; titles clamp
+   to two lines and the price line never wraps out of the card. Two columns on
+   every phone, including 320px. */
+.page{overflow-x:clip}
+.grid{align-items:stretch}
+.card{display:flex;flex-direction:column;min-width:0;padding:6px 6px 12px;background:var(--surface,#fff);border:1px solid var(--line,rgba(10,10,10,.1));border-radius:var(--radius-card,20px);box-shadow:0 1px 1px #00000005;transition:border-color var(--dur-fast,150ms) ease}
+.card:hover{border-color:rgba(10,10,10,.18)}
+.card:focus-within{border-color:var(--primary,#c60073)}
+.cardImage{aspect-ratio:4/5;border-radius:14px;background:#E5E5E5;isolation:isolate}
+.cardImage>img,.cardImage>svg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:none;transition:transform var(--dur-slow,500ms) var(--ease,ease)}
+.cardImage:hover img{transform:none}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.card:hover .cardImage>img,.card:hover .cardImage>svg{transform:scale(1.04)}}
+.cardMeta,.card h2,.card>p,.cardBottom{padding-inline:6px}
+.cardMeta{margin-top:12px;min-width:0}
+.cardMeta>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card h2{margin:6px 0 4px;font-family:var(--font-display);font-weight:700;font-size:18px;line-height:1.25;letter-spacing:-.01em;min-height:2.5em;overflow-wrap:break-word;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.card>p{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.cardBottom{margin-top:auto;padding-top:8px}
+.detailImage{aspect-ratio:4/5;border-radius:var(--radius-card,20px);background:#E5E5E5}
+.zoomTrigger>span{border-radius:var(--radius-pill,999px)}
+.primary{border-radius:var(--radius-pill,999px);background:var(--ink,#0a0a0a)}
+.primary:hover{background:var(--primary,#c60073)}
+.views button,.sizes button,.swatches button{border-radius:var(--radius-pill,999px)}
+.info h1{font-family:var(--font-display);font-weight:700;letter-spacing:-.03em;overflow-wrap:break-word;text-wrap:balance}
+@media(max-width:700px), (max-device-width:600px) and (pointer:coarse){
+ .grid{gap:12px}
+ .card h2{font-size:16px}
+ .cardMeta{font-size:12px;margin-top:10px}
+ .cardMeta strong{white-space:normal;overflow-wrap:anywhere}
+ .cardBottom{font-size:12px}
+ /* Phones keep the description hidden (as in the earlier phone rule) so cards stay short. */
+ .card>p{display:none}
+ /* Height cap through the width so the frame stays 4:5 (no extra crop). */
+ .gallery .detailImage{width:min(100%,calc(min(56svh,570px)*.8));max-height:none;margin-inline:auto}
+ .info h1{font-size:clamp(26px,7.6vw,34px)!important;margin:10px 0 14px}
+ .heroArt{border-radius:var(--radius-card,20px)}
+}
+@media(max-width:360px), (max-device-width:360px) and (pointer:coarse){
+ .grid{gap:8px}
+ .card{padding:4px 4px 10px;border-radius:16px}
+ .cardImage{border-radius:12px}
+ .cardMeta,.card h2,.cardBottom{padding-inline:4px}
+ .card h2{font-size:14px}
+}
+@media(prefers-reduced-motion:reduce){.card,.cardImage>img,.cardImage>svg{transition:none}.card:hover .cardImage>img,.card:hover .cardImage>svg{transform:none}}

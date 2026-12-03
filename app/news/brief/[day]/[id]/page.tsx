@@ -2,12 +2,12 @@ import ReadNextStories from '@/app/_components/ReadNextStories';
 import reading from '@/app/_components/StoryReading.module.css';
 import type {Metadata} from 'next';
 import Link from 'next/link';
-import {notFound} from 'next/navigation';
+import {notFound,permanentRedirect} from 'next/navigation';
 import {ShareBar} from '@/app/_components/ShareBar';
 import ArticleText,{ArticleInline} from '@/app/_components/ArticleText';
 import {JsonLd} from '@/app/_components/JsonLd';
 import {SITE} from '@/lib/site';
-import {briefCountry,briefModifiedAt,briefPhoto,getPublisherBrief,isFullNewsReport,publisherBriefHref} from '@/lib/server/urban-news-briefs';
+import {briefCountry,briefModifiedAt,briefPhoto,getPublisherBrief,getPublisherBriefRedirect,isFullNewsReport,publisherBriefHref} from '@/lib/server/urban-news-briefs';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {newsArchiveHref} from '@/lib/shared/news-archive';
 import {editionFor} from '@/lib/shared/news-preferences';
@@ -21,11 +21,17 @@ import StoryCard from '@/app/news/[slug]/StoryCard';
 type Props={params:Promise<{day:string;id:string}>};
 /** A brief route's card: the chart card for a chart story, else the daily brief card. */
 const briefCardKind=(brief:{id:string},headline:string)=>newsCardKind({slug:brief.id,headline,brief:true});
+/** A merged or collapsed brief answers with a permanent redirect to the story that now tells it; its record is kept. */
+async function redirectMerged(day:string,id:string){
+ const target=urbanNewsEnabled()?await getPublisherBriefRedirect(day,id):undefined;
+ if(target)permanentRedirect(target);
+}
 const timestamp=new Intl.DateTimeFormat('en-KE',{dateStyle:'long',timeStyle:'short',timeZone:'Africa/Nairobi'});
 const sourceDay=new Intl.DateTimeFormat('en-KE',{dateStyle:'long',timeZone:'Africa/Nairobi'});
 
 export async function generateMetadata({params}:Props):Promise<Metadata>{
  const {day,id}=await params;
+ await redirectMerged(day,id);
  const brief=urbanNewsEnabled()?await getPublisherBrief(day,id):null;
  if(!brief)return {title:'Story unavailable | Urban News',robots:{index:false,follow:true}};
  const path=publisherBriefHref(brief);
@@ -44,6 +50,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
 
 export default async function PublisherBriefPage({params}:Props){
  const {day,id}=await params;
+ await redirectMerged(day,id);
  const brief=urbanNewsEnabled()?await getPublisherBrief(day,id):null;
  if(!brief)notFound();
  const country=briefCountry(brief),photo=briefPhoto(brief);

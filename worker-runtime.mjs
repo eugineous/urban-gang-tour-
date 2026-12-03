@@ -4,8 +4,9 @@ import { legacyCountryEdition, newsArchive, newsArchiveQuery } from './lib/share
 import { newsEdition, parseNewsEdition } from './lib/shared/news-preferences.ts';
 
 import {storePublicNewsSnapshot} from './news-snapshot.mjs';
+import {runScheduledTick} from './scheduler.mjs';
 
-const release = 'urban-live-news-v14';
+const release = 'urban-live-news-v15';
 const welcomeLanguages = ['en','sw','fr','zh-Hans','ru','es'];
 const storyNotFound='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Story not available — Urban News</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}h1{line-height:1.2}a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:24px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This story isn’t available.</h1><p>It may be unpublished, moved or removed.</p><nav aria-label="Next steps"><a href="/news">Read Urban News</a><a href="/">Home</a></nav></main></body></html>';
 const languageNotFound = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Language not available — Urban Gang Tour</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}img{object-fit:contain}h1{line-height:1.2}nav{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:inherit;display:inline-flex;align-items:center;min-height:44px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This language page isn’t available.</h1><p>Choose an available welcome page. Booking, checkout and legal pages are currently in English.</p><nav aria-label="Available languages"><a href="/welcome/en" lang="en">English</a><a href="/welcome/sw" lang="sw">Kiswahili</a><a href="/welcome/fr" lang="fr">Français</a><a href="/welcome/zh-Hans" lang="zh-Hans">简体中文</a><a href="/welcome/ru" lang="ru">Русский</a><a href="/welcome/es" lang="es">Español</a></nav><p><a href="/contact-us">Contact the team</a></p></main></body></html>`;
@@ -121,7 +122,8 @@ export function createWorker(app) {
       // starting a leaf response. No private preview/auth bypass is introduced.
       const story=/^\/news\/([^/]+)\/?$/.exec(url.pathname);
       // In news mode /news/east-africa and /news/global are edition fronts, not stories.
-      if(story&&!(newsMode&&archivePath)&&['GET','HEAD'].includes(request.method)){
+      // /news/latest is the Latest feed page (its own folder), never a story slug.
+      if(story&&story[1]!=='latest'&&!(newsMode&&archivePath)&&['GET','HEAD'].includes(request.method)){
         let available=false,unavailable=false,slug=null;
         // Malformed percent-encoding is a bad link (404), not a feed outage.
         try{slug=decodeURIComponent(story[1])}catch{slug=null}
@@ -193,34 +195,15 @@ export function createWorker(app) {
       }
       return result;
     },
-    async scheduled(_controller,env) {
-      // Preserve the existing authenticated self-service cron jobs and bindings.
+    async scheduled(controller,env,ctx) {
+      // The Cloudflare cron is the site's only clock. scheduler.mjs decides
+      // from controller.scheduledTime: urban-news every tick, the five site
+      // jobs and this KV copy every 15-minute slot, and the GitHub source
+      // refresh every 30-minute slot when GH_DISPATCH_TOKEN is set.
       const mirror=()=>env.URBAN_NEWS_ENABLED==='true'&&env.UGT_MEDIA
         ? storePublicNewsSnapshot(env.UGT_MEDIA).catch(error=>console.warn('[scheduled-job] public-news-snapshot unavailable',error instanceof Error?error.message:String(error)))
         : Promise.resolve();
-      if (!env.UGT_CRON_SECRET || !env.WORKER_SELF_REFERENCE) return mirror();
-      // urban-news is scheduled only by .github/workflows/urban-news-publisher.yml (one scheduler, one place to read its counts).
-      const jobs=['payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements'];
-      let failed=false;
-      async function dispatch(job){
-        try {
-          const response=await env.WORKER_SELF_REFERENCE.fetch(new Request('https://urbangangtour.co.ke/api/internal/cron/'+job,{
-            method:'POST',headers:{'x-ugt-cron':env.UGT_CRON_SECRET},
-          }));
-          // Drain the small job result before reusing this connection slot.
-          await response.arrayBuffer();
-          if(!response.ok){failed=true;console.warn('[scheduled-job]',job,'http_failure',response.status);}
-        }catch{
-          failed=true;console.warn('[scheduled-job]',job,'transport_failure');
-        }
-      }
-      // Each self-binding also needs downstream connections. Keep room for those
-      // requests and finish every job before notifying the scheduler of a failure.
-      for(let i=0;i<jobs.length;i+=2){
-        await Promise.all(jobs.slice(i,i+2).map(dispatch));
-      }
-      await mirror();
-      if(failed)throw new Error('scheduled_job_failed');
+      return runScheduledTick(controller,env,ctx,{mirror});
     },
   };
 }

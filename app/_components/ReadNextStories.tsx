@@ -19,7 +19,7 @@ export default async function ReadNextStories({current}:{current:Current}) {
       const headline=cleanNewsText(story.headline),summary=cleanNewsText(story.summary);
       return <article key={story.href} className={styles.card}>
         <a href={story.href}>
-          <img src={story.image} srcSet={story.imageSrcSet} sizes="(max-width: 600px) 96px, 156px" alt="" loading="lazy" decoding="async" width="156" height="110"/>
+          <img src={story.image} srcSet={story.imageSrcSet} sizes="(max-width: 600px) 96px, 156px" alt={story.imageAlt?cleanNewsText(story.imageAlt):''} loading="lazy" decoding="async" width="156" height="110"/>
           <div><span className={styles.topic}>{cleanNewsText(story.section)}</span><h3>{headline}</h3></div>
         </a>
         {summary && summary !== headline && <p>{summary}</p>}

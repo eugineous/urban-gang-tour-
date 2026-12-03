@@ -1,4 +1,4 @@
-import type {NewsEvidence,UrbanNewsDraft} from '@/lib/shared/urban-news';
+import type {NewsEvidence,NewsStoryType,UrbanNewsDraft} from '@/lib/shared/urban-news';
 import type {EngineHeadline} from '@/lib/server/urban-news-market-sources';
 import {canonicalNewsUrl} from '@/lib/server/urban-news-policy';
 import {sharedEntities,type NewsCluster} from './cluster';
@@ -101,20 +101,35 @@ export function clusterEvidence(cluster:NewsCluster):NewsEvidence[]{
  }));
 }
 
+/** The lede leads with the event, then the attribution ("X has ..., according to N outlets"), never with the coverage itself. */
 function lede(kind:EventKind,subject:string,outlets:number,when:string){
  const n=count(outlets);
  switch(kind){
   case 'death':return `${subject} has died, according to ${n} news outlets that reported the death ${when}.`;
-  case 'win':return `${subject} has been reported as a winner, with ${n} outlets covering the result ${when}.`;
-  case 'nomination':return `${subject} has been reported as a nominee, with ${n} outlets covering the nomination ${when}.`;
-  case 'release':return `${subject} has new work out, according to ${n} outlets that covered the release ${when}.`;
-  case 'cancel':return `A planned event involving ${subject} has been reported as called off or delayed by ${n} outlets ${when}.`;
-  case 'announce':return `An announcement involving ${subject} was picked up by ${n} outlets ${when}.`;
-  case 'live':return `${subject} is the subject of live-performance news reported by ${n} outlets ${when}.`;
-  case 'screen':return `${subject} is at the centre of new film and TV news reported by ${n} outlets ${when}.`;
-  case 'sport':return `${subject} is at the centre of a sports story reported by ${n} outlets ${when}.`;
-  default:return `${subject} is in the news, with ${n} outlets carrying reports ${when}.`;
+  case 'win':return `${subject} has won, according to ${n} independent outlets that reported the result ${when}.`;
+  case 'nomination':return `${subject} has been nominated, according to ${n} independent outlets that reported the nomination ${when}.`;
+  case 'release':return `${subject} has released new work, according to ${n} independent outlets that reported the release ${when}.`;
+  case 'cancel':return `A planned event involving ${subject} has been called off or delayed, according to ${n} independent outlets that reported it ${when}.`;
+  case 'announce':return `${subject} has made an announcement, according to ${n} independent outlets that reported it ${when}.`;
+  case 'live':return `${subject} has live-performance news, according to ${n} independent outlets that reported it ${when}.`;
+  case 'screen':return `${subject} has new film and TV news, according to ${n} independent outlets that reported it ${when}.`;
+  case 'sport':return `${subject} is at the centre of a sports story, according to ${n} independent outlets that reported it ${when}.`;
+  default:return `${subject} is making headlines, according to ${n} independent outlets that reported on it ${when}.`;
  }
+}
+const STORY_TYPE:Partial<Record<EventKind,NewsStoryType>>={release:'release',sport:'sport',live:'event',announce:'news',win:'news',nomination:'news',cancel:'news',screen:'news'};
+/** What the reports leave open, per kind. Generic, never a guess about the answer. */
+function openQuestions(kind:EventKind,subject:string):string[]{
+ const byKind:Partial<Record<EventKind,string>>={
+  release:'Full release details, such as the tracklist, label and credits, have not been confirmed by Urban News.',
+  win:'The full list of results and any reaction from the winners have not been confirmed by Urban News.',
+  nomination:'When the winners will be named, and any reaction from the nominees, has not been confirmed by Urban News.',
+  cancel:'The reason, any new date and refund arrangements have not been confirmed by Urban News.',
+  announce:'Dates, venues and other details of the announcement have not been confirmed by Urban News.',
+  live:'Dates, venues and ticket details have not been confirmed by Urban News.',
+  sport:'What comes next for '+subject+' has not been confirmed by Urban News.',
+ };
+ return [byKind[kind]??'Details beyond what these outlets published have not been independently confirmed by Urban News.',`Whether ${subject} or their team has commented publicly.`];
 }
 function headline(kind:EventKind,subject:string,outlets:number){
  switch(kind){
@@ -180,13 +195,30 @@ export function buildFactBrief(cluster:NewsCluster):FactBrief|null{
  const body=[p1,p2,p3,p4].map(cleanReaderText);
  const title=cleanReaderText(headline(kind,subject,reports.length));
  const dek=cleanReaderText(`Urban News compiled the key facts from ${list(reports.slice(0,3).map(item=>item.publisher))}${reports.length>3?' and others':''}.`);
+ const reportIds=reports.map(item=>evidenceFor(item.url)).filter((id):id is string=>!!id);
+ // C3 context, built only from the same fields (outlets, times, places). Never from article text.
+ const hours=Math.max(1,Math.round((time(reports[reports.length-1])-time(first))/3600_000));
+ const kenyan=reports.filter(item=>item.country==='KE').map(item=>item.publisher);
+ const context={
+  storyType:STORY_TYPE[kind]??(cluster.category==='celebrity'?'celebrity':'news'),
+  whyItMatters:cleanReaderText(`${count(reports.length)[0].toUpperCase()+count(reports.length).slice(1)} independent newsrooms reported this ${reports.length>1&&hours<=48?`within ${hours===1?'an hour':hours+' hours'}`:'separately'}, a sign of how widely it is being followed${edition==='global'?'':' in '+EDITION_NAME[edition]}.`),
+  ...(kenyan.length?{kenyaAngle:cleanReaderText(`Kenyan outlets are among those reporting it: ${list([...new Set(kenyan)])}.`)}:{}),
+  quickFacts:([
+   {label:'Independent outlets',value:String(reports.length),sourceId:reportIds[0] as string|undefined},
+   {label:'First reported by',value:`${first.publisher}, ${at(first.publishedAt)}`,sourceId:evidenceFor(first.url)??reportIds[0]},
+  ]).flatMap(fact=>fact.sourceId?[{label:fact.label,value:cleanReaderText(fact.value).slice(0,200),sourceId:fact.sourceId}]:[]),
+  whatWeKnow:[
+   cleanReaderText(p1),
+   cleanReaderText(`${first.publisher} reported it first; ${list(reports.slice(1,4).map(item=>item.publisher))} followed.`),
+  ],
+  whatWeDontKnow:openQuestions(kind,subject).map(cleanReaderText),
+ } satisfies Partial<UrbanNewsDraft>;
  // Copy guard: no six-word run from any source headline, and no formatting residue.
- for(const text of [title,dek,...body]){
+ for(const text of [title,dek,...body,context.whyItMatters,context.kenyaAngle??'',...context.whatWeKnow,...context.whatWeDontKnow,...context.quickFacts.map(fact=>fact.value)]){
   if(hasFormattingResidue(text))return null;
   for(const item of cluster.items)if(longestSharedRun(text,item.title)>=6)return null;
  }
  if(new Set(body.slice(0,3)).size<3)return null;
- const reportIds=reports.map(item=>evidenceFor(item.url)).filter((id):id is string=>!!id);
  const draft:UrbanNewsDraft={
   headline:title,dek,body,category:cluster.category,country:/^[A-Z]{2}$/.test(cluster.country)?cluster.country:'Global',
   verification:'attributed',subjectKind:'public_figure',risk:kind==='death'?'sensitive':'routine',
@@ -198,8 +230,16 @@ export function buildFactBrief(cluster:NewsCluster):FactBrief|null{
   image:'',imageAlt:'',imageRights:'none',
   author:bylineFor(cluster.country,cluster.category).name,
   disclosure:COMPILED_LINE,
+  ...(cluster.eventKey?{eventKey:cluster.eventKey}:{}),
+  ...context,
  };
  return {draft,kind,subject};
+}
+
+/** The draft without its C3 context: exactly the fields the automatic-publication policy has always checked. */
+export function policyFields(draft:UrbanNewsDraft):UrbanNewsDraft{
+ const {eventKey:_e,whyItMatters:_w,quickFacts:_q,relatedSlugs:_r,kenyaAngle:_k,storyType:_s,chart:_c,whatWeKnow:_wk,whatWeDontKnow:_wd,supersededBy:_sb,...core}=draft;
+ return core;
 }
 
 /** Evidence-only private draft handed to draftFromEvidence when a model key is configured. */

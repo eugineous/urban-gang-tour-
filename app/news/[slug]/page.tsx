@@ -3,10 +3,9 @@ import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {shellMessages} from '@/ui/i18n/catalogues/shell';
 import {MessageText} from '@/ui/i18n/MessageText';
 import {discoveryMessages} from '@/ui/i18n/catalogues/discovery';
-import {OriginalContent} from '@/ui/i18n/OriginalContent';
 import {PublicationDate,DiscoveryRegion} from '@/ui/components/PublicationDate';
 import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { getBlogPosts, getBlogPost, articleJsonLd, type BlogPost as BlogPostData } from '@/app/_lib/blog';
 import { JsonLd } from '@/app/_components/JsonLd';
 import { ShareBar } from '@/app/_components/ShareBar';
@@ -14,7 +13,12 @@ import { AdInventoryProvider, InArticleAd } from '@/app/_components/Ads';
 import { planStoryAds } from '@/lib/shared/ad-placement';
 import { loadAdInventory } from '@/lib/server/ad-inventory';
 import { SITE } from '@/lib/site';
-import {nairobiIso,newsCardAlt,newsCardKind,storyOgImage,storyOwnImage} from '@/app/_lib/seo';
+import {isChartStory,nairobiIso,newsCardAlt,newsCardKind,newsCardSmallPath,storyOgImage,storyOwnImage} from '@/app/_lib/seo';
+import {chartArtist} from '@/app/_lib/news-desk';
+import ReadBeacon from '@/app/_components/news/ReadBeacon';
+import StoryOriginal from '@/app/_components/news/StoryOriginal';
+import {StoryContextKnown,StoryContextLead} from '@/app/_components/news/StoryContext';
+import {namedEntities,normalizeTitle,sameEntity} from '@/lib/server/news-engine/text';
 import styles from './story.module.css';
 import StoryCard from './StoryCard';
 import PartnerEventPortfolio from '@/app/_components/PartnerEventPortfolio';
@@ -42,6 +46,8 @@ export async function generateMetadata(
   // Metadata also fails closed. The outer Worker enforces the real HTTP 404
   // before Next's root loading boundary can begin a response stream.
   if (!post) notFound();
+  // A story merged into another answers 301 to the surviving story (never a 404).
+  if (post.context?.supersededBy) permanentRedirect('/news/' + post.context.supersededBy);
   const url = `${SITE.domain}/news/${post.slug}`;
   // og:image is the 16:9 crop of the story's own hero (the same crop as the
   // first NewsArticle image); without a croppable hero it is the stored card,
@@ -68,6 +74,23 @@ export async function generateMetadata(
 // links so every article is reachable from every other one - crawlers were
 // finding these pages orphaned ("Discovered - currently not indexed" in
 // Search Console: known URL, never followed a link to it, never crawled).
+/**
+ * Urban News: the story's own relatedSlugs (chosen from our archive), then
+ * other stories about the same artist or subject, newest first. Never a
+ * superseded story.
+ */
+function subjectOf(post: BlogPostData): string {
+  return isChartStory(post) ? chartArtist(post.headline) : normalizeTitle(namedEntities(post.headline)[0] ?? '');
+}
+function relatedNewsPosts(all: BlogPostData[], current: BlogPostData): BlogPostData[] {
+  const live = all.filter((p) => p.slug !== current.slug && !p.context?.supersededBy);
+  const bySlug = new Map(live.map((p) => [p.slug, p]));
+  const chosen = (current.context?.relatedSlugs ?? []).flatMap((slug) => bySlug.get(slug) ?? []);
+  const subject = subjectOf(current);
+  const same = subject.length > 3 ? live.filter((p) => !chosen.includes(p) && (() => { const other = subjectOf(p); return other.length > 3 && sameEntity(subject, other); })()) : [];
+  return [...chosen, ...same].slice(0, 4);
+}
+
 function relatedPosts(all: BlogPostData[], current: BlogPostData): BlogPostData[] {
   const others = all.filter((p) => p.slug !== current.slug);
   const sameSection = others.filter((p) => p.section === current.section);
@@ -82,8 +105,9 @@ export default async function BlogPost(
   const posts = await getBlogPosts();
   const post = posts.find((p) => p.slug === slug);
   if (!post) notFound();
+  if (post.context?.supersededBy) permanentRedirect('/news/' + post.context.supersededBy);
   const newsMode = urbanNewsEnabled();
-  const related = newsMode ? [] : relatedPosts(posts, post);
+  const related = newsMode ? relatedNewsPosts(posts, post) : relatedPosts(posts, post);
   const track=post.newsSources?.find(source=>source.id==='chart-track'&&source.publisher==='Apple Music');
   // Owner rule: no third-party artwork or logos on our pages, so chart stories
   // link out to the song as text instead of embedding Apple's player.
@@ -112,13 +136,15 @@ export default async function BlogPost(
     <JsonLd data={articleJsonLd(post)}/><JsonLd data={{'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:SITE.domain+'/'},{'@type':'ListItem',position:2,name:'Urban News',item:SITE.domain+'/news'},{'@type':'ListItem',position:3,name:post.headline,item:SITE.domain+'/news/'+post.slug}]}}/>
     <DiscoveryRegion as="nav" className="detail-breadcrumbs" message="breadcrumb"><a href="/"><MessageText catalogue={discoveryMessages} message="home"/></a><span aria-hidden="true">/</span><a href="/news"><MessageText catalogue={discoveryMessages} message="news.title"/></a><span aria-hidden="true">/</span><span aria-current="page" lang="en-KE">{post.headline}</span></DiscoveryRegion>
     <article className="news-article" data-edition={edition}>
-      <OriginalContent disclose><p className="eyebrow">{post.section}</p><h1 className="serif-headline">{post.headline}</h1></OriginalContent>
+      <StoryOriginal><p className="eyebrow">{post.section}</p><h1 className="serif-headline">{post.headline}</h1></StoryOriginal>
       <StoryByline byline={byline} showCompiled={showCompiled}/>
       <div className="article-byline"><PublicationDate value={post.datePublished} long/></div>
       <p className="article-summary" lang="en-KE">{post.description}</p>{ownImage?<img lang="en-KE" className="article-cover" src={ownImage} alt={artwork.alt||post.headline} data-editorial-illustration={post.imageIllustration||undefined}/>:<StoryCard kind={newsCardKind(post)}/>}
       {ownImage&&artwork.caption&&<p className="article-caption" lang="en-KE">{artwork.caption}</p>}<ShareBar url={`${SITE.domain}/news/${post.slug}`} title={post.headline}/>
+      {newsMode&&<StoryContextLead context={post.context} sources={post.newsSources}/>}
       {listenUrl&&<p className="article-listen" lang="en-KE"><a href={listenUrl} rel="noopener noreferrer" target="_blank">Listen on Apple Music <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a></p>}
       <AdInventoryProvider inventory={adInventory}><div className="article-body">{post.body.map((para,i)=><div key={i}><ArticleText paragraph={para}/>{adAfter.has(i)&&<InArticleAd slotIndex={adAfter.get(i)!}/>}</div>)}</div></AdInventoryProvider>
+      {newsMode&&<StoryContextKnown context={post.context}/>}
       {post.newsSources&&<NewsSourcePanel sources={post.newsSources} verification={post.newsVerification} correction={post.newsCorrection} disclosure={panelDisclosure} published={post.datePublished} modified={post.dateModified}/>}
       {newsMode&&<PushOptInCard edition={edition}/>}
       {!post.newsSources&&post.disclosure&&<p className="article-disclosure" lang="en-KE">{post.disclosure}</p>}
@@ -126,7 +152,8 @@ export default async function BlogPost(
       <div className="modern-actions"><a href="/news"><MessageText catalogue={discoveryMessages} message="news.all"/></a><a href="/events"><MessageText catalogue={discoveryMessages} message="events"/></a><a href="/shop"><MessageText catalogue={shellMessages} message="nav.shop"/></a><a href="/book"><MessageText catalogue={discoveryMessages} message="planEvent"/></a></div>
     </article>
     {newsMode&&<ReadNextStories current={{href:'/news/'+post.slug,headline:post.headline,section:post.section,country:post.newsCountry}}/>}
+    {newsMode&&<ReadBeacon id={post.slug}/>}
     <PartnerEventPortfolio newsSlug={post.slug}/>
-    {related.length>0&&<section className="related-stories"><h2><MessageText catalogue={discoveryMessages} message="news.moreUrban"/></h2><div className="modern-grid">{related.map(r=><a className="news-card" key={r.slug} href={'/news/'+r.slug}>{r.image&&<img src={r.image} alt="" loading="lazy"/>}<p className="eyebrow" lang="en-KE">{r.section}</p><h3 lang="en-KE">{r.headline}</h3></a>)}</div></section>}
+    {related.length>0&&<section className="related-stories"><h2><MessageText catalogue={discoveryMessages} message="news.moreUrban"/></h2><div className="modern-grid">{related.map(r=>{const own=newsMode?storyOwnImage(r.image):r.image,kind=newsCardKind(r);return <a className="news-card" key={r.slug} href={'/news/'+r.slug}>{own?<img src={own} alt={r.imageAlt||''} loading="lazy"/>:newsMode&&<img src={newsCardSmallPath(kind)} alt={newsCardAlt(kind)} loading="lazy" width={800} height={450}/>}<p className="eyebrow" lang="en-KE">{r.section}</p><h3 lang="en-KE">{r.headline}</h3></a>})}</div></section>}
   </section>;
 }

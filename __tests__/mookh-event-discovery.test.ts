@@ -14,7 +14,8 @@ describe('Mookh-shaped directory preserves Urban Gang event truth',()=>{
     const html=renderToStaticMarkup(createElement(EventDiscovery,{events:[event],initialNow:now}));
     expect(html).toContain('data-filters-ready="false"');
     const inputs=[...html.matchAll(/<(?:input|select|button)\b[^>]*>/g)].map(match=>match[0]);
-    expect(inputs.length).toBeGreaterThan(5);
+    // Search plus the grid/list toggles; category chips are real links.
+    expect(inputs.length).toBeGreaterThanOrEqual(3);
     for(const input of inputs)expect(input).toContain('disabled');
     expect(html).toContain('href="/events/test-event"');
     expect(html).toContain('href="/tour-stops"');
@@ -75,14 +76,26 @@ describe('Mookh-shaped directory preserves Urban Gang event truth',()=>{
     expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);expect(html).toContain('Events &amp; tickets.');
     expect(html).toContain('Search events, schools or venues');expect(html).toContain('aria-label="Grid view"');expect(html).toContain('aria-label="List view"');
     expect(html).toContain('href="/tour-stops"');expect(html).toContain('aria-label="Open event calendar"');
-    for(const text of ['Upcoming','Past events','All events','Partner events','School tour'])expect(html).toContain(text);
+    for(const text of ['Upcoming','All events','Ticketed events'])expect(html).toContain(text);
     expect(html).toContain('href="/events/test-event"');expect(html).not.toContain('Private event');
+    // Chips only offer kinds the catalogue really has, as crawlable links.
+    expect(html).not.toContain('href="/events?kind=partner"');
+    const mixed=renderToStaticMarkup(createElement(EventDiscovery,{events:[event,{...event,id:'p',slug:'p',kind:'partner',name:'Partner gig'},{...event,id:'s',slug:'s',kind:'school',name:'School stop',status:'completed'}],initialNow:now}));
+    for(const text of ['Partner events','School tour','Past events'])expect(mixed).toContain(text);
+    for(const href of ['/events','/events?kind=ticketed','/events?kind=partner','/events?kind=school'])expect(mixed).toContain(`href="${href}"`);
     expect(html).not.toContain('Kenya picks');expect(html).not.toContain('Ticket sellers &amp; event guides');expect(html).not.toContain('workers.dev');
   });
-  it('features only selected current dated events, not postponed or past records',()=>{
+  it('shows every event once: upcoming in the grid, past only in the collapsed Past events section',()=>{
     const html=renderToStaticMarkup(createElement(EventDiscovery,{events:[{...event,priority:10},{...event,id:'old',slug:'old',name:'Past featured',priority:200,status:'completed'},{...event,id:'postponed',slug:'postponed',name:'Postponed featured',priority:100,status:'postponed'}],initialNow:now}));
-    const featured=html.slice(html.indexOf('data-featured-events="true"'),html.indexOf('aria-labelledby="explore-events-title"'));
-    expect(featured).toContain('A real campus event');expect(featured).not.toContain('Past featured');expect(featured).not.toContain('Postponed featured');
+    expect(html).not.toContain('data-featured-events');
+    expect(html.match(/href="\/events\/test-event"/g)).toHaveLength(1);
+    expect(html.match(/href="\/events\/old"/g)).toHaveLength(1);
+    const past=html.slice(html.indexOf('data-past-events'));
+    expect(html.indexOf('data-past-events')).toBeGreaterThan(html.indexOf('A real campus event'));
+    expect(past).toContain('Past featured');expect(past).not.toContain('A real campus event');
+    expect(html).toMatch(/<details class="[^"]*" data-past-events=""/);
+    const archive=renderToStaticMarkup(createElement(EventDiscovery,{events:[event,{...event,id:'old',slug:'old',name:'Past featured',status:'completed'}],initialNow:now,initialFilters:{period:'past'}}));
+    expect(archive).not.toContain('data-past-events');expect(archive).toContain('Past featured');expect(archive).not.toContain('A real campus event');
   });
   it('keeps server seed on refresh errors and provides size-aware layouts rather than old global overrides',()=>{
     const source=readFileSync('ui/components/EventDiscovery.tsx','utf8');

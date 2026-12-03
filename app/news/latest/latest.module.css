@@ -1,0 +1,21 @@
+.page {max-width:52rem;margin-inline:auto;padding-block:1.5rem 3rem;color:#211a20}
+.header h1 {margin:0;font-size:clamp(1.9rem,5vw,2.6rem);line-height:1.1}
+.header p {margin:.4rem 0 0;color:#574b53}
+.editions {display:flex;flex-wrap:wrap;gap:.5rem 1rem;margin-block:1rem .5rem}
+.editions a {display:inline-flex;align-items:center;min-height:44px;color:#860050;font-weight:650;text-underline-offset:.2em}
+.status {color:#574b53}
+.list {list-style:none;margin:0;padding:0;border-block-start:2px solid #a10060}
+.item {display:grid;grid-template-columns:.75rem minmax(0,1fr);gap:.75rem;padding-block:1rem;border-block-end:1px solid #d9cfd4}
+.dot {width:.55rem;height:.55rem;margin-block-start:.45rem;border-radius:50%;background:#a10060}
+.item[data-read] .dot {background:transparent;box-shadow:inset 0 0 0 1.5px #9b8f96}
+.item[data-read] h2 a {color:#574b53}
+.meta {margin:0;color:#574b53;font-size:.85rem}
+.newLabel {color:#a10060;font-weight:700}
+.readLabel {font-style:italic}
+.item h2 {margin:.25rem 0 0;font-size:clamp(1.05rem,2.6vw,1.3rem);line-height:1.25;text-wrap:pretty}
+.item h2 a {color:inherit;text-decoration:none}
+.item h2 a:hover, .item h2 a:focus-visible {text-decoration:underline;text-decoration-color:#a10060}
+.item h2 a:focus-visible, .editions a:focus-visible, .pager a:focus-visible {outline:2px solid #910057;outline-offset:3px}
+.summary {margin:.35rem 0 0;color:#574b53;font-size:.93rem;line-height:1.5;overflow-wrap:anywhere}
+.pager {display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:1rem;margin-block-start:1.5rem}
+.pager a {display:inline-flex;align-items:center;min-height:44px;color:#860050;font-weight:650}

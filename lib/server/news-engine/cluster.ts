@@ -3,10 +3,15 @@ import {deskForNewsLead} from '@/lib/shared/urban-news-intake';
 import type {NewsCategory} from '@/lib/shared/urban-news';
 import type {EngineHeadline} from '@/lib/server/urban-news-market-sources';
 import {editionFor} from './editions';
+import {clusterEventKey} from './event-keys';
+import {analyseItems} from './facts';
 import {entityKey,headlineKinds,jaccard,namedEntities,sameEntity,titleTokens,type HeadlineKind} from './text';
 
 export type NewsCluster={
+ /** Short stable token derived from eventKey (sha256, 24 hex). */
  key:string;
+ /** C1 event key: `ent|<subject>|<kind>|<48h bucket>`, or `url|<normalized>` without a subject. */
+ eventKey?:string;
  items:EngineHeadline[];
  /** Independent newsrooms (feed owner groups), earliest report first. */
  outlets:string[];
@@ -77,8 +82,11 @@ export function clusterHeadlines(rows:EngineHeadline[],options:ClusterOptions={}
   const country=[...countries.entries()].sort((a,b)=>b[1]-a[1]||rank(a[0])-rank(b[0])||a[0].localeCompare(b[0]))[0][0];
   const desks=new Map<NewsCategory,number>();for(const item of group){const desk=item.desk??deskForNewsLead(item);if(desk)desks.set(desk,(desks.get(desk)??0)+1)}
   const category=[...desks.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))[0]?.[0]??'celebrity';
-  const key=createHash('sha256').update(group.map(item=>item.url).sort()[0]).digest('hex').slice(0,24);
-  clusters.push({key,items:group,outlets,entities:shared,firstSeen:new Date(time(group[0])).toISOString(),lastSeen:new Date(time(group[group.length-1])).toISOString(),country,category});
+  // Stable event identity (C1): subject + agreed kind + 48-hour bucket, not a hash of the first URL.
+  // `key` stays a short [\w-] token (breaking proposals and opinion caches require it).
+  const eventKey=clusterEventKey(shared[0],analyseItems(group,shared[0],category).kind,group);
+  const key=createHash('sha256').update(eventKey).digest('hex').slice(0,24);
+  clusters.push({key,eventKey,items:group,outlets,entities:shared,firstSeen:new Date(time(group[0])).toISOString(),lastSeen:new Date(time(group[group.length-1])).toISOString(),country,category});
  }
  return clusters.sort((a,b)=>b.outlets.length-a.outlets.length||Date.parse(b.lastSeen)-Date.parse(a.lastSeen));
 }

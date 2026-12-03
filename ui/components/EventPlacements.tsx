@@ -11,9 +11,15 @@ import Link from './DocumentLink';
 import styles from './EventPlacements.module.css';
 
 /** Non-blocking site-wide event placements, with the CMS as the sole source. */
+// The /events directory already lists every one of these events, so the
+// "On the calendar" strip would repeat them there; it shows on other pages only.
+export const PLACEMENT_HIDDEN_PATHS=new Set(['/events']);
+
 export function EventPlacements({events:initialEvents,initialNow,path}:{events:OwnedEvent[];initialNow:number;path:string}){
  const [events,setEvents]=useState(initialEvents),[now,setNow]=useState(initialNow);
+ const hidden=PLACEMENT_HIDDEN_PATHS.has(path.replace(/\/$/,'')||'/');
  useEffect(()=>{
+  if(hidden)return;
   let stopped=false,controller:AbortController|undefined;
   async function refresh(){
    if(document.hidden)return;
@@ -30,9 +36,9 @@ export function EventPlacements({events:initialEvents,initialNow,path}:{events:O
   const timer=setInterval(()=>void refresh(),60000);
   const visible=()=>{if(!document.hidden)void refresh()};document.addEventListener('visibilitychange',visible);
   return()=>{stopped=true;controller?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',visible)};
- },[]);
+ },[hidden]);
  const t=useMessages(discoveryMessages);
- const placements=recentEventPlacements(events,now,path);
+ const placements=hidden?[]:recentEventPlacements(events,now,path);
  if(!placements.length)return null;
  return <aside className={styles.placements} data-event-placements aria-labelledby="recent-events-heading">
   <div className={styles.heading}><h2 id="recent-events-heading"><MessageText catalogue={discoveryMessages} message="calendar.onCalendar"/></h2><Link href="/events"><MessageText catalogue={discoveryMessages} message="events.all"/> <ArrowUpRight size={18} aria-hidden="true"/></Link></div>

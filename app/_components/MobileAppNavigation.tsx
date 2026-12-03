@@ -1,11 +1,28 @@
 'use client';
-import ReaderLink from '@/ui/components/ReaderLink';
-import {House,CalendarBlank,Ticket,ChatCircleText,Storefront,Newspaper} from '@phosphor-icons/react';
+import {Images,CalendarBlank,Ticket,Storefront,Newspaper,DotsThreeOutline} from '@phosphor-icons/react';
+import type {MouseEventHandler} from 'react';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 import {shellMessages} from '@/ui/i18n/catalogues/shell';
+import {DOCK_EXCLUDED} from '@/lib/site-navigation';
 import styles from './MobileAppNavigation.module.css';
-export function MobileAppNavigation({path,newsMode=false}:{path:string;newsMode?:boolean}){const t=useMessages(shellMessages);
- if(/^\/(checkout|pay|admin|organizer|receipt|tickets|t|verify)(\/|$)/.test(path)||path==='/reels')return null;
- const entries=[...(newsMode?[{href:'/news',label:t('nav.news'),Icon:Newspaper}]:[]),{href:'/events',label:t('nav.events'),Icon:CalendarBlank},...(!newsMode?[{href:'/my-tickets',label:t('nav.tickets'),Icon:Ticket}]:[]),{href:'/',label:t('nav.home'),Icon:House},{href:'/shop',label:t('nav.shop'),Icon:Storefront},{href:'/apply',label:t('nav.contact'),Icon:ChatCircleText}];
- return <nav className={styles.dock} data-mobile-app-navigation aria-label={t('nav.main')}>{entries.map(({href,label,Icon})=>{const active=href==='/'?path==='/':path===href||path.startsWith(href+'/')||(href==='/my-tickets'&&/^\/account(?:\/|$)/.test(path))||(href==='/apply'&&['/book','/contact-us'].some(route=>path===route||path.startsWith(route+'/')))||(href==='/shop'&&path==='/cart');const EntryLink=newsMode&&href==='/'&&!/^\/(account|cart|my-tickets|orders|book)(\/|$)/.test(path)?ReaderLink:'a';return <EntryLink key={href} href={href} data-home={href==='/'||undefined} aria-current={active?'page':undefined}><Icon size={24} weight={active?'fill':'regular'} aria-hidden="true"/><span>{label}</span></EntryLink>})}</nav>
+/**
+ * Phone dock: the three jobs people come for (News, Events, Shop), their
+ * tickets, and More, which opens the site drawer. Home is the header logo and
+ * never takes a slot; with the newsroom off, Gallery replaces News. Labels use
+ * the short dock keys (nav.dockNews, nav.dockEvents) so they fit 53px at 320px.
+ */
+export function MobileAppNavigation({path,newsMode=false,menuOpen=false,onMore}:{path:string;newsMode?:boolean;menuOpen?:boolean;onMore?:MouseEventHandler<HTMLButtonElement>}){
+ const t=useMessages(shellMessages);
+ if(DOCK_EXCLUDED.test(path))return null;
+ const within=(route:string)=>path===route||path.startsWith(route+'/');
+ const entries=[
+  newsMode?{href:'/news',label:t('nav.dockNews'),Icon:Newspaper,active:within('/news')}:{href:'/gallery',label:t('nav.gallery'),Icon:Images,active:within('/gallery')||within('/watch')},
+  {href:'/events',label:t('nav.dockEvents'),Icon:CalendarBlank,active:within('/events')},
+  {href:'/my-tickets',label:t('nav.ticketsShort'),Icon:Ticket,active:within('/my-tickets')||within('/account')},
+  {href:'/shop',label:t('nav.shop'),Icon:Storefront,active:within('/shop')||within('/cart')},
+ ];
+ return <nav className={styles.dock} data-mobile-app-navigation aria-label={t('nav.main')}>
+  {entries.map(({href,label,Icon,active})=><a key={href} href={href} aria-current={active?'page':undefined}><Icon size={24} weight={active?'fill':'regular'} aria-hidden="true"/><span>{label}</span></a>)}
+  <button type="button" className={styles.more} aria-haspopup="dialog" aria-controls="site-menu" aria-expanded={menuOpen} onClick={onMore}><DotsThreeOutline size={24} weight={menuOpen?'fill':'regular'} aria-hidden="true"/><span>{t('nav.more')}</span></button>
+ </nav>;
 }

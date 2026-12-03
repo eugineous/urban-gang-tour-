@@ -21,7 +21,8 @@ describe('recovered public chrome',()=>{
   ]);
   for(const attributes of external){expect(attributes).toContain('target="_blank"');expect(attributes).toContain('rel="noopener noreferrer"');}
   expect(html.match(/rel="noopener noreferrer"/g)).toHaveLength(6);
-  expect(html.match(/<button type="button"/g)).toHaveLength(2);
+  // Three collapsible link groups on phones, plus Cookie settings and Focus view.
+  expect(html.match(/<button type="button"/g)).toHaveLength(FOOTER_NAVIGATION.length+2);
  });
  it('has no repeated destination across the two footer menu groups',()=>{
   const links=FOOTER_NAVIGATION.flatMap(group=>group.items).map(([,href])=>href);
@@ -34,7 +35,7 @@ describe('recovered public chrome',()=>{
  it.each(['/','/experience','/events'])('leads the header with Get Tickets, keeps Book Us one click away and preserves the initially closed host invitation on %s',path=>{
   vi.mocked(usePathname).mockReturnValue(path);
   const html=renderToStaticMarkup(createElement(AppShell,null,createElement('h1',null,'Example')));
-  expect(html).toContain('class="start-link" href="/events" data-header-cta="true"');
+  expect(html).toContain('class="start-link" href="/events?kind=ticketed" data-header-cta="true"');
   expect(html).toContain('Get Tickets');expect(html).toContain('href="/apply"');expect(html).toContain('data-host-invitation');
   expect(html).not.toMatch(/<dialog[^>]* open(?:[=> ])/);
   expect(html.match(/<main(?:\s|>)/g)).toHaveLength(1);

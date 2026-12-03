@@ -350,6 +350,6 @@ describe('one person, two events',()=>{
   const analysis=analyseEvent(cluster);
   expect(analysis.kind).toBe('win');
   expect(analysis.reports.map(item=>item.owner).sort()).toEqual(['nation','tuko']);
-  expect(buildFactBrief(cluster)!.draft.body[0]).toContain('two outlets');
+  expect(buildFactBrief(cluster)!.draft.body[0]).toContain('two independent outlets');
  });
 });

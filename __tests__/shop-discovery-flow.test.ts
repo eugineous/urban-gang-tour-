@@ -95,7 +95,7 @@ it.skipIf(!enabled)('keeps two complete, usable merchandise cards on narrow phon
    expect(geometry[0].y).toBeLessThan(1250);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
    const alpha=page.locator('[data-shop-product="alpha"]');
-   expect(await alpha.locator('img').evaluate(img=>getComputedStyle(img).objectFit)).toBe('contain');
+   expect(await alpha.locator('img').evaluate(img=>getComputedStyle(img).objectFit)).toBe('cover');
    expect(await alpha.locator('img').evaluate(img=>img.complete&&img.naturalWidth>0)).toBe(true);
    const add=alpha.getByRole('button',{name:'Add to cart',exact:true});
    expect((await add.boundingBox())!.height).toBeGreaterThanOrEqual(44);
