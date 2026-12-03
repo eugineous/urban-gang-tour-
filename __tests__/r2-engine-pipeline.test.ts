@@ -161,7 +161,8 @@ describe('automatic publication policy',()=>{
   expect(twoBrief.draft.author).toBe('Eugine Micah');
   expect(autoPublishDecision(two,twoBrief.draft)).toEqual({publish:false,reason:'death_needs_three_outlets'});
   const three=clusterHeadlines([...death,headline({title:'Tributes as Jose Chameleone dies',url:'https://nilepost.co.ug/x',owner:'nile-post',publisher:'Nile Post',country:'UG',minutesAgo:20})])[0];
-  expect(autoPublishDecision(three,buildFactBrief(three)!.draft)).toEqual({publish:true});
+  // Three outlets confirm the death, but deaths still wait for a host (Release 2.3 owner safety rule).
+  expect(autoPublishDecision(three,buildFactBrief(three)!.draft)).toEqual({publish:false,reason:'death_needs_review'});
  });
  it('rejects drafts with a non-host byline or raw formatting',()=>{
   const cluster=clusterHeadlines(KHALIGRAPH)[0];
@@ -281,7 +282,7 @@ describe('death reports apply only to the subject',()=>{
   ])[0];
   expect(cluster.items).toHaveLength(3);
   expect(analyseEvent(cluster).kind).toBe('death');
-  expect(autoPublishDecision(cluster,buildFactBrief(cluster)!.draft)).toEqual({publish:true});
+  expect(autoPublishDecision(cluster,buildFactBrief(cluster)!.draft)).toEqual({publish:false,reason:'death_needs_review'});
  });
 });
 

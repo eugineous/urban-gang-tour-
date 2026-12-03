@@ -19,22 +19,24 @@
 .body{margin:3px 0 0;color:#ffffffc2;font-size:14px;line-height:1.4}
 .extra{grid-area:extra;margin-top:10px;min-width:0}
 .actions{grid-area:actions;display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
-.action,.ghost{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:999px;font:600 14px/1 Inter,Arial,sans-serif;letter-spacing:-.01em;text-decoration:none;cursor:pointer;transition:background-color .16s ease,transform .16s ease}
+.action,.ghost{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border-radius:999px;font:600 14px/1 Inter,Arial,sans-serif;letter-spacing:-.01em;text-decoration:none;cursor:pointer;transition:background-color .16s ease,transform .16s ease}
 .action{background:#fff;color:#17131a;border:0}
 .action:hover{background:#f3e6ee}
 .ghost{background:transparent;color:#fff;border:1px solid #ffffff40}
 .ghost:hover{background:#ffffff14}
 .action:active,.ghost:active{transform:scale(.97)}
 .action:focus-visible,.ghost:focus-visible,.close:focus-visible{outline:3px solid var(--ugt-cyan,#10cddd);outline-offset:2px}
-.close{grid-area:close;width:36px;height:36px;margin:-4px 0 0;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:#ffffffb3;cursor:pointer}
+/* 44px target; the negative margins keep the old 36px box's centre and row height. */
+.close{grid-area:close;width:44px;height:44px;margin:-8px -4px 0 0;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:#ffffffb3;cursor:pointer}
 .close:hover{background:#ffffff14;color:#fff}
 
 .inline{box-shadow:none;width:100%;margin-top:14px}
 
 /* Opt-in card extras (topic toggles) */
-.topics{display:flex;flex-wrap:wrap;gap:6px;margin:0;padding:0;border:0}
+.topics{display:flex;flex-wrap:wrap;gap:8px;margin:0;padding:0;border:0}
 .topics legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0)}
-.topic{position:relative;display:inline-flex}
+/* 32px chip + 6px blocks = a 44px target; the input still covers the whole label. */
+.topic{position:relative;display:inline-flex;padding-block:6px}
 .topic input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
 .topic span{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:999px;border:1px solid #ffffff38;color:#ffffffd9;font-size:13px;font-weight:500}
 .topic input:checked+span{background:var(--tone);border-color:var(--tone);color:var(--tone-ink)}

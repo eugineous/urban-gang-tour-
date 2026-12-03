@@ -1,4 +1,8 @@
 /* One responsive header. Desktop links and the mobile menu are mutually exclusive. */
+/* The BREAKING bar (44px) rides inside the header; fixed-header clearances add
+   --breaking-h while it shows. A bar the dismissal bootstrap hid is zeroed by
+   the rule BreakingNews renders for that flag id. */
+html:has(.site-header [data-breaking-id]){--breaking-h:44px}
 .site-header{position:sticky;inset:0 0 auto;z-index:40;container:public-header/inline-size;background:var(--paper);color:var(--ink);isolation:isolate}
 .header-content{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:72px;padding:10px 20px;transition:padding .3s ease-in-out}
 .site-header .brand{display:flex;align-items:center;flex:0 0 58px;width:58px;height:48px}

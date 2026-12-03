@@ -7,7 +7,7 @@ import {editionFor,type NewsEditionId} from './news-preferences';
  * match hides the story (its URL 404s). "Shabiki" is the Swahili word for "fan" and "lottery"
  * covers the US green card (DV) lottery, so only the betting brand forms of those are listed.
  */
-const ALWAYS_EXCLUDED=['tushinde','tushinde bingo','bingo','odibets','mozzart','mozzartbet','1xbet','betway','betlion','shabiki.com','shabiki bet','shabiki jackpot','lotto','xxx','sex tape'];
+const ALWAYS_EXCLUDED=['tushinde','tushinde bingo','bingo','odibets','mozzart','mozzartbet','1xbet','betway','betlion','bet9ja','bet365','betpawa','betking','sportybet','melbet','parimatch','helabet','paripesa','premierbet','dafabet','chezacash','mcheza','msport','sportsbook','draftkings','fanduel','shabiki.com','shabiki bet','shabiki jackpot','lotto','xxx','sex tape'];
 const escapedTerms=[...exclusions.terms,...ALWAYS_EXCLUDED].map(term=>term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
 const blocked=new RegExp('(?:^|[^\\p{L}\\p{N}])(?:'+escapedTerms+')(?=$|[^\\p{L}\\p{N}])','iu');
 const placeholder=/(?:^|[/.-])(?:placeholder|chart-edition|brand-tile|poster|default|fallback|og-default|pwa-512|news-card-default)(?:[/_.-]|$)/i;

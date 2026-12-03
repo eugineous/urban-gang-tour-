@@ -50,10 +50,25 @@ export function publicBreaking(value:unknown,now=Date.now()):PublicBreaking|null
   return {id,headline,url,expiresAt:new Date(expires).toISOString()};
 }
 
+/**
+ * Safety net for a flag whose story has gone away: a flag pointing at one
+ * story (/news/<slug>) is only returned while that post is published, and an
+ * engine-raised flag only while readers can see its live snapshot. That is
+ * deliberately not the editorial stage: editing or holding a live story moves
+ * it out of stage 'live' while /news/<slug> keeps serving it, and the banner
+ * stays with it. Edition and brief pages are not stories and pass through.
+ * One query. to_jsonb(p) keeps it parseable before the news columns exist.
+ */
+const BREAKING_READ=`SELECT s.value FROM settings s
+ CROSS JOIN LATERAL (SELECT substring(s.value->>'url' from '^(?:https?://[^/?#]+)?/news/([^/?#]+)/?(?:[?#].*)?$') AS slug) story
+ WHERE s.key=$1 AND (story.slug IS NULL OR story.slug IN ('east-africa','global','brief')
+  OR EXISTS(SELECT 1 FROM posts p WHERE p.slug=story.slug AND p.published
+   AND (s.value->>'source' IS DISTINCT FROM 'news-engine'
+    OR to_jsonb(p)->'urban_news_public'->>'live'='true')))`;
 export async function readBreakingSetting():Promise<unknown>{
   const {hasDb,q}=await import('@/lib/server/db');
   if(!hasDb())return null;
-  const rows=await q<{value:unknown}>('SELECT value FROM settings WHERE key=$1',[BREAKING_SETTING_KEY]);
+  const rows=await q<{value:unknown}>(BREAKING_READ,[BREAKING_SETTING_KEY]);
   return rows[0]?.value??null;
 }
 

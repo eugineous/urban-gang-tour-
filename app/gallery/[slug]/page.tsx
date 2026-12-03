@@ -9,6 +9,11 @@ import {GALLERY_COLLECTIONS,galleryCollection} from '@/data/gallery-collections'
 import {GalleryCollectionView} from '@/ui/components/GalleryCollections';
 import {SITE} from '@/lib/site';
 type Props={params:Promise<{slug:string}>};
+// Instagram imports (/gallery/instagram-*) read the archive with a no-store
+// fetch, which a statically rendered segment rejects with DYNAMIC_SERVER_USAGE
+// (HTTP 500). Owned collections are cheap to render per request, so render the
+// whole segment dynamically; generateStaticParams below still lists the slugs.
+export const dynamic='force-dynamic';
 type Found={title:string;owned:ReturnType<typeof galleryCollection>;archive?:Awaited<ReturnType<typeof readPublicInstagramArchive>>};
 // Owned collections render the gallery view; every older media-library slug
 // (including planning visits without photographs) and published Instagram

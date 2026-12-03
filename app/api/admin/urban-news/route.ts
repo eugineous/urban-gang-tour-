@@ -7,7 +7,7 @@ import {verifyAdminSession,hasPerm,isSuperAdmin,adminActor} from '@/lib/server/s
 import {requireOrigin} from '@/lib/server/origin';
 import {rateLimit,clientIp} from '@/lib/server/ratelimit';
 import {readJsonObject} from '@/lib/server/json-body';
-import {getUrbanNewsOverview,getUrbanNewsItem,createUrbanNewsCandidate,saveUrbanNewsDraft,publishUrbanNews,holdUrbanNews,retractUrbanNews} from '@/lib/server/urban-news-store';
+import {getUrbanNewsOverview,getUrbanNewsItem,createUrbanNewsCandidate,saveUrbanNewsDraft,publishUrbanNews,holdUrbanNews,retractUrbanNews,clearUrbanNewsBreaking} from '@/lib/server/urban-news-store';
 import {getUrbanNewsProviderStatus,getUrbanNewsConfigState,saveUrbanNewsConfig,discoverUrbanNews,generateUrbanNewsDraft,saveUrbanNewsBudget} from '@/lib/server/urban-news-automation';
 import {fetchKenyaChartBackup} from '@/lib/server/urban-news-market-sources';
 import {fetchKenyaMusicLead,checkNewsProviderModel,checkProviderKey,resolveKeyProvider} from '@/lib/server/urban-news-providers';
@@ -25,8 +25,8 @@ const revision=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>0;
 const requestId=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(v);
 const provider=(v:unknown):v is EngineProvider=>isEngineProvider(v);
 const stages=['discovered','draft','review','approved','live','held','retracted','archived','all'];
-const actions={'desk.start':['expectedConfigRevision','expectedBudgetRevision','termsConfirmed','dailyPublicationLimit'],'key.check':['provider','model'],'chart.prepare':['requestId'],create:['candidate','requestId'],save:['id','expectedRevision','draft'],publish:['publication'],hold:['id','expectedRevision','reason'],retract:['id','expectedRevision','reason'],discover:['requestId'],generate:['id','expectedRevision','requestId','expectedConfigRevision','provider','model'],'config.save':['config','expectedConfigRevision'],'key.save':['provider','key'],'engine.save':['settings','expectedRevision'],'key.delete':['provider'],'budget.save':['budget','expectedBudgetRevision']} as const;
-const ownerActions=new Set(['engine.save','desk.start','key.check','chart.prepare','publish','retract','config.save','key.save','key.delete','budget.save']);
+const actions={'desk.start':['expectedConfigRevision','expectedBudgetRevision','termsConfirmed','dailyPublicationLimit'],'key.check':['provider','model'],'chart.prepare':['requestId'],create:['candidate','requestId'],save:['id','expectedRevision','draft'],publish:['publication'],hold:['id','expectedRevision','reason'],retract:['id','expectedRevision','reason'],discover:['requestId'],generate:['id','expectedRevision','requestId','expectedConfigRevision','provider','model'],'config.save':['config','expectedConfigRevision'],'key.save':['provider','key'],'engine.save':['settings','expectedRevision'],'key.delete':['provider'],'budget.save':['budget','expectedBudgetRevision'],'breaking.clear':[]} as const;
+const ownerActions=new Set(['engine.save','desk.start','key.check','chart.prepare','publish','retract','config.save','key.save','key.delete','budget.save','breaking.clear']);
 async function access(req:Request){
  if(!await verifyAdminSession(req))return reply({error:'unauthorized'},401);
  if(!hasPerm(req,'content'))return reply({error:'forbidden'},403);
@@ -87,6 +87,7 @@ export async function POST(req:Request){
  if(!keys(body,['action',...actions[action as keyof typeof actions]]))return reply({error:'invalid_news_request'},400);
  const actor=adminActor(req);
  try{
+  if(action==='breaking.clear')return reply({ok:true,...await clearUrbanNewsBreaking(actor)});
   if(action==='key.check'){
    if(!provider(body.provider)||typeof body.model!=='string'||body.model.length>100)return reply({error:'invalid_news_request'},400);
    const key=await getUrbanNewsProviderKey(body.provider);

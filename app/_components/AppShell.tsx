@@ -114,8 +114,12 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
     <MobileMenuToggle buttonRef={trigger} open={open} onClick={event=>{menuOpener.current=event.currentTarget;setOpen(value=>!value)}}/>
    </div>
    </div>
+   {/* Inside the header so the bar is fixed/sticky with it at every width;
+       navigation.css sets --breaking-h while it shows. The bar keeps its
+       dismissal and latest flag in module state, so this path-keyed remount
+       repaints it as it was. */}
+   {breaking}
   </header>
-  {breaking}
   <dialog ref={menu} id="site-menu" data-public-surface="navigation" className={`menu-panel ${open?'is-open':''}`} aria-label={t('nav.site')} onCancel={event=>{event.preventDefault();setOpen(false)}} onClose={event=>{if(!event.currentTarget.open)setOpen(false)}} onClick={event=>{
    if(event.target!==event.currentTarget)return;
    const rect=event.currentTarget.getBoundingClientRect();

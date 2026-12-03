@@ -387,7 +387,7 @@ export const ENGINE_FEEDS:readonly EngineFeed[]=[
 /** The engine's own exclusion: the reader-feed filter minus death/funeral terms, which the engine publishes only with three independent outlets. */
 export const ENGINE_SENSITIVE=new RegExp('(?:'+sensitive.source.replace('death|dies|died|dead|funeral|','')+')|\\b(?:guilty|victims?|sentenc\\w*|jail\\w*|prison\\w*|indecent|sexual\\w*|harass\\w*|scandal\\w*|backlash|sued|sues|abduct\\w*|hospitali[sz]ed|accident)\\b','i');
 /** Gambling, betting, lotteries and adult material never enter the engine, in any language we read. */
-export const ENGINE_BLOCKED=/(?:tushinde|bingo|\bbet(?:s|ting|tor)?\b(?!\s+(?:awards?|hip\s*hop|experience|network))|betika|sportpesa|odibets|mozzartbet|betway|1xbet|22bet|shabiki|kubeti|gambl\w*|casino\w*|jackpot\w*|lotto|lotter(?:y|ies)|sweepstake\w*|wager\w*|odds|porn\w*|xxx|onlyfans|nude\w*|nudity|sex\s*tape|erotic\w*|escort\w*|adult content|strip\s*club)/i;
+export const ENGINE_BLOCKED=/(?:tushinde|bingo|\bbet(?:s|ting|tor)?\b(?!\s+(?:awards?|hip\s*hop|experience|network))|betika|sportpesa|odibets|mozzart\w*|betway|1xbet|22bet|bet(?:9ja|365|pawa|lion|king|winner|boro|safe|fair|fred)|sportybet|melbet|parimatch|helabet|paripesa|premierbet|dafabet|chezacash|mcheza|msport\b|stake\.com|bwin\b|ladbrokes|william\s*hill|paddy\s*power|draftkings|fanduel|sportsbook|shabiki|kubeti|gambl\w*|casino\w*|jackpot\w*|lotto|lotter(?:y|ies)|sweepstake\w*|wager\w*|odds|porn\w*|xxx|onlyfans|nude\w*|nudity|sex\s*tape|erotic\w*|escort\w*|adult content|strip\s*club)/i;
 
 export type EngineHeadline=DiscoveredNews&{feedId:string;owner:string;publishedAt:string;desk?:'sport'};
 const NEVER=/(?!)/;

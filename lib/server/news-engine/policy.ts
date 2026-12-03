@@ -25,6 +25,8 @@ export function autoPublishDecision(cluster:NewsCluster,draft:UrbanNewsDraft):Pu
  if(reports.length<2)return {publish:false,reason:'needs_corroboration'};
  if(kind==='loss')return {publish:false,reason:'death_unconfirmed'};
  if(kind==='death'&&reports.length<3)return {publish:false,reason:'death_needs_three_outlets'};
+ // A false death notice is the worst error an automated desk can make: deaths always wait for a host.
+ if(kind==='death')return {publish:false,reason:'death_needs_review'};
  const titles=cluster.items.map(item=>item.title);
  const text=[draft.headline,draft.dek,...draft.body];
  if(blockedNewsMaterial(...text,...titles,...draft.evidence.map(item=>item.url)))return {publish:false,reason:'editorial_exclusion'};
@@ -33,7 +35,7 @@ export function autoPublishDecision(cluster:NewsCluster,draft:UrbanNewsDraft):Pu
  if(!isHostByline(draft.author))return {publish:false,reason:'byline_required'};
  if(!draft.headline.trim()||!draft.body.length||draft.body.length<3||text.some(value=>hasFormattingResidue(value)))return {publish:false,reason:'incomplete_or_unclean'};
  if(draft.verification==='developing'||draft.subjectKind==='unknown'||draft.risk==='unknown')return {publish:false,reason:'needs_review'};
- if(draft.risk==='sensitive'&&kind!=='death')return {publish:false,reason:'needs_review'};
+ if(draft.risk==='sensitive')return {publish:false,reason:'needs_review'};
  if(!draft.claims.length||draft.claims.some(claim=>!claim.evidenceIds.length))return {publish:false,reason:'claims_need_evidence'};
  if(draft.image&&!draft.image.startsWith('/news/photos/')&&!draft.image.startsWith('/media/admin-stories/'))return {publish:false,reason:'image_rights'};
  return {publish:true};
