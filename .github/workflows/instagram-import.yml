@@ -75,7 +75,13 @@ jobs:
           sudo apt-get install -y -qq ffmpeg
       - name: Verify account, parser and archive boundaries
         if: steps.readiness.outputs.enabled == 'true'
-        run: npx vitest run __tests__/instagram-public-import.test.ts __tests__/instagram-apify-import.test.ts
+        run: npx vitest run __tests__/instagram-public-import.test.ts __tests__/instagram-apify-import.test.ts __tests__/instagram-export-import.test.ts
+      - name: Import the owner's Instagram data export (if one is uploaded)
+        if: steps.readiness.outputs.enabled == 'true'
+        # The owner uploads the ZIP from Instagram's "Download your information" (JSON format)
+        # to the GitHub release named instagram-export. Each run imports up to 40 posts not yet
+        # archived and continues on the next run. Without an upload this step does nothing.
+        run: node scripts/instagram-export-import.mjs
       - name: Archive new public posts and update the public index
         if: steps.readiness.outputs.enabled == 'true'
         # The importer never logs in or bypasses Instagram's sign-in wall. When
