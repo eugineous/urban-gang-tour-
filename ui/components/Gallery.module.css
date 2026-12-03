@@ -1,0 +1,53 @@
+/* Owned-media gallery: 16:9 cards with a 20px radius, lazy images, lightbox. */
+.page{padding-bottom:64px;color:var(--ink,#151515)}
+.crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--muted,#686868)}
+.crumbs a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.intro{padding-block:24px 8px;max-width:980px}
+.intro h1{font-size:clamp(36px,6vw,72px);line-height:1.04;letter-spacing:-.05em;margin:12px 0 16px}
+.intro p{font-size:18px;line-height:1.6;max-width:68ch;margin:0 0 12px}
+.source{font-size:14px!important;color:var(--muted,#686868);line-height:1.6}
+.source a{color:var(--action,#ad1264);text-decoration:underline;text-underline-offset:3px}
+.jump{display:flex;gap:8px;overflow-x:auto;padding:8px 0 4px;scrollbar-width:none}
+.jump::-webkit-scrollbar{display:none}
+.jump a{flex-shrink:0;min-height:44px;display:inline-flex;align-items:center;padding:10px 16px;border:1px solid var(--line,#ddd);border-radius:999px;background:#fff;color:var(--ink,#151515);font-size:15px;text-decoration:none}
+.jump a:hover,.jump a:focus-visible{border-color:var(--action,#ad1264);color:var(--action,#ad1264)}
+.section{margin-top:48px;scroll-margin-top:96px}
+.section h2{font-size:clamp(24px,3vw,34px);letter-spacing:-.035em;line-height:1.15;margin:0 0 20px}
+.collectionGrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,320px),1fr));gap:24px}
+.collectionCard{display:flex;flex-direction:column;gap:12px;color:inherit;text-decoration:none;min-width:0}
+.frame{display:block;aspect-ratio:16/9;border-radius:20px;overflow:hidden;background:#ece8ea}
+.frame img,.card img{display:block;width:100%;height:100%;object-fit:cover;transition:transform .5s cubic-bezier(.22,1,.36,1)}
+.collectionCard:hover .frame img,.collectionCard:focus-visible .frame img,.card:hover img,.card:focus-visible img{transform:scale(1.05)}
+.cardText{display:grid;gap:4px}
+.cardText small{font-size:13px;color:var(--muted,#686868)}
+.cardText strong{font-size:19px;line-height:1.3;letter-spacing:-.02em}
+.count{font-size:14px;color:var(--muted,#686868)}
+.grid{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:16px}
+.posterGrid{grid-template-columns:repeat(auto-fill,minmax(min(100%,220px),1fr))}
+.card{display:block;width:100%;aspect-ratio:16/9;padding:0;border:0;border-radius:20px;overflow:hidden;background:#ece8ea;cursor:zoom-in}
+.posterGrid .card{background:#1b1b1b}
+.card img.contain,.frame img.contain{object-fit:contain}
+.card:focus-visible,.collectionCard:focus-visible{outline:3px solid var(--action,#ad1264);outline-offset:3px}
+.callout{margin-top:64px}
+.viewer{width:100vw;height:100dvh;max-width:none;max-height:none;margin:0;padding:16px;border:0;background:rgba(10,10,10,.96);color:#fff;touch-action:pan-y pinch-zoom}
+.viewer[open]{display:grid;grid-template-rows:auto minmax(0,1fr) auto;gap:12px}
+.viewer::backdrop{background:rgba(0,0,0,.85)}
+.viewerBar{display:flex;align-items:center;gap:12px;font-size:14px}
+.viewerBar span{margin-right:auto}
+.viewerBar a{color:#fff;text-decoration:underline;text-underline-offset:3px}
+.viewer button{min-height:44px;min-width:44px;padding:10px 14px;border:1px solid #555;border-radius:14px;background:#1d1d1d;color:#fff;font:inherit;cursor:pointer}
+.viewer button:focus-visible,.viewerBar a:focus-visible{outline:3px solid var(--magenta,#e6218c);outline-offset:2px}
+.viewerFigure{margin:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:10px;place-items:center}
+.viewerFigure img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:12px}
+.viewerFigure figcaption{font-size:15px;line-height:1.5;text-align:center;color:#e8e8e8}
+.viewerNav{display:flex;justify-content:center;gap:12px}
+@media (max-width:640px){
+  .intro h1{font-size:40px}
+  .section{margin-top:36px}
+  .collectionGrid,.grid{gap:16px}
+  .viewer{padding:12px}
+}
+@media (prefers-reduced-motion:reduce){
+  .frame img,.card img{transition:none}
+  .collectionCard:hover .frame img,.card:hover img{transform:none}
+}

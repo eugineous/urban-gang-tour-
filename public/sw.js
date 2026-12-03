@@ -1,4 +1,4 @@
-const CACHE = 'ugt-urban-live-news-v4';
+const CACHE = 'ugt-urban-news-alerts-v6';
 const RUNTIME = `${CACHE}-runtime`;
 const MAX_RUNTIME_ENTRIES = 80;
 // A standalone document cannot fail hydration when route chunks are unavailable.
@@ -80,4 +80,81 @@ self.addEventListener('fetch', (event) => {
     event.waitUntil(storePublic(request, res));
     return res;
   }).catch(() => cached(request).then((res) => res || new Response('Unavailable offline', {status:503}))));
+});
+
+// ---- Urban News Breaking alerts (Web Push) ---------------------------------
+// The server encrypts each payload (aes128gcm); the browser decrypts it before
+// this event. Text is treated as untrusted: plain text only, bounded length,
+// and the click target must stay on this site.
+const PUSH_ICON = '/icon-192.png';
+const PUSH_BADGE = '/icon-96.png';
+const PUSH_ENTITIES = {amp:'&', lt:'<', gt:'>', quot:'"', '#39':"'", apos:"'", nbsp:' '};
+const plain = (value, max) => typeof value !== 'string' ? '' : value
+  .replace(/<[^>]*>/g, ' ')
+  .replace(/&(amp|lt|gt|quot|#39|apos|nbsp);/g, (match, name) => PUSH_ENTITIES[name])
+  .replace(/(\*\*|__|~~|`+)/g, '')
+  .replace(/\s+/g, ' ').trim().slice(0, max);
+
+function pushTarget(value) {
+  const fallback = new URL('/news', self.location.origin).href;
+  try {
+    const url = new URL(typeof value === 'string' ? value : '/news', self.location.origin);
+    return url.origin === self.location.origin ? url.href : fallback;
+  } catch { return fallback; }
+}
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
+  if (!data || typeof data !== 'object') data = {};
+  const title = plain(data.title, 110) || 'Urban News';
+  const options = {
+    body: plain(data.body, 180),
+    icon: PUSH_ICON,
+    badge: PUSH_BADGE,
+    // Tag = story: a corrected or updated alert replaces the older one quietly.
+    tag: typeof data.tag === 'string' && /^[\w-]{1,64}$/.test(data.tag) ? data.tag : 'urban-news',
+    renotify: false,
+    data: { url: pushTarget(data.url) },
+  };
+  if (typeof data.image === 'string' && /^\/(assets|media-library|design-assets)\//.test(data.image)) options.image = data.image;
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+// Only a tab that is already reading Urban News may be navigated to the alert.
+// Any other tab (checkout, M-Pesa wait, cart, account, a half-filled form) is
+// left untouched and the story opens in a new window instead.
+const NEWS_TAB = /^\/news(\/|$)/;
+function newsTab(client) {
+  try {
+    const url = new URL(client.url);
+    return url.origin === self.location.origin && NEWS_TAB.test(url.pathname) && 'navigate' in client;
+  } catch { return false; }
+}
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const target = pushTarget(event.notification.data && event.notification.data.url);
+  event.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+    const same = windows.find((client) => client.url === target);
+    if (same && 'focus' in same) return same.focus();
+    const reader = windows.find(newsTab);
+    if (reader) return reader.navigate(target).then((client) => (client || reader).focus()).catch(() => self.clients.openWindow(target));
+    return self.clients.openWindow(target);
+  }));
+});
+
+// Browsers rotate subscriptions. Re-subscribe with the same key and let the
+// server move the reader's chosen editions to the new endpoint.
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const old = event.oldSubscription;
+  const key = old && old.options && old.options.applicationServerKey;
+  if (!old || !key) return;
+  event.waitUntil(self.registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key }).then((fresh) => {
+    const json = fresh.toJSON();
+    return fetch('/api/push/subscribe', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, credentials: 'same-origin',
+      body: JSON.stringify({ subscription: { endpoint: json.endpoint, expirationTime: json.expirationTime ?? null, keys: json.keys }, replaces: old.endpoint }),
+    });
+  }).catch(() => {}));
 });

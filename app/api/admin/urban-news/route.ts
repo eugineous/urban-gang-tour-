@@ -1,5 +1,6 @@
 import {getMarketCoverageToday} from '@/lib/server/urban-news-market-queue';
-import {validNewsProviderKey} from '@/lib/shared/news-provider-key';
+import {candidateProvidersForKey,ENGINE_PROVIDERS,forbiddenProviderKey,isEngineProvider,validEngineProviderKey,type EngineProvider} from '@/lib/server/news-engine/provider-catalog';
+import {getActiveBreaking,getEngineSettings,saveEngineSettings} from '@/lib/server/news-engine/store';
 import {NextResponse} from 'next/server';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {verifyAdminSession,hasPerm,isSuperAdmin,adminActor} from '@/lib/server/session';
@@ -9,7 +10,7 @@ import {readJsonObject} from '@/lib/server/json-body';
 import {getUrbanNewsOverview,getUrbanNewsItem,createUrbanNewsCandidate,saveUrbanNewsDraft,publishUrbanNews,holdUrbanNews,retractUrbanNews} from '@/lib/server/urban-news-store';
 import {getUrbanNewsProviderStatus,getUrbanNewsConfigState,saveUrbanNewsConfig,discoverUrbanNews,generateUrbanNewsDraft,saveUrbanNewsBudget} from '@/lib/server/urban-news-automation';
 import {fetchKenyaChartBackup} from '@/lib/server/urban-news-market-sources';
-import {fetchKenyaMusicLead,checkNewsProviderModel} from '@/lib/server/urban-news-providers';
+import {fetchKenyaMusicLead,checkNewsProviderModel,checkProviderKey,resolveKeyProvider} from '@/lib/server/urban-news-providers';
 import {activateUrbanNewsDesk,getUrbanNewsProviderKey,saveUrbanNewsProviderKey,deleteUrbanNewsProviderKey} from '@/lib/server/urban-news-secrets';
 import {NEWS_CATEGORIES,type NewsStage,type NewsProvider,type UrbanNewsDraft,type UrbanNewsConfig,type NewsPublication,type NewsProviderReadiness} from '@/lib/shared/urban-news';
 
@@ -22,23 +23,25 @@ const keys=(v:Record<string,unknown>,allowed:readonly string[])=>Object.keys(v).
 const identifier=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{1,160}$/.test(v);
 const revision=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>0;
 const requestId=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(v);
-const provider=(v:unknown):v is NewsProvider=>v==='gemini'||v==='openai'||v==='qwen'||v==='nvidia';
+const provider=(v:unknown):v is EngineProvider=>isEngineProvider(v);
 const stages=['discovered','draft','review','approved','live','held','retracted','archived','all'];
-const actions={'desk.start':['expectedConfigRevision','expectedBudgetRevision','termsConfirmed','dailyPublicationLimit'],'key.check':['provider','model'],'chart.prepare':['requestId'],create:['candidate','requestId'],save:['id','expectedRevision','draft'],publish:['publication'],hold:['id','expectedRevision','reason'],retract:['id','expectedRevision','reason'],discover:['requestId'],generate:['id','expectedRevision','requestId','expectedConfigRevision','provider','model'],'config.save':['config','expectedConfigRevision'],'key.save':['provider','key'],'key.delete':['provider'],'budget.save':['budget','expectedBudgetRevision']} as const;
-const ownerActions=new Set(['desk.start','key.check','chart.prepare','publish','retract','config.save','key.save','key.delete','budget.save']);
+const actions={'desk.start':['expectedConfigRevision','expectedBudgetRevision','termsConfirmed','dailyPublicationLimit'],'key.check':['provider','model'],'chart.prepare':['requestId'],create:['candidate','requestId'],save:['id','expectedRevision','draft'],publish:['publication'],hold:['id','expectedRevision','reason'],retract:['id','expectedRevision','reason'],discover:['requestId'],generate:['id','expectedRevision','requestId','expectedConfigRevision','provider','model'],'config.save':['config','expectedConfigRevision'],'key.save':['provider','key'],'engine.save':['settings','expectedRevision'],'key.delete':['provider'],'budget.save':['budget','expectedBudgetRevision']} as const;
+const ownerActions=new Set(['engine.save','desk.start','key.check','chart.prepare','publish','retract','config.save','key.save','key.delete','budget.save']);
 async function access(req:Request){
  if(!await verifyAdminSession(req))return reply({error:'unauthorized'},401);
  if(!hasPerm(req,'content'))return reply({error:'forbidden'},403);
  return null;
 }
 function safeConfig(c:UrbanNewsConfig):UrbanNewsConfig{
- return {discoveryEnabled:c.discoveryEnabled===true,draftingEnabled:c.draftingEnabled===true,provider:c.provider==='nvidia'?'nvidia':c.provider==='qwen'?'qwen':c.provider==='openai'?'openai':'gemini',model:String(c.model||'').slice(0,100),dailyDraftLimit:Number(c.dailyDraftLimit),dailyDiscoveryLimit:Number(c.dailyDiscoveryLimit),termsConfirmed:c.termsConfirmed===true,...(Array.isArray(c.parallelProviders)?{parallelProviders:c.parallelProviders.filter(provider)}:{}),...(typeof c.voice==='string'?{voice:c.voice.slice(0,1000)}:{}),...(typeof c.automaticChartBriefs==='boolean'?{automaticChartBriefs:c.automaticChartBriefs}:{}),...(Number.isInteger(c.dailyPublicationLimit)?{dailyPublicationLimit:c.dailyPublicationLimit}:{}),...(Number.isInteger(c.dailyMarketTarget)?{dailyMarketTarget:c.dailyMarketTarget}:{})};
+ return {discoveryEnabled:c.discoveryEnabled===true,draftingEnabled:c.draftingEnabled===true,provider:isEngineProvider(c.provider)?c.provider:'gemini',model:String(c.model||'').slice(0,100),dailyDraftLimit:Number(c.dailyDraftLimit),dailyDiscoveryLimit:Number(c.dailyDiscoveryLimit),termsConfirmed:c.termsConfirmed===true,...(Array.isArray(c.parallelProviders)?{parallelProviders:c.parallelProviders.filter(provider)}:{}),...(typeof c.voice==='string'?{voice:c.voice.slice(0,1000)}:{}),...(typeof c.automaticChartBriefs==='boolean'?{automaticChartBriefs:c.automaticChartBriefs}:{}),...(Number.isInteger(c.dailyPublicationLimit)?{dailyPublicationLimit:c.dailyPublicationLimit}:{}),...(Number.isInteger(c.dailyMarketTarget)?{dailyMarketTarget:c.dailyMarketTarget}:{})};
 }
 function safeReadiness(p:NewsProviderReadiness):NewsProviderReadiness{
- const item=(key:NewsProvider)=>({configured:p.providers?.[key]?.configured===true,keySource:(['managed','environment'].includes(p.providers?.[key]?.keySource)?p.providers[key].keySource:'none') as 'managed'|'environment'|'none'});
+ const rows=p.providers as Partial<Record<EngineProvider,{configured:boolean;keySource:string}>>|undefined;
+ const item=(key:EngineProvider)=>({configured:rows?.[key]?.configured===true,keySource:(['managed','environment'].includes(String(rows?.[key]?.keySource))?rows![key]!.keySource:'none') as 'managed'|'environment'|'none'});
+ const enabled=p.budget?.enabledProviders as Partial<Record<EngineProvider,boolean>>|undefined;
  const number=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:0;
  const last=p.lastRun;
- return {storageAvailable:p.storageAvailable===true,providers:{nvidia:item('nvidia'),gemini:item('gemini'),openai:item('openai'),qwen:item('qwen')},discoveryAvailable:p.discoveryAvailable===true,draftsUsedToday:number(p.draftsUsedToday),discoveriesUsedToday:number(p.discoveriesUsedToday),budget:p.budget?{monthlyLimitCents:number(p.budget.monthlyLimitCents),reservedCents:number(p.budget.reservedCents),revision:number(p.budget.revision),enabledProviders:{nvidia:p.budget.enabledProviders?.nvidia===true,qwen:p.budget.enabledProviders?.qwen===true,gemini:p.budget.enabledProviders?.gemini===true,openai:p.budget.enabledProviders?.openai===true}}:undefined,lastRun:last&&typeof last.at==='string'&&Number.isFinite(Date.parse(last.at))?{at:last.at,state:String(last.state).slice(0,40),code:typeof last.code==='string'&&/^[a-z0-9_]{1,80}$/.test(last.code)?last.code:null}:null};
+ return {storageAvailable:p.storageAvailable===true,providers:Object.fromEntries(ENGINE_PROVIDERS.map(key=>[key,item(key)])) as NewsProviderReadiness['providers'],discoveryAvailable:p.discoveryAvailable===true,draftsUsedToday:number(p.draftsUsedToday),discoveriesUsedToday:number(p.discoveriesUsedToday),budget:p.budget?{monthlyLimitCents:number(p.budget.monthlyLimitCents),reservedCents:number(p.budget.reservedCents),revision:number(p.budget.revision),enabledProviders:Object.fromEntries(ENGINE_PROVIDERS.map(key=>[key,enabled?.[key]===true])) as Record<NewsProvider,boolean>}:undefined,lastRun:last&&typeof last.at==='string'&&Number.isFinite(Date.parse(last.at))?{at:last.at,state:String(last.state).slice(0,40),code:typeof last.code==='string'&&/^[a-z0-9_]{1,80}$/.test(last.code)?last.code:null}:null};
 }
 function failure(error:unknown){
  const code=error instanceof Error?error.message:'';
@@ -56,6 +59,9 @@ export async function GET(req:Request){
  const denied=await access(req);if(denied)return denied;
  if(!rateLimit('urban-news-read:'+clientIp(req),90,60000))return reply({error:'too_many_requests'},429);
  const params=new URL(req.url).searchParams;
+ if(params.get('view')==='engine'&&params.size===1){
+  try{const [engine,breaking]=await Promise.all([getEngineSettings(),getActiveBreaking()]);return reply({ok:true,engine:engine.settings,engineRevision:engine.revision,breaking})}catch(error){return failure(error)}
+ }
  if(params.get('view')==='coverage'&&params.size===1){
   try{return reply({ok:true,rows:await getMarketCoverageToday()})}catch(error){return failure(error)}
  }
@@ -82,10 +88,24 @@ export async function POST(req:Request){
  const actor=adminActor(req);
  try{
   if(action==='key.check'){
-   if(!provider(body.provider)||typeof body.model!=='string')return reply({error:'invalid_news_request'},400);
+   if(!provider(body.provider)||typeof body.model!=='string'||body.model.length>100)return reply({error:'invalid_news_request'},400);
    const key=await getUrbanNewsProviderKey(body.provider);
    if(!key)return reply({error:'news_key_unavailable'},422);
-   return reply({ok:true,access:await checkNewsProviderModel(body.provider,body.model,key)});
+   const started=Date.now();
+   try{
+    const access=await checkNewsProviderModel(body.provider,body.model,key,4500);
+    return reply({ok:true,access,check:{provider:body.provider,valid:true,modelListed:true,latencyMs:Date.now()-started}});
+   }catch(error){
+    const code=error instanceof Error?error.message:'';
+    if(code==='provider_auth_rejected')return reply({ok:true,check:{provider:body.provider,valid:false,modelListed:false,latencyMs:Date.now()-started}});
+    if(code==='news_model_not_listed')return reply({ok:true,check:{provider:body.provider,valid:true,modelListed:false,latencyMs:Date.now()-started}});
+    throw error;
+   }
+  }
+  if(action==='engine.save'){
+   if(!Number.isSafeInteger(body.expectedRevision)||Number(body.expectedRevision)<0||!object(body.settings))return reply({error:'invalid_news_request'},400);
+   const saved=await saveEngineSettings(body.settings,actor,Number(body.expectedRevision));
+   return reply({ok:true,engine:saved.settings,engineRevision:saved.revision});
   }
   if(action==='chart.prepare'){
    if(!requestId(body.requestId))return reply({error:'invalid_news_request'},400);
@@ -99,10 +119,31 @@ export async function POST(req:Request){
    return reply({ok:true,item});
   }
   if(action==='key.save'||action==='key.delete'){
-   if(!provider(body.provider))return reply({error:'invalid_news_request'},400);
-   let updated;if(action==='key.save'){if(typeof body.key!=='string'||!validNewsProviderKey(body.provider,body.key)||body.key.length<20||body.key.length>4096||/[\s\u0000-\u001f]/.test(body.key))return reply({error:'invalid_news_request'},400);updated=await saveUrbanNewsProviderKey(body.provider,body.key,actor)}
-   else updated=await deleteUrbanNewsProviderKey(body.provider,actor);
-   return reply({ok:true,config:safeConfig(updated.config),configRevision:updated.revision,providers:safeReadiness(await getUrbanNewsProviderStatus())});
+   // key.save accepts provider "auto": the vendor is detected from the key prefix, then by read-only probes.
+   if(!provider(body.provider)&&!(action==='key.save'&&body.provider==='auto'))return reply({error:'invalid_news_request'},400);
+   let updated,check;
+   if(action==='key.save'){
+    if(typeof body.key!=='string'||body.key.length<20||body.key.length>4096||/[\s\u0000-\u001f]/.test(body.key))return reply({error:'invalid_news_request'},400);
+    // Admin/management keys and malformed vendor prefixes are refused before any network call.
+    if(forbiddenProviderKey(body.key))return reply({error:'invalid_news_request'},400);
+    let target:EngineProvider;
+    if(body.provider==='auto'){
+     // A secret is only ever sent to the one vendor its format names, after a shape check.
+     // Generic sk- keys (DeepSeek, Qwen, OpenAI) are never probed: the owner picks the provider.
+     const candidates=candidateProvidersForKey(body.key);
+     if(candidates.length!==1)return reply({error:'news_key_provider_unknown'},422);
+     if(!validEngineProviderKey(candidates[0],body.key))return reply({error:'invalid_news_request'},400);
+     const resolved=await resolveKeyProvider(body.key).catch(()=>null);
+     if(!resolved)return reply({error:'news_key_provider_unknown'},422);
+     target=resolved.provider;check=resolved.check;
+    }else target=body.provider as EngineProvider;
+    if(!validEngineProviderKey(target,body.key))return reply({error:'invalid_news_request'},400);
+    updated=await saveUrbanNewsProviderKey(target,body.key,actor);
+    // Instant key/model check after save; the key itself is never echoed.
+    check??=await checkProviderKey(target,body.key).catch(()=>({provider:target,valid:false,modelListed:false,latencyMs:0,code:'provider_unavailable'}));
+   }
+   else updated=await deleteUrbanNewsProviderKey(body.provider as EngineProvider,actor);
+   return reply({ok:true,config:safeConfig(updated.config),configRevision:updated.revision,providers:safeReadiness(await getUrbanNewsProviderStatus()),...(check?{check:{provider:check.provider,valid:check.valid,modelListed:check.modelListed,latencyMs:check.latencyMs,...(typeof check.code==='string'&&/^[a-z0-9_]{1,80}$/.test(check.code)?{code:check.code}:{})}}:{})});
   }
   if(action==='desk.start'){
    const {expectedConfigRevision,expectedBudgetRevision,termsConfirmed,dailyPublicationLimit}=body;
@@ -127,7 +168,7 @@ export async function POST(req:Request){
   }
   if(!identifier(body.id)||!revision(body.expectedRevision))return reply({error:'invalid_news_request'},400);
   if(action==='save'){if(!object(body.draft))return reply({error:'invalid_news_request'},400);return reply({ok:true,item:await saveUrbanNewsDraft(body.id,body.expectedRevision,body.draft as UrbanNewsDraft,actor)})}
-  if(action==='generate'){if(!requestId(body.requestId)||!Number.isSafeInteger(body.expectedConfigRevision)||Number(body.expectedConfigRevision)<0||!provider(body.provider)||typeof body.model!=='string'||body.model.length>100)return reply({error:'invalid_news_request'},400);return reply(await generateUrbanNewsDraft(body.id,body.expectedRevision,body.requestId,actor,{configRevision:Number(body.expectedConfigRevision),provider:body.provider,model:body.model,mode:'manual'}))}
+  if(action==='generate'){if(!requestId(body.requestId)||!Number.isSafeInteger(body.expectedConfigRevision)||Number(body.expectedConfigRevision)<0||!provider(body.provider)||typeof body.model!=='string'||body.model.length>100)return reply({error:'invalid_news_request'},400);return reply(await generateUrbanNewsDraft(body.id,body.expectedRevision,body.requestId,actor,{configRevision:Number(body.expectedConfigRevision),provider:body.provider as NewsProvider,model:body.model,mode:'manual'}))}
   if(typeof body.reason!=='string'||body.reason.trim().length<10||body.reason.length>2000)return reply({error:'invalid_news_request'},400);
   return reply({ok:true,item:await(action==='hold'?holdUrbanNews:retractUrbanNews)(body.id,body.expectedRevision,body.reason.trim(),actor)});
  }catch(error){return failure(error)}

@@ -14,7 +14,8 @@ describe('published newsroom reads',()=>{
    expect(first[0].dateModified).toBe('2026-10-19T10:00:00.000Z');
    expect(vi.mocked(q).mock.calls[0][0]).toContain("(now() AT TIME ZONE 'Africa/Nairobi')::date");
    expect(vi.mocked(q).mock.calls[0][0]).toContain('ORDER BY date DESC, slug ASC');
-   expect(articleJsonLd(first[0]).author).toEqual({'@type':'Organization',name:'Urban Gang Tour Newsroom',url:'https://urbangangtour.co.ke/news'});
+   // Release 2: only the two hosts are authors; an untagged compiled story follows the Global edition rule.
+   expect(articleJsonLd(first[0]).author).toEqual([{'@type':'Person',name:'Lucy Ogunde',url:'https://urbangangtour.co.ke/author/lucy-ogunde'}]);
    clock.mockReturnValue(1_061_000);vi.mocked(q).mockRejectedValueOnce(new Error('temporary database failure'));
    expect(await getBlogPosts()).toEqual([]);
   }finally{clock.mockRestore();}

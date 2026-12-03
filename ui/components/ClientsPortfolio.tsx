@@ -62,13 +62,6 @@ export function ClientsPortfolio(){const t=useMessages(marketingMessages);const 
       <div className={styles.heading}><h2 id={group.id+'-title'}>{group.title}</h2><p>{group.description}</p></div>
       <ul className={styles.grid}>{group.entries.map(entry=><LogoCard key={entry.id} entry={entry} priority={index===0}/>)}</ul>
     </section>)}
-    <section className={'wrap '+styles.commercial} aria-label={t('clients.adult.label')}>
-      <details>
-        <summary>{t('clients.adult.title')}</summary>
-        <p>{t('clients.adult.summary')}</p>
-        <ul className={styles.grid}><LogoCard entry={{id:'M180'}}/></ul>
-      </details>
-    </section>
     <section className={'wrap '+styles.callout}>
       <div><h2>{t('clients.callout')}</h2><p>{t('clients.discuss')}</p></div>
       <Link className="button" href="/partners">{t('explorePartnerships')} <InlineArrow/></Link>

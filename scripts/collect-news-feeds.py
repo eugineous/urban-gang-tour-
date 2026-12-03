@@ -22,6 +22,52 @@ PRESS = {
     'TZ': 'https://feeds.bbci.co.uk/swahili/rss.xml',
     'SO': 'https://feeds.bbci.co.uk/somali/rss.xml',
 }
+# Release 2 news engine: allowlisted public feeds keyed by engine feed id. Keep in
+# step with ENGINE_FEEDS in lib/server/urban-news-market-sources.ts (a Vitest test
+# checks both lists). Every URL answered 200 with RSS, without redirects, on
+# 3 December 2026. Only headline, link, date (and licensed media metadata) are kept.
+ENGINE_FEEDS = {
+    'standard-entertainment': 'https://www.standardmedia.co.ke/rss/entertainment.php',
+    'standard-sport': 'https://www.standardmedia.co.ke/rss/sports.php',
+    'nation-kenya': 'https://nation.africa/kenya/rss.xml',
+    'tuko-entertainment': 'https://www.tuko.co.ke/rss/entertainment.rss',
+    'tuko-sport': 'https://www.tuko.co.ke/rss/sports.rss',
+    'capitalfm-entertainment': 'https://capitalfm.africa/lifestyle/category/entertainment/feed/',
+    'kenyans-news': 'https://www.kenyans.co.ke/feeds/news',
+    'ghafla-kenya': 'https://www.ghafla.co.ke/feed/',
+    'matooke-entertainment': 'https://www.matookerepublic.com/category/entertainment/feed/',
+    'nilepost': 'https://nilepost.co.ug/feed',
+    'softpower-ug': 'https://softpower.ug/feed/',
+    'bigeye-ug': 'https://bigeye.ug/feed/',
+    'independent-ug': 'https://www.independent.co.ug/feed/',
+    'bbc-swahili': 'https://feeds.bbci.co.uk/swahili/rss.xml',
+    'dailynews-tz': 'https://dailynews.co.tz/feed/',
+    'global-publishers-tz': 'https://globalpublishers.co.tz/feed/',
+    'ktpress-rw': 'https://www.ktpress.rw/feed/',
+    'iwacu-bi': 'https://www.iwacu-burundi.org/englishnews/feed/',
+    'radio-tamazuj': 'https://www.radiotamazuj.org/en/feed',
+    'eye-radio': 'https://eyeradio.org/feed/',
+    'sntv-so': 'https://sntv.so/feed/',
+    'bbc-somali': 'https://feeds.bbci.co.uk/somali/rss.xml',
+    'ethiopia-observer': 'https://www.ethiopiaobserver.com/feed/',
+    'bbc-entertainment': 'https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml',
+    'bbc-sport': 'https://feeds.bbci.co.uk/sport/rss.xml',
+    'guardian-music': 'https://www.theguardian.com/music/rss',
+    'guardian-film': 'https://www.theguardian.com/uk/film/rss',
+    'guardian-culture': 'https://www.theguardian.com/uk/culture/rss',
+    'guardian-tv': 'https://www.theguardian.com/uk/tv-and-radio/rss',
+    'guardian-fashion': 'https://www.theguardian.com/fashion/rss',
+    'nme': 'https://www.nme.com/feed',
+    'variety': 'https://variety.com/feed/',
+    'billboard': 'https://www.billboard.com/feed/',
+    'rolling-stone': 'https://www.rollingstone.com/feed/',
+    'hollywood-reporter': 'https://www.hollywoodreporter.com/feed/',
+    'deadline': 'https://deadline.com/feed/',
+    'vibe': 'https://www.vibe.com/feed/',
+    'pitchfork': 'https://pitchfork.com/feed/feed-news/rss',
+    'notjustok': 'https://notjustok.com/feed/',
+    'native-mag': 'https://thenativemag.com/feed/',
+}
 FIELDS = ('id', 'artistName', 'name', 'kind', 'url')
 
 def collect(job):
@@ -75,9 +121,10 @@ def merge_intake(data, results):
                 refreshed_press.add(country)
     if not refreshed_press:
         raise RuntimeError('Every publisher feed failed this run. The last published edition is still available.')
-    if missing := sorted(PRESS.keys() - refreshed_press):
+    expected = PRESS.keys() | ENGINE_FEEDS.keys()
+    if missing := sorted(expected - refreshed_press):
         print('::warning::Publisher feeds unavailable this run: ' + ', '.join(missing))
-    print(f'{len(refreshed_press)} of {len(PRESS)} publisher feeds responded.')
+    print(f'{len(refreshed_press)} of {len(expected)} publisher feeds responded.')
 
 
 if __name__ == '__main__':
@@ -85,12 +132,13 @@ if __name__ == '__main__':
     if os.environ.get('UGT_PRESS_ONLY') == 'true':
         jobs=[]
     jobs.extend(('press', country, url) for country, url in PRESS.items())
+    jobs.extend(('press', feed, url) for feed, url in ENGINE_FEEDS.items())
     try:
         with open(sys.argv[1]) as previous:
             data = json.load(previous)
     except FileNotFoundError:
         data = {'charts': {}, 'press': {}}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=5) as pool:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
         merge_intake(data, pool.map(collect, jobs))
     if not data['charts'].get('KE') or not data['press']:
         raise RuntimeError('No Kenya chart or publisher headlines available')

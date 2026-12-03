@@ -55,7 +55,9 @@ it('composes the original article fields, AI disclosure, illustration marker and
  const values:unknown[]=[];
  function visit(node:ReactNode){Children.forEach(node,child=>{if(isValidElement<Record<string,unknown>>(child)){values.push(child.props);visit(child.props.children as ReactNode)}else if(typeof child==='string')values.push(child)});}
  visit(tree);
- for(const field of ['section','headline','description','author','imageCaption','disclosure'] as const)expect(values).toContain(authored.post[field]);
+ // The byline is always a host (owner rule, 3 December 2026), so a stored author string is not rendered verbatim.
+ for(const field of ['section','headline','description','imageCaption','disclosure'] as const)expect(values).toContain(authored.post[field]);
+ expect(values).toContainEqual(expect.objectContaining({byline:expect.objectContaining({name:expect.stringMatching(/^(?:Eugine Micah|Lucy Ogunde)$/)})}));
  for(const paragraph of authored.post.body)expect(values).toContainEqual(expect.objectContaining({paragraph}));
  expect(values).toContainEqual(expect.objectContaining({src:authored.post.image,alt:authored.post.imageAlt,'data-editorial-illustration':authored.post.imageIllustration}));
  expect(values).toContainEqual(expect.objectContaining({url:'https://urbangangtour.co.ke/news/original-story',title:authored.post.headline}));
@@ -110,7 +112,7 @@ it.each(INTERFACE_LOCALES)('preserves original article parsing, citations, photo
  const source=['## Original headline','**Original** body [Source](https://example.com/report)','- Original one\n- Original two','<script>unsafe()</script>'];
  const snapshot=[...source];
  const article=source.map(paragraph=>renderToStaticMarkup(createElement(ArticleText,{paragraph}))).join('');
- expect(source).toEqual(snapshot);expect(article).toContain('<h2');expect(article).toContain('Original headline');expect(article).toContain('<strong>Original</strong>');expect(article).toContain('href="https://example.com/report"');expect(article).toContain('&lt;script&gt;');
+ expect(source).toEqual(snapshot);expect(article).toContain('<h2');expect(article).toContain('Original headline');expect(article).toContain('<strong>Original</strong>');expect(article).toContain('href="https://example.com/report"');expect(article).not.toMatch(/<script|&lt;script/i);
  const gallery=renderToStaticMarkup(createElement(PhotoGallery,{photos:[{id:'source-id',url:'/source.jpg',caption:'Original caption · Credit: A & B',altText:'Original alt'}]}));
  expect(gallery).toContain('Original caption · Credit: A &amp; B');expect(gallery).toContain('alt="Original alt"');
  const event={name:'Original event',date:'2026-10-27',venue:'Original venue',url:'https://example.com/events/original',start:null};

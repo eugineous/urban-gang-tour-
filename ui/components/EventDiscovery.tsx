@@ -146,7 +146,7 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true, initi
         </div> : <div className={styles.empty}>
           <h3>{t(unavailable?'events.unavailable':modified?'events.noMatch':'events.noUpcoming')}</h3>
           <p>{t(unavailable?'events.retryContact':'events.archiveFilters')}</p>
-          <div>{unavailable ? <a href=""><MessageText catalogue={discoveryMessages} message="news.retry"/></a> : <button type="button" onClick={() => updateFilters({q:'',period:'all',kind:'all',eventCategory:'all'})}><MessageText catalogue={discoveryMessages} message="events.seeAll"/></button>}<Link href="/contact-us"><MessageText catalogue={discoveryMessages} message="events.contact"/></Link></div>
+          <div>{unavailable ? <button type="button" onClick={() => location.reload()}><MessageText catalogue={discoveryMessages} message="news.retry"/></button> : <button type="button" onClick={() => updateFilters({q:'',period:'all',kind:'all',eventCategory:'all'})}><MessageText catalogue={discoveryMessages} message="events.seeAll"/></button>}<Link href="/contact-us"><MessageText catalogue={discoveryMessages} message="events.contact"/></Link></div>
         </div>}
         {visible.length>limit && <div className={styles.more}><button type="button" onClick={() => setPagination({key:filterKey,limit:limit+12})}><MessageText catalogue={discoveryMessages} message="events.more"/> <span>{t('events.moreCount',{count:visible.length-limit})}</span></button></div>}
       </section>

@@ -1,15 +1,16 @@
 import Link from 'next/link';
-import {NEWS_MARKETS} from '@/lib/shared/news-preferences';
+import {NEWS_EDITIONS,newsEdition} from '@/lib/shared/news-preferences';
 import {NEWS_CATEGORIES} from '@/lib/shared/urban-news';
-import {newsArchiveHref,type NewsArchiveQuery} from '@/lib/shared/news-archive';
+import {newsArchiveHref,queryEdition,type NewsArchiveQuery} from '@/lib/shared/news-archive';
 import {selectNewsFront} from '@/lib/shared/news-ranking';
+import {cleanNewsText} from '@/lib/shared/urban-news-editing';
 import {SITE} from '@/lib/site';
 import * as Icons from '@phosphor-icons/react/dist/ssr';
 import {FeedAd} from './Ads';
 import NewsDisclosure from './NewsDisclosure';
 import NewsHeadlines from './NewsHeadlines';
 import NewsContinuation from './NewsContinuation';
-import {StoryCredit,StoryImage,StoryTile,calendar,categoryName,countryName,topicName,type NewsDeskStory} from './NewsDeskCard';
+import {StoryCredit,StoryImage,StoryTile,calendar,categoryName,topicName,type NewsDeskStory} from './NewsDeskCard';
 import styles from './UrbanNewsFrontPage.module.css';
 
 export function storyCategoryLinks(query:NewsArchiveQuery){
@@ -18,24 +19,32 @@ export function storyCategoryLinks(query:NewsArchiveQuery){
   </nav>;
 }
 
+/** KENYA | EAST AFRICA | GLOBAL: real links (work without JavaScript), the current edition marked aria-current. */
+export function EditionSwitcher({query}:{query:NewsArchiveQuery}){
+  const active=queryEdition(query);
+  return <nav aria-label="Urban News editions"><ul className={styles.editions}>
+    {NEWS_EDITIONS.map(edition=><li key={edition.id}><a href={edition.path} aria-current={edition.id===active?'page':undefined} data-edition={edition.id}>
+      <span><span className={styles.srOnly}>Switch edition to </span>{edition.name}</span>
+    </a></li>)}
+  </ul></nav>;
+}
+
+const X_SEARCH={ke:'Kenya entertainment music',ea:'East Africa entertainment music',global:'entertainment news'} as const;
+
 export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLinks}:{stories:NewsDeskStory[];trending:NewsDeskStory[];query:NewsArchiveQuery;now:number;pages:number;xLinks:{url:string;user:string;date:string}[]}){
-  const market=query.country||'KE', marketName=market==='Global'?'World':countryName(market)||market;
+  const editionId=queryEdition(query),edition=newsEdition(editionId),marketName=edition.name;
+  const editionQuery={...query,edition:editionId,country:undefined};
   const {top,latest}=selectNewsFront(stories,!query.q&&query.category==='all'&&query.page===1);
   const [lead,...supporting]=top;
   const latestTitle=query.q?'Search results':query.category==='all'?'Latest News':categoryName(query.category);
-  const searchTerms={KE:'Kenya entertainment music',UG:'Uganda entertainment music',TZ:'Tanzania burudani muziki',SO:'Somalia fanka hees'}[market]||marketName+' entertainment';
-  return <section className={`wrap ${styles.page}`}>
+  const searchTerms=X_SEARCH[editionId];
+  return <section className={`wrap ${styles.page}`} data-edition={editionId}>
     <header className={styles.masthead}>
-      <div><h1>Urban News<span>.</span></h1><p>Entertainment, sport and culture</p></div>
+      <div><h1>Urban News<span>.</span></h1><p>{marketName} edition · Entertainment, sport and culture</p></div>
       <div className={styles.tools}>
-        <NewsDisclosure className={styles.disclosure} label={<><Icons.Globe size={17} aria-hidden="true"/><span>{marketName}</span><Icons.CaretDown size={13} aria-hidden="true"/></>}>
-          <nav aria-label="Country editions" className={styles.dropdown}>
-            {NEWS_MARKETS.map(edition=><Link key={edition.code} href={newsArchiveHref({...query,country:edition.code},1)} aria-current={market===edition.code?'page':undefined}>{edition.code==='Global'?'World':edition.name}</Link>)}
-          </nav>
-        </NewsDisclosure>
         <NewsDisclosure className={styles.disclosure} label={<><Icons.MagnifyingGlass size={19} aria-hidden="true"/><span className={styles.searchLabel}>Search</span></>} open={!!query.q}>
-          <form action="/news" className={`${styles.dropdown} ${styles.search}`} role="search">
-            <input type="hidden" name="country" value={market}/><input type="hidden" name="category" value={query.category}/>
+          <form action={edition.path} className={`${styles.dropdown} ${styles.search}`} role="search">
+            <input type="hidden" name="category" value={query.category}/>
             <label htmlFor="desk-search">Search {marketName} news</label>
             <input id="desk-search" type="search" name="q" defaultValue={query.q} placeholder="Artist, story or event" maxLength={200}/>
             <button type="submit">Search</button>
@@ -43,8 +52,9 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
         </NewsDisclosure>
       </div>
     </header>
+    <EditionSwitcher query={editionQuery}/>
     <NewsHeadlines posts={top.length?top:stories} now={now} alerts/>
-    {storyCategoryLinks({...query,country:market})}
+    {storyCategoryLinks(editionQuery)}
     {lead&&<section className={styles.topStories} aria-labelledby="top-stories-heading">
       <header className={styles.sectionBar}><h2 id="top-stories-heading">Top Stories</h2>
         <div className={styles.topLinks}>{latest.length>0&&<a href="#latest-news">Latest News</a>}{trending.length>0&&<a href="#trending">Trending <Icons.ArrowDown size={14} aria-hidden="true"/></a>}</div>
@@ -53,7 +63,7 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
         <article className={styles.lead} data-news-story={lead.href}>
           <Link href={lead.href}>
             {lead.image&&<div className={styles.leadImage}><StoryImage story={lead} lead/></div>}
-            <div className={styles.leadCopy}><StoryCredit story={lead}/><h3>{lead.headline}</h3><p>{lead.summary}</p><span>Read story <Icons.ArrowUpRight size={17} aria-hidden="true"/></span></div>
+            <div className={styles.leadCopy}><StoryCredit story={lead}/><h3>{cleanNewsText(lead.headline)}</h3><p>{cleanNewsText(lead.summary)}</p><span>Read story <Icons.ArrowUpRight size={17} aria-hidden="true"/></span></div>
           </Link>
         </article>
         {supporting.length>0&&<div className={styles.supporting}>{supporting.map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>}
@@ -61,16 +71,16 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
     </section>}
     <div className={styles.layout}>
       <section id="latest-news" className={styles.latest} aria-labelledby="latest-heading">
-        <div className={styles.sectionBar}><h2 id="latest-heading">{latestTitle}</h2>{query.category==='music'&&market==='KE'?<Link href="/music/kenya-chart">Kenya music chart ↗</Link>:<Link href="/editorial-policy">Editorial policy</Link>}</div>
+        <div className={styles.sectionBar}><h2 id="latest-heading">{latestTitle}</h2>{query.category==='music'&&editionId==='ke'?<Link href="/music/kenya-chart">Kenya music chart ↗</Link>:<Link href="/editorial-policy">Editorial policy</Link>}</div>
         {latest.length?<div className={styles.cards}>{latest.slice(0,4).map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>:<p className={styles.empty}>{query.q?'No stories match this search.':lead?'You’re caught up in this edition.':`No ${query.category==='all'?'stories':topicName(query.category).toLowerCase()+' stories'} have been published in the ${marketName} edition yet.`}</p>}
         {!query.q&&latest.length>4&&<FeedAd/>}
         {latest.length>4&&<div className={styles.cards}>{latest.slice(4).map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>}
-        {pages>1&&<NewsContinuation key={newsArchiveHref(query)} query={query} pages={pages} initialLinks={stories.map(story=>story.href)}/>}
+        {pages>1&&<NewsContinuation key={newsArchiveHref(editionQuery)} query={editionQuery} pages={pages} initialLinks={stories.map(story=>story.href)}/>}
       </section>
       <aside className={styles.rail} aria-label="News side panels">
         <section id="trending" className={styles.latest} aria-labelledby="trending-heading">
           <h2 id="trending-heading"><Icons.TrendUp size={21} aria-hidden="true"/> Trending</h2>
-          {trending.length?<ol>{trending.map(story=><li key={story.href}><Link href={story.href}>{story.headline}</Link><StoryCredit story={story}/></li>)}</ol>:<p>No recent stories meet the trending threshold in this edition.</p>}
+          {trending.length?<ol>{trending.map(story=><li key={story.href}><Link href={story.href}>{cleanNewsText(story.headline)}</Link><StoryCredit story={story}/></li>)}</ol>:<p>No recent stories meet the trending threshold in this edition.</p>}
           <details className={styles.method}><summary>How stories are ranked</summary><p>Stories reported within the past week qualify. Recent reports and those backed by independent sources rank higher.</p></details>
         </section>
         <section className={styles.advertise} aria-labelledby="advertise-heading">

@@ -17,6 +17,10 @@ import PartnerEventPortfolio from '@/app/_components/PartnerEventPortfolio';
 import ArticleText from '@/app/_components/ArticleText';
 import {NewsSourcePanel} from '@/app/_components/UrbanNews';
 import {storyArtworkPresentation} from '@/lib/story-artwork';
+import {compiledDisclosure,newsByline} from '@/lib/shared/urban-news-editing';
+import StoryByline from '../_byline/StoryByline';
+import {editionFor} from '@/lib/shared/news-preferences';
+import {PushOptInCard} from '@/app/_components/PushPrompt';
 
 export const dynamic = 'force-dynamic';
 
@@ -71,18 +75,27 @@ export default async function BlogPost(
   const track=post.newsSources?.find(source=>source.id==='chart-track'&&source.publisher==='Apple Music');
   const player=track&&/^https:\/\/music\.apple\.com\/[a-z]{2}\/album\/[^/?#]+\/\d+\/?\?i=\d+$/.test(track.url)?track.url.replace('https://music.apple.com','https://embed.music.apple.com'):null;
   const artwork=storyArtworkPresentation(post.imageAlt,post.imageCaption,post.imageIllustration===true);
+  const byline=newsByline(post);
+  // "Compiled by Urban News…" appears exactly once: under the byline when the
+  // story lists its sources, and then not again in the source panel.
+  const showCompiled=byline.compiled&&!!post.newsSources?.length;
+  const panelDisclosure=showCompiled?compiledDisclosure(post.disclosure).rest:post.disclosure;
+  // Untagged stories leave the alert edition unselected rather than guessing Global.
+  const edition=post.newsCountry?editionFor(post.newsCountry):undefined;
 
   return <section className="news-article-page wrap">
     <JsonLd data={articleJsonLd(post)}/><JsonLd data={{'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:SITE.domain+'/'},{'@type':'ListItem',position:2,name:'Urban News',item:SITE.domain+'/news'},{'@type':'ListItem',position:3,name:post.headline,item:SITE.domain+'/news/'+post.slug}]}}/>
     <DiscoveryRegion as="nav" className="detail-breadcrumbs" message="breadcrumb"><a href="/"><MessageText catalogue={discoveryMessages} message="home"/></a><span aria-hidden="true">/</span><a href="/news"><MessageText catalogue={discoveryMessages} message="news.title"/></a><span aria-hidden="true">/</span><span aria-current="page" lang="en-KE">{post.headline}</span></DiscoveryRegion>
-    <article className="news-article">
+    <article className="news-article" data-edition={edition}>
       <OriginalContent disclose><p className="eyebrow">{post.section}</p><h1>{post.headline}</h1></OriginalContent>
-      <div className="article-byline"><PublicationDate value={post.datePublished} long/><span><MessageText catalogue={discoveryMessages} message="by"/> <a href="/news" lang="en-KE">{post.author||'Urban Gang Tour Newsroom'}</a></span></div>
+      <StoryByline byline={byline} showCompiled={showCompiled}/>
+      <div className="article-byline"><PublicationDate value={post.datePublished} long/></div>
       <p className="article-summary" lang="en-KE">{post.description}</p>{post.image&&<img lang="en-KE" className="article-cover" src={post.image} alt={artwork.alt||post.headline} data-editorial-illustration={post.imageIllustration||undefined}/>}
       {artwork.caption&&<p className="article-caption" lang="en-KE">{artwork.caption}</p>}<ShareBar url={`${SITE.domain}/news/${post.slug}`} title={post.headline}/>
       {player&&<iframe src={player} title="Listen on Apple Music" width="100%" height="175" style={{border:0}} loading="lazy" referrerPolicy="no-referrer" allow="encrypted-media"/>}
       <div className="article-body">{post.body.map((para,i)=><div key={i}>{i===3&&post.body.length>4&&<ArticleAd/>}<ArticleText paragraph={para}/></div>)}</div>
-      {post.newsSources&&<NewsSourcePanel sources={post.newsSources} verification={post.newsVerification} correction={post.newsCorrection} disclosure={post.disclosure} published={post.datePublished} modified={post.dateModified}/>}
+      {post.newsSources&&<NewsSourcePanel sources={post.newsSources} verification={post.newsVerification} correction={post.newsCorrection} disclosure={panelDisclosure} published={post.datePublished} modified={post.dateModified}/>}
+      {newsMode&&<PushOptInCard edition={edition}/>}
       {!post.newsSources&&post.disclosure&&<p className="article-disclosure" lang="en-KE">{post.disclosure}</p>}<div className="modern-actions"><a href="/news"><MessageText catalogue={discoveryMessages} message="news.all"/></a><a href="/events"><MessageText catalogue={discoveryMessages} message="events"/></a><a href="/shop"><MessageText catalogue={shellMessages} message="nav.shop"/></a><a href="/book"><MessageText catalogue={discoveryMessages} message="planEvent"/></a></div>
     </article>
     {newsMode&&<ReadNextStories current={{href:'/news/'+post.slug,headline:post.headline,section:post.section,country:post.newsCountry}}/>}

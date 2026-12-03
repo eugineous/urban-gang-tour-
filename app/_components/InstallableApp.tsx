@@ -1,7 +1,7 @@
 
 'use client';
 
-import {useEffect, useState, useSyncExternalStore} from 'react';
+import {useEffect, useSyncExternalStore} from 'react';
 import {usePathname} from 'next/navigation';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 import {appMessages} from '@/ui/i18n/catalogues/app';
@@ -88,8 +88,8 @@ export function AppUpdate({path}:{path:string}) {
 }
 
 export function InstallableApp() {
-  const app = useInstallableApp(), t = useMessages(appMessages), path = usePathname();
-  const [dismissed, setDismissed] = useState('');
+  // Offline and update status render through Notify/AppNotices; this keeps the PWA wiring only.
+  const path = usePathname();
   useEffect(() => {
     const display = matchMedia('(display-mode: standalone)');
     const sync = () => publish({ready:true, online:navigator.onLine, installed:state.installed || display.matches || Boolean((navigator as Navigator & {standalone?:boolean}).standalone), ios:/iPad|iPhone|iPod/.test(navigator.userAgent) || navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1});
@@ -134,13 +134,5 @@ export function InstallableApp() {
     window.addEventListener('pointerdown',activity,{passive:true});window.addEventListener('keydown',activity);window.addEventListener('scroll',activity,{passive:true});
     return()=>{clearInterval(timer);window.removeEventListener('pointerdown',activity);window.removeEventListener('keydown',activity);window.removeEventListener('scroll',activity)};
   },[path]);
-  const notice = !app.online ? 'offline' : app.update;
-  const noticeKey = app.online && app.release ? `release:${app.release}` : notice;
-  if (!app.ready || path === '/app' || app.online || notice === 'none' || dismissed === noticeKey) return null;
-  return <aside className={styles.notices} aria-label={t('notice.label')}>
-    <div className={styles.notice}>
-      <div role="status" aria-live="polite">{!app.online ? <><strong>{t('offline.title')}</strong><p>{t('offline.description')}</p></> : <AppUpdate path={path}/>}</div>
-      <button className={styles.close} type="button" aria-label={t('notice.dismiss')} onClick={() => setDismissed(noticeKey)}>×</button>
-    </div>
-  </aside>;
+  return null;
 }

@@ -1,10 +1,11 @@
 import { canCachePublicPage, mustNotStoreResponse } from './public-cache-policy.mjs';
 import { sharedRateGuard } from './shared-rate-limit.mjs';
-import { newsArchive, newsArchiveQuery } from './lib/shared/news-archive.ts';
+import { legacyCountryEdition, newsArchive, newsArchiveQuery } from './lib/shared/news-archive.ts';
+import { newsEdition, parseNewsEdition } from './lib/shared/news-preferences.ts';
 
 import {storePublicNewsSnapshot} from './news-snapshot.mjs';
 
-const release = 'urban-live-news-v6';
+const release = 'urban-live-news-v7';
 const welcomeLanguages = ['en','sw','fr','zh-Hans','ru','es'];
 const storyNotFound='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Story not available — Urban News</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}h1{line-height:1.2}a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:24px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This story isn’t available.</h1><p>It may be unpublished, moved or removed.</p><nav aria-label="Next steps"><a href="/news">Read Urban News</a><a href="/">Home</a></nav></main></body></html>';
 const languageNotFound = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Language not available — Urban Gang Tour</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}img{object-fit:contain}h1{line-height:1.2}nav{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:inherit;display:inline-flex;align-items:center;min-height:44px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This language page isn’t available.</h1><p>Choose an available welcome page. Booking, checkout and legal pages are currently in English.</p><nav aria-label="Available languages"><a href="/welcome/en" lang="en">English</a><a href="/welcome/sw" lang="sw">Kiswahili</a><a href="/welcome/fr" lang="fr">Français</a><a href="/welcome/zh-Hans" lang="zh-Hans">简体中文</a><a href="/welcome/ru" lang="ru">Русский</a><a href="/welcome/es" lang="es">Español</a></nav><p><a href="/contact-us">Contact the team</a></p></main></body></html>`;
@@ -65,15 +66,24 @@ export function createWorker(app) {
         destination.pathname=url.pathname.replace(/^\/(?:blog|urban-news)(?=\/|$)/,'/news');
         return Response.redirect(destination.href,308);
       }
-      if(/^\/news\/?$/.test(url.pathname)&&['GET','HEAD'].includes(request.method)){
+      // Urban News has three editions: Kenya (/news), East Africa and Global.
+      const archivePath=/^\/news(?:\/(east-africa|global))?\/?$/.exec(url.pathname);
+      const newsMode=env.URBAN_NEWS_ENABLED==='true';
+      if(archivePath&&(newsMode||!archivePath[1])&&['GET','HEAD'].includes(request.method)){
         const params=Object.fromEntries([...new Set(url.searchParams.keys())].map(key=>{
           const values=url.searchParams.getAll(key);return [key,values.length===1?values[0]:values];
         }));
-        const newsOptions={newsMode:env.URBAN_NEWS_ENABLED==='true'};
+        const pathEdition=parseNewsEdition(archivePath[1]??'kenya')??'ke';
+        const newsOptions=newsMode?{newsMode,edition:pathEdition}:{newsMode};
         const query=newsArchiveQuery(params,newsOptions);
-        // Kenya is the default edition: fold /news?country=KE into its one URL, keeping other parameters.
-        if(newsOptions.newsMode&&typeof params.country==='string'&&params.country.toUpperCase()==='KE'){
+        // Old /news?country=XX links (and a stray ?country on an edition) 308 to
+        // the edition that country belongs to, keeping every other parameter.
+        // This must happen here: behind the root loading boundary Next can only
+        // answer a streamed 200 with a meta refresh.
+        if(newsMode&&params.country!==undefined){
+          const raw=Array.isArray(params.country)?params.country[0]??'':params.country;
           const destination=new URL(url);destination.searchParams.delete('country');
+          destination.pathname=newsEdition(legacyCountryEdition(raw)??pathEdition).path;
           return new Response(null,{status:308,headers:{Location:destination.href,'Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store','X-UGT-Release':release}});
         }
         if(query.page>1){
@@ -82,7 +92,10 @@ export function createWorker(app) {
             const headers=new Headers(request.headers);headers.set('Accept','application/json');
             for(const key of ['RSC','Next-Router-State-Tree','Next-Router-Prefetch','Next-Url'])headers.delete(key);
             const endpoint=new URL(newsOptions.newsMode?'/api/site-data/news-desk':'/api/site-data/posts',url);
-            if(newsOptions.newsMode)endpoint.search=url.search;
+            if(newsOptions.newsMode){
+              endpoint.search=url.search;endpoint.searchParams.delete('country');endpoint.searchParams.delete('edition');
+              if(pathEdition!=='ke')endpoint.searchParams.set('edition',newsEdition(pathEdition).slug);
+            }
             const feed=await app.fetch(new Request(endpoint,{headers}),env,ctx);
             if(!feed.ok)unavailable=true;
             else{
@@ -107,7 +120,8 @@ export function createWorker(app) {
       // stream, even when metadata throws. Check the SAME public feed before
       // starting a leaf response. No private preview/auth bypass is introduced.
       const story=/^\/news\/([^/]+)\/?$/.exec(url.pathname);
-      if(story&&['GET','HEAD'].includes(request.method)){
+      // In news mode /news/east-africa and /news/global are edition fronts, not stories.
+      if(story&&!(newsMode&&archivePath)&&['GET','HEAD'].includes(request.method)){
         let available=false,unavailable=false,slug=null;
         // Malformed percent-encoding is a bad link (404), not a feed outage.
         try{slug=decodeURIComponent(story[1])}catch{slug=null}

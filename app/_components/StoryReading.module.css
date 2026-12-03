@@ -25,3 +25,17 @@
     @keyframes cardArrives {from {transform:translateY(7px)} to {transform:none}}
   }
 }
+
+/* Host byline: "By Eugine Micah · Host, Urban News", linking to the author page. */
+.byline {display:flex;flex-wrap:wrap;align-items:center;gap:.25rem .5rem;margin:.75rem 0 0;color:#4f444b;font-size:.95rem;line-height:1.4}
+.byline a {display:inline-flex;align-items:center;min-height:44px;color:#211a20;font-weight:700;text-decoration:underline;text-decoration-color:#c9a7bb;text-underline-offset:.2em}
+.byline a:hover {text-decoration-color:#a10060}
+.byline a:focus-visible {outline:2px solid #910057;outline-offset:3px}
+.role {color:#6a5e66}
+.compiled {margin:.15rem 0 0;color:#5b4f57;font-size:.875rem;font-style:italic;line-height:1.5}
+.authorList {list-style:none;margin:1rem 0 0;padding:0}
+.authorList li {display:grid;gap:.2rem;padding-block:.85rem;border-block-end:1px solid #d9cfd4}
+.authorList a {color:#211a20;font-weight:700;font-size:1.08rem;line-height:1.3;text-underline-offset:.2em}
+.authorList small {color:#6a5e66;font-size:.82rem}
+.authorStories {max-width:51rem;margin:2.5rem auto 3rem;padding-inline:1rem}
+.authorStories h2 {margin:0;font-size:1.6rem}

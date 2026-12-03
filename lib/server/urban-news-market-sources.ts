@@ -5,6 +5,7 @@ import bundledFeeds from '../../data/urban-news-feeds.json';
 import kenyaSnapshot from '../../data/urban-news-kenya-chart.json';
 import {cached} from './microcache';
 import {canonicalNewsUrl} from './urban-news-policy';
+import {cleanReaderText} from './news-engine/text';
 
 type Publisher = {url:string; name:string; language?:string; hosts?:string[]; mixed?:boolean};
 const publishers:Record<string,Publisher> = {
@@ -157,7 +158,7 @@ function unescapeXml(text:string):string {
 // Extract direct RSS item fields only. Article bodies, comments, and markup inside CDATA
 // never become new elements. No DTDs, external entities, media downloads or HTML rendering.
 type PressHeadline=DiscoveredNews&{artwork?:{url:string;license:string}};
-function rssRows(xml:string,source:Publisher,country:string,includeArtwork=false):PressHeadline[] {
+function rssRows(xml:string,source:Publisher,country:string,includeArtwork=false,exclude:RegExp=sensitive,maxAge=7*24*hour):PressHeadline[] {
   if(/<!DOCTYPE/i.test(xml))return [];
   const rows:PressHeadline[]=[],stack:string[]=[];
   const hosts=source.hosts??[new URL(source.url).hostname];
@@ -181,8 +182,8 @@ function rssRows(xml:string,source:Publisher,country:string,includeArtwork=false
           const {title,link,pubDate}=fields;
           const url=attribution(link?.trim());
           const headline=title?.trim().replace(/\s+/g,' ');
-          if(clean(headline,300)&&!sensitive.test(headline)&&!blockedNewsMaterial(headline,url?.href)&&
-              (!(source.mixed||source.name==='The Standard Entertainment')||deskForNewsLead({title:headline,publisher:source.name})||entertainment.test(headline))&&url&&hosts.includes(url.hostname)&&fresh(Date.parse(pubDate),7*24*hour)){
+          if(clean(headline,300)&&!exclude.test(headline)&&!blockedNewsMaterial(headline,url?.href)&&
+              (!(source.mixed||source.name==='The Standard Entertainment')||deskForNewsLead({title:headline,publisher:source.name})||entertainment.test(headline))&&url&&hosts.includes(url.hostname)&&fresh(Date.parse(pubDate),maxAge)){
             rows.push({...(artwork?{artwork}:{}),url:url.href,title:headline,publishedAt:new Date(pubDate).toISOString(),publisher:source.name,country,language:source.language??'English',observedAt:new Date().toISOString(),provider:'publisher_feed'});
           }
           fields={};artwork=undefined;
@@ -328,4 +329,96 @@ export async function readPublisherHeadlines(country?:string):Promise<PressHeadl
   }));
   const balanced=Array.from({length:5},(_,index)=>groups.flatMap(group=>group[index]?[group[index]]:[]));
   return unique(balanced,6);
+}
+
+/**
+ * Release 2 news-engine intake: allowlisted public RSS feeds, each verified on
+ * 3 December 2026 to answer 200 with RSS at this exact URL (no redirects).
+ * `owner` groups titles under one parent so corroboration counts independent
+ * newsrooms only. Feeds read headline, link and date; never article bodies or photos.
+ * Unavailable without a public RSS endpoint on that date: Daily Monitor, Mwananchi,
+ * The Citizen (TZ), The New Times (RW), Pulse Kenya/Uganda, Mpasho, Citizen Digital,
+ * The Star (KE) and AP Entertainment.
+ */
+export type EngineFeed={id:string;url:string;name:string;owner:string;country:string;language?:string;hosts?:string[];mixed?:boolean;desk?:'sport'};
+export const ENGINE_FEEDS:readonly EngineFeed[]=[
+ {id:'standard-entertainment',url:'https://www.standardmedia.co.ke/rss/entertainment.php',name:'The Standard',owner:'standard-group',country:'KE',hosts:['www.standardmedia.co.ke','www.tnx.africa'],mixed:true},
+ {id:'standard-sport',url:'https://www.standardmedia.co.ke/rss/sports.php',name:'The Standard',owner:'standard-group',country:'KE',desk:'sport'},
+ {id:'nation-kenya',url:'https://nation.africa/kenya/rss.xml',name:'Nation',owner:'nation-media',country:'KE',mixed:true},
+ {id:'tuko-entertainment',url:'https://www.tuko.co.ke/rss/entertainment.rss',name:'Tuko',owner:'tuko',country:'KE'},
+ {id:'tuko-sport',url:'https://www.tuko.co.ke/rss/sports.rss',name:'Tuko',owner:'tuko',country:'KE',desk:'sport'},
+ {id:'capitalfm-entertainment',url:'https://capitalfm.africa/lifestyle/category/entertainment/feed/',name:'Capital FM',owner:'capital-group',country:'KE'},
+ {id:'kenyans-news',url:'https://www.kenyans.co.ke/feeds/news',name:'Kenyans.co.ke',owner:'kenyans',country:'KE',mixed:true},
+ {id:'ghafla-kenya',url:'https://www.ghafla.co.ke/feed/',name:'Ghafla Kenya',owner:'ghafla',country:'KE'},
+ {id:'matooke-entertainment',url:'https://www.matookerepublic.com/category/entertainment/feed/',name:'Matooke Republic',owner:'matooke',country:'UG'},
+ {id:'nilepost',url:'https://nilepost.co.ug/feed',name:'Nile Post',owner:'nile-post',country:'UG',mixed:true},
+ {id:'softpower-ug',url:'https://softpower.ug/feed/',name:'SoftPower',owner:'softpower',country:'UG',mixed:true},
+ {id:'bigeye-ug',url:'https://bigeye.ug/feed/',name:'Bigeye',owner:'bigeye',country:'UG'},
+ {id:'independent-ug',url:'https://www.independent.co.ug/feed/',name:'The Independent Uganda',owner:'independent-ug',country:'UG',mixed:true},
+ {id:'bbc-swahili',url:'https://feeds.bbci.co.uk/swahili/rss.xml',name:'BBC News Swahili',owner:'bbc',country:'TZ',language:'Swahili',hosts:['www.bbc.com','www.bbc.co.uk'],mixed:true},
+ {id:'dailynews-tz',url:'https://dailynews.co.tz/feed/',name:'Daily News Tanzania',owner:'tsn',country:'TZ',mixed:true},
+ {id:'global-publishers-tz',url:'https://globalpublishers.co.tz/feed/',name:'Global Publishers',owner:'global-publishers',country:'TZ',language:'Swahili',mixed:true},
+ {id:'ktpress-rw',url:'https://www.ktpress.rw/feed/',name:'KT Press',owner:'ktpress',country:'RW',mixed:true},
+ {id:'iwacu-bi',url:'https://www.iwacu-burundi.org/englishnews/feed/',name:'Iwacu',owner:'iwacu',country:'BI',mixed:true},
+ {id:'radio-tamazuj',url:'https://www.radiotamazuj.org/en/feed',name:'Radio Tamazuj',owner:'radio-tamazuj',country:'SS',mixed:true},
+ {id:'eye-radio',url:'https://eyeradio.org/feed/',name:'Eye Radio',owner:'eye-radio',country:'SS',mixed:true},
+ {id:'sntv-so',url:'https://sntv.so/feed/',name:'Somali National Television',owner:'sntv',country:'SO',language:'Somali',mixed:true},
+ {id:'bbc-somali',url:'https://feeds.bbci.co.uk/somali/rss.xml',name:'BBC Somali',owner:'bbc',country:'SO',language:'Somali',hosts:['www.bbc.com','www.bbc.co.uk'],mixed:true},
+ {id:'ethiopia-observer',url:'https://www.ethiopiaobserver.com/feed/',name:'Ethiopia Observer',owner:'ethiopia-observer',country:'ET',mixed:true},
+ {id:'bbc-entertainment',url:'https://feeds.bbci.co.uk/news/entertainment_and_arts/rss.xml',name:'BBC News',owner:'bbc',country:'GB',hosts:['www.bbc.co.uk','www.bbc.com']},
+ {id:'bbc-sport',url:'https://feeds.bbci.co.uk/sport/rss.xml',name:'BBC Sport',owner:'bbc',country:'GB',hosts:['www.bbc.co.uk','www.bbc.com'],desk:'sport'},
+ {id:'guardian-music',url:'https://www.theguardian.com/music/rss',name:'The Guardian',owner:'guardian',country:'GB'},
+ {id:'guardian-film',url:'https://www.theguardian.com/uk/film/rss',name:'The Guardian',owner:'guardian',country:'GB'},
+ {id:'guardian-culture',url:'https://www.theguardian.com/uk/culture/rss',name:'The Guardian',owner:'guardian',country:'GB'},
+ {id:'guardian-tv',url:'https://www.theguardian.com/uk/tv-and-radio/rss',name:'The Guardian',owner:'guardian',country:'GB'},
+ {id:'guardian-fashion',url:'https://www.theguardian.com/fashion/rss',name:'The Guardian',owner:'guardian',country:'GB'},
+ {id:'nme',url:'https://www.nme.com/feed',name:'NME',owner:'nme',country:'GB'},
+ {id:'variety',url:'https://variety.com/feed/',name:'Variety',owner:'penske',country:'US'},
+ {id:'billboard',url:'https://www.billboard.com/feed/',name:'Billboard',owner:'penske',country:'US'},
+ {id:'rolling-stone',url:'https://www.rollingstone.com/feed/',name:'Rolling Stone',owner:'penske',country:'US',mixed:true},
+ {id:'hollywood-reporter',url:'https://www.hollywoodreporter.com/feed/',name:'The Hollywood Reporter',owner:'penske',country:'US'},
+ {id:'deadline',url:'https://deadline.com/feed/',name:'Deadline',owner:'penske',country:'US'},
+ {id:'vibe',url:'https://www.vibe.com/feed/',name:'Vibe',owner:'penske',country:'US'},
+ {id:'pitchfork',url:'https://pitchfork.com/feed/feed-news/rss',name:'Pitchfork',owner:'conde-nast',country:'US'},
+ {id:'notjustok',url:'https://notjustok.com/feed/',name:'NotJustOk',owner:'notjustok',country:'NG'},
+ {id:'native-mag',url:'https://thenativemag.com/feed/',name:'The NATIVE',owner:'native',country:'NG'},
+];
+
+/** The engine's own exclusion: the reader-feed filter minus death/funeral terms, which the engine publishes only with three independent outlets. */
+export const ENGINE_SENSITIVE=new RegExp('(?:'+sensitive.source.replace('death|dies|died|dead|funeral|','')+')|\\b(?:guilty|victims?|sentenc\\w*|jail\\w*|prison\\w*|indecent|sexual\\w*|harass\\w*|scandal\\w*|backlash|sued|sues|abduct\\w*|hospitali[sz]ed|accident)\\b','i');
+/** Gambling, betting, lotteries and adult material never enter the engine, in any language we read. */
+export const ENGINE_BLOCKED=/(?:tushinde|bingo|\bbet(?:s|ting|tor)?\b(?!\s+(?:awards?|hip\s*hop|experience|network))|betika|sportpesa|odibets|mozzartbet|betway|1xbet|22bet|shabiki|kubeti|gambl\w*|casino\w*|jackpot\w*|lotto|lotter(?:y|ies)|sweepstake\w*|wager\w*|odds|porn\w*|xxx|onlyfans|nude\w*|nudity|sex\s*tape|erotic\w*|escort\w*|adult content|strip\s*club)/i;
+
+export type EngineHeadline=DiscoveredNews&{feedId:string;owner:string;publishedAt:string;desk?:'sport'};
+const NEVER=/(?!)/;
+/** Rows for the engine; `tainted` receives titles excluded as sensitive so their subjects can be held too. */
+function engineRows(xml:string,feed:EngineFeed,maxAge:number,tainted?:string[]):EngineHeadline[]{
+ const publisher:Publisher={url:feed.url,name:feed.name,language:feed.language,hosts:feed.hosts,mixed:feed.mixed};
+ return rssRows(xml,publisher,feed.country,false,NEVER,maxAge).flatMap(row=>{
+  const title=cleanReaderText(row.title);
+  if(ENGINE_SENSITIVE.test(title)){tainted?.push(title);return []}
+  if(!clean(title,300)||ENGINE_BLOCKED.test(title)||ENGINE_BLOCKED.test(row.url)||!row.publishedAt)return [];
+  return [{url:row.url,title,publisher:feed.name,country:feed.country,language:row.language,observedAt:row.observedAt,publishedAt:row.publishedAt,provider:'publisher_feed' as const,feedId:feed.id,owner:feed.owner,...(feed.desk?{desk:feed.desk}:{})}];
+ });
+}
+
+/** The 5-minute collector mirror, keyed by engine feed id. */
+export async function enginePressArchive():Promise<Record<string,unknown>>{
+ return (await feedArchive()).press;
+}
+
+/**
+ * Headlines for the engine: the collector mirror for every feed plus a small
+ * rotating set of direct reads (fixed origins, 4.5 s, no redirects) so a stale
+ * mirror never starves a market. Items older than `maxAge` are ignored.
+ */
+export async function readEngineHeadlines(tick:number,direct=4,maxAge=36*hour,tainted?:string[]):Promise<EngineHeadline[]>{
+ const archive=await enginePressArchive().catch(()=>({} as Record<string,unknown>));
+ const start=((tick%ENGINE_FEEDS.length)+ENGINE_FEEDS.length)%ENGINE_FEEDS.length;
+ const live=Array.from({length:Math.min(Math.max(0,direct),ENGINE_FEEDS.length)},(_,index)=>ENGINE_FEEDS[(start+index)%ENGINE_FEEDS.length]);
+ const fetched=await Promise.all(live.map(feed=>readFeed(feed.url,'xml').then(xml=>engineRows(xml,feed,maxAge,tainted)).catch(()=>[] as EngineHeadline[])));
+ const archived=ENGINE_FEEDS.map(feed=>typeof archive[feed.id]==='string'?engineRows(archive[feed.id] as string,feed,maxAge,tainted):[]);
+ const seen=new Set<string>(),out:EngineHeadline[]=[];
+ for(const row of [...fetched.flat(),...archived.flat()]){if(seen.has(row.url))continue;seen.add(row.url);out.push(row)}
+ return out;
 }

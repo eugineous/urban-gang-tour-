@@ -23,7 +23,15 @@ OUTLETS = {
     'GB': ('BBC News', {'www.bbc.co.uk', 'www.bbc.com'}),
     'TZ': ('BBC News Swahili', {'www.bbc.co.uk', 'www.bbc.com'}),
     'SO': ('BBC News Somali', {'www.bbc.co.uk', 'www.bbc.com'}),
+    # Release 2 engine feeds (keyed by feed id in feeds.json). The market is the
+    # part before the first '_' below, so each id maps to a two-letter market.
+    'KE_TUKO': ('Tuko', {'www.tuko.co.ke'}),
+    'KE_CAPITAL': ('Capital FM', {'capitalfm.africa'}),
+    'KE_GHAFLA': ('Ghafla Kenya', {'www.ghafla.co.ke'}),
+    'UG_BIGEYE': ('Bigeye', {'bigeye.ug'}),
 }
+# Map the edition's market keys onto collector feed ids for the engine feeds above.
+FEED_KEYS = {'KE_TUKO': 'tuko-entertainment', 'KE_CAPITAL': 'capitalfm-entertainment', 'KE_GHAFLA': 'ghafla-kenya', 'UG_BIGEYE': 'bigeye-ug'}
 SENSITIVE = re.compile(
     r'\b(arrest\w*|accus\w*|alleg\w*|arbitrat\w*|charged|crime\w*|police|lawsuit\w*|died|dies|death|murder\w*|'
     r'shooting\w*|guns|protest\w*|scandal\w*|controvers\w*|rumou?r\w*|assault\w*|trag\w*|minor\w*|children|suicid\w*|leak\w*|'
@@ -113,7 +121,7 @@ seen.update(retracted)
 stories = [story for story in stories if story['id'] not in retracted]
 
 for market, (publisher, hosts) in OUTLETS.items():
-    xml = data['press'].get(market, '')
+    xml = data['press'].get(FEED_KEYS.get(market, market), '')
     if not xml or '<!DOCTYPE' in xml.upper():
         continue
     candidates = []

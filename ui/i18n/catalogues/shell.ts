@@ -28,7 +28,7 @@ export const shellMessages = defineCatalogue({
     "nav.site": "Site navigation",
     "nav.accountHelp": "Account and help",
     "nav.menu": "Menu",
-    "nav.home": "Home", "nav.search": "Search", "nav.searchShop": "Search merchandise", "nav.more": "More", "nav.cartCount": "Cart ({count})",
+    "nav.home": "Home", "nav.bookUs": "Book Us", "nav.partners": "Partners", "nav.search": "Search", "nav.searchShop": "Search merchandise", "nav.more": "More", "nav.cartCount": "Cart ({count})",
     "nav.close": "Close navigation",
     "nav.closeVisible": "Close ×",
     "contact.talk": "Let’s talk",
@@ -122,7 +122,7 @@ export const shellMessages = defineCatalogue({
     "nav.site": "Urambazaji wa tovuti",
     "nav.accountHelp": "Akaunti na msaada",
     "nav.menu": "Menyu",
-    "nav.home": "Mwanzo", "nav.search": "Tafuta", "nav.searchShop": "Tafuta bidhaa", "nav.more": "Zaidi", "nav.cartCount": "Kikapu ({count})",
+    "nav.home": "Mwanzo", "nav.bookUs": "Tuajiri", "nav.partners": "Washirika", "nav.search": "Tafuta", "nav.searchShop": "Tafuta bidhaa", "nav.more": "Zaidi", "nav.cartCount": "Kikapu ({count})",
     "nav.close": "Funga urambazaji",
     "nav.closeVisible": "Funga ×",
     "contact.talk": "Tuzungumze",
@@ -216,7 +216,7 @@ export const shellMessages = defineCatalogue({
     "nav.site": "Navigation du site",
     "nav.accountHelp": "Compte et aide",
     "nav.menu": "Menu",
-    "nav.home": "Accueil", "nav.search": "Rechercher", "nav.searchShop": "Rechercher des articles", "nav.more": "Plus", "nav.cartCount": "Panier ({count})",
+    "nav.home": "Accueil", "nav.bookUs": "Réservez-nous", "nav.partners": "Partenaires", "nav.search": "Rechercher", "nav.searchShop": "Rechercher des articles", "nav.more": "Plus", "nav.cartCount": "Panier ({count})",
     "nav.close": "Fermer la navigation",
     "nav.closeVisible": "Fermer ×",
     "contact.talk": "Parlons-en",
@@ -310,7 +310,7 @@ export const shellMessages = defineCatalogue({
     "nav.site": "网站导航",
     "nav.accountHelp": "账户与帮助",
     "nav.menu": "菜单",
-    "nav.home": "首页", "nav.search": "搜索", "nav.searchShop": "搜索商品", "nav.more": "更多", "nav.cartCount": "购物车（{count}）",
+    "nav.home": "首页", "nav.bookUs": "预约我们", "nav.partners": "合作伙伴", "nav.search": "搜索", "nav.searchShop": "搜索商品", "nav.more": "更多", "nav.cartCount": "购物车（{count}）",
     "nav.close": "关闭导航",
     "nav.closeVisible": "关闭 ×",
     "contact.talk": "聊一聊",
@@ -404,7 +404,7 @@ export const shellMessages = defineCatalogue({
     "nav.site": "Навигация по сайту",
     "nav.accountHelp": "Аккаунт и помощь",
     "nav.menu": "Меню",
-    "nav.home": "Главная", "nav.search": "Поиск", "nav.searchShop": "Поиск товаров", "nav.more": "Ещё", "nav.cartCount": "Корзина ({count})",
+    "nav.home": "Главная", "nav.bookUs": "Пригласить нас", "nav.partners": "Партнёры", "nav.search": "Поиск", "nav.searchShop": "Поиск товаров", "nav.more": "Ещё", "nav.cartCount": "Корзина ({count})",
     "nav.close": "Закрыть навигацию",
     "nav.closeVisible": "Закрыть ×",
     "contact.talk": "Давайте поговорим",
@@ -498,7 +498,7 @@ export const shellMessages = defineCatalogue({
     "nav.site": "Navegación del sitio",
     "nav.accountHelp": "Cuenta y ayuda",
     "nav.menu": "Menú",
-    "nav.home": "Inicio", "nav.search": "Buscar", "nav.searchShop": "Buscar productos", "nav.more": "Más", "nav.cartCount": "Carrito ({count})",
+    "nav.home": "Inicio", "nav.bookUs": "Contrátanos", "nav.partners": "Socios", "nav.search": "Buscar", "nav.searchShop": "Buscar productos", "nav.more": "Más", "nav.cartCount": "Carrito ({count})",
     "nav.close": "Cerrar navegación",
     "nav.closeVisible": "Cerrar ×",
     "contact.talk": "Hablemos",
@@ -570,12 +570,13 @@ export const shellMessages = defineCatalogue({
 export type ShellMessageKey = keyof typeof shellMessages.en;
 
 const destinationKeys = {
+'/':'nav.home','/apply':'nav.bookUs','/partners':'nav.partners',
 '/app':'nav.app',
 '/vendors':'nav.vendors',
 '/my-tickets':'nav.tickets',
 '/events':'nav.events','/portfolio':'nav.work','/gallery':'nav.gallery','/clients':'nav.clients','/shop':'nav.shop','/about':'nav.about','/book':'nav.book','/account':'nav.tickets','/news':'nav.news','/organizer/login':'nav.sellTickets','/contact-us':'nav.contact','/accessibility':'nav.accessibility','/privacy-policy':'policy.privacy','/cookie-policy':'policy.cookies','/terms':'policy.terms','/refund-policy':'policy.refunds',
 } as const satisfies Record<string,ShellMessageKey>;
-const groupKeys = {Explore:'nav.explore',Help:'nav.help'} as const satisfies Record<string,ShellMessageKey>;
+const groupKeys = {Explore:'nav.explore',Help:'nav.help',More:'nav.more'} as const satisfies Record<string,ShellMessageKey>;
 
 /** Only owned, exact destinations and group identifiers can select messages. */
 export function navigationMessageKey(href:string):ShellMessageKey|undefined {

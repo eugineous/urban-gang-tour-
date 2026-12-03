@@ -1,7 +1,7 @@
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {newsArchive} from '@/lib/shared/news-archive';
+import {newsArchive,newsDeskCardsHref} from '@/lib/shared/news-archive';
 import NewsContinuation from '@/app/_components/NewsContinuation';
 import {StoryTile} from '@/app/_components/NewsDeskCard';
 
@@ -11,7 +11,7 @@ vi.mock('@/lib/server/urban-news-mode',()=>({urbanNewsEnabled:()=>true}));
 vi.mock('@/lib/server/ratelimit',()=>({clientIp:()=>'',deviceId:()=>'',PUBLIC_READ_NETWORK_LIMIT:600,rateLimit:mocks.budget}));
 import {GET} from '@/app/api/site-data/news-desk/route';
 
-const base={page:1,category:'all',country:'KE',q:''};
+const base={page:1,category:'all',edition:'ke' as const,q:''};
 const picture={href:'/news/owned',headline:'An exact headline',summary:'Additional context from the reporting.',section:'Music',image:'/photo.webp',datePublished:'2026-11-27'};
 const rows=Array.from({length:27},(_,i)=>({...picture,slug:String(i),newsCountry:'KE'}));
 afterEach(()=>{vi.clearAllMocks();mocks.budget.mockReturnValue(true)});
@@ -27,8 +27,8 @@ describe('edition and topic browsing',()=>{
   });
   it('renders real filtered page links before JavaScript loads',()=>{
     const html=renderToStaticMarkup(createElement(NewsContinuation,{pages:4,query:{...base,category:'music',page:2},initialLinks:[]}));
-    expect(html).toContain('href="/news?category=music&amp;country=KE" rel="prev"');
-    expect(html).toContain('href="/news?category=music&amp;country=KE&amp;page=3" rel="next"');
+    expect(html).toContain('href="/news?category=music" rel="prev"');
+    expect(html).toContain('href="/news?category=music&amp;page=3" rel="next"');
   });
   it('shows excerpts on reading cards without echoing a headline',()=>{
     const card=(summary:string)=>renderToStaticMarkup(createElement(StoryTile,{story:{...picture,summary},excerpt:true}));
@@ -41,6 +41,13 @@ describe('edition and topic browsing',()=>{
     expect(await (await GET(new Request(url))).json()).toEqual({pageCount:3});
     expect(await (await GET(new Request(url+'&include=cards'))).json()).toEqual({pageCount:3,stories:[picture]});
     expect(mocks.desk).toHaveBeenLastCalledWith({...base,page:2,category:'music'});
+  });
+  it('serves the edition the continuation URL names, so East Africa scrolling never loads Kenya cards',async()=>{
+    mocks.desk.mockResolvedValue({visible:[picture],pageCount:3,current:true});
+    await GET(new Request('https://example.test'+newsDeskCardsHref({...base,edition:'ea'},2)));
+    expect(mocks.desk).toHaveBeenLastCalledWith({...base,page:2,edition:'ea'});
+    await GET(new Request('https://example.test'+newsDeskCardsHref({...base,edition:'global'},2)));
+    expect(mocks.desk).toHaveBeenLastCalledWith({...base,page:2,edition:'global'});
   });
   it('distinguishes absent pages, outages and a limited request',async()=>{
     const req=new Request('https://example.test/api/site-data/news-desk?page=3&include=cards');

@@ -1,6 +1,7 @@
 import {getPublicNewsList} from '@/app/_lib/public-news-list';
 import { SITE } from '@/lib/site';
 import {publicationInstant} from '@/lib/editorial-time';
+import {cleanNewsText} from '@/lib/shared/urban-news-editing';
 
 export const dynamic = 'force-dynamic';
 
@@ -24,7 +25,7 @@ export async function GET() {
         <news:language>en</news:language>
       </news:publication>
       <news:publication_date>${p.datePublished}</news:publication_date>
-      <news:title>${esc(p.headline)}</news:title>
+      <news:title>${esc(cleanNewsText(p.headline))}</news:title>
     </news:news>
   </url>`).join('\n');
 

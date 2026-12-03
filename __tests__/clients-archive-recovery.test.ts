@@ -29,10 +29,11 @@ it('makes the client categories navigable before the logo directory',()=>{
   expect((html.match(/<h1(?:\s|>)/g)||[])).toHaveLength(1);
 });
 
-it('preserves supplied logo identities while separating adult campaigns from school work',()=>{
+it('preserves supplied logo identities and lists no gambling brands',()=>{
   const html=renderClients();
   const logos=library.assets.filter(item=>item.kind==='logo');
-  expect(logos).toHaveLength(22);
+  // The TushindeBet logo was withdrawn under the owner's no-gambling rule (3 December 2026).
+  expect(logos).toHaveLength(21);
   for(const logo of logos){
     expect(html).toContain(`src="${logo.src}"`);
     expect(html).toContain(logo.title.replaceAll('&','&amp;'));
@@ -40,10 +41,6 @@ it('preserves supplied logo identities while separating adult campaigns from sch
   expect(html).toContain('From the archive');
   expect(html).toContain('Supplied logo');
   expect(html).toContain('founders’ earlier projects');
-  const adult=html.match(/<details\b[^>]*>[\s\S]*?TushindeBet[\s\S]*?<\/details>/)?.[0];
-  expect(adult).toBeDefined();
-  expect(adult).toContain('Adult commercial campaigns (18+)');
-  expect(adult).not.toMatch(/^<details\b[^>]*\bopen(?:=|\s|>)/);
-  expect(html.slice(0,html.indexOf('<details'))).not.toContain('TushindeBet');
+  expect(html).not.toMatch(/TushindeBet|Lottomoto|Adult commercial campaigns/i);
   expect(html).not.toMatch(/Trusted by|endorsed by|600\+/i);
 });

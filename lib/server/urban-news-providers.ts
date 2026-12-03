@@ -1,5 +1,7 @@
-import {detectNewsProvider} from '@/lib/shared/news-provider-key';
-import type {DiscoveredNews,NewsProvider,UrbanNewsDraft} from '@/lib/shared/urban-news';
+import type {DiscoveredNews,UrbanNewsDraft} from '@/lib/shared/urban-news';
+import {candidateProvidersForKey,detectEngineProvider,ENGINE_DRAFT_MODELS,type EngineProvider} from './news-engine/provider-catalog';
+import {bylineFor,isHostByline} from './news-engine/editions';
+import {cleanReaderText} from './news-engine/text';
 import {NEWS_CATEGORIES} from '@/lib/shared/urban-news';
 import {canonicalNewsUrl as checkedNewsUrl} from './urban-news-policy';
 import {validateNewsModel} from './urban-news-secrets';
@@ -12,22 +14,34 @@ const text=(value:unknown,max:number)=>typeof value==='string'?value.trim().slic
 export function canonicalNewsUrl(value:unknown):string|null{try{return checkedNewsUrl(value)}catch{return null}}
 
 /** The single deadline includes DNS, headers, and streamed body; no retries or redirects. */
-async function requestJson(url:string,options:RequestInit):Promise<unknown>{const controller=new AbortController();let timedOut=false;let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;let timeout:ReturnType<typeof setTimeout>|undefined;const expiry=new Promise<never>((_,reject)=>{timeout=setTimeout(()=>{timedOut=true;controller.abort();void reader?.cancel().catch(()=>{});reject(Error('provider_timeout'))},DEADLINE)});try{return await Promise.race([expiry,(async()=>{const response=await fetch(url,{...options,signal:controller.signal,redirect: 'manual',cache:'no-store'});if(response.status===401||response.status===403)throw Error('provider_auth_rejected');if(response.status===429)throw Error('provider_rate_limited');if(!response.ok)throw Error('provider_unavailable');if(!/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i.test(response.headers.get('content-type')||''))throw Error('provider_non_json');const length=Number(response.headers.get('content-length')||0);if(length>MAX_BYTES)throw Error('provider_body_too_large');if(!response.body)throw Error('provider_json_invalid');reader=response.body.getReader();const chunks:Uint8Array[]=[];let total=0;while(true){const part=await reader.read();if(part.done)break;total+=part.value.byteLength;if(total>MAX_BYTES){void reader.cancel().catch(()=>{});throw Error('provider_body_too_large')}chunks.push(part.value)}const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as unknown}catch{throw Error('provider_json_invalid')}})()])}catch(error){if(timedOut)throw Error('provider_timeout');if(error instanceof Error&&/^provider_[a-z_]+$/.test(error.message))throw error;throw Error('provider_unavailable')}finally{if(timeout)clearTimeout(timeout);controller.abort();reader?.releaseLock()}}
+async function requestJson(url:string,options:RequestInit,deadline=DEADLINE):Promise<unknown>{const controller=new AbortController();let timedOut=false;let reader:ReadableStreamDefaultReader<Uint8Array>|undefined;let timeout:ReturnType<typeof setTimeout>|undefined;const expiry=new Promise<never>((_,reject)=>{timeout=setTimeout(()=>{timedOut=true;controller.abort();void reader?.cancel().catch(()=>{});reject(Error('provider_timeout'))},deadline)});try{return await Promise.race([expiry,(async()=>{const response=await fetch(url,{...options,signal:controller.signal,redirect: 'manual',cache:'no-store'});if(response.status===401||response.status===403)throw Error('provider_auth_rejected');if(response.status===429)throw Error('provider_rate_limited');if(!response.ok)throw Error('provider_unavailable');if(!/^application\/(?:[\w.+-]+\+)?json(?:\s*;|$)/i.test(response.headers.get('content-type')||''))throw Error('provider_non_json');const length=Number(response.headers.get('content-length')||0);if(length>MAX_BYTES)throw Error('provider_body_too_large');if(!response.body)throw Error('provider_json_invalid');reader=response.body.getReader();const chunks:Uint8Array[]=[];let total=0;while(true){const part=await reader.read();if(part.done)break;total+=part.value.byteLength;if(total>MAX_BYTES){void reader.cancel().catch(()=>{});throw Error('provider_body_too_large')}chunks.push(part.value)}const bytes=new Uint8Array(total);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.byteLength}try{return JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)) as unknown}catch{throw Error('provider_json_invalid')}})()])}catch(error){if(timedOut)throw Error('provider_timeout');if(error instanceof Error&&/^provider_[a-z_]+$/.test(error.message))throw error;throw Error('provider_unavailable')}finally{if(timeout)clearTimeout(timeout);controller.abort();reader?.releaseLock()}}
 
 /** Read-only metadata checks. NVIDIA authenticates separately from its public catalogue. */
-export async function checkNewsProviderModel(provider:NewsProvider,model:string,key:string){
+export const MODEL_CHECK_URLS:Record<EngineProvider,(model:string)=>string>={
+ gemini:model=>'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model),
+ openai:model=>'https://api.openai.com/v1/models/'+encodeURIComponent(model),
+ qwen:()=>'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/models',
+ nvidia:()=>'https://integrate.api.nvidia.com/v1/models',
+ anthropic:model=>'https://api.anthropic.com/v1/models/'+encodeURIComponent(model),
+ deepseek:()=>'https://api.deepseek.com/models',
+ groq:()=>'https://api.groq.com/openai/v1/models',
+ mistral:()=>'https://api.mistral.ai/v1/models',
+ openrouter:()=>'https://openrouter.ai/api/v1/models',
+};
+const ANTHROPIC_VERSION='2023-06-01';
+function authHeaders(provider:EngineProvider,key:string):Record<string,string>{
+ if(provider==='gemini')return {'x-goog-api-key':key};
+ if(provider==='anthropic')return {'x-api-key':key,'anthropic-version':ANTHROPIC_VERSION};
+ if(provider==='nvidia')return {};
+ return {Authorization:'Bearer '+key};
+}
+export async function checkNewsProviderModel(provider:EngineProvider,model:string,key:string,deadline=DEADLINE){
  validateNewsModel(provider,model);
- if(!key||detectNewsProvider(key)&&detectNewsProvider(key)!==provider)throw Error('news_key_unavailable');
- const endpoints={
-  gemini:'https://generativelanguage.googleapis.com/v1beta/models/'+encodeURIComponent(model),
-  openai:'https://api.openai.com/v1/models/'+encodeURIComponent(model),
-  qwen:'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/models',
-  nvidia:'https://integrate.api.nvidia.com/v1/models'
- };
- const headers:Record<string,string>={Accept:'application/json'};
- if(provider==='gemini')headers['x-goog-api-key']=key;
- else if(provider!=='nvidia')headers.Authorization='Bearer '+key;
- const catalogue=requestJson(endpoints[provider],{method:'GET',headers});
+ if(!key||detectEngineProvider(key)&&detectEngineProvider(key)!==provider)throw Error('news_key_unavailable');
+ const headers:Record<string,string>={Accept:'application/json',...authHeaders(provider,key)};
+ // OpenRouter's catalogue is public; its key endpoint proves the credential.
+ if(provider==='openrouter'){const owner=await requestJson('https://openrouter.ai/api/v1/key',{method:'GET',headers},deadline);if(!object(owner)||!object(owner.data))throw Error('provider_output_invalid')}
+ const catalogue=requestJson(MODEL_CHECK_URLS[provider](model),{method:'GET',headers:provider==='openrouter'?{Accept:'application/json'}:headers},deadline);
  // NGC user lookup may be denied to a scoped key. Return only the check outcome.
  const identity=provider==='nvidia' ? requestJson('https://api.ngc.nvidia.com/v2/users/me',{
   method:'GET',headers:{Accept:'application/json',Authorization:'Bearer '+key}
@@ -39,11 +53,42 @@ export async function checkNewsProviderModel(provider:NewsProvider,model:string,
   throw error;
  }) : Promise.resolve(false);
  const [result,authenticated]=await Promise.all([catalogue,identity]);
- const listed=object(result)&&(provider==='gemini'?result.name==='models/'+model:provider==='openai'?result.id===model:
+ const listed=object(result)&&(provider==='gemini'?result.name==='models/'+model:provider==='openai'||provider==='anthropic'?result.id===model:
   Array.isArray(result.data)&&result.data.some(row=>object(row)&&row.id===model));
  if(!listed)throw Error('news_model_not_listed');
  if(provider==='nvidia')return authenticated?'authenticated_public_catalogue':'public_catalogue';
  return 'private_catalogue';
+}
+
+export type ProviderKeyCheck={provider:EngineProvider;valid:boolean;modelListed:boolean;latencyMs:number;code?:string};
+/** Instant read-only check run after a key is saved; never throws on a definitive answer. */
+export async function checkProviderKey(provider:EngineProvider,key:string,model=ENGINE_DRAFT_MODELS[provider][0],deadline=4500):Promise<ProviderKeyCheck>{
+ const started=Date.now();
+ try{await checkNewsProviderModel(provider,model,key,deadline);return {provider,valid:true,modelListed:true,latencyMs:Date.now()-started}}
+ catch(error){
+  const code=error instanceof Error?error.message:'provider_unavailable';
+  if(code==='news_model_not_listed')return {provider,valid:true,modelListed:false,latencyMs:Date.now()-started,code};
+  if(code==='provider_auth_rejected'||code==='news_key_unavailable')return {provider,valid:false,modelListed:false,latencyMs:Date.now()-started,code};
+  throw error;
+ }
+}
+/**
+ * Resolve the vendor of a pasted key without sending it to anyone else: only a
+ * key whose format names exactly one vendor is checked (one read-only request,
+ * 4 s). Ambiguous or admin keys return null and are never sent anywhere. A key
+ * whose prefix names the vendor is kept even when the check is rate limited or
+ * the vendor is down; the result then carries the failure code.
+ */
+export async function resolveKeyProvider(key:string):Promise<{provider:EngineProvider;check:ProviderKeyCheck}|null>{
+ const candidates=candidateProvidersForKey(key);
+ if(candidates.length!==1)return null;
+ const provider=candidates[0],started=Date.now();
+ try{return {provider,check:await checkProviderKey(provider,key,undefined,4000)}}
+ catch(error){
+  if(detectEngineProvider(key)!==provider)return null;
+  const code=error instanceof Error&&/^[a-z0-9_]{1,80}$/.test(error.message)?error.message:'provider_unavailable';
+  return {provider,check:{provider,valid:false,modelListed:false,latencyMs:Date.now()-started,code}};
+ }
 }
 
 export async function fetchDiscoveredNews():Promise<DiscoveredNews[]>{const url=new URL('https://api.gdeltproject.org/api/v2/doc/doc');url.search=new URLSearchParams({query:'(celebrity OR music OR concert OR film OR fashion OR entertainment) -politics -election -parliament',mode:'artlist',format:'json',maxrecords:'50',sort:'datedesc',timespan:'2h'}).toString();const payload=await requestJson(url.toString(),{method:'GET',headers:{Accept:'application/json'}});if(!object(payload)||!Array.isArray(payload.articles)||payload.articles.length>250)throw Error('provider_output_invalid');const found=new Set<string>();const result:DiscoveredNews[]=[];for(const value of payload.articles){if(!object(value))continue;const canonical=canonicalNewsUrl(value.url),title=text(value.title,300);if(!canonical||!title||found.has(canonical))continue;const date=text(value.seendate,40),match=/^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(date);const observed=match?new Date(`${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`):new Date(NaN);if(!Number.isFinite(observed.valueOf()))continue;found.add(canonical);result.push({url:canonical,title,publisher:new URL(canonical).hostname,country:text(value.sourcecountry,80)||'Unknown',language:text(value.language,60)||'Unknown',observedAt:observed.toISOString(),provider:'gdelt'});if(result.length===50)break}return result}
@@ -73,8 +118,26 @@ function blockedPrompt(value:unknown){if(value===undefined||value===null)return 
 function validatedDraft(payload:unknown,input:UrbanNewsDraft):UrbanNewsDraft{if(!object(payload)||!Array.isArray(payload.claims)||payload.claims.length<1||payload.claims.length>40)throw Error('provider_output_invalid');const ids=new Set(input.evidence.map(e=>e.id));for(const claim of payload.claims){if(!object(claim)||!stringIn(claim.text,600)||!Array.isArray(claim.evidenceIds)||claim.evidenceIds.length<1||claim.evidenceIds.length>20||claim.evidenceIds.some(id=>typeof id!=='string'||!ids.has(id)))throw Error('provider_evidence_invalid');if(Object.keys(claim).some(k=>!['text','evidenceIds'].includes(k)))throw Error('provider_output_invalid')}
  const fields=Object.keys(outputSchema.properties);if(Object.keys(payload).some(k=>!fields.includes(k))||fields.some(k=>!(k in payload))||!stringIn(payload.headline,180)||!stringIn(payload.dek,400,0)||!stringIn(payload.country,80)||!Array.isArray(payload.body)||payload.body.length<1||payload.body.length>15||payload.body.some(p=>!stringIn(p,1800))||!NEWS_CATEGORIES.includes(payload.category as never)||!['confirmed','attributed','developing'].includes(String(payload.verification))||!['public_figure','organization','unknown'].includes(String(payload.subjectKind))||!['routine','sensitive','unknown'].includes(String(payload.risk)))throw Error('provider_output_invalid');
  const body=payload.body as string[];if(body.join('\n').length>12000)throw Error('provider_output_invalid');const generated=normalized([payload.headline,payload.dek,...body].join(' '));for(const source of input.evidence){if(source.rights==='owned'||source.rights==='licensed')continue;const words=normalized(source.excerpt).split(' ');for(let n=0;n+12<=words.length;n++)if(generated.includes(words.slice(n,n+12).join(' ')))throw Error('provider_copying_detected')}
- return {headline:String(payload.headline).trim(),dek:String(payload.dek).trim(),body:body.map(p=>p.trim()),category:payload.category as UrbanNewsDraft['category'],country:input.country==='Global'||/^[A-Z]{2}$/.test(input.country)?input.country:'Global',verification:input.verification==='developing'||payload.verification==='developing'?'developing':input.verification==='attributed'||payload.verification==='attributed'?'attributed':'confirmed',subjectKind:input.subjectKind==='unknown'?'unknown':payload.subjectKind as UrbanNewsDraft['subjectKind'],risk:input.risk==='unknown'||payload.risk==='unknown'?'unknown':input.risk==='sensitive'||payload.risk==='sensitive'?'sensitive':'routine',claims:payload.claims as UrbanNewsDraft['claims'],evidence:input.evidence.map(e=>({...e})),...(input.image && input.imageAlt.trim() && ['owned','licensed'].includes(input.imageRights)?{image:input.image,imageAlt:input.imageAlt,imageRights:input.imageRights}:{image:'',imageAlt:'',imageRights:'none' as const}),author:'Urban News',disclosure:'AI-assisted reporting. Reviewed sources are linked; publication requires editorial approval.'}}
-export async function draftFromEvidence(provider:NewsProvider,model:string,key:string,input:UrbanNewsDraft,voice=''):Promise<{draft:UrbanNewsDraft;usage:{inputTokens:number;outputTokens:number}}>{validateNewsModel(provider,model);if(!hasDraftEvidence(input))throw Error('insufficient_evidence');if(!key||detectNewsProvider(key)&&detectNewsProvider(key)!==provider||key.length>4096||/[\r\n\0]/.test(key))throw Error('news_key_unavailable');const writingGuide=system+' Write for Urban News: lead with the specific development and explain why readers care in plain English. For sport, state the result, competition and supported consequences. For culture, explain the work, event or tradition and who is involved. For entertainment, use the release, performance or programme as the news peg. A date, venue, score, credit, quotation or claim must be supported by an evidence item. Give each paragraph a separate fact or useful context. Use a conversational rhythm. Attribute every disputed detail. Avoid manufactured suspense, insinuations, insults and invented reactions.'+(voice?' The owner’s style preference below concerns tone only. Evidence, rights and verification rules above always apply. Style preference: '+JSON.stringify(voice.slice(0,1000)):'');const evidence=JSON.stringify({topic:input.headline,category:input.category,evidence:input.evidence.map(({id,url,publisher,title,publishedAt,observedAt,excerpt})=>({id,url,publisher,title,publishedAt,observedAt,excerpt}))});if(evidence.length>48000)throw Error('insufficient_evidence');let raw:unknown;let content:unknown;let inputTokens=0,outputTokens=0;
+ const country=input.country==='Global'||/^[A-Z]{2}$/.test(input.country)?input.country:'Global',category=payload.category as UrbanNewsDraft['category'];
+ const paragraphs=body.map(p=>cleanReaderText(p)).filter(Boolean);if(!paragraphs.length)throw Error('provider_output_invalid');
+ return {headline:cleanReaderText(String(payload.headline)),dek:cleanReaderText(String(payload.dek)),body:paragraphs,category,country,verification:input.verification==='developing'||payload.verification==='developing'?'developing':input.verification==='attributed'||payload.verification==='attributed'?'attributed':'confirmed',subjectKind:input.subjectKind==='unknown'?'unknown':payload.subjectKind as UrbanNewsDraft['subjectKind'],risk:input.risk==='unknown'||payload.risk==='unknown'?'unknown':input.risk==='sensitive'||payload.risk==='sensitive'?'sensitive':'routine',claims:payload.claims as UrbanNewsDraft['claims'],evidence:input.evidence.map(e=>({...e})),...(input.image && input.imageAlt.trim() && ['owned','licensed'].includes(input.imageRights)?{image:input.image,imageAlt:input.imageAlt,imageRights:input.imageRights}:{image:'',imageAlt:'',imageRights:'none' as const}),author:isHostByline(input.author)?input.author:bylineFor(country,category).name,disclosure:'AI-assisted reporting. Reviewed sources are linked; publication requires editorial approval.'}}
+export async function draftFromEvidence(provider:EngineProvider,model:string,key:string,input:UrbanNewsDraft,voice=''):Promise<{draft:UrbanNewsDraft;usage:{inputTokens:number;outputTokens:number}}>{validateNewsModel(provider,model);if(!hasDraftEvidence(input))throw Error('insufficient_evidence');if(!key||detectEngineProvider(key)&&detectEngineProvider(key)!==provider||key.length>4096||/[\r\n\0]/.test(key))throw Error('news_key_unavailable');const writingGuide=system+' Write for Urban News: lead with the specific development and explain why readers care in plain English. For sport, state the result, competition and supported consequences. For culture, explain the work, event or tradition and who is involved. For entertainment, use the release, performance or programme as the news peg. A date, venue, score, credit, quotation or claim must be supported by an evidence item. Give each paragraph a separate fact or useful context. Use a conversational rhythm. Attribute every disputed detail. Avoid manufactured suspense, insinuations, insults and invented reactions.'+(voice?' The owner’s style preference below concerns tone only. Evidence, rights and verification rules above always apply. Style preference: '+JSON.stringify(voice.slice(0,1000)):'');const evidence=JSON.stringify({topic:input.headline,category:input.category,evidence:input.evidence.map(({id,url,publisher,title,publishedAt,observedAt,excerpt})=>({id,url,publisher,title,publishedAt,observedAt,excerpt}))});if(evidence.length>48000)throw Error('insufficient_evidence');let raw:unknown;let content:unknown;let inputTokens=0,outputTokens=0;
  if(provider==='gemini'){raw=await requestJson(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({systemInstruction:{parts:[{text:writingGuide}]},contents:[{role:'user',parts:[{text:evidence}]}],generationConfig:{responseMimeType:'application/json',responseJsonSchema:outputSchema,maxOutputTokens:4500}})});if(!object(raw)||blockedPrompt(raw.promptFeedback)||!Array.isArray(raw.candidates)||raw.candidates.length!==1)throw Error('provider_finish_unsafe');const candidate=raw.candidates[0];if(!object(candidate)||candidate.finishReason!=='STOP'||(Array.isArray(candidate.safetyRatings)&&candidate.safetyRatings.some(v=>object(v)&&v.blocked===true))||!object(candidate.content)||!Array.isArray(candidate.content.parts)||candidate.content.parts.length!==1||!object(candidate.content.parts[0]))throw Error('provider_finish_unsafe');content=candidate.content.parts[0].text;if(object(raw.usageMetadata)){inputTokens=Number(raw.usageMetadata.promptTokenCount);outputTokens=Number(raw.usageMetadata.candidatesTokenCount)}}
- else {const qwen=provider==='qwen';raw=await requestJson(qwen?'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/chat/completions':provider==='nvidia'?'https://integrate.api.nvidia.com/v1/chat/completions':'https://api.openai.com/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},body:JSON.stringify({model,messages:[{role:'system',content:provider==='nvidia'?writingGuide+' Required JSON schema: '+JSON.stringify(outputSchema):writingGuide},{role:'user',content:evidence}],response_format:provider==='nvidia'?{type:'json_object'}:{type:'json_schema',json_schema:{name:'urban_news_draft',strict:true,schema:outputSchema}},...(qwen?{enable_thinking:false,max_tokens:4500,stream:false}:provider==='nvidia'?{max_tokens:4500,stream:false}:{max_completion_tokens:4500,store:false})})});if(!object(raw)||!Array.isArray(raw.choices)||raw.choices.length!==1)throw Error('provider_finish_unsafe');const choice=raw.choices[0];if(!object(choice)||choice.finish_reason!=='stop'||!object(choice.message)||choice.message.refusal||choice.message.tool_calls||choice.message.function_call)throw Error('provider_finish_unsafe');content=choice.message.content;if(object(raw.usage)){inputTokens=Number(raw.usage.prompt_tokens);outputTokens=Number(raw.usage.completion_tokens)}}
+ else if(provider==='anthropic'){
+  // Structured outputs, not a forced tool: current Claude models reject forced tool_choice.
+  raw=await requestJson('https://api.anthropic.com/v1/messages',{method:'POST',headers:{'Content-Type':'application/json',...authHeaders('anthropic',key)},body:JSON.stringify({model,max_tokens:16000,system:writingGuide,messages:[{role:'user',content:evidence}],output_config:{effort:'low',format:{type:'json_schema',schema:outputSchema}}})},45000);
+  if(!object(raw)||raw.stop_reason!=='end_turn'||!Array.isArray(raw.content))throw Error('provider_finish_unsafe');
+  const blocks=raw.content.filter(object);
+  if(blocks.some(block=>block.type==='tool_use'||block.type==='server_tool_use'))throw Error('provider_finish_unsafe');
+  const texts=blocks.filter(block=>block.type==='text');
+  if(texts.length!==1)throw Error('provider_finish_unsafe');
+  content=texts[0].text;
+  if(object(raw.usage)){inputTokens=Number(raw.usage.input_tokens);outputTokens=Number(raw.usage.output_tokens)}
+ }
+ else {const qwen=provider==='qwen';const endpoint={qwen:'https://ap-southeast-1.maas.qwencloudapi.com/compatible-mode/v1/chat/completions',nvidia:'https://integrate.api.nvidia.com/v1/chat/completions',openai:'https://api.openai.com/v1/chat/completions',deepseek:'https://api.deepseek.com/chat/completions',groq:'https://api.groq.com/openai/v1/chat/completions',mistral:'https://api.mistral.ai/v1/chat/completions',openrouter:'https://openrouter.ai/api/v1/chat/completions'}[provider];
+  // Providers without dependable strict schemas get JSON mode plus the schema in the system prompt.
+  const jsonMode=provider==='nvidia'||provider==='deepseek'||provider==='groq';
+  const extraHeaders:Record<string,string>=provider==='openrouter'?{'HTTP-Referer':'https://urbangangtour.co.ke','X-Title':'Urban News'}:{};
+  const limits=qwen?{enable_thinking:false,max_tokens:4500,stream:false}:provider==='openai'?{max_completion_tokens:4500,store:false}:{max_tokens:4500,stream:false};
+  raw=await requestJson(endpoint,{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+key,...extraHeaders},body:JSON.stringify({model,messages:[{role:'system',content:jsonMode?writingGuide+' Required JSON schema: '+JSON.stringify(outputSchema):writingGuide},{role:'user',content:evidence}],response_format:jsonMode?{type:'json_object'}:{type:'json_schema',json_schema:{name:'urban_news_draft',strict:true,schema:outputSchema}},...limits})},['qwen','nvidia','openai'].includes(provider)?DEADLINE:30000);if(!object(raw)||!Array.isArray(raw.choices)||raw.choices.length!==1)throw Error('provider_finish_unsafe');const choice=raw.choices[0];if(!object(choice)||choice.finish_reason!=='stop'||!object(choice.message)||choice.message.refusal||choice.message.tool_calls||choice.message.function_call)throw Error('provider_finish_unsafe');content=choice.message.content;if(object(raw.usage)){inputTokens=Number(raw.usage.prompt_tokens);outputTokens=Number(raw.usage.completion_tokens)}}
  if(typeof content!=='string'||content.length>24000)throw Error('provider_output_invalid');let parsed:unknown;try{parsed=JSON.parse(content)}catch{throw Error('provider_output_invalid')}return {draft:validatedDraft(parsed,input),usage:{inputTokens:Number.isSafeInteger(inputTokens)&&inputTokens>=0&&inputTokens<10000000?inputTokens:0,outputTokens:Number.isSafeInteger(outputTokens)&&outputTokens>=0&&outputTokens<1000000?outputTokens:0}}}

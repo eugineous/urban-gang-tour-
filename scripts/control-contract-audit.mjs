@@ -2,7 +2,7 @@
 import ts from 'typescript';
 import fs from 'node:fs';
 import path from 'node:path';
-const files=fs.readdirSync('app',{recursive:true}).filter(f=>f.endsWith('.tsx')).map(f=>'app/'+f).concat(fs.readdirSync('ui/components',{recursive:true}).filter(f=>f.endsWith('.tsx')).map(f=>'ui/components/'+f));
+const files=fs.readdirSync('app',{recursive:true}).filter(f=>f.endsWith('.tsx')).map(f=>'app/'+f.replaceAll(path.sep,'/')).concat(fs.readdirSync('ui/components',{recursive:true}).filter(f=>f.endsWith('.tsx')).map(f=>'ui/components/'+f.replaceAll(path.sep,'/')));
 const findings=[];
 for(const file of files){
  const source=ts.createSourceFile(file,fs.readFileSync(file,'utf8'),ts.ScriptTarget.Latest,true,ts.ScriptKind.TSX);
