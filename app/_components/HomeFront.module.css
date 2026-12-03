@@ -1,5 +1,5 @@
 /* Release 2 home page. Phone first; desktop from 1024px clears the fixed header. */
-.front{--home-radius:20px;--home-ink:var(--ink,#151515);--home-muted:var(--muted,#686868);--home-line:var(--line,#ddd);--home-accent:var(--action,#ad1264);display:grid;gap:56px;padding-bottom:72px;overflow-x:clip}
+.front{--home-radius:20px;--home-ink:var(--ink,#151515);--home-muted:var(--muted,#686868);--home-line:var(--line,#ddd);--home-accent:var(--action,#ad1264);display:grid;grid-template-columns:minmax(0,1fr);gap:56px;padding-bottom:72px;overflow-x:clip}
 .front img{max-width:100%;display:block}
 .front :is(a,button,input):focus-visible{outline:3px solid #55d9ed;outline-offset:3px}
 
