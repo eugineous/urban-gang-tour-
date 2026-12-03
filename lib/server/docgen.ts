@@ -14,11 +14,11 @@
 // data-field names. The serial counter, QR, verify page, immutable record,
 // void/list and the whole client render path are type-agnostic and need no
 // change. Batch types (certificates/tickets) loop nextSerial()+insert per row.
-import { promises as fs } from "node:fs";
-import path from "node:path";
 import QRCode from "qrcode";
 import { db, q, qSchema } from "./db";
 import { isMediaUrl } from "./media";
+import { loadDocumentTemplate } from "./document-templates";
+import { nairobiYear } from "@/lib/shared/nairobi-year";
 
 // ---------------------------------------------------------------------------
 // Schema (self-healing, mirrors lib/server/ops.ts's ensureOpsSchema pattern).
@@ -629,7 +629,7 @@ export const VERIFY_BASE = "https://urbangangtour.co.ke/verify/";
 async function bumpSerial(client: any, type: DocType): Promise<string> {
   const def = DOC_TYPES[type];
   if (!def) throw new Error("bad_doc_type");
-  const year = new Date().getFullYear();
+  const year = nairobiYear(); // Nairobi calendar year, never the server UTC year
   await client.query(
     `INSERT INTO ug_doc_serials (type, year, seq) VALUES ($1,$2,0)
      ON CONFLICT (type) DO UPDATE SET year = CASE WHEN ug_doc_serials.year <> $2 THEN $2 ELSE ug_doc_serials.year END,
@@ -851,14 +851,11 @@ export function computeBudgetTotals(
 // blank simply stays empty. Injection targets the stamped [data-field] leaf
 // elements (all text-only, so a tag-agnostic [^<]*? inner match is safe).
 // ---------------------------------------------------------------------------
-const templateCache: Record<string, string> = {};
+// Worker-safe: reads public/doc-templates from disk under Node and from the
+// ASSETS binding on the Worker (where fs.readFile is not implemented). The
+// loader validates the file name (never escapes the templates dir) and caches.
 async function loadTemplate(file: string): Promise<string> {
-  if (templateCache[file]) return templateCache[file];
-  const safe = path.basename(file); // never escape the templates dir
-  const full = path.join(process.cwd(), "public", "doc-templates", safe);
-  const html = await fs.readFile(full, "utf8");
-  templateCache[file] = html;
-  return html;
+  return loadDocumentTemplate(file);
 }
 
 export function escapeHtml(v: unknown): string {

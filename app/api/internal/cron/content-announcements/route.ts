@@ -1,14 +1,12 @@
 import { NextResponse } from 'next/server';
-import { timingSafeEqual } from 'node:crypto';
+import { cronSecretMatches } from '@/lib/server/cron-auth';
 import { contentAutomationEnabled, dispatchDueArticleAnnouncements } from '@/lib/server/content-automation';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 function sameSecret(given: string, expected: string): boolean {
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return cronSecretMatches(given, expected);
 }
 
 // Internal-only endpoint called by the Worker scheduled handler. It is not a

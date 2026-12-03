@@ -7,6 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { computeBudget, BudgetData } from "@/lib/ops/budget-calc";
+import { downloadPdf } from "@/lib/shared/pdf-download";
 import {
   OC,
   card,
@@ -43,6 +44,14 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
   const [qy, setQy] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
+  const [reportBusy, setReportBusy] = useState(false);
+  const saveReport = async (id: number) => {
+    if (reportBusy) return;
+    setReportBusy(true);
+    const result = await downloadPdf(`/api/admin/ops/pdf?type=report&eventId=${id}`, `UGT-event-report-${id}.pdf`);
+    setReportBusy(false);
+    say(result.ok ? `Downloaded ${result.filename}` : `PDF failed: ${result.message}`);
+  };
 
   const load = useCallback(
     async (id: number | null) => {
@@ -288,8 +297,14 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
                     color: "#fff",
                   }}
                   href={`/api/admin/ops/pdf?type=report&eventId=${eventId}`}
+                  aria-busy={reportBusy}
+                  onClick={(e) => {
+                    if (!eventId || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                    e.preventDefault();
+                    void saveReport(eventId);
+                  }}
                 >
-                  Event financial report PDF (internal)
+                  {reportBusy ? "Preparing report PDF..." : "Event financial report PDF (internal)"}
                 </a>
               </div>}
             </div>

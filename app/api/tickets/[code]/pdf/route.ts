@@ -3,7 +3,7 @@ import { hasDb } from '@/lib/server/db';
 import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 import { codeAuthentic, getTicket } from '@/lib/server/tickets';
 import { renderTicketPdf } from '@/lib/tickets/pdf';
-import { getLogoDataUri } from '@/lib/ops/pdf';
+import { printLogo } from '@/lib/tickets/brand-logo';
 import {ticketIsActive} from '@/lib/server/ticket-entitlement';
 
 // Downloadable PDF twin of the /t/[code] web ticket. Public bearer route -
@@ -33,7 +33,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ code: st
     if (!t) return new NextResponse('Not found', { status: 404 });
     if(!ticketIsActive(t))return NextResponse.json({error:'ticket_not_active'},{status:409,headers:{'Cache-Control':'no-store'}});
 
-    const logo = await getLogoDataUri();
+    const logo = printLogo;
     const buf = await renderTicketPdf({
       code: t.code,
       eventId: t.event_id,

@@ -21,7 +21,7 @@ function candidate(revision:number,draft:Partial<UrbanNewsDraft>={},stage:UrbanN
  return {id:ID,revision,draftHash:'h'+revision,liveRevision:null,stage,slug:null,publishedAt:null,correctionNote:null,createdAt:'2026-12-03T00:00:00Z',updatedAt:'2026-12-03T00:00:00Z',
   draft:{headline:'x',dek:'',body:[],category:'music',country:'KE',verification:'developing',subjectKind:'unknown',risk:'unknown',evidence:[],claims:[],image:'',imageAlt:'',imageRights:'none',author:'Urban News',disclosure:'',...draft}};
 }
-const deps=(over:Partial<import('@/lib/server/news-engine/run').EngineDependencies>={})=>({generateDraft:vi.fn(async()=>({ok:false,state:'blocked' as const,code:'news_key_unavailable'})),hasProviderKey:vi.fn(async()=>false),heartbeat:vi.fn(async()=>true),...over});
+const deps=(over:Partial<import('@/lib/server/news-engine/run').EngineDependencies>={})=>({generateDraft:vi.fn(async()=>({ok:false,state:'blocked' as const,code:'news_key_unavailable'})),hasProviderKey:vi.fn(async()=>false),heartbeat:vi.fn(async()=>true),proposeBreaking:vi.fn(async()=>'id'),...over});
 
 beforeEach(()=>{
  for(const fn of Object.values(s))fn.mockReset();
@@ -37,7 +37,7 @@ beforeEach(()=>{
 });
 
 describe('news engine run',()=>{
- it('publishes a corroborated fact brief with no AI key, bylined and flagged breaking',async()=>{
+ it('publishes a corroborated fact brief with no AI key, bylined and proposed (not flagged) as breaking',async()=>{
   const {runNewsEngine}=await import('@/lib/server/news-engine/run');
   const d=deps();
   const result=await runNewsEngine(config,'lease-1',100,d);
@@ -48,9 +48,11 @@ describe('news engine run',()=>{
   expect(saved.disclosure).toBe('Compiled by Urban News from the sources listed below.');
   expect(saved.evidence).toHaveLength(3);
   const publication=s.publish.mock.calls[0][0];
-  expect(publication).toMatchObject({method:'fact_brief',lease:'lease-1',dailyLimit:30,provider:null,breaking:{reason:'velocity'}});
+  // Release 5: the engine never raises the banner itself; a breaking cluster becomes a host proposal.
+  expect(publication).toMatchObject({method:'fact_brief',lease:'lease-1',dailyLimit:30,provider:null,breaking:null});
   expect(publication.image).toMatchObject({path:expect.stringMatching(/^\/news\/photos\/khaligraph/)});
-  expect(s.flag).toHaveBeenCalledWith(expect.objectContaining({candidateId:ID,slug:'khaligraph-jones-has-new-work-out-b2222222'}));
+  expect(s.flag).not.toHaveBeenCalled();
+  expect(d.proposeBreaking).toHaveBeenCalledWith(expect.objectContaining({candidateId:ID,edition:'kenya'}));
   expect(s.claim).toHaveBeenCalledWith(expect.any(String),story.map(item=>item.url),ID,'published');
   expect(s.create.mock.calls[0][0]).toMatchObject({url:story[0].url,provider:'publisher_feed'});
  });

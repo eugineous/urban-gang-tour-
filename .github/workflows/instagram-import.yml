@@ -71,4 +71,21 @@ jobs:
         run: npx vitest run __tests__/instagram-public-import.test.ts
       - name: Archive new public posts and update the public index
         if: steps.readiness.outputs.enabled == 'true'
-        run: node scripts/instagram-public-sync.mjs
+        # Instagram now shows the profile to signed-out visitors without its media
+        # list. The importer never logs in or bypasses that wall, so on a scheduled
+        # check that outcome is a skip with a warning, not a red run every 30 minutes.
+        # A manual run still fails loudly so the owner sees it.
+        run: |
+          log="$RUNNER_TEMP/instagram-import.err"
+          set +e
+          node scripts/instagram-public-sync.mjs 2>"$log"
+          code=$?
+          set -e
+          cat "$log" >&2
+          if [ "$code" -ne 0 ] && [ "$GITHUB_EVENT_NAME" = schedule ] && grep -q -E 'no_owned_public_media_exposed_no_login_bypass|instagram_rate_limited_no_bypass' "$log"; then
+            reason=$(grep -o -E 'no_owned_public_media_exposed_no_login_bypass|instagram_rate_limited_no_bypass' "$log" | head -1)
+            echo "::warning::Instagram did not show urban_newsgang's posts to a signed-out visitor ($reason). Nothing was imported; the importer never logs in. Use a manual run or the official Instagram API to import."
+            printf '## Instagram import\n\nSkipped: %s. Instagram hid the public media list from signed-out visitors.\n' "$reason" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          exit "$code"

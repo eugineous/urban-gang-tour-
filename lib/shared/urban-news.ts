@@ -13,9 +13,11 @@ export type UrbanNewsOverview={items:UrbanNewsItem[];nextCursor:string|null;coun
 export type UrbanNewsConfig={discoveryEnabled:boolean;draftingEnabled:boolean;provider:NewsProvider;model:string;dailyDraftLimit:number;dailyDiscoveryLimit:number;termsConfirmed:boolean;parallelProviders?:NewsProvider[];voice?:string;dailyMarketTarget?:number;automaticChartBriefs?:boolean;dailyPublicationLimit?:number};
 export type NewsConfigState={config:UrbanNewsConfig;revision:number};
 export type NewsDraftAuthorization={configRevision:number;provider:NewsProvider;model:string;mode:'manual'|'scheduled'};
-export type NewsJobResult={ok:boolean;state:'complete'|'prepared'|'processing'|'unknown'|'blocked'|'failed';code?:string;added?:number;duplicates?:number;limited?:boolean;drafted?:number;released?:number;automaticPublished?:number;id?:string};
+/** One provider try inside a Release 5 provider chain (audit only; never carries a key). */
+export type NewsProviderAttempt={provider:string;model:string;outcome:'succeeded'|'failed'|'skipped';code:string|null};
+export type NewsJobResult={ok:boolean;state:'complete'|'prepared'|'processing'|'unknown'|'blocked'|'failed'|'needs_human';code?:string;added?:number;duplicates?:number;limited?:boolean;drafted?:number;released?:number;automaticPublished?:number;id?:string;provider?:string;model?:string;attempts?:NewsProviderAttempt[]};
 export type NewsProviderReadiness={storageAvailable:boolean;providers:Record<NewsProvider,{configured:boolean;keySource:'managed'|'environment'|'none'}>;discoveryAvailable:boolean;draftsUsedToday:number;discoveriesUsedToday:number;lastRun:{at:string;state:string;code:string|null}|null;budget?:UrbanNewsBudget};
 export type PublicNewsSource={id:string;url:string;title:string;publisher:string;publishedAt:string|null};
 
 /** Reserved USD cents are conservative planning allowances, NOT provider invoices. */
-export type UrbanNewsBudget={monthlyLimitCents:number;reservedCents:number;revision:number;enabledProviders:Record<NewsProvider,boolean>};
+export type UrbanNewsBudget={monthlyLimitCents:number;reservedCents:number;revision:number;enabledProviders:Record<NewsProvider,boolean>;/** Release 5: per-provider network attempts per UTC day; missing = default cap. */dailyCaps?:Partial<Record<string,number>>};

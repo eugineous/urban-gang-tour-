@@ -7,8 +7,12 @@ export type NoticeKind='error'|'success'|'info';
 export type AdminNoticeValue={id:number;message:string;kind:NoticeKind};
 
 export function noticeKind(message:string):NoticeKind {
- if(/failed|could not|couldn't|cannot|not confirmed|did not|error|unavailable|blocked|required|invalid|unable|retry|try again|missing|not found/i.test(message))return 'error';
- if(/^(saved|updated|generated|created|recorded|removed|retired|restored|sent|paid in full|payment recorded|voided|approved|published|uploaded)\b/i.test(message))return 'success';
+ const text=String(message||'').trim();
+ // Older callers prefix "⚠ " for a failure and "✓ " for a confirmed save.
+ if(/^⚠/.test(text))return 'error';
+ if(/failed|could not|couldn't|cannot|not confirmed|did not|error|unavailable|blocked|required|invalid|unable|retry|try again|missing|not found/i.test(text))return 'error';
+ const plain=text.replace(/^[^\p{L}\p{N}]+/u,'');
+ if(/^✓/.test(text)||/^(saved|updated|generated|created|recorded|removed|retired|restored|sent|paid in full|payment recorded|voided|approved|published|uploaded)\b/i.test(plain))return 'success';
  return 'info';
 }
 

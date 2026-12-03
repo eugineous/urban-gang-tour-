@@ -3,7 +3,6 @@ const state=vi.hoisted(()=>({tickets:vi.fn()}));
 vi.mock('@/lib/server/tickets',()=>({ticketsForOrder:state.tickets}));
 vi.mock('@/lib/server/marketplace',()=>({getMarketplaceEventById:async()=>null}));
 vi.mock('@/lib/tickets/pdf',()=>({renderReceiptPdf:async()=>Buffer.from('receipt'),renderTicketPdf:async()=>Buffer.from('ticket')}));
-vi.mock('@/lib/ops/pdf',()=>({getLogoDataUri:async()=>null}));
 vi.mock('@/lib/server/email-outbox',()=>({enqueueReceiptEmail:vi.fn(),deliverReceiptEmailJob:vi.fn()}));
 vi.mock('@/lib/server/checkout-fulfillment',()=>({}));
 vi.mock('@/lib/server/db',()=>({q:async()=>[],hasDb:()=>false}));

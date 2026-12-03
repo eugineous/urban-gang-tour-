@@ -5,7 +5,7 @@ import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 import { maskPhone } from '@/lib/server/receipt-email';
 import { ensureTickets } from '@/lib/server/tickets';
 import { renderReceiptPdf } from '@/lib/tickets/pdf';
-import { getLogoDataUri } from '@/lib/ops/pdf';
+import { printLogo } from '@/lib/tickets/brand-logo';
 
 // Downloadable PDF twin of the /receipt/[id] web receipt. Public bearer
 // route for new strong random references. Historical weaker references require
@@ -45,7 +45,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       }
     }
 
-    const logo = await getLogoDataUri();
+    const logo = printLogo;
     const buf = await renderReceiptPdf(o, logo, maskPhone(String(o.phone || '')), tickets);
 
     return new NextResponse(new Uint8Array(buf), {

@@ -1,8 +1,10 @@
-import {budgetAllows,reserveNewsDraftCents} from './urban-news-budget';
-import {type NewsConfigState,type NewsDraftAuthorization,type NewsJobResult,type UrbanNewsItem} from '@/lib/shared/urban-news';
+import {budgetAllows,chainModel,CLASSIFICATION_RESERVE_CENTS,PROVIDER_CHAINS,providerDailyCap,reserveNewsDraftCents,type ProviderJob} from './urban-news-budget';
+import {type NewsConfigState,type NewsDraftAuthorization,type NewsJobResult,type UrbanNewsBudget,type UrbanNewsConfig,type UrbanNewsDraft,type UrbanNewsItem} from '@/lib/shared/urban-news';
 import {getUrbanNewsItem,saveUrbanNewsDraft,holdUrbanNews,ingestUrbanNewsCandidates,releaseApprovedUrbanNews,publishScheduledChartBrief} from './urban-news-store';
-import {chartEditionConfig,matchesNewsSelection,pausedUrbanNewsProviders,getUrbanNewsProviderStatus,getUrbanNewsConfigState,getUrbanNewsConfig,getUrbanNewsProviderKey,reserveUrbanNewsRun,readUrbanNewsRun,dispatchUrbanNewsDraftRun,dispatchUrbanNewsRun,finishUrbanNewsRun,newsRunFingerprint,safeNewsError,claimUrbanNewsLease,heartbeatUrbanNewsLease,releaseUrbanNewsLease} from './urban-news-secrets';
-import {draftFromEvidence,fetchDiscoveredNews,fetchKenyaMusicLead,hasDraftEvidence} from './urban-news-providers';
+import {chartEditionConfig,matchesNewsSelection,pausedUrbanNewsProviders,getUrbanNewsProviderStatus,getUrbanNewsConfigState,getUrbanNewsConfig,getUrbanNewsProviderKey,reserveUrbanNewsRun,readUrbanNewsRun,dispatchUrbanNewsDraftRun,dispatchUrbanNewsRun,finishUrbanNewsRun,newsRunFingerprint,safeNewsError,claimUrbanNewsLease,heartbeatUrbanNewsLease,releaseUrbanNewsLease,providerAttemptStats,startProviderAttempt,finishProviderAttempt,skipProviderAttempt,type ProviderAttemptStats} from './urban-news-secrets';
+import {classifyBreakingHeadlines,draftFromEvidence,fetchDiscoveredNews,fetchKenyaMusicLead,hasDraftEvidence,type BreakingClassification,type BreakingHeadline} from './urban-news-providers';
+import {runProviderChain,type ChainCandidate,type ChainFailure,type ChainSuccess} from './news-engine/failover';
+import {cachedBreakingOpinion,rememberBreakingOpinion,type BreakingModelOpinion} from './news-engine/breaking';
 import {chooseDiscoveryCountry,listReadyMarketDrafts} from '@/lib/server/urban-news-market-queue';
 import {discoverMarketSources,fetchKenyaChartBackup,eligibleGlobalNewsLead} from '@/lib/server/urban-news-market-sources';
 import {hasDb} from './db';
@@ -59,7 +61,121 @@ export async function generateUrbanNewsDraft(id:string,expectedRevision:number,r
  const key=await getUrbanNewsProviderKey(authorization.provider);if(!key)return blocked('news_key_unavailable');const item=await getUrbanNewsItem(id);if(!item)return blocked('news_item_unavailable');if(item.revision!==expectedRevision)throw Error('news_conflict');if(!hasDraftEvidence(item.draft))return blocked('insufficient_evidence');
  const run=await reserveUrbanNewsRun('draft',request,fingerprint,config.dailyDraftLimit,authorization.provider);if(run.state!=='prepared')return run;
  const dispatch=await dispatchUrbanNewsDraftRun(run.id!,authorization);if(!dispatch.ok)return dispatch.code==='provider_outcome_unknown'?{ok:false,state:'unknown',code:dispatch.code,id:run.id}:{...blocked(dispatch.code),id:run.id};
- try{const generated=await draftFromEvidence(authorization.provider,authorization.model,key,item.draft,config.voice);const saved=await saveUrbanNewsDraft(id,expectedRevision,generated.draft,actor);if(saved.liveRevision===null&&(saved.draft.risk!=='routine'||saved.draft.verification==='developing'||saved.draft.subjectKind==='unknown'))await holdUrbanNews(id,saved.revision,'Generated draft requires additional editorial verification.',actor);return await finishUrbanNewsRun(run.id!,{ok:true,state:'complete',drafted:1},generated.usage)}catch(error){const result=failure(error);if(item.liveRevision===null&&['provider_output_invalid','provider_evidence_invalid','provider_copying_detected','provider_finish_unsafe'].includes(result.code||''))await holdUrbanNews(id,expectedRevision,result.code!,actor).catch(()=>{});return await finishUrbanNewsRun(run.id!,result)}
+ // Scheduled drafts walk the provider chain (Release 5). A manual request keeps exactly the provider the owner chose.
+ if(authorization.mode==='scheduled')return draftWithFailover(run.id!,item,actor,authorization,key,config.voice);
+ // Manual drafts are real provider requests too: they go in the attempts ledger so the per-provider daily caps count them.
+ let attempt:number|null=null;
+ // The ledger is bookkeeping: its failure never blocks or fails the owner's draft.
+ const ledger=<T>(write:()=>Promise<T>)=>Promise.resolve().then(write).catch(()=>null);
+ try{attempt=await ledger(()=>startProviderAttempt({job:'draft',runId:run.id,candidateId:id,provider:authorization.provider,model:authorization.model,reservedCents:Math.min(500,reserveNewsDraftCents(authorization.provider,authorization.model))}));
+  const generated=await draftFromEvidence(authorization.provider,authorization.model,key,item.draft,config.voice).catch(async error=>{await ledger(()=>finishProviderAttempt(attempt,'failed',safeNewsError(error)));throw error});
+  await ledger(()=>finishProviderAttempt(attempt,'succeeded',null,generated.usage));const saved=await saveUrbanNewsDraft(id,expectedRevision,generated.draft,actor);if(saved.liveRevision===null&&(saved.draft.risk!=='routine'||saved.draft.verification==='developing'||saved.draft.subjectKind==='unknown'))await holdUrbanNews(id,saved.revision,'Generated draft requires additional editorial verification.',actor);return await finishUrbanNewsRun(run.id!,{ok:true,state:'complete',drafted:1},generated.usage)}catch(error){const result=failure(error);if(item.liveRevision===null&&['provider_output_invalid','provider_evidence_invalid','provider_copying_detected','provider_finish_unsafe'].includes(result.code||''))await holdUrbanNews(id,expectedRevision,result.code!,actor).catch(()=>{});return await finishUrbanNewsRun(run.id!,result)}
+}
+
+const CONTENT_HOLD_CODES=['provider_output_invalid','provider_evidence_invalid','provider_copying_detected','provider_finish_unsafe'];
+type ChainContext={budget:UrbanNewsBudget|null;stats:ProviderAttemptStats};
+async function chainContext():Promise<ChainContext>{
+ const [readiness,stats]=await Promise.all([Promise.resolve().then(()=>getUrbanNewsProviderStatus()).catch(()=>null),providerAttemptStats()]);
+ return {budget:readiness?.budget??null,stats};
+}
+/** Why a provider must be passed over without a request, or null when it may be tried. */
+function skipReason(provider:EngineProvider,context:ChainContext,reservedCents:number,plannedCents:number):string|null{
+ if((context.stats.used[provider]??0)>=providerDailyCap(context.budget,provider))return 'provider_daily_cap';
+ if(context.stats.backoff.includes(provider))return 'provider_backoff';
+ if(context.budget&&!budgetAllows(context.budget.reservedCents+plannedCents,reservedCents,context.budget.monthlyLimitCents))return 'monthly_budget_exhausted';
+ return null;
+}
+/** Enabled providers with a key for a job, in chain order, each marked with any skip reason. */
+async function chainCandidates(job:ProviderJob,exclude:EngineProvider|null,context:ChainContext,keys:Map<EngineProvider,string>):Promise<ChainCandidate[]>{
+ const budget=context.budget;
+ if(!budget)return [];
+ const out:ChainCandidate[]=[];let planned=0;
+ for(const provider of PROVIDER_CHAINS[job] as readonly EngineProvider[]){
+  if(provider===exclude||!providerEnabled(budget,provider))continue;
+  const key=await getUrbanNewsProviderKey(provider).catch(()=>null);
+  if(!key)continue;
+  keys.set(provider,key);
+  const model=chainModel(provider,job),reservedCents=job==='classification'?CLASSIFICATION_RESERVE_CENTS:reserveNewsDraftCents(provider,model);
+  const skip=skipReason(provider,context,reservedCents,planned);
+  if(!skip)planned+=reservedCents;
+  out.push({provider,model,reservedCents,skip});
+ }
+ return out;
+}
+const reasonLog=(line:string)=>console.warn(line);
+
+/**
+ * Scheduled drafting with provider failover inside one durable run. The saved
+ * provider goes first (skipped without a request when it hit its daily cap);
+ * on provider_finish_unsafe, 429 or 5xx the next enabled provider in
+ * PROVIDER_CHAINS.drafting with a key, under its cap and inside the monthly
+ * budget is tried. Every try is in the attempts ledger. When two or more
+ * providers were in play and all failed, the story is held for a host and the
+ * job ends 'needs_human' with no draft saved.
+ */
+async function draftWithFailover(runId:string,item:UrbanNewsItem,actor:string,authorization:NewsDraftAuthorization,primaryKey:string,voice?:string):Promise<NewsJobResult>{
+ const keys=new Map<EngineProvider,string>([[authorization.provider,primaryKey]]);
+ let context:ChainContext|null=null;
+ const getContext=async()=>context??=await chainContext();
+ let chain:ChainSuccess<UrbanNewsDraft>|ChainFailure;
+ try{
+  const {stats,budget}=await getContext();
+  const primaryCap=(stats.used[authorization.provider]??0)>=providerDailyCap(budget,authorization.provider);
+  chain=await runProviderChain<UrbanNewsDraft>(
+   {provider:authorization.provider,model:authorization.model,reservedCents:reserveNewsDraftCents(authorization.provider,authorization.model),skip:primaryCap?'provider_daily_cap':null},
+   async()=>chainCandidates('drafting',authorization.provider,await getContext(),keys),
+   {
+    start:candidate=>startProviderAttempt({job:'draft',runId,candidateId:item.id,provider:candidate.provider,model:candidate.model,reservedCents:candidate.reservedCents}),
+    finish:(id,outcome,code,usage)=>finishProviderAttempt(id,outcome,code,usage),
+    skip:(candidate,reason)=>skipProviderAttempt({job:'draft',runId,candidateId:item.id,provider:candidate.provider,model:candidate.model},reason),
+    call:async candidate=>{const generated=await draftFromEvidence(candidate.provider,candidate.model,keys.get(candidate.provider)??'',item.draft,voice);return {value:generated.draft,usage:generated.usage}},
+    log:reasonLog,
+   });
+ }catch(error){return finishUrbanNewsRun(runId,failure(error))}
+ const charge=(provider:EngineProvider,model:string)=>chain.reservedCents>0?{provider,model,reservedCents:Math.min(500,chain.reservedCents)}:undefined;
+ if(chain.ok){
+  const saved=await saveUrbanNewsDraft(item.id,item.revision,chain.value,actor);
+  if(saved.liveRevision===null&&(saved.draft.risk!=='routine'||saved.draft.verification==='developing'||saved.draft.subjectKind==='unknown'))await holdUrbanNews(item.id,saved.revision,'Generated draft requires additional editorial verification.',actor);
+  return await finishUrbanNewsRun(runId,{ok:true,state:'complete',drafted:1,provider:chain.provider,model:chain.model,attempts:chain.attempts},chain.usage,charge(chain.provider,chain.model));
+ }
+ const last=[...chain.attempts].reverse().find(row=>row.outcome!=='skipped');
+ const lastCharge=last?charge(last.provider as EngineProvider,last.model):undefined;
+ const tried=chain.attempts.filter(row=>row.outcome!=='skipped').length;
+ if(chain.exhausted&&chain.attempts.length>=2){
+  reasonLog(`[urban-news] every provider failed for ${item.id}: `+chain.attempts.map(row=>row.provider+'='+row.code).join(', '));
+  if(item.liveRevision===null)await holdUrbanNews(item.id,item.revision,'Needs a host: every AI writing provider failed or was skipped ('+chain.attempts.map(row=>row.provider+' '+row.code).join(', ')+').',actor).catch(()=>{});
+  return await finishUrbanNewsRun(runId,{ok:false,state:'needs_human',code:'needs_human',attempts:chain.attempts},undefined,lastCharge);
+ }
+ if(!tried){
+  // The only provider was capped: nothing was sent.
+  const code=chain.attempts[0]?.code==='provider_daily_cap'?'provider_daily_cap':'provider_backoff';
+  const finished=await finishUrbanNewsRun(runId,{ok:false,state:'failed',code,attempts:chain.attempts});
+  return {...finished,ok:false,state:'blocked',code};
+ }
+ // One provider and it failed, or a content failure stopped the chain: the Release 2 behaviour.
+ const result=failure(chain.error);
+ if(item.liveRevision===null&&CONTENT_HOLD_CODES.includes(result.code||''))await holdUrbanNews(item.id,item.revision,result.code!,actor).catch(()=>{});
+ return await finishUrbanNewsRun(runId,{...result,attempts:chain.attempts},undefined,lastCharge);
+}
+
+/**
+ * The optional cheap-model breaking check for the news engine: the
+ * classification chain (Groq, Mistral, OpenRouter), only on a consented desk,
+ * only providers switched on with a key, caps and the monthly budget applied.
+ * Returns null (heuristic only) when no provider can answer.
+ */
+export async function classifyBreakingWithChain(headlines:BreakingHeadline[],config:Pick<UrbanNewsConfig,'termsConfirmed'>):Promise<BreakingModelOpinion|null>{
+ if(!config.termsConfirmed||!headlines.length)return null;
+ const keys=new Map<EngineProvider,string>();
+ const context=await chainContext();
+ const chain=await runProviderChain<BreakingClassification>(null,()=>chainCandidates('classification',null,context,keys),{
+  start:candidate=>startProviderAttempt({job:'classification',provider:candidate.provider,model:candidate.model,reservedCents:candidate.reservedCents}),
+  finish:(id,outcome,code,usage)=>finishProviderAttempt(id,outcome,code,usage),
+  skip:(candidate,reason)=>skipProviderAttempt({job:'classification',provider:candidate.provider,model:candidate.model},reason),
+  call:async candidate=>{const value=await classifyBreakingHeadlines(candidate.provider,candidate.model,keys.get(candidate.provider)??'',headlines);return {value,usage:value.usage}},
+  log:reasonLog,
+ });
+ return chain.ok?{breaking:chain.value.breaking,probability:chain.value.probability,provider:chain.provider}:null;
 }
 
 function draftable(item:UrbanNewsItem){
@@ -127,6 +243,8 @@ export async function runUrbanNewsAutomation():Promise<NewsJobResult>{
     generateDraft:generateUrbanNewsDraft,
     hasProviderKey:async provider=>!!await getUrbanNewsProviderKey(provider),
     heartbeat:()=>heartbeatUrbanNewsLease(lease),
+    classifyBreaking:headlines=>classifyBreakingWithChain(headlines,config),
+    breakingOpinionCache:{get:cachedBreakingOpinion,set:rememberBreakingOpinion},
    }).catch(error=>({ok:false as const,code:safeNewsError(error)}));
   }
   const withEngine=(result:NewsJobResult):NewsJobResult=>engine?{...result,engine} as NewsJobResult:result;

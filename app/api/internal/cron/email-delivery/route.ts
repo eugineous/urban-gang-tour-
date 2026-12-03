@@ -1,5 +1,5 @@
 import {NextResponse} from 'next/server';
-import {timingSafeEqual} from 'node:crypto';
+import {cronSecretMatches} from '@/lib/server/cron-auth';
 import {processEmailOutbox} from '@/lib/server/email-outbox';
 import {processContactEmailOutbox} from '@/lib/server/contact-email-outbox';
 import {processSecurityEmailOutbox} from '@/lib/server/customer-email-verification';
@@ -9,8 +9,7 @@ export const dynamic='force-dynamic';
 export async function POST(req:Request) {
   const secret=process.env.UGT_CRON_SECRET||'';
   if (!secret) return NextResponse.json({error:'automation_not_configured'},{status:503});
-  const supplied=Buffer.from(req.headers.get('x-ugt-cron')||'');const expected=Buffer.from(secret);
-  if (supplied.length!==expected.length||!timingSafeEqual(supplied,expected)) return NextResponse.json({error:'unauthorized'},{status:401});
+  if (!cronSecretMatches(req.headers.get('x-ugt-cron'),secret)) return NextResponse.json({error:'unauthorized'},{status:401});
   if (!rateLimit('email-cron:'+clientIp(req),20,60_000)) return NextResponse.json({error:'too_many_requests'},{status:429});
   try {
     const [receipts,contacts,security]=await Promise.allSettled([processEmailOutbox(5),processContactEmailOutbox(3),processSecurityEmailOutbox(5)]);

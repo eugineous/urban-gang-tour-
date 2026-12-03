@@ -7,7 +7,6 @@ vi.mock('@/lib/server/receipt-email',()=>({maskPhone:()=> 'masked'}));
 vi.mock('@/lib/server/session',()=>({verifyAdminSession:async()=>true,hasPerm:()=>true}));
 vi.mock('@/lib/server/customer-account',()=>({validatedCurrentBuyer:async()=>null,ensureCustomerAccountSchema:async()=>{}}));
 vi.mock('@/lib/tickets/pdf',()=>({renderTicketPdf:f.renderTicket,renderReceiptPdf:f.renderReceipt}));
-vi.mock('@/lib/ops/pdf',()=>({getLogoDataUri:f.logo}));
 import {GET as ticketPdf} from '@/app/api/tickets/[code]/pdf/route';
 import {GET as receiptPdf} from '@/app/api/receipts/[id]/pdf/route';
 beforeEach(()=>{Object.values(f).forEach(mock=>mock.mockReset());f.logo.mockResolvedValue('logo');f.renderTicket.mockResolvedValue(Buffer.from('%PDF-fixture'));f.renderReceipt.mockResolvedValue(Buffer.from('%PDF-fixture'));f.mint.mockResolvedValue([])});

@@ -278,6 +278,10 @@ export async function clearUrbanNewsBreaking(actor:string):Promise<{cleared:bool
   UPDATE settings SET value=jsonb_set(value,'{active}','false'::jsonb),updated_at=now()
   WHERE key='${BREAKING_KEY}' AND value->>'active' IS DISTINCT FROM 'false' RETURNING value
  ) INSERT INTO audit_log(actor,action,detail) SELECT $1,'urbanNews.breaking.clear',jsonb_build_object('id',value->>'id','url',value->>'url','source',value->>'source') FROM cleared RETURNING id`,[actor]);
+ // There is one site-wide banner: once it is down, no engine story is still "breaking". End every open
+ // breaking window too, so nothing that reads urban_news_engine_publications reports a banner that is gone.
+ // (The table only exists once the news engine has run; its absence is not an error here.)
+ if(rows.length)await Promise.resolve().then(()=>q(`UPDATE urban_news_engine_publications SET breaking_until=now() WHERE breaking_until>now()`)).catch(()=>{});
  refreshBreaking();return {cleared:rows.length>0};
 }
 export const holdUrbanNews=(id:string,expectedRevision:number,reason:string,actor:string)=>withdraw(id,expectedRevision,reason,actor,'held');

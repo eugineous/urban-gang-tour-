@@ -57,3 +57,21 @@ it('contains notification failure after commit without changing publication moni
  await expect((state.after.mock.calls[0][0] as ()=>Promise<void>)()).resolves.toBeUndefined();
  expect(warn).toHaveBeenCalledWith('[editorial-indexing] crawl notification unavailable');expect(state.heartbeat).toHaveBeenCalledWith(expect.objectContaining({ok:true,released:1}));warn.mockRestore();
 });
+it('isolates a failing staged step so approved scheduled stories still release',async()=>{
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ state.artwork.mockRejectedValue(Error('story_artwork_image_invalid https://private.example/x'));state.library.mockRejectedValue(Error('library_too_large'));
+ state.release.mockResolvedValue({released:1,held:0,releasedSlugs:['public-guide']});
+ const response=await POST(req('fixture-secret-not-real'));expect(response.status).toBe(200);
+ const body=await response.json();
+ expect(body).toMatchObject({ok:true,released:1,degraded:['library','artwork'],library:{staged:true,ok:false,error:'library_failed'},artwork:{staged:true,ok:false,error:'artwork_failed'}});
+ expect(JSON.stringify(body)).not.toContain('private.example');
+ expect(state.retirement).toHaveBeenCalledOnce();expect(state.activation).toHaveBeenCalledOnce();expect(state.release).toHaveBeenCalledOnce();
+ expect(state.heartbeat).toHaveBeenCalledWith(expect.objectContaining({ok:true,degraded:['library','artwork']}));
+ warn.mockRestore();
+});
+it('does not turn a completed release into a 503 when the monitoring heartbeat cannot be written',async()=>{
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ state.heartbeat.mockRejectedValue(Error('KV put() limit exceeded for the day'));
+ const response=await POST(req('fixture-secret-not-real'));expect(response.status).toBe(200);expect((await response.json()).ok).toBe(true);
+ expect(warn).toHaveBeenCalledWith('[editorial-monitor] heartbeat unavailable');warn.mockRestore();
+});

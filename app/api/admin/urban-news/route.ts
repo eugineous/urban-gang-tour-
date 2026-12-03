@@ -1,6 +1,8 @@
 import {getMarketCoverageToday} from '@/lib/server/urban-news-market-queue';
 import {candidateProvidersForKey,ENGINE_PROVIDERS,forbiddenProviderKey,isEngineProvider,validEngineProviderKey,type EngineProvider} from '@/lib/server/news-engine/provider-catalog';
-import {getActiveBreaking,getEngineSettings,saveEngineSettings} from '@/lib/server/news-engine/store';
+import {getEngineSettings,saveEngineSettings} from '@/lib/server/news-engine/store';
+import {newsHostForEmail} from '@/lib/server/news-hosts';
+import {validProviderDailyCaps} from '@/lib/server/urban-news-budget';
 import {NextResponse} from 'next/server';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {verifyAdminSession,hasPerm,isSuperAdmin,adminActor} from '@/lib/server/session';
@@ -11,8 +13,13 @@ import {getUrbanNewsOverview,getUrbanNewsItem,createUrbanNewsCandidate,saveUrban
 import {getUrbanNewsProviderStatus,getUrbanNewsConfigState,saveUrbanNewsConfig,discoverUrbanNews,generateUrbanNewsDraft,saveUrbanNewsBudget} from '@/lib/server/urban-news-automation';
 import {fetchKenyaChartBackup} from '@/lib/server/urban-news-market-sources';
 import {fetchKenyaMusicLead,checkNewsProviderModel,checkProviderKey,resolveKeyProvider} from '@/lib/server/urban-news-providers';
-import {activateUrbanNewsDesk,getUrbanNewsProviderKey,saveUrbanNewsProviderKey,deleteUrbanNewsProviderKey} from '@/lib/server/urban-news-secrets';
+import {activateUrbanNewsDesk,getUrbanNewsProviderKey,saveUrbanNewsProviderKey,deleteUrbanNewsProviderKey,listProviderAttempts} from '@/lib/server/urban-news-secrets';
 import {NEWS_CATEGORIES,type NewsStage,type NewsProvider,type UrbanNewsDraft,type UrbanNewsConfig,type NewsPublication,type NewsProviderReadiness} from '@/lib/shared/urban-news';
+import {keyLastFour} from '@/lib/shared/news-provider-key';
+import {breakingStoryUrl,publicBreaking,readBreakingSetting} from '@/app/api/site-data/breaking/flag';
+import {approveBreakingProposal,listBreakingProposals,rejectBreakingProposal,validApproverId,type BreakingProposal} from '@/lib/server/news-engine/breaking';
+import {sendBreakingPush} from '@/lib/server/push';
+import {NEWS_AUTHORS,type NewsAuthorSlug} from '@/lib/shared/urban-news-editing';
 
 export const dynamic='force-dynamic';
 export const runtime='nodejs';
@@ -25,7 +32,8 @@ const revision=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>0;
 const requestId=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(v);
 const provider=(v:unknown):v is EngineProvider=>isEngineProvider(v);
 const stages=['discovered','draft','review','approved','live','held','retracted','archived','all'];
-const actions={'desk.start':['expectedConfigRevision','expectedBudgetRevision','termsConfirmed','dailyPublicationLimit'],'key.check':['provider','model'],'chart.prepare':['requestId'],create:['candidate','requestId'],save:['id','expectedRevision','draft'],publish:['publication'],hold:['id','expectedRevision','reason'],retract:['id','expectedRevision','reason'],discover:['requestId'],generate:['id','expectedRevision','requestId','expectedConfigRevision','provider','model'],'config.save':['config','expectedConfigRevision'],'key.save':['provider','key'],'engine.save':['settings','expectedRevision'],'key.delete':['provider'],'budget.save':['budget','expectedBudgetRevision'],'breaking.clear':[]} as const;
+const actions={'desk.start':['expectedConfigRevision','expectedBudgetRevision','termsConfirmed','dailyPublicationLimit'],'key.check':['provider','model'],'chart.prepare':['requestId'],create:['candidate','requestId'],save:['id','expectedRevision','draft'],publish:['publication'],hold:['id','expectedRevision','reason'],retract:['id','expectedRevision','reason'],discover:['requestId'],generate:['id','expectedRevision','requestId','expectedConfigRevision','provider','model'],'config.save':['config','expectedConfigRevision'],'key.save':['provider','key'],'engine.save':['settings','expectedRevision'],'key.delete':['provider'],'budget.save':['budget','expectedBudgetRevision'],'breaking.clear':[],'breaking.approve':['id','host'],'breaking.reject':['id']} as const;
+// breaking.approve and breaking.reject have their own gate (see decideBreaking): the owner or a configured host, with an individual identity.
 const ownerActions=new Set(['engine.save','desk.start','key.check','chart.prepare','publish','retract','config.save','key.save','key.delete','budget.save','breaking.clear']);
 async function access(req:Request){
  if(!await verifyAdminSession(req))return reply({error:'unauthorized'},401);
@@ -41,7 +49,9 @@ function safeReadiness(p:NewsProviderReadiness):NewsProviderReadiness{
  const enabled=p.budget?.enabledProviders as Partial<Record<EngineProvider,boolean>>|undefined;
  const number=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:0;
  const last=p.lastRun;
- return {storageAvailable:p.storageAvailable===true,providers:Object.fromEntries(ENGINE_PROVIDERS.map(key=>[key,item(key)])) as NewsProviderReadiness['providers'],discoveryAvailable:p.discoveryAvailable===true,draftsUsedToday:number(p.draftsUsedToday),discoveriesUsedToday:number(p.discoveriesUsedToday),budget:p.budget?{monthlyLimitCents:number(p.budget.monthlyLimitCents),reservedCents:number(p.budget.reservedCents),revision:number(p.budget.revision),enabledProviders:Object.fromEntries(ENGINE_PROVIDERS.map(key=>[key,enabled?.[key]===true])) as Record<NewsProvider,boolean>}:undefined,lastRun:last&&typeof last.at==='string'&&Number.isFinite(Date.parse(last.at))?{at:last.at,state:String(last.state).slice(0,40),code:typeof last.code==='string'&&/^[a-z0-9_]{1,80}$/.test(last.code)?last.code:null}:null};
+ // Owner overrides of the per-provider daily attempt caps: known providers, whole numbers 0-1000 only.
+ const caps=p.budget?.dailyCaps&&validProviderDailyCaps(p.budget.dailyCaps)?p.budget.dailyCaps:null;
+ return {storageAvailable:p.storageAvailable===true,providers:Object.fromEntries(ENGINE_PROVIDERS.map(key=>[key,item(key)])) as NewsProviderReadiness['providers'],discoveryAvailable:p.discoveryAvailable===true,draftsUsedToday:number(p.draftsUsedToday),discoveriesUsedToday:number(p.discoveriesUsedToday),budget:p.budget?{monthlyLimitCents:number(p.budget.monthlyLimitCents),reservedCents:number(p.budget.reservedCents),revision:number(p.budget.revision),enabledProviders:Object.fromEntries(ENGINE_PROVIDERS.map(key=>[key,enabled?.[key]===true])) as Record<NewsProvider,boolean>,...(caps?{dailyCaps:{...caps}}:{})}:undefined,lastRun:last&&typeof last.at==='string'&&Number.isFinite(Date.parse(last.at))?{at:last.at,state:String(last.state).slice(0,40),code:typeof last.code==='string'&&/^[a-z0-9_]{1,80}$/.test(last.code)?last.code:null}:null};
 }
 function failure(error:unknown){
  const code=error instanceof Error?error.message:'';
@@ -54,16 +64,121 @@ function failure(error:unknown){
  return reply({error:'newsroom_unavailable'},503);
 }
 
+/**
+ * Release 5 breaking proposals (lib/server/news-engine/breaking.ts). The engine
+ * proposes; only a host's approval here raises the public banner, recorded with
+ * the acting admin's user id and the host the server linked that session to.
+ * Who may decide, and in whose name the push goes, comes from the session
+ * (lib/server/news-hosts.ts), never from the request body:
+ *  - an individual identity is required: an access-code session ('admin'),
+ *    scheduler or automated actor gets 403 breaking_approver_required;
+ *  - until the owner confirms that newsroom staff may decide, only the owner
+ *    (super_admin) or an admin whose email URBAN_NEWS_HOST_EMAILS links to a host
+ *    may approve or reject (403 breaking_host_required otherwise);
+ *  - the public push is sent only when the session is a linked host, in that
+ *    host's name; otherwise the banner is set and push is {sent:false,reason:'not_host'}.
+ */
+const BREAKING_FAILURES:Record<string,readonly [string,number]>={invalid_breaking_request:['invalid_news_request',400],proposal_not_found:['breaking_not_found',404],proposal_decided:['breaking_already_decided',409],proposal_expired:['breaking_expired',409],story_not_live:['breaking_story_not_live',409],banner_in_use:['breaking_banner_in_use',409]};
+/** The host this session is (null when none), and whether it may decide breaking proposals at all. */
+function breakingAuthority(req:Request){
+ const actor=adminActor(req);
+ const identified=validApproverId(actor)&&actor.includes('@');
+ const host=identified?newsHostForEmail(actor):null;
+ return {actor,identified,host,canDecide:identified&&(host!==null||isSuperAdmin(req))};
+}
+const decisionFailure=(code:unknown)=>{const [error,status]=BREAKING_FAILURES[String(code)]??['newsroom_unavailable',503];return reply({error},status)};
+const HOSTS=Object.keys(NEWS_AUTHORS) as NewsAuthorSlug[];
+const isHost=(v:unknown):v is NewsAuthorSlug=>typeof v==='string'&&(HOSTS as string[]).includes(v);
+/** Batches sent inside the approval request (sendBreakingPush delivers one resumable batch per call). */
+const PUSH_BATCHES=5;
+const iso=(v:unknown)=>{const at=typeof v==='string'||v instanceof Date?new Date(v).getTime():NaN;return Number.isFinite(at)?new Date(at).toISOString():null};
+const plain=(v:unknown,max:number)=>typeof v==='string'?v.replace(/[\u0000-\u001f\u007f]/g,' ').replace(/\s+/g,' ').trim().slice(0,max):'';
+const EDITIONS=['kenya','east-africa','global'];
+/** Only what the desk shows; candidate ids, signals detail and decision metadata stay server-side. */
+function safeProposal(value:BreakingProposal){
+ if(!object(value)||!identifier(value.id))return null;
+ const headline=plain(value.headline,180);if(headline.length<4)return null;
+ const story=object(value.story)?value.story:null,signals:Record<string,unknown>=object(value.signals)?value.signals:{};
+ const live=story?.live===true,url=live?breakingStoryUrl(story?.href):null;
+ const score=typeof value.score==='number'&&Number.isFinite(value.score)?Math.round(Math.min(1,Math.max(0,value.score))*100)/100:null;
+ const outlets=Number.isSafeInteger(signals.outletsIn30)&&Number(signals.outletsIn30)>=0?Number(signals.outletsIn30):null;
+ const watchlisted=Array.isArray(signals.watchlisted)?signals.watchlisted.map(name=>plain(name,60)).filter(Boolean).slice(0,5):[];
+ return {id:value.id,headline,url,live:live&&!!url,edition:EDITIONS.includes(String(value.edition))?String(value.edition):null,score,outlets,watchlisted,status:/^[a-z_]{1,20}$/.test(String(value.status))?String(value.status):'proposed',createdAt:iso(value.createdAt),expiresAt:iso(value.expiresAt)};
+}
+/** The stored site-wide flag as the desk sees it: the public shape plus who raised or approved it. */
+function bannerState(stored:unknown){
+ const raw=object(stored)?stored:null;
+ return {live:publicBreaking(stored),active:!!raw&&raw.active!==false,source:raw?(raw.source==='news-engine'?'engine':'desk'):null,approvedBy:raw&&typeof raw.approvedBy==='string'&&raw.approvedBy.length<=200?plain(raw.approvedBy,200):null};
+}
+/**
+ * The public push for an approved story, on the session host's authority. A
+ * push failure never undoes the banner. An unfinished send (more than
+ * PUSH_BATCHES batches, or a later batch refused) reports complete:false; the
+ * urban-news cron finishes it (lib/server/news-engine/push-resume.ts).
+ */
+async function sendApprovedPush(story:{id:string;slug:string;title:string;edition:'kenya'|'east-africa'|'global'},host:NewsAuthorSlug){
+ let delivered=0;
+ try{
+  for(let batch=0;batch<PUSH_BATCHES;batch++){
+   const result=await sendBreakingPush({id:story.id,slug:story.slug,title:story.title,edition:story.edition,approvedBy:NEWS_AUTHORS[host].name});
+   if(!result.ok){
+    if(batch===0)return {sent:false,reason:result.reason};
+    // already_sent after a first batch means another request finished it.
+    return result.reason==='already_sent'?{sent:true,delivered,complete:true}:{sent:true,delivered,complete:false,reason:result.reason};
+   }
+   delivered+=result.delivered;
+   if(result.done)return {sent:true,delivered,complete:true};
+  }
+  return {sent:true,delivered,complete:false};
+ }catch{return delivered>0?{sent:true,delivered,complete:false}:{sent:false,reason:'push_failed'}}
+}
+
 // Content staff read/edit/request drafts; only the owner configures or publishes.
 export async function GET(req:Request){
  const denied=await access(req);if(denied)return denied;
  if(!rateLimit('urban-news-read:'+clientIp(req),90,60000))return reply({error:'too_many_requests'},429);
  const params=new URL(req.url).searchParams;
  if(params.get('view')==='engine'&&params.size===1){
-  try{const [engine,breaking]=await Promise.all([getEngineSettings(),getActiveBreaking()]);return reply({ok:true,engine:engine.settings,engineRevision:engine.revision,breaking})}catch(error){return failure(error)}
+  try{
+   // `breaking` is the real public banner (the same stored flag readers see), not an engine publication row,
+   // so a cleared or desk-raised banner is reported correctly. breakingProposals = open proposals (null if unavailable).
+   const [engine,stored,open]=await Promise.all([getEngineSettings(),readBreakingSetting(),listBreakingProposals({limit:100}).then(rows=>rows.length).catch(()=>null)]);
+   const live=publicBreaking(stored);
+   return reply({ok:true,engine:engine.settings,engineRevision:engine.revision,breaking:live?{headline:live.headline,href:live.url,expiresAt:live.expiresAt}:null,breakingProposals:open});
+  }catch(error){return failure(error)}
+ }
+ // Owner only: the provider attempts ledger (no keys or text are stored), newest first, optionally for one story.
+ if(params.get('view')==='provider-attempts'){
+  if(!isSuperAdmin(req))return reply({error:'forbidden'},403);
+  if([...params.keys()].some(k=>!['view','candidateId','limit'].includes(k)||params.getAll(k).length!==1))return reply({error:'invalid_news_request'},400);
+  const candidateId=params.get('candidateId'),limitText=params.get('limit');
+  if(candidateId!==null&&!/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(candidateId))return reply({error:'invalid_news_request'},400);
+  if(limitText!==null&&(!/^\d{1,3}$/.test(limitText)||Number(limitText)<1||Number(limitText)>200))return reply({error:'invalid_news_request'},400);
+  try{return reply({ok:true,attempts:await listProviderAttempts({...(candidateId?{candidateId}:{}),...(limitText?{limit:Number(limitText)}:{})})})}catch(error){return failure(error)}
  }
  if(params.get('view')==='coverage'&&params.size===1){
   try{return reply({ok:true,rows:await getMarketCoverageToday()})}catch(error){return failure(error)}
+ }
+ // Owner only: which providers hold a key, and its last four characters. Never more of the key.
+ if(params.get('view')==='keys'&&params.size===1){
+  if(!isSuperAdmin(req))return reply({error:'forbidden'},403);
+  try{
+   const status=safeReadiness(await getUrbanNewsProviderStatus());
+   const rows=await Promise.all(ENGINE_PROVIDERS.map(async key=>{
+    const row=status.providers[key as NewsProvider]??{configured:false,keySource:'none' as const};
+    const last4=row.configured?keyLastFour(await getUrbanNewsProviderKey(key).catch(()=>null)):null;
+    return [key,{configured:row.configured,keySource:row.keySource,last4}] as const;
+   }));
+   return reply({ok:true,keys:Object.fromEntries(rows)});
+  }catch(error){return failure(error)}
+ }
+ // Content staff: the live banner and the engine's breaking proposals awaiting a host.
+ if(params.get('view')==='breaking'&&params.size===1){
+  try{
+   const [stored,proposals]=await Promise.all([readBreakingSetting(),listBreakingProposals().then(rows=>rows.map(safeProposal).filter(row=>row!==null)).catch(()=>null)]);
+   const authority=breakingAuthority(req);
+   return reply({ok:true,banner:bannerState(stored),proposals,hosts:HOSTS.map(slug=>({slug,name:NEWS_AUTHORS[slug].name})),canClear:isSuperAdmin(req),you:{host:authority.host,canDecide:authority.canDecide}});
+  }catch(error){return failure(error)}
  }
  if([...params.keys()].some(k=>!['id','cursor','q','stage','category'].includes(k)||params.getAll(k).length!==1))return reply({error:'invalid_news_request'},400);
  const id=params.get('id');if(id!==null&&!identifier(id))return reply({error:'invalid_news_request'},400);
@@ -88,6 +203,24 @@ export async function POST(req:Request){
  const actor=adminActor(req);
  try{
   if(action==='breaking.clear')return reply({ok:true,...await clearUrbanNewsBreaking(actor)});
+  if(action==='breaking.approve'||action==='breaking.reject'){
+   if(!identifier(body.id))return reply({error:'invalid_news_request'},400);
+   // `host` is optional and only a cross-check: the host is decided from the session, never from the body.
+   if(body.host!==undefined&&!isHost(body.host))return reply({error:'invalid_news_request'},400);
+   const authority=breakingAuthority(req);
+   // An individual identity is required: never the shared access-code session, a scheduler or an automated actor.
+   if(!authority.identified)return reply({error:'breaking_approver_required'},403);
+   if(!authority.canDecide)return reply({error:'breaking_host_required'},403);
+   if(body.host!==undefined&&authority.host&&body.host!==authority.host)return reply({error:'breaking_host_mismatch'},403);
+   if(action==='breaking.reject'){
+    const rejected=await rejectBreakingProposal(body.id,actor,authority.host);
+    return rejected.ok?reply({ok:true,id:rejected.proposalId,rejected:true}):decisionFailure(rejected.code);
+   }
+   const approval=await approveBreakingProposal(body.id,actor,authority.host);
+   if(!approval.ok)return decisionFailure(approval.code);
+   const push=authority.host?await sendApprovedPush(approval.story,authority.host):{sent:false,reason:'not_host'};
+   return reply({ok:true,id:approval.proposalId,approvedBy:actor,host:authority.host,banner:{headline:approval.flag.headline,url:approval.flag.url,expiresAt:approval.flag.expiresAt},push});
+  }
   if(action==='key.check'){
    if(!provider(body.provider)||typeof body.model!=='string'||body.model.length>100)return reply({error:'invalid_news_request'},400);
    const key=await getUrbanNewsProviderKey(body.provider);
@@ -144,7 +277,8 @@ export async function POST(req:Request){
     check??=await checkProviderKey(target,body.key).catch(()=>({provider:target,valid:false,modelListed:false,latencyMs:0,code:'provider_unavailable'}));
    }
    else updated=await deleteUrbanNewsProviderKey(body.provider as EngineProvider,actor);
-   return reply({ok:true,config:safeConfig(updated.config),configRevision:updated.revision,providers:safeReadiness(await getUrbanNewsProviderStatus()),...(check?{check:{provider:check.provider,valid:check.valid,modelListed:check.modelListed,latencyMs:check.latencyMs,...(typeof check.code==='string'&&/^[a-z0-9_]{1,80}$/.test(check.code)?{code:check.code}:{})}}:{})});
+   const savedHint=action==='key.save'&&typeof body.key==='string'?keyLastFour(body.key):null;
+   return reply({ok:true,config:safeConfig(updated.config),configRevision:updated.revision,providers:safeReadiness(await getUrbanNewsProviderStatus()),...(savedHint&&check?{keyHint:{provider:check.provider,last4:savedHint}}:{}),...(check?{check:{provider:check.provider,valid:check.valid,modelListed:check.modelListed,latencyMs:check.latencyMs,...(typeof check.code==='string'&&/^[a-z0-9_]{1,80}$/.test(check.code)?{code:check.code}:{})}}:{})});
   }
   if(action==='desk.start'){
    const {expectedConfigRevision,expectedBudgetRevision,termsConfirmed,dailyPublicationLimit}=body;
@@ -153,7 +287,7 @@ export async function POST(req:Request){
    return reply({ok:true,config:safeConfig(configState.config),configRevision:configState.revision,providers:safeReadiness(await getUrbanNewsProviderStatus())});
   }
   if(action==='budget.save'){
-   if(!Number.isSafeInteger(body.expectedBudgetRevision)||Number(body.expectedBudgetRevision)<0||!object(body.budget)||!keys(body.budget,['monthlyLimitCents','enabledProviders']))return reply({error:'invalid_news_request'},400);
+   if(!Number.isSafeInteger(body.expectedBudgetRevision)||Number(body.expectedBudgetRevision)<0||!object(body.budget)||!keys(body.budget,['monthlyLimitCents','enabledProviders','dailyCaps'])||Object.hasOwn(body.budget,'dailyCaps')&&!validProviderDailyCaps(body.budget.dailyCaps))return reply({error:'invalid_news_request'},400);
    await saveUrbanNewsBudget(body.budget,actor,Number(body.expectedBudgetRevision));
    return reply({ok:true,providers:safeReadiness(await getUrbanNewsProviderStatus())});
   }

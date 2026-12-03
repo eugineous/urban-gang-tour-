@@ -26,6 +26,9 @@ on:
       - 'scripts/*news*.py'
       - 'data/urban-news-*.json'
       - '.github/workflows/urban-news-review.yml'
+      - '.github/workflows/urban-news-publisher.yml'
+      - 'app/api/internal/cron/urban-news/**'
+      - 'lib/server/news-engine/**'
   workflow_dispatch:
 
 permissions:

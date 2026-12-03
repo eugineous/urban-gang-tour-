@@ -3,6 +3,8 @@ name: Site scheduled jobs
 # authenticated routes the Cloudflare scheduled() handler used, so the jobs run
 # wherever the site is hosted. Every job is safe to overlap: the email outbox
 # claims work with leases and payment reconciliation uses advisory locks.
+# Urban News runs from urban-news-publisher.yml (every 10 minutes), not here,
+# so the same job is never scheduled twice.
 on:
   schedule:
     - cron: '*/15 * * * *'
@@ -27,22 +29,28 @@ jobs:
             echo "::error::UGT_CRON_SECRET is not set for this repository"; exit 1
           fi
           failed=0
-          for job in payment-reconcile urban-news ticket-sweeper editorial email-delivery content-announcements; do
+          out="$RUNNER_TEMP/job.out"
+          for job in payment-reconcile ticket-sweeper editorial email-delivery content-announcements; do
             ok=0
             for attempt in 1 2 3; do
-              status=$(curl -sS -o /tmp/job.out -w '%{http_code}' --max-time 120 -X POST \
+              rm -f "$out"
+              status=$(curl -sS -o "$out" -w '%{http_code}' --max-time 120 -X POST \
                 -H "x-ugt-cron: $UGT_CRON_SECRET" -H 'user-agent: ugt-site-cron/1' \
                 "$SITE_URL/api/internal/cron/$job" || echo 000)
               if [ "$status" -ge 200 ] && [ "$status" -lt 300 ]; then ok=1; break; fi
               # A job the owner has switched off answers 503 *_disabled / *_not_configured: skip, don't fail.
-              if [ "$status" = 503 ] && grep -q -E '"error":"[a-z_]*(disabled|not_configured)"' /tmp/job.out; then
-                ok=1; status="503 (skipped: $(grep -o -E '[a-z_]*(disabled|not_configured)' /tmp/job.out | head -1))"; break
+              if [ "$status" = 503 ] && grep -q -E '"error":"[a-z_]*(disabled|not_configured)"' "$out"; then
+                ok=1; status="503 (skipped: $(grep -o -E '[a-z_]*(disabled|not_configured)' "$out" | head -1))"; break
               fi
               # 4xx means the request itself is wrong (bad secret, missing route): do not retry.
               if [ "$status" -ge 400 ] && [ "$status" -lt 500 ]; then break; fi
-              sleep $((attempt * 10))
+              if [ "$attempt" -lt 3 ]; then sleep $((attempt * 10)); fi
             done
-            echo "$job -> HTTP $status"
-            if [ "$ok" != 1 ]; then failed=1; echo "::warning::$job failed with HTTP $status"; fi
+            # Job bodies are count/code only; print just the error code and any degraded steps.
+            code=$(jq -r '[.error, .code] | map(select(type == "string")) | first // empty' "$out" 2>/dev/null || true)
+            degraded=$(jq -r '(.degraded // []) | join(",")' "$out" 2>/dev/null || true)
+            echo "$job -> HTTP $status${code:+ ($code)}"
+            if [ -n "$degraded" ]; then echo "::warning::$job completed with failed staged steps: $degraded"; fi
+            if [ "$ok" != 1 ]; then failed=1; echo "::warning::$job failed with HTTP $status${code:+ ($code)}"; fi
           done
           exit $failed

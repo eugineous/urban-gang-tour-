@@ -44,8 +44,10 @@ it('clearing the banner sets active:false, writes an audit row and drops both ca
  const {clearUrbanNewsBreaking}=await store();
  s.q.mockResolvedValue([{id:7}]);
  expect(await clearUrbanNewsBreaking('owner@example.test')).toEqual({cleared:true});
- const [sql,params]=s.q.mock.calls.at(-1)!;
+ const [sql,params]=s.q.mock.calls.find(call=>String(call[0]).includes('audit_log'))!;
  expect(sql).toContain("WHERE key='urban-news:breaking' AND value->>'active' IS DISTINCT FROM 'false'");
+ // Release 5: clearing the banner also ends any open engine breaking window.
+ expect(String(s.q.mock.calls.at(-1)![0])).toContain('UPDATE urban_news_engine_publications SET breaking_until=now() WHERE breaking_until>now()');
  expect(sql).toContain("INSERT INTO audit_log(actor,action,detail) SELECT $1,'urbanNews.breaking.clear'");
  expect(params).toEqual(['owner@example.test']);
  expect(s.invalidate).toHaveBeenCalledWith('urban-news:breaking');

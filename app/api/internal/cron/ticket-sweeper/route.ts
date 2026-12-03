@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { timingSafeEqual } from 'node:crypto';
+import { cronSecretMatches } from '@/lib/server/cron-auth';
 import { expireStaleReservations, expireCartHolds, stalePaystackTicketHolds, closeFailedPaystackHold } from '@/lib/server/ticket-inventory';
 import { paystackConfigured, paystackVerify } from '@/lib/server/paystack';
 
@@ -8,9 +8,7 @@ export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
 
 function sameSecret(given: string, expected: string): boolean {
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return cronSecretMatches(given, expected);
 }
 
 // Paystack holds are only released on Paystack's own final non-success
