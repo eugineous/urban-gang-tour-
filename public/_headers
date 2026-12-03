@@ -21,6 +21,13 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# Urban News story cards (scripts/make-news-cards.mjs). The card version is in
+# the filename (chart-v1-16x9.jpg) and is bumped on every redesign, so the
+# files are safe to cache for a year. They are the NewsArticle/og image and the
+# on-page cover of every story without its own photo.
+/news-cards/*
+  Cache-Control: public, max-age=31536000, immutable
+
 # Next's build output is already hashed per build.
 /_next/static/*
   Cache-Control: public, max-age=31536000, immutable

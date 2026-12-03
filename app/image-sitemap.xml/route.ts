@@ -3,7 +3,7 @@ import { hasDb, q } from '@/lib/server/db';
 import mediaLibrary from '@/ui/data/media-library.json';
 import publicRoutes from '@/data/public-page-routes.json';
 import {getBlogPosts} from '@/app/_lib/blog';
-import {discoveryImageUrl, PRESENTER_DISCOVERY_IMAGES} from '@/app/_lib/seo';
+import {discoveryImageUrl, newsCardCrops, newsCardKind, PRESENTER_DISCOVERY_IMAGES, storyOwnImage} from '@/app/_lib/seo';
 import {PUBLIC_EVENT_STATUSES, isPubliclyVisible} from '@/lib/server/event-lifecycle';
 import {publicPartnerDetails} from '@/lib/partner-events';
 export const dynamic = 'force-dynamic';
@@ -15,8 +15,12 @@ const escapeXml = (value: string) => value.replace(/[<>&"']/g, char => ({
 export async function GET() {
   const base = SITE.domain;
   const entries: { pageUrl: string; imageUrl: string; title: string }[] = [];
-  for(const post of await getBlogPosts())for(const image of new Set([post.image,post.ogImage].filter(Boolean) as string[])){
-    const imageUrl=discoveryImageUrl(image);if(imageUrl)entries.push({pageUrl:`${base}/news/${encodeURIComponent(post.slug)}`,imageUrl,title:post.headline});
+  // A story's own images; the event poster and placeholders never stand for a
+  // story. Without one, its Urban News card (16:9), as its NewsArticle names.
+  for(const post of await getBlogPosts()){
+    const pageUrl=`${base}/news/${encodeURIComponent(post.slug)}`;
+    const own=[...new Set([storyOwnImage(post.image),storyOwnImage(post.ogImage)].filter(Boolean))].map(discoveryImageUrl).filter((url):url is string=>!!url);
+    for(const imageUrl of own.length?own:[newsCardCrops(newsCardKind(post))[0].url])entries.push({pageUrl,imageUrl,title:post.headline});
   }
   for (const [path, image] of Object.entries(PRESENTER_DISCOVERY_IMAGES)) {
     const imageUrl = discoveryImageUrl(image);

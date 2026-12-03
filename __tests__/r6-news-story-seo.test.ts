@@ -21,7 +21,7 @@ vi.mock('@/app/_components/Ads',async()=>{const {createElement}=await import('re
 import StoryPage,{generateMetadata} from '@/app/news/[slug]/page';
 import {articleJsonLd} from '@/app/_lib/blog';
 import {NEWS_PUBLISHER_ID,NEWSORG} from '@/app/_lib/jsonld';
-import {nairobiIso,newsImageCrops,storyOgImage} from '@/app/_lib/seo';
+import {NEWS_CARD_CROPS,nairobiIso,newsImageCrops,storyOgImage} from '@/app/_lib/seo';
 
 const crop=(w:number,h:number,path='news/photos/story.webp')=>`https://urbangangtour.co.ke/cdn-cgi/image/width=${w},height=${h},fit=cover,gravity=auto,quality=82,format=jpeg/${path}`;
 const words=(n:number,tag='w')=>Array.from({length:n},(_,i)=>tag+i).join(' ');
@@ -37,6 +37,9 @@ describe('Nairobi +03:00 timestamps',()=>{
   ['2026-12-01T21:30:00Z','2026-12-02T00:30:00+03:00'],
   ['2026-12-01T09:30:00+03:00','2026-12-01T09:30:00+03:00'],
   ['2026-10-20','2026-10-20T00:00:00+03:00'],
+  // The newsroom feed writes microseconds; the output never has fractional seconds.
+  ['2026-12-03T08:14:22.220618+03:00','2026-12-03T08:14:22+03:00'],
+  ['2026-12-03T05:14:22.5Z','2026-12-03T08:14:22+03:00'],
  ])('%s -> %s',(input,expected)=>expect(nairobiIso(input)).toBe(expected));
  it('returns an unparseable value unchanged instead of inventing a time',()=>{
   expect(nairobiIso('not a date')).toBe('not a date');
@@ -88,8 +91,13 @@ describe('NewsArticle JSON-LD',()=>{
   // Not an ownership/funding disclosure until the owner confirms the legal owners and entity.
   expect(NEWSORG).not.toHaveProperty('ownershipFundingInfo');
  });
- it('omits image metadata for a story without its own photo',()=>{
-  expect(articleJsonLd(post({image:''}))).not.toHaveProperty('image');
+ it('gives a story without its own photo its Urban News card, never the event poster',()=>{
+  const card=(kind:string)=>['16x9','4x3','1x1'].map(crop=>`https://urbangangtour.co.ke/news-cards/${kind}-v1-${crop}.jpg`);
+  expect(articleJsonLd(post({image:''})).image).toEqual(card('kenya'));
+  expect(articleJsonLd(post({image:'/assets/poster.png'})).image).toEqual(card('kenya'));
+  expect(articleJsonLd(post({image:'',newsCountry:'TZ'})).image).toEqual(card('east-africa'));
+  expect(articleJsonLd(post({image:'',newsCountry:'US'})).image).toEqual(card('global'));
+  expect(articleJsonLd(post({image:'',newsCountry:undefined})).image).toEqual(card('brief'));
  });
  it('server-renders the JSON-LD headline equal to the H1, with no LiveBlogPosting',async()=>{
   const html=await render();
@@ -117,6 +125,94 @@ describe('story metadata',()=>{
   expect(meta.alternates?.canonical).toBe('https://urbangangtour.co.ke/news/fixture-story');
   expect(meta.openGraph).toMatchObject({images:[{url:crop(1200,675),width:1200,height:675}]});
   expect(meta.twitter).toMatchObject({images:[crop(1200,675)]});
+ });
+});
+
+describe('Release 6.1: imageless chart stories',()=>{
+ // Mirrors the live story that shipped without an image on 2026-12-03.
+ const chart=()=>post({slug:'jose-chameleone-tubonge-no-4-tz-apple-music-chart-f98b34af',headline:'Jose Chameleone’s “Tubonge” ranks No. 4 on Apple Music’s Tanzania songs chart',image:'',newsCountry:'TZ',
+  datePublished:'2026-12-03T05:14:22.220618Z',dateModified:'2026-12-03T08:14:22.220618+03:00',
+  newsSources:[{id:'chart-track',publisher:'Apple Music',title:'Tubonge',url:'https://music.apple.com/tz/album/x/1?i=2',publishedAt:null}] as unknown as BlogPost['newsSources']});
+ it('names three chart-card images on our domain, each at least 1200px wide',()=>{
+  const schema=articleJsonLd(chart());
+  const images=schema.image as string[];
+  expect(images).toHaveLength(3);
+  for(const url of images){
+   expect(url).toMatch(/^https:\/\/urbangangtour\.co\.ke\/news-cards\/chart-v\d+-(16x9|4x3|1x1)\.jpg$/);
+   const width=NEWS_CARD_CROPS.find(crop=>url.endsWith(crop.file+'.jpg'))!.width;
+   expect(width).toBeGreaterThanOrEqual(1200);
+  }
+  expect(JSON.stringify(schema)).not.toContain('poster.png');
+ });
+ it('emits +03:00 dates without fractional seconds',()=>{
+  const schema=articleJsonLd(chart());
+  expect(schema.datePublished).toBe('2026-12-03T08:14:22+03:00');
+  expect(schema.dateModified).toBe('2026-12-03T08:14:22+03:00');
+  for(const value of [schema.datePublished,schema.dateModified])expect(value).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\+03:00$/);
+ });
+ it('uses the 16:9 card as og:image and twitter image with its size',async()=>{
+  state.posts=[chart()];
+  const meta=await generateMetadata({params:Promise.resolve({slug:chart().slug})});
+  const wide='https://urbangangtour.co.ke/news-cards/chart-v1-16x9.jpg';
+  expect(meta.openGraph).toMatchObject({images:[{url:wide,width:1600,height:900}],publishedTime:'2026-12-03T08:14:22+03:00'});
+  const og=(meta.openGraph as {images:{width:number;height:number}[]}).images[0];
+  expect(og.width/og.height).toBeCloseTo(16/9,2);
+  expect(meta.twitter).toMatchObject({images:[wide]});
+  expect(JSON.stringify(meta)).not.toContain('poster.png');
+ });
+ it('names the same card in the image sitemap and RSS, and a photo story keeps its photo',async()=>{
+  state.posts=[{...chart(),datePublished:'2026-12-03T05:14:22.220Z',dateModified:'2026-12-03T05:14:22.220Z'},{...post({slug:'poster-story'}),image:'/assets/poster.png'},post()];
+  const {GET:imageSitemap}=await import('@/app/image-sitemap.xml/route');
+  const {GET:feed}=await import('@/app/feed.xml/route');
+  for(const xml of [await (await imageSitemap()).text(),await (await feed()).text()]){
+   expect(xml).toContain('https://urbangangtour.co.ke/news-cards/chart-v1-16x9.jpg');
+   expect(xml).toContain('https://urbangangtour.co.ke/news-cards/kenya-v1-16x9.jpg');
+   expect(xml).toContain('/news/photos/story.webp');
+   expect(xml).not.toContain('poster.png');
+  }
+ });
+ it('describes the card, not a filtered-out picture, in og:image:alt and the caption',async()=>{
+  // A legacy poster with a stored alt and caption: neither belongs to the card that replaces it.
+  const stale=()=>({...chart(),image:'/assets/poster.png',imageAlt:'Event poster artwork',imageCaption:'Photo: fixture credit',imageIllustration:true});
+  state.posts=[stale()];
+  const meta=await generateMetadata({params:Promise.resolve({slug:chart().slug})});
+  expect((meta.openGraph as {images:{alt:string}[]}).images[0].alt).toBe('Urban News chart graphic');
+  const html=await render(chart().slug);
+  expect(html).toContain('data-news-card="chart"');
+  expect(html).not.toContain('article-caption');
+  expect(html).not.toContain('Editorial illustration');
+  // A story with its own photo keeps its own alt and caption.
+  state.posts=[post({imageAlt:'Fixture stage photo',imageCaption:'Photo: fixture credit'})];
+  const own=await generateMetadata({params:Promise.resolve({slug:'fixture-story'})});
+  expect((own.openGraph as {images:{alt:string}[]}).images[0].alt).toBe('Fixture stage photo');
+  expect(await render()).toContain('class="article-caption"');
+ });
+ it('shows the card on the page as a modest cover with intrinsic size, async decoding and an honest alt',async()=>{
+  state.posts=[chart()];
+  const html=await render(chart().slug);
+  const img=html.match(/<figure[^>]*data-news-card="chart"[^>]*>\s*<img([^>]*)>/)?.[1]??'';
+  expect(img).toContain('src="/news-cards/chart-v1-16x9.jpg"');
+  expect(img).toContain('width="1600"');
+  expect(img).toContain('height="900"');
+  expect(img).toContain('decoding="async"');
+  expect(img).toContain('alt="Urban News chart graphic"');
+  expect(html).not.toContain('class="article-cover"');
+  expect(html).not.toContain('poster.png');
+  // The JSON-LD's first image is the very file shown on the page.
+  expect(ldBlocks(html).find(block=>block['@type']==='NewsArticle').image[0]).toBe('https://urbangangtour.co.ke/news-cards/chart-v1-16x9.jpg');
+ });
+ it('keeps a story photo as the cover when there is one',async()=>{
+  const html=await render();
+  expect(html).toContain('class="article-cover"');
+  expect(html).not.toContain('data-news-card');
+ });
+ it('never treats the legacy poster fallback as a story image',async()=>{
+  state.posts=[post({image:'/assets/poster.png'})];
+  const html=await render();
+  expect(html).not.toContain('poster.png');
+  expect(html).toContain('data-news-card="kenya"');
+  expect(storyOgImage({image:'/assets/poster.png'}).url).not.toContain('poster');
+  expect(newsImageCrops('/assets/poster.png')).toEqual([]);
  });
 });
 

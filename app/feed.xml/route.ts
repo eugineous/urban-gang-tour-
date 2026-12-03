@@ -3,6 +3,7 @@ import {getPublicNewsList} from '@/app/_lib/public-news-list';
 import { SITE } from '@/lib/site';
 import {publicationInstant} from '@/lib/editorial-time';
 import {publicImageUrl} from '@/lib/public-image-url';
+import {newsCardCrops,newsCardKind,storyOwnImage} from '@/app/_lib/seo';
 import {blockedNewsMaterial,cleanNewsText} from '@/lib/shared/urban-news-editing';
 
 export const dynamic = 'force-dynamic';
@@ -21,6 +22,11 @@ export async function GET() {
 
   const items = posts.map((p) => {
     const url = `${SITE.domain}${p.path}`;
+    // The story's own image, else its Urban News card (16:9), matching its
+    // NewsArticle image; the event poster and placeholders never stand for a story.
+    const own = storyOwnImage(p.image);
+    const brief = p.path.startsWith('/news/brief/');
+    const image = own ? publicImageUrl(own) : newsCardCrops(newsCardKind(brief ? {headline: p.headline, brief: true} : p as Parameters<typeof newsCardKind>[0]))[0].url;
     return `    <item>
       <title>${esc(cleanNewsText(p.headline))}</title>
       <link>${url}</link>
@@ -28,7 +34,7 @@ export async function GET() {
       <pubDate>${publicationInstant(p.datePublished).toUTCString()}</pubDate>
       <description>${esc(cleanNewsText(p.description))}</description>
       <category>${esc(cleanNewsText(p.section))}</category>
-      ${p.image?`<media:content url="${esc(publicImageUrl(p.image))}" medium="image" />`:''}
+      <media:content url="${esc(image)}" medium="image" />
     </item>`;
   }).join('\n');
 

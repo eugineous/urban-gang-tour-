@@ -20,8 +20,11 @@ afterEach(()=>vi.unstubAllEnvs());
 
 it('#12 an article without a photo still has og/twitter images, site name and locale',async()=>{
  const meta=await storyMetadata({params:Promise.resolve({slug:chart.slug})});
- expect(meta.openGraph).toMatchObject({siteName:SITE.name,locale:'en_KE',images:[expect.objectContaining({url:SITE.defaultOg})]});
- expect(meta.twitter).toMatchObject({card:'summary_large_image',images:[SITE.defaultOg]});
+ // Release 6.1: a chart story without a photo uses the Urban News chart card (16:9), never the event poster.
+ const card='https://urbangangtour.co.ke/news-cards/chart-v1-16x9.jpg';
+ expect(meta.openGraph).toMatchObject({siteName:SITE.name,locale:'en_KE',images:[expect.objectContaining({url:card,width:1600,height:900})]});
+ expect(meta.twitter).toMatchObject({card:'summary_large_image',images:[card]});
+ expect(JSON.stringify(meta)).not.toContain('poster.png');
  state.post={...chart,image:'/news/photos/test.webp'};
  // Release 6: og:image is the 16:9 crop of the story's own photo.
  expect((await storyMetadata({params:Promise.resolve({slug:chart.slug})})).openGraph).toMatchObject({images:[expect.objectContaining({url:'https://urbangangtour.co.ke/cdn-cgi/image/width=1200,height=675,fit=cover,gravity=auto,quality=82,format=jpeg/news/photos/test.webp',width:1200,height:675})]});
@@ -33,6 +36,7 @@ it('#12 brief pages restate site name and locale and always carry an image',asyn
  expect(meta.openGraph).toMatchObject({siteName:SITE.name,locale:'en_KE'});
  expect((meta.openGraph as {images:string[]}).images).toHaveLength(1);
  expect((meta.twitter as {images:string[]}).images).toHaveLength(1);
+ expect(JSON.stringify(meta)).not.toContain('poster.png');
 });
 
 it('#36 the article publisher is a full node that resolves on the article page',()=>{

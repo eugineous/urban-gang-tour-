@@ -24,7 +24,7 @@ import type {OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import {readLiveCart,subscribeLiveCart} from '@/lib/client/live-cart';
 import Notifications from './Notify/Notifications';
 import AppNotices from './Notify/AppNotices';
-import PushPrompt,{PushBell} from './PushPrompt';
+import PushPrompt,{PushBell,PushMenuEntry} from './PushPrompt';
 
 export function AppShell({children,events=[],initialNow=0,newsMode=false,breaking=null}:{children:React.ReactNode;events?:OwnedEvent[];initialNow?:number;newsMode?:boolean;breaking?:React.ReactNode}){
  const path=usePathname();
@@ -114,6 +114,8 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)setOpen(false);
   }}>
    <div className="menu-dialog-heading"><strong>{t('nav.menu')}</strong><button type="button" autoFocus onClick={()=>setOpen(false)} aria-label={t('nav.close')}>{t('nav.closeVisible')}</button></div>
+   {/* Phones' path to Breaking News alerts (the header bell is desktop/tablet only): client-only, renders nothing until push is configured. */}
+   <PushMenuEntry path={path} onOpen={()=>setOpen(false)}/>
    <div className="menu-groups">{menuGroups.map(group=><nav key={group.title} aria-label={groupLabel(group.title)}>{group.items.map(([label,href])=><a key={href} href={href} onClick={()=>setOpen(false)} aria-current={isNavigationCurrent(path,href)?'page':undefined}><span className="menu-link-copy"><strong>{navLabel(label,href)}</strong></span><span aria-hidden="true">→</span></a>)}</nav>)}</div>
    <div className="menu-bottom"><nav className="menu-account-links" aria-label={t('nav.accountHelp')}>{utilityLinks.map(([label,href])=><a key={href} href={href} onClick={()=>setOpen(false)} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav></div>
   </dialog>

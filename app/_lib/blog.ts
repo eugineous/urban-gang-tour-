@@ -4,7 +4,7 @@ import {publicImageUrl} from '@/lib/public-image-url';
 import { cached } from '@/lib/server/microcache';
 import { q, hasDb } from '@/lib/server/db';
 import { NEWSORG } from './jsonld';
-import { nairobiIso, newsImageCrops } from './seo';
+import { nairobiIso, storyImageCrops } from './seo';
 import {getPublicPostSelect,getPublicPostSummarySelect} from '@/lib/server/editorial-publication';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import type {PublicNewsSource,NewsVerification} from '@/lib/shared/urban-news';
@@ -122,7 +122,7 @@ export function newsAuthorJsonLd(story: Parameters<typeof newsByline>[0]) {
 
 export function articleJsonLd(post: BlogPost) {
   const url = `${SITE.domain}/news/${post.slug}`;
-  const images = newsImageCrops(post.image).map(crop => crop.url);
+  const images = storyImageCrops(post).map(crop => crop.url);
   return {
     '@context': 'https://schema.org',
     '@type': post.schemaType||'NewsArticle',
@@ -131,9 +131,11 @@ export function articleJsonLd(post: BlogPost) {
     datePublished: nairobiIso(post.datePublished),
     dateModified: nairobiIso(post.dateModified),
     articleSection: post.section,
-    // Documentary image metadata stays truthful: the site card is never
+    // Documentary image metadata stays truthful: the event poster is never
     // claimed as the story's photo. Three crops (16:9, 4:3, 1:1) of the
-    // story's own hero when the edge resizer can crop it.
+    // story's own hero when the edge resizer can crop it; a story without a
+    // photo carries its Urban News card (a labelled first-party graphic,
+    // shown on the page too) so Top Stories and Discover have an image.
     ...(images.length?{image:images}:{}),
     description: post.description,
     articleBody: post.body.join('\n\n'),

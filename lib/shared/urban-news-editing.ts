@@ -10,7 +10,19 @@ import {editionFor,type NewsEditionId} from './news-preferences';
 const ALWAYS_EXCLUDED=['tushinde','tushinde bingo','bingo','odibets','mozzart','mozzartbet','1xbet','betway','betlion','bet9ja','bet365','betpawa','betking','sportybet','melbet','parimatch','helabet','paripesa','premierbet','dafabet','chezacash','mcheza','msport','sportsbook','draftkings','fanduel','shabiki.com','shabiki bet','shabiki jackpot','lotto','xxx','sex tape'];
 const escapedTerms=[...exclusions.terms,...ALWAYS_EXCLUDED].map(term=>term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('|');
 const blocked=new RegExp('(?:^|[^\\p{L}\\p{N}])(?:'+escapedTerms+')(?=$|[^\\p{L}\\p{N}])','iu');
-const placeholder=/(?:^|[/.-])(?:placeholder|chart-edition|brand-tile|poster|default|fallback|og-default|pwa-512|news-card-default)(?:[/_.-]|$)/i;
+/**
+ * Site brand art that is never a story's image (the portrait event poster,
+ * placeholders, the retired chart illustration). The single definition: the
+ * read/publish path (realNewsImage) and the page/SEO path (app/_lib/seo.ts
+ * storyOwnImage) must agree on which images are real.
+ */
+export const PLACEHOLDER_IMAGE=/(?:^|[/.-])(?:placeholder|chart-edition|brand-tile|poster|default|fallback|og-default|pwa-512|news-card-default)(?:[/_.-]|$)/i;
+const placeholder=PLACEHOLDER_IMAGE;
+
+/** True for the site's brand art and placeholders, which never stand for a story's image. */
+export function isPlaceholderImage(path:string){
+  return PLACEHOLDER_IMAGE.test(path);
+}
 
 export function blockedNewsMaterial(...text:(string|undefined)[]){
   return text.some(value=>typeof value==='string'&&blocked.test(value.normalize('NFKC').replace(/\s+/gu,' ')));

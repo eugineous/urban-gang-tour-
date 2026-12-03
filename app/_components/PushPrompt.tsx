@@ -386,45 +386,106 @@ export function PanelSurface({panel}:{panel:OpenPanel}) {
 }
 
 /**
- * Header bell (desktop and tablet). Hidden until /api/push/config says push is
- * configured, on transaction routes, and on browsers that cannot receive
- * alerts. It toggles the same panel as the soft prompt.
+ * One config read and one subscription check per page, shared by the header
+ * bell and the phone menu entry (both mount on every public page). A "not
+ * configured" or failed read is not kept, so the next page asks again.
  */
-export function PushBell({path}:{path:string}) {
+let entryCheck:Promise<PushConfig|null>|undefined;
+function loadAlertEntry():Promise<PushConfig|null> {
+  entryCheck ??= pushConfig().then(async value => {
+    if (!value) {entryCheck = undefined; return null;}
+    const env = pushEnvironment();
+    if (env.supported && env.permission === 'granted') setAlertsOn(Boolean(await currentSubscription()));
+    return value;
+  });
+  return entryCheck;
+}
+/** Test helper. */
+export function resetAlertEntry() {entryCheck = undefined;}
+
+/**
+ * What a reader-opened entry point (bell or phone menu) shows: null until
+ * /api/push/config says push is configured, on transaction routes, and on
+ * browsers that cannot receive alerts (an iPhone outside the Home Screen app
+ * still gets the Add to Home Screen coach-mark).
+ */
+function useAlertEntry(path:string) {
   const {panel, alertsOn} = useSyncExternalStore(subscribePushUi, pushUiSnapshot, pushUiServerSnapshot);
   const [config, setConfig] = useState<PushConfig|null>(null);
   const allowed = pushPromptAllowedOn(path);
   useEffect(() => {
     if (!allowed) return;
     let live = true;
-    void pushConfig().then(async value => {
-      if (!value || !live) return;
-      const env = pushEnvironment();
-      if (env.supported && env.permission === 'granted') {
-        const subscription = await currentSubscription();
-        if (!live) return;
-        setAlertsOn(Boolean(subscription));
-      }
-      setConfig(value);
-    });
+    void loadAlertEntry().then(value => {if (live && value) setConfig(value);});
     return () => {live = false;};
   }, [allowed]);
-  if (!allowed || !config) return null;
-  const mode = bellPanelMode(pushEnvironment(), alertsOn === true, true);
-  if (!mode) return null;
+  const mode = allowed && config ? bellPanelMode(pushEnvironment(), alertsOn === true, true) : null;
+  return {panel, config, mode};
+}
+
+/** Opens the panel for a reader who asked for it. Never requests permission. */
+function openForReader(config:PushConfig):boolean {
+  const mode = bellPanelMode(pushEnvironment(), pushUiSnapshot().alertsOn === true, true);
+  if (!mode) return false;
+  const edition = pageEditionTopic(location.pathname);
+  openPushPanel({mode, origin:'bell', publicKey:config.publicKey, topics:config.topics, preselect:edition ? [edition] : []});
+  return true;
+}
+
+/**
+ * Header bell (desktop and tablet). Hidden until /api/push/config says push is
+ * configured, on transaction routes, and on browsers that cannot receive
+ * alerts. It toggles the same panel as the soft prompt.
+ */
+export function PushBell({path}:{path:string}) {
+  const {panel, config, mode} = useAlertEntry(path);
+  if (!config || !mode) return null;
   const on = mode === 'manage';
   return <button type="button" className={own.bell} data-push-bell="" data-state={on ? 'on' : 'off'}
     aria-label={on ? 'Breaking News alerts are on. Manage alerts' : 'Breaking News alerts'}
     aria-haspopup="dialog" aria-expanded={panel.open} aria-controls={panel.open ? PUSH_PANEL_ID : undefined}
     onClick={() => {
       if (pushUiSnapshot().panel.open) {closePushPanel(); return;}
-      const current = bellPanelMode(pushEnvironment(), pushUiSnapshot().alertsOn === true, true);
-      if (!current) return;
-      const edition = pageEditionTopic(location.pathname);
-      openPushPanel({mode:current, origin:'bell', publicKey:config.publicKey, topics:config.topics, preselect:edition ? [edition] : []});
+      openForReader(config);
     }}>
     {on ? <BellRinging size={20} weight="bold" aria-hidden="true" /> : <Bell size={20} aria-hidden="true" />}
   </button>;
+}
+
+export const MENU_ENTRY_LABEL = 'Breaking News alerts';
+const MENU_ENTRY_NOTE:Record<PanelMode, string> = {
+  push:'Only the biggest stories, by topic',
+  'install-hint':'Add Urban News to your Home Screen',
+  manage:'On. Change topics or turn off',
+  blocked:'Blocked in this browser’s settings',
+};
+
+/**
+ * Phones: the header bell does not fit the four-control phone header (menu,
+ * logo, cart, search), so the menu drawer leads with this entry instead. CSS
+ * shows it exactly where the bell is hidden. It renders nothing until push is
+ * configured, like the bell. A plain click closes the drawer (onOpen) and opens
+ * the same panel as the bell; a modified click, or a browser where the panel
+ * cannot open, follows the real link to /settings/notifications.
+ */
+export function PushMenuEntry({path, onOpen}:{path:string; onOpen?:() => void}) {
+  const {config, mode} = useAlertEntry(path);
+  if (!config || !mode) return null;
+  const on = mode === 'manage';
+  return <a className={own.menuEntry} href={SETTINGS_PATH} data-push-menu-entry="" data-state={on ? 'on' : 'off'} aria-haspopup="dialog"
+    onClick={event => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      if (!bellPanelMode(pushEnvironment(), pushUiSnapshot().alertsOn === true, true)) return;
+      event.preventDefault();
+      // Close the drawer first: its cleanup hands focus back to the menu
+      // button, which the panel then remembers and restores on close.
+      onOpen?.();
+      openForReader(config);
+    }}>
+    <span className={own.menuIcon} aria-hidden="true">{on ? <BellRinging size={20} weight="bold" /> : <Bell size={20} weight="bold" />}</span>
+    <span className={own.menuCopy}><strong>{MENU_ENTRY_LABEL}</strong><small>{MENU_ENTRY_NOTE[mode]}</small></span>
+    <span className={own.menuArrow} aria-hidden="true">→</span>
+  </a>;
 }
 
 /**
