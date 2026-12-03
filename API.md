@@ -1845,3 +1845,10 @@ Roles: super_admin, or crew_admin with the `content` perm for GET/POST/PATCH; DE
 
 ### Configuration
 `INSTAGRAM_USER_ID` + `META_ACCESS_TOKEN` (or the existing `META_IG_USER_ID` + `META_IG_TOKEN`) enable the carousel auto-post; without them the desk shows the slides with a download-all button. `GH_DISPATCH_TOKEN` (already used by the scheduler) starts the render right after a build; otherwise the workflow's `0 3 1 * *` schedule renders it. Storage is the existing `UGT_MEDIA` KV binding under the private `magazine-private/` prefix, which `/media/*` never serves. `UGT_MAGAZINE_ENABLED=false` pauses the monthly build.
+
+## Autonomous newsroom (owner decision, 3 December 2026)
+
+- `POST /api/internal/cron/urban-news` (scheduler only, `x-ugt-cron`) now also runs the breaking autopilot (`lib/server/news-engine/autopilot.ts`) after each pass and returns `autopilot:{enabled,approved,pushed,skipped}|null`.
+- The autopilot approves the engine's open breaking proposals for stories that are already live: at most 3 banners per edition per Nairobi day, 90 minutes apart; the push is skipped 22:00-07:00 EAT and when VAPID keys are missing. Approvals are recorded as `decided_by='urban-news-autopilot'` and pushes as `approved_by='Urban News autopilot'`, never under a host's name.
+- Worker variable `URBAN_NEWS_AUTOPILOT=off` returns to host approval. Hosts keep `breaking.approve`, `breaking.reject` and `breaking.clear` (roles unchanged).
+- Automatic publication policy: a death publishes with three independent newsrooms and a public-figure subject; sensitive topics need three newsrooms and a public subject; stories involving children never publish automatically. New reasons: `death_needs_public_figure`, `sensitive_needs_three_outlets`, `minor_protected`, `private_person_protected`.

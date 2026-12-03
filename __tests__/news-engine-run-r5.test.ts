@@ -71,7 +71,7 @@ describe('news engine breaking proposals (Release 5)',()=>{
   await runNewsEngine(config,'lease-1',100,deps({classifyBreaking:unused}));
   expect(unused).not.toHaveBeenCalled();
  });
- it('turns a breaking story the engine may not publish (a death) into a private priority draft for the hosts',async()=>{
+ it('publishes a death three independent outlets confirm and files the breaking proposal for the autopilot (autonomous newsroom, 3 Dec 2026)',async()=>{
   const {runNewsEngine}=await import('@/lib/server/news-engine/run');
   s.headlines.mockResolvedValue([
    row('Khaligraph Jones dies aged 40, family confirms','https://www.tuko.co.ke/d1','tuko',18),
@@ -79,10 +79,10 @@ describe('news engine breaking proposals (Release 5)',()=>{
    row('Khaligraph Jones dead at 40 after short illness','https://www.ghafla.co.ke/d3','ghafla',4),
   ]);
   const d=deps();
-  expect(await runNewsEngine(config,'lease-1',100,d)).toMatchObject({published:0,review:1,breaking:1,proposals:1});
-  expect(s.publish).not.toHaveBeenCalled();
+  expect(await runNewsEngine(config,'lease-1',100,d)).toMatchObject({published:1,review:0,breaking:1,proposals:1});
+  expect(s.publish).toHaveBeenCalledTimes(1);
+  // The engine itself never raises the banner; the autopilot does, within its caps.
   expect(s.flag).not.toHaveBeenCalled();
-  expect(s.claim).toHaveBeenCalledWith(expect.any(String),expect.any(Array),ID,'review');
   // The proposal headline is our own fact-brief wording, never a publisher's headline.
   const proposal=(d.proposeBreaking.mock.calls[0] as unknown as [{headline:string}])[0];
   expect(proposal.headline).toMatch(/^Khaligraph Jones/);
