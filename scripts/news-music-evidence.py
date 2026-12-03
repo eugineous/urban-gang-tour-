@@ -11,7 +11,8 @@ RELEASE = re.compile(r'''^(.+?) (?:ends .+? album wait with|(?:releases|unveils|
 GENRE = re.compile(r'^[A-Za-z][A-Za-z /&-]{0,39}$')
 
 
-@lru_cache(maxsize=24)
+# Two catalogue calls per candidate, 24 candidates per run (publish-news-edition.py LOOKUPS_PER_RUN).
+@lru_cache(maxsize=48)
 def catalogue(endpoint, parameters):
     url = APPLE_API + endpoint + '?' + urlencode(parameters)
     with urlopen(Request(url, headers={'User-Agent': 'UrbanNewsCatalogue/1.0'}), timeout=4) as response:

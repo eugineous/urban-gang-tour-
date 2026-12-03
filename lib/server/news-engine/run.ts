@@ -1,16 +1,19 @@
-import type {NewsConfigState,NewsJobResult,UrbanNewsDraft,UrbanNewsItem} from '@/lib/shared/urban-news';
-import {readEngineHeadlines} from '@/lib/server/urban-news-market-sources';
+import type {NewsConfigState,NewsEvidence,NewsJobResult,UrbanNewsDraft,UrbanNewsItem} from '@/lib/shared/urban-news';
+import {ENGINE_DIRECT_FEEDS,readEngineHeadlines,type EngineHeadline} from '@/lib/server/urban-news-market-sources';
 import {createUrbanNewsCandidate,getUrbanNewsItem,saveUrbanNewsDraft} from '@/lib/server/urban-news-store';
+import {candidateRef,claimEvent,findEvent,postRef,slugFromRef,touchEvent,type NewsEvent} from '@/lib/server/news-events';
 import {clusterHeadlines,type NewsCluster} from './cluster';
+import {contextDecision,sanitizeContext} from './context';
 import {bylineFor,COMPILED_LINE,isHostByline} from './editions';
-import {buildFactBrief,corroboratingReports,evidenceDraft} from './facts';
+import {clusterClaimKeys,clusterLookupKeys,normalizeNewsUrl} from './event-keys';
+import {buildFactBrief,clusterEvidence,corroboratingReports,evidenceDraft} from './facts';
 import {libraryImageFor} from './images';
-import {autoPublishDecision,breakingDecision} from './policy';
+import {autoPublishDecision,breakingDecision,type PublishDecision} from './policy';
 import {alertBreakingProposal,BREAKING_ALERTS_PER_HOUR,breakingProposalsInLastHour,breakingHeadlines,breakingHeuristic,createBreakingProposal,needsModelOpinion,scoreBreaking,type BreakingModelOpinion,type BreakingScore,type NewBreakingProposal} from './breaking';
 import {editionFor} from './editions';
 import type {BreakingHeadline} from '@/lib/server/urban-news-providers';
-import {claimClusterSources,claimedSourceUrls,getEngineSettings,publishEngineStory,recentEngineSubjects,remainingEngineAllowance} from './store';
-import {entityKey,namedEntities,sameEntity} from './text';
+import {briefEventKeys,claimClusterSources,claimedSourceUrls,engineStoryBySlug,getEngineSettings,publishEngineStory,relatedEngineSlugs,remainingEngineAllowance,updateEngineStory} from './store';
+import {cleanReaderText,entityKey,namedEntities,sameEntity} from './text';
 
 export type EngineDependencies={
  /** The existing scheduled-draft entry point (budget, dispatch fence, hold rules). */
@@ -40,11 +43,21 @@ export async function fileBreakingProposal(proposal:NewBreakingProposal):Promise
  if(id&&await breakingProposalsInLastHour().then(count=>count<=BREAKING_ALERTS_PER_HOUR).catch(()=>true))await alertBreakingProposal({id,headline:proposal.headline,edition:proposal.edition,score:proposal.score}).catch(()=>{});
  return id;
 }
-export type EngineRunResult={ok:boolean;code?:string;headlines:number;clusters:number;corroborated:number;attempted:number;published:number;aiDrafted:number;factBriefs:number;breaking:number;proposals:number;review:number;held:number;failed:number};
+export type EngineRunResult={ok:boolean;code?:string;headlines:number;clusters:number;corroborated:number;attempted:number;published:number;aiDrafted:number;factBriefs:number;breaking:number;proposals:number;review:number;held:number;failed:number;
+ /** Live engine stories republished with new coverage of the same event (follow-ups, never new stories). */
+ updated:number;
+ /** Corroborated clusters skipped because another story (engine, chart, brief or desk) already covers the event. */
+ covered:number};
 
 const ACTOR='scheduler:news-engine';
-const empty=(code?:string):EngineRunResult=>({ok:!code||code==='engine_disabled'||code==='daily_story_limit',...(code?{code}:{}),headlines:0,clusters:0,corroborated:0,attempted:0,published:0,aiDrafted:0,factBriefs:0,breaking:0,proposals:0,review:0,held:0,failed:0});
+/** Follow-ups per pass, outside the new-story allowance. */
+const MAX_UPDATES=2;
+/** A live story is republished with new coverage at most this often. */
+const UPDATE_INTERVAL_MS=60*60_000;
+const empty=(code?:string):EngineRunResult=>({ok:!code||code==='engine_disabled'||code==='daily_story_limit',...(code?{code}:{}),headlines:0,clusters:0,corroborated:0,attempted:0,published:0,aiDrafted:0,factBriefs:0,breaking:0,proposals:0,review:0,held:0,failed:0,updated:0,covered:0});
 const mentions=(cluster:NewsCluster,keys:readonly string[])=>cluster.entities.some(entity=>{const key=entityKey(entity);return keys.some(other=>sameEntity(key,other))});
+/** Calls an optional store helper; a missing or failing helper degrades to the fallback, never fails the run. */
+async function optional<T>(call:()=>Promise<T>,fallback:T):Promise<T>{try{return await call()}catch{return fallback}}
 
 function primarySource(cluster:NewsCluster){
  const first=cluster.items[0];
@@ -66,9 +79,84 @@ export function rankClusters(clusters:NewsCluster[],now=Date.now()):NewsCluster[
 }
 
 /**
- * One engine pass inside the scheduler lease: intake -> clustering -> writing
- * (model draft when a key and the owner's drafting switch allow it, otherwise a
- * structured fact brief) -> automatic publication policy -> breaking PROPOSAL.
+ * The C3 context gate, then the unchanged automatic-publication policy.
+ * policy.ts sees the same draft it always has; the context gate can only hold more.
+ */
+export function publicationDecision(cluster:NewsCluster,draft:UrbanNewsDraft):PublishDecision{
+ const context=contextDecision(draft);
+ return context.publish?autoPublishDecision(cluster,draft):context;
+}
+
+const time=(item:EngineHeadline)=>Date.parse(item.publishedAt||item.observedAt);
+/** A stored story's evidence as headlines again, so a follow-up can re-check corroboration over old and new reports together. */
+function evidenceHeadlines(draft:UrbanNewsDraft):EngineHeadline[]{
+ return draft.evidence.map(source=>({url:source.url,title:source.title,publisher:source.publisher,country:draft.country==='Global'?'GB':draft.country,language:'English',
+  observedAt:source.observedAt,publishedAt:source.publishedAt??source.observedAt,provider:'publisher_feed' as const,feedId:source.independenceKey,owner:source.independenceKey}));
+}
+/** The existing story's reports plus the new coverage, as one cluster under the story's original key. */
+export function mergedCluster(cluster:NewsCluster,draft:UrbanNewsDraft,clusterKey:string):NewsCluster{
+ const seen=new Set<string>(),items:EngineHeadline[]=[];
+ for(const item of [...evidenceHeadlines(draft),...cluster.items]){
+  const key=normalizeNewsUrl(item.url)??item.url;
+  if(seen.has(key))continue;seen.add(key);items.push(item);
+ }
+ items.sort((a,b)=>time(a)-time(b)||a.url.localeCompare(b.url));
+ const outlets:string[]=[];for(const item of items)if(!outlets.includes(item.owner))outlets.push(item.owner);
+ return {...cluster,key:clusterKey,eventKey:draft.eventKey??cluster.eventKey,items,outlets,firstSeen:new Date(time(items[0])).toISOString(),lastSeen:new Date(time(items[items.length-1])).toISOString()};
+}
+
+const nairobiDay=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',timeZone:'Africa/Nairobi'});
+const joined=(values:readonly string[])=>values.length<=1?values.join(''):values.slice(0,-1).join(', ')+' and '+values[values.length-1];
+/** "Update, 4 December: BBC News and Nation have since reported it; N independent outlets now cover it." Generated, never copied. */
+export function updateLine(publishers:readonly string[],outlets:number,now=Date.now()):string{
+ const names=[...new Set(publishers)].slice(0,3);
+ return cleanReaderText(`Update, ${nairobiDay.format(new Date(now))}: ${joined(names)} ${names.length===1?'has':'have'} since reported it, bringing the number of independent outlets covering the story to ${outlets}.`);
+}
+
+/**
+ * Follow-up draft for a live engine story: the old and new reports together.
+ * A fact brief is rebuilt from all of them; a model-written story keeps its
+ * text and gains the new evidence plus a dated update line. Null when the new
+ * coverage adds no independent outlet or the result would not pass the gates.
+ */
+export function followUpDraft(current:UrbanNewsDraft,method:'fact_brief'|'ai_draft',cluster:NewsCluster,clusterKey:string,now=Date.now()):{draft:UrbanNewsDraft;merged:NewsCluster}|null{
+ const known=new Set(current.evidence.map(source=>normalizeNewsUrl(source.url)??source.url));
+ const owners=new Set(current.evidence.map(source=>source.independenceKey));
+ const fresh=cluster.items.filter(item=>!known.has(normalizeNewsUrl(item.url)??item.url));
+ const newOutlets=fresh.filter(item=>!owners.has(item.owner));
+ if(!newOutlets.length)return null;
+ const merged=mergedCluster(cluster,current,clusterKey);
+ const line=updateLine(newOutlets.map(item=>item.publisher),merged.outlets.length,now);
+ const keep={author:current.author,...(current.eventKey?{eventKey:current.eventKey}:{}),...(current.relatedSlugs?{relatedSlugs:current.relatedSlugs}:{})};
+ let draft:UrbanNewsDraft;
+ if(method==='fact_brief'){
+  const brief=buildFactBrief(merged);
+  if(!brief)return null;
+  const ids=brief.draft.evidence.filter(source=>fresh.some(item=>normalizeNewsUrl(item.url)===normalizeNewsUrl(source.url))).map(source=>source.id);
+  draft={...brief.draft,...keep,body:[...brief.draft.body,line],claims:[...brief.draft.claims,...(ids.length?[{text:line,evidenceIds:ids}]:[])]};
+ }else{
+  const evidence:NewsEvidence[]=[...current.evidence];
+  let next=evidence.reduce((max,source)=>Math.max(max,Number(/^src-(\d+)$/.exec(source.id)?.[1]??0)),0);
+  const added:string[]=[];
+  for(const source of clusterEvidence({...cluster,items:fresh})){
+   if(evidence.length>=20)break;
+   const id='src-'+(++next);evidence.push({...source,id});added.push(id);
+  }
+  if(!added.length)return null;
+  draft={...current,evidence,body:[...current.body,line],claims:[...current.claims,{text:line,evidenceIds:added}]};
+ }
+ return {draft,merged};
+}
+
+/**
+ * One engine pass inside the scheduler lease: intake -> clustering -> event
+ * identity (C4) -> writing (model draft when a key and the owner's drafting
+ * switch allow it, otherwise a structured fact brief) -> context gate and the
+ * automatic publication policy -> breaking PROPOSAL.
+ * A cluster that matches an event we already cover never becomes a new story:
+ * new outlets on one of our live engine stories republish that story (same
+ * slug) with the extra evidence; events owned by a chart story, a brief or the
+ * desk are skipped.
  * Since Release 5 the engine never raises the public Breaking banner itself: a
  * cluster scoring >= 0.8 becomes a priority proposal plus an urgent admin alert,
  * and only a host's approval (approveBreakingProposal) shows the banner.
@@ -81,17 +169,17 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
  // Headlines dropped as sensitive taint their subjects: a story about the same
  // person is held for the desk instead of published beside a sensitive report.
  const sensitiveTitles:string[]=[];
- const headlines=await readEngineHeadlines(window,4,undefined,sensitiveTitles);
+ const headlines=await readEngineHeadlines(window,ENGINE_DIRECT_FEEDS,undefined,sensitiveTitles);
  const tainted=sensitiveTitles.flatMap(title=>namedEntities(title).map(entityKey).filter(key=>key.includes(' ')||key.length>=6));
- const recent=(await recentEngineSubjects()).map(entityKey);
  const clusters=clusterHeadlines(headlines);
  const ranked=rankClusters(clusters);
  const claimed=await claimedSourceUrls([...new Set(ranked.flatMap(cluster=>cluster.items.map(item=>item.url)))]);
- const open=ranked.filter(cluster=>!cluster.items.some(item=>claimed.has(item.url)));
+ // C2: event keys our briefs already cover (same article, song, album, or subject+kind in the same 48 hours).
+ const briefs=await optional(()=>briefEventKeys(),new Map<string,string>());
  const result:EngineRunResult={...empty(),headlines:headlines.length,clusters:clusters.length,corroborated:ranked.length};
  const {config}=snapshot;
  const aiReady=settings.aiDrafts&&config.draftingEnabled&&config.termsConfirmed&&await deps.hasProviderKey(config.provider).catch(()=>false);
- // Held, recent and unpublishable clusters are skipped without spending an
+ // Held, covered and unpublishable clusters are skipped without spending an
  // attempt, so they can never block fresher stories ranked below them. Only
  // clusters that reach storage count against the per-tick attempt cap.
  const maxAttempts=allowance*3;
@@ -116,15 +204,53 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
   const id=await (deps.proposeBreaking??fileBreakingProposal)({candidateId,clusterKey:cluster.key,headline,edition:editionFor(cluster.country),score}).catch(()=>null);
   if(id)result.proposals++;
  };
- for(const cluster of open){
+ // C4: a held or desk-bound cluster still owns its event, so later coverage is not filed again.
+ const own=async(cluster:NewsCluster,ref:string)=>{await claimEvent(clusterClaimKeys(cluster),ref,'engine').catch(()=>null)};
+ /** New coverage of an event one of our live engine stories owns: republish that story. */
+ const followUp=async(cluster:NewsCluster,event:NewsEvent):Promise<boolean|'lease_lost'>=>{
+  const slug=slugFromRef(event.storyRef);
+  if(!slug||result.updated>=MAX_UPDATES||Date.now()-Date.parse(event.lastUpdated)<UPDATE_INTERVAL_MS)return false;
+  const story=await optional(()=>engineStoryBySlug(slug),null);
+  if(!story)return false;
+  const current=await getUrbanNewsItem(story.candidateId);
+  if(!current||current.slug!==slug||current.liveRevision===null||!['live','draft'].includes(current.stage))return false;
+  const next=followUpDraft(current.draft,story.method,cluster,story.clusterKey);
+  if(!next)return false;
+  const draft=sanitizeContext(next.draft,current.draft.relatedSlugs??[]);
+  if(!publicationDecision(next.merged,draft).publish)return false;
+  if(!await deps.heartbeat())return 'lease_lost';
+  const saved=await saveUrbanNewsDraft(current.id,current.revision,draft,ACTOR);
+  const updated=await updateEngineStory({item:saved,clusterKey:story.clusterKey,image:libraryImageFor([next.merged.entities[0]]),lease});
+  if(!updated)return false;
+  const urls=cluster.items.map(item=>item.url);
+  await claimClusterSources(story.clusterKey,urls,current.id,'updated');
+  for(const key of clusterClaimKeys(cluster))await touchEvent(key,event.storyRef,'engine').catch(()=>false);
+  try{deps.onPublished?.(updated)}catch{/* a listener never fails the run */}
+  return true;
+ };
+ for(const cluster of ranked){
   if(result.published>=allowance||result.attempted>=maxAttempts)break;
   if(mentions(cluster,tainted)){result.held++;continue}
-  if(mentions(cluster,recent))continue;
   // One failing cluster (storage conflict, capacity) never stops the rest of the run.
   try{
+  // Event identity replaces the old 24-hour subject block: the same event is
+  // updated in place, a different event about the same person is a new story.
+  const event=await findEvent(clusterLookupKeys(cluster)).catch(()=>null);
+  if(event){
+   const outcome=event.lane==='engine'?await followUp(cluster,event):false;
+   if(outcome==='lease_lost')return {...result,ok:false,code:'news_lease_lost'};
+   if(outcome)result.updated++;else result.covered++;
+   continue;
+  }
+  if(cluster.items.some(item=>claimed.has(item.url))||clusterClaimKeys(cluster).some(key=>briefs.has(key))){result.covered++;continue}
   const urls=cluster.items.map(item=>item.url);
-  const brief=settings.factBriefs?buildFactBrief(cluster):null;
-  if(!aiReady&&(!brief||!autoPublishDecision(cluster,brief.draft).publish)){
+  const subject=cluster.entities[0];
+  // Our own earlier stories on the subject (headlines and slugs only) for relatedSlugs.
+  const archive=(await optional(()=>relatedEngineSlugs(subject),[] as {slug:string;headline:string}[])).map(row=>row.slug);
+  const withContext=(draft:UrbanNewsDraft):UrbanNewsDraft=>sanitizeContext({...draft,...(cluster.eventKey?{eventKey:cluster.eventKey}:{}),...(archive.length?{relatedSlugs:archive}:{})},archive);
+  const factBrief=settings.factBriefs?buildFactBrief(cluster):null;
+  const brief=factBrief?{...factBrief,draft:withContext(factBrief.draft)}:null;
+  if(!aiReady&&(!brief||!publicationDecision(cluster,brief.draft).publish)){
    // A breaking cluster the engine may not publish (a death, a sensitive or
    // developing story) becomes a private priority draft and a proposal, so the
    // hosts hear about it. It is never published from here.
@@ -134,8 +260,9 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
    result.attempted++;
    const held=await createUrbanNewsCandidate(primarySource(cluster),ACTOR,'engine-'+cluster.key);
    if(held.stage!=='discovered'||held.liveRevision!==null){await claimClusterSources(cluster.key,urls,held.id,'existing');continue}
-   await saveUrbanNewsDraft(held.id,held.revision,evidenceDraft(cluster),ACTOR);
+   await saveUrbanNewsDraft(held.id,held.revision,withContext(evidenceDraft(cluster)),ACTOR);
    await claimClusterSources(cluster.key,urls,held.id,'review');result.review++;
+   await own(cluster,candidateRef(held.id));
    await propose(cluster,held.id,proposalHeadline(cluster,brief?.draft.headline),score);continue;
   }
   if(!await deps.heartbeat())return {...result,ok:false,code:'news_lease_lost'};
@@ -144,7 +271,7 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
   if(item.stage!=='discovered'||item.liveRevision!==null){await claimClusterSources(cluster.key,urls,item.id,'existing');continue}
   let method:'fact_brief'|'ai_draft'|null=null,draft:UrbanNewsDraft|null=null,draftedBy:string|null=null;
   if(aiReady){
-   const evidenceOnly=await saveUrbanNewsDraft(item.id,item.revision,evidenceDraft(cluster),ACTOR);
+   const evidenceOnly=await saveUrbanNewsDraft(item.id,item.revision,withContext(evidenceDraft(cluster)),ACTOR);
    const generated=await deps.generateDraft(evidenceOnly.id,evidenceOnly.revision,'engine-'+cluster.key,'scheduler',{configRevision:snapshot.revision,provider:config.provider,model:config.model,mode:'scheduled'}).catch(():NewsJobResult=>({ok:false,state:'failed'}));
    item=(await getUrbanNewsItem(item.id))??evidenceOnly;
    if(generated.ok&&item.stage==='draft'&&item.draft.claims.length){
@@ -152,28 +279,30 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
     // The provider that actually wrote it (Release 5 failover may differ from the saved primary).
     draftedBy=typeof generated.provider==='string'?generated.provider:null;
     const author=isHostByline(item.draft.author)?item.draft.author:bylineFor(item.draft.country,item.draft.category).name;
-    draft={...item.draft,author,disclosure:COMPILED_LINE+' Written with AI assistance from the facts in these reports.'};
+    // Model quick facts survive only with an evidence id or one of our archive slugs (checked before policy).
+    draft=withContext({...item.draft,author,disclosure:COMPILED_LINE+' Written with AI assistance from the facts in these reports.'});
     method='ai_draft';
-    if(!autoPublishDecision(cluster,draft).publish){
+    if(!publicationDecision(cluster,draft).publish){
      await saveUrbanNewsDraft(item.id,item.revision,draft,ACTOR);
      await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;
+     await own(cluster,candidateRef(item.id));
      await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue;
     }
    }
   }
-  if(!draft&&brief&&autoPublishDecision(cluster,brief.draft).publish){draft=brief.draft;method='fact_brief'}
-  if(!draft||!method){await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
+  if(!draft&&brief&&publicationDecision(cluster,brief.draft).publish){draft=brief.draft;method='fact_brief'}
+  if(!draft||!method){await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await own(cluster,candidateRef(item.id));await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
   const saved=await saveUrbanNewsDraft(item.id,item.revision,draft,ACTOR);
   // Only the story's own subject may lead the story: a co-star, a mourned
   // relative or the other side of a dispute never does. No match = placeholder.
-  const slug=await publishEngineStory({item:saved,clusterKey:cluster.key,subject:cluster.entities[0],method,provider:method==='ai_draft'?draftedBy??config.provider:null,image:libraryImageFor([cluster.entities[0]]),
+  const slug=await publishEngineStory({item:saved,clusterKey:cluster.key,eventKey:cluster.eventKey,subject,method,provider:method==='ai_draft'?draftedBy??config.provider:null,image:libraryImageFor([subject]),
    // No automatic breaking state: a host approval sets it (approveBreakingProposal).
    breaking:null,lease,dailyLimit:settings.dailyStoryLimit});
-  if(!slug){await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
+  if(!slug){await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await own(cluster,candidateRef(item.id));await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
   await claimClusterSources(cluster.key,urls,item.id,'published');
+  await own(cluster,postRef(slug));
   result.published++;
   try{deps.onPublished?.(slug)}catch{/* a listener never fails the run */}
-  recent.push(entityKey(cluster.entities[0]));
   if(method==='fact_brief')result.factBriefs++;
   await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));
   }catch{result.failed++}

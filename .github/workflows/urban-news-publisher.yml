@@ -1,17 +1,16 @@
 name: Urban News publisher
-# Runs the Urban News engine on a schedule: feed intake, de-duplication,
-# drafting and breaking detection, up to the host review queue. It calls the
+# Manual run of the Urban News engine: feed intake, de-duplication, drafting
+# and breaking detection, up to the host review queue. It calls the
 # authenticated /api/internal/cron/urban-news route; automatic publication stays
 # exactly what lib/server/news-engine/policy.ts allows (deaths and sensitive
-# stories always wait for a host). This is the only scheduler for that route:
-# site-cron.yml and the Worker's scheduled() handler (worker-runtime.mjs) no
-# longer call it.
+# stories always wait for a host).
 #
-# Minutes 4,14,24,34,44,54: offset from news-source-refresh (2-57/5 and 13,43),
-# site-cron (0,15,30,45) and the Instagram import (17,47).
+# No schedule: the Cloudflare Worker's scheduled() handler (worker-runtime.mjs
+# -> scheduler.mjs) calls this route with {"job":"publisher"} on every cron
+# tick and is the only clock. GitHub's schedule for this workflow never fired.
+# A manual run that overlaps a Worker pass gets news_job_busy (the route's
+# Postgres lease) and is reported as a notice, not a failure.
 on:
-  schedule:
-    - cron: '4-59/10 * * * *'
   workflow_dispatch:
 
 permissions:

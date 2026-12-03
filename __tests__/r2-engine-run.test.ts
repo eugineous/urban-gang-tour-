@@ -1,11 +1,12 @@
-import {beforeEach,describe,expect,it,vi} from 'vitest';
+import {beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import type {NewsConfigState,UrbanNewsDraft,UrbanNewsItem} from '@/lib/shared/urban-news';
 import type {EngineHeadline} from '@/lib/server/urban-news-market-sources';
 
-const s=vi.hoisted(()=>({headlines:vi.fn(),create:vi.fn(),get:vi.fn(),save:vi.fn(),settings:vi.fn(),allowance:vi.fn(),claimed:vi.fn(),claim:vi.fn(),publish:vi.fn(),flag:vi.fn(),recent:vi.fn()}));
+const s=vi.hoisted(()=>({headlines:vi.fn(),create:vi.fn(),get:vi.fn(),save:vi.fn(),settings:vi.fn(),allowance:vi.fn(),claimed:vi.fn(),claim:vi.fn(),publish:vi.fn(),flag:vi.fn(),recent:vi.fn(),find:vi.fn(),claimEvent:vi.fn()}));
+vi.mock('@/lib/server/news-events',()=>({findEvent:s.find,claimEvent:s.claimEvent,touchEvent:async()=>true,postRef:(slug:string)=>'/news/'+slug,candidateRef:(id:string)=>'candidate:'+id,slugFromRef:(ref:string)=>/^\/news\/([a-z0-9][a-z0-9-]*)$/.exec(ref)?.[1]??null}));
 vi.mock('@/lib/server/urban-news-market-sources',async original=>({...await original<typeof import('@/lib/server/urban-news-market-sources')>(),readEngineHeadlines:s.headlines}));
 vi.mock('@/lib/server/urban-news-store',()=>({createUrbanNewsCandidate:s.create,getUrbanNewsItem:s.get,saveUrbanNewsDraft:s.save}));
-vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.settings,remainingEngineAllowance:s.allowance,claimedSourceUrls:s.claimed,claimClusterSources:s.claim,publishEngineStory:s.publish,raiseEngineBreakingFlag:s.flag,recentEngineSubjects:s.recent}));
+vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.settings,remainingEngineAllowance:s.allowance,claimedSourceUrls:s.claimed,claimClusterSources:s.claim,publishEngineStory:s.publish,raiseEngineBreakingFlag:s.flag,recentEngineSubjects:s.recent,engineStoryBySlug:async()=>null,updateEngineStory:async()=>null,relatedEngineSlugs:async()=>[]}));
 
 const now=Math.floor(Date.now()/60_000)*60_000;
 const row=(title:string,url:string,owner:string,publisher:string,minutesAgo:number,country='KE'):EngineHeadline=>{const at=new Date(now-minutesAgo*60_000).toISOString();return {title,url,owner,publisher,feedId:owner,country,language:'English',observedAt:at,publishedAt:at,provider:'publisher_feed'}};
@@ -23,6 +24,8 @@ function candidate(revision:number,draft:Partial<UrbanNewsDraft>={},stage:UrbanN
 }
 const deps=(over:Partial<import('@/lib/server/news-engine/run').EngineDependencies>={})=>({generateDraft:vi.fn(async()=>({ok:false,state:'blocked' as const,code:'news_key_unavailable'})),hasProviderKey:vi.fn(async()=>false),heartbeat:vi.fn(async()=>true),proposeBreaking:vi.fn(async()=>'id'),...over});
 
+// Load the engine module graph once, outside the per-test timeout (it is large).
+beforeAll(async()=>{await import('@/lib/server/news-engine/run')},60_000);
 beforeEach(()=>{
  for(const fn of Object.values(s))fn.mockReset();
  s.headlines.mockResolvedValue([...story,lonely]);
@@ -34,6 +37,8 @@ beforeEach(()=>{
  s.publish.mockResolvedValue('khaligraph-jones-has-new-work-out-b2222222');
  s.flag.mockResolvedValue(true);
  s.recent.mockResolvedValue([]);
+ s.find.mockResolvedValue(null);
+ s.claimEvent.mockResolvedValue({claimed:true,keys:1});
 });
 
 describe('news engine run',()=>{
@@ -92,15 +97,24 @@ describe('news engine run',()=>{
   const result=await runNewsEngine({...config,config:{...config.config,draftingEnabled:true}},'lease-1',100,d);
   expect(result).toMatchObject({published:1,factBriefs:1,aiDrafted:0});
  });
- it('holds a story whose subject also appears in a sensitive report, and never republishes a recent subject',async()=>{
+ it('holds a story whose subject also appears in a sensitive report, and never files an event we already cover again',async()=>{
   const {runNewsEngine}=await import('@/lib/server/news-engine/run');
   s.headlines.mockImplementation(async(_tick:number,_direct:number,_age:unknown,tainted:string[])=>{tainted.push('Khaligraph Jones arrested after concert');return [...story,lonely]});
   expect(await runNewsEngine(config,'lease-1',100,deps())).toMatchObject({published:0,held:1});
   expect(s.create).not.toHaveBeenCalled();
   s.headlines.mockResolvedValue([...story,lonely]);
-  s.recent.mockResolvedValue(['Khaligraph Jones']);
-  expect(await runNewsEngine(config,'lease-1',100,deps())).toMatchObject({published:0,held:0});
+  // A chart story or brief owns the event: skipped as covered, no new candidate.
+  s.find.mockResolvedValue({eventKey:'url|x',storyRef:'/news/brief/2026-12-03/abc',lane:'brief',firstPublished:'2026-12-03T00:00:00.000Z',lastUpdated:'2026-12-03T00:00:00.000Z'});
+  expect(await runNewsEngine(config,'lease-1',100,deps())).toMatchObject({published:0,held:0,covered:1});
   expect(s.create).not.toHaveBeenCalled();
+ });
+ it('a recent story about the same subject no longer blocks a different event (the 24-hour subject block is gone)',async()=>{
+  const {runNewsEngine}=await import('@/lib/server/news-engine/run');
+  s.recent.mockResolvedValue(['Khaligraph Jones']);
+  expect(await runNewsEngine(config,'lease-1',100,deps())).toMatchObject({published:1});
+  expect(s.recent).not.toHaveBeenCalled();
+  // The published story owns its event keys, so later coverage updates it instead of filing a new story.
+  expect(s.claimEvent).toHaveBeenCalledWith(expect.arrayContaining([expect.stringMatching(/^ent\|khaligraph jones\|release\|\d+$/),'url|https://tuko.co.ke/entertainment/1-k']),'/news/khaligraph-jones-has-new-work-out-b2222222','engine');
  });
  it('records the subject with the publication',async()=>{
   const {runNewsEngine}=await import('@/lib/server/news-engine/run');

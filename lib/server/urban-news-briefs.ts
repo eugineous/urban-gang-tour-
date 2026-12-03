@@ -8,18 +8,45 @@ import portraits from '../../data/urban-news-press-portraits.json';
 import bundledBriefs from '../../data/urban-news-local-briefs.json';
 import publicBackup from '../../data/urban-news-public-backup.json';
 import retractions from '../../data/urban-news-retractions.json';
+import merges from '../../data/urban-news-merges.json';
 import {blockedNewsMaterial} from '@/lib/shared/urban-news-editing';
+import {appleIds,eventKeys,strongEventKeys} from '@/lib/shared/news-event-key';
 import {cached} from './microcache';
 import {canonicalNewsUrl} from './urban-news-policy';
 
 const archive = newsroomArchive;
+const BBC = ['www.bbc.co.uk','www.bbc.com'] as const;
+/**
+ * The outlets a Git-lane brief may cite as its source, per market. Keep in step
+ * with OUTLETS in scripts/publish-news-edition.py: a story whose publisher or
+ * host is not listed here never renders. The Kenya, Uganda and Tanzania rows
+ * beyond the first are the engine's East Africa feeds (ENGINE_FEEDS).
+ */
 const outlets = {
-  KE: {publisher:'The Standard Entertainment', hosts:['www.standardmedia.co.ke','www.tnx.africa'], country:'Kenya'},
-  UG: {publisher:'Matooke Republic', hosts:['www.matookerepublic.com'], country:'Uganda'},
-  NG: {publisher:'NotJustOk', hosts:['notjustok.com'], country:'Nigeria'},
-  GB: {publisher:'BBC News', hosts:['www.bbc.co.uk','www.bbc.com'], country:'United Kingdom'},
-  TZ: {publisher:'BBC News Swahili', hosts:['www.bbc.co.uk','www.bbc.com'], country:'Tanzania'},
-  SO: {publisher:'BBC News Somali', hosts:['www.bbc.co.uk','www.bbc.com'], country:'Somalia'},
+  KE: {country:'Kenya', sources:[
+    {publisher:'The Standard Entertainment', hosts:['www.standardmedia.co.ke','www.tnx.africa']},
+    {publisher:'The Standard Sport', hosts:['www.standardmedia.co.ke']},
+    {publisher:'Tuko', hosts:['www.tuko.co.ke']},
+    {publisher:'Capital FM', hosts:['capitalfm.africa']},
+    {publisher:'Ghafla Kenya', hosts:['www.ghafla.co.ke']},
+    {publisher:'Nation', hosts:['nation.africa']},
+    {publisher:'Kenyans.co.ke', hosts:['www.kenyans.co.ke']},
+  ]},
+  UG: {country:'Uganda', sources:[
+    {publisher:'Matooke Republic', hosts:['www.matookerepublic.com']},
+    {publisher:'Bigeye', hosts:['bigeye.ug']},
+    {publisher:'Nile Post', hosts:['nilepost.co.ug']},
+    {publisher:'SoftPower', hosts:['softpower.ug']},
+    {publisher:'The Independent Uganda', hosts:['www.independent.co.ug']},
+  ]},
+  NG: {country:'Nigeria', sources:[{publisher:'NotJustOk', hosts:['notjustok.com']}]},
+  GB: {country:'United Kingdom', sources:[{publisher:'BBC News', hosts:BBC}]},
+  TZ: {country:'Tanzania', sources:[
+    {publisher:'BBC News Swahili', hosts:BBC},
+    {publisher:'Daily News Tanzania', hosts:['dailynews.co.tz']},
+    {publisher:'Global Publishers', hosts:['globalpublishers.co.tz']},
+  ]},
+  SO: {country:'Somalia', sources:[{publisher:'BBC News Somali', hosts:BBC}]},
 } as const;
 const topics = ['Music','Screen','Culture','Sport'] as const;
 const dayFormat = new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Nairobi'});
@@ -59,6 +86,54 @@ export function publisherBriefHref(brief:PublisherBrief) {
   return '/news/brief/'+dayFormat.format(new Date(brief.publishedAt))+'/'+brief.id;
 }
 
+/** A brief's id is sha256 of its source URL (canonical form), first 24 hex characters. */
+export function briefIdFor(url:string){
+  return createHash('sha256').update(canonicalNewsUrl(url)).digest('hex').slice(0,24);
+}
+
+const briefUrls=(brief:PublisherBrief)=>[brief.url,...(brief.references??[]).map(reference=>reference.url)];
+/**
+ * Every C1 event key a brief answers to: its article, the Apple songs and
+ * albums it cites, and its subject (both the outlet's headline and ours).
+ * Mirrors story_event_keys in scripts/publish-news-edition.py.
+ */
+export function briefEventKeys(brief:PublisherBrief):string[]{
+  const publishedAt=brief.sourceDate||brief.publishedAt;
+  const keys=eventKeys({headline:brief.sourceHeadline||brief.headline,urls:briefUrls(brief),publishedAt,newsCountry:brief.country});
+  if(brief.sourceHeadline&&brief.headline)for(const key of eventKeys({headline:brief.headline,urls:[],publishedAt}))if(!keys.includes(key))keys.push(key);
+  return keys;
+}
+
+/**
+ * Keys that make two briefs one story on their own: the same source article,
+ * the same Apple song, or (for a brief that cites no song) the same album.
+ * Subject keys are left to the read side's sameNewsEvent, which also compares wording.
+ */
+function briefIdentityKeys(brief:PublisherBrief):string[]{
+  const own=strongEventKeys(eventKeys({headline:'',urls:[brief.url]})).filter(key=>key.startsWith('url|'));
+  const ids=appleIds(briefUrls(brief));
+  return [...own,...ids.tracks.map(track=>'chart|'+track),...(ids.tracks.length?[]:ids.albums.map(album=>'album|'+album))];
+}
+
+/** Content fingerprint of a bundled report. Change it (and set updatedAt) only when readers see a change. */
+export function briefContentHash(brief:Pick<PublisherBrief,'headline'|'body'|'paragraphs'|'references'|'photo'|'sourcePhoto'>){
+  return createHash('sha256').update(JSON.stringify([brief.headline,brief.body,brief.paragraphs??[],(brief.references??[]).map(ref=>[ref.url,ref.label]),brief.photo??null,brief.sourcePhoto??null])).digest('hex').slice(0,16);
+}
+
+type MergeTarget={to:string;reason:string};
+const mergeTargets=(rows:Record<string,MergeTarget>)=>new Map(Object.entries(rows).filter(([,row])=>/^\/news\/(?:brief\/20\d\d-\d\d-\d\d\/[a-f0-9]{24}|[a-z0-9-]{1,200})$/.test(row.to)).map(([from,row])=>[from,row.to]));
+/** Owner-approved merges (data/urban-news-merges.json): the merged brief's URL answers with a permanent redirect. */
+const mergedBriefs=mergeTargets(merges.briefs);
+const mergedPosts=mergeTargets(merges.posts);
+/** Where a merged brief now lives, or undefined. Records are kept; only the URL redirects. */
+export function briefMergeTarget(id:string){return mergedBriefs.get(id)}
+/**
+ * For the /news/<slug> story page (Group D): the surviving story a merged
+ * database post redirects to (a 301), or undefined. Lists and sitemaps should
+ * leave such a post out.
+ */
+export function newsMergeTarget(slug:string){return mergedPosts.get(slug)}
+
 const portraitSubjects=portraits.subjectPatterns.map(pattern=>new RegExp(pattern, 'iu'));
 function filePortrait(country:string, title:string){
   if(!Object.hasOwn(portraits.markets,country))return;
@@ -77,17 +152,17 @@ export function parsePublisherBriefs(input:unknown,limit=45):PublisherBrief[] {
   if(!Array.isArray(input)||input.length>limit)return [];
   return input.flatMap(row=>{
     if(!isObject(row)||typeof row.country!=='string'||!Object.hasOwn(outlets,row.country)||typeof row.id==='string'&&retracted.has(row.id))return [];
-    const outlet=outlets[row.country as keyof typeof outlets];
-    const publisher=outlet.publisher===row.publisher?outlet.publisher:row.country==='KE'&&row.publisher==='The Standard Sport'?'The Standard Sport':null;
-    if(!publisher||blockedNewsMaterial(row.headline as string,row.sourceHeadline as string,row.body as string,row.url as string)||!topics.some(topic=>topic===row.topic)||
+    const source=(outlets[row.country as keyof typeof outlets].sources as readonly {publisher:string;hosts:readonly string[]}[]).find(item=>item.publisher===row.publisher);
+    const publisher=source?.publisher;
+    if(!source||!publisher||blockedNewsMaterial(row.headline as string,row.sourceHeadline as string,row.body as string,row.url as string)||!topics.some(topic=>topic===row.topic)||
       !storyText(row.sourceHeadline,190)||!storyText(row.headline,230)||!storyText(row.body,450)||typeof row.sourceDate!=='string'||
       !Number.isFinite(Date.parse(row.sourceDate))||typeof row.publishedAt!=='string'||
       !Number.isFinite(Date.parse(row.publishedAt))||Date.parse(row.publishedAt)>Date.now()+60000)return [];
     let url:URL;
     try{url=new URL(canonicalNewsUrl(row.url))}catch{return []}
-    if(url.protocol!=='https:'||!outlet.hosts.some(host=>host===url.hostname)||
-      typeof row.id!=='string'||row.id!==createHash('sha256').update(url.href).digest('hex').slice(0,24))return [];
-    const sourcePhoto=parsePhoto(row.sourcePhoto,outlet.hosts);
+    if(url.protocol!=='https:'||!source.hosts.some(host=>host===url.hostname)||
+      typeof row.id!=='string'||row.id!==briefIdFor(url.href))return [];
+    const sourcePhoto=parsePhoto(row.sourcePhoto,source.hosts);
     const photo=row.photo && row.photo===filePortrait(row.country,row.sourceHeadline)?String(row.photo):undefined;
     const paragraphs=Array.isArray(row.paragraphs)&&row.paragraphs.length>=2&&row.paragraphs.length<=8&&
       row.paragraphs.every(item=>storyText(item,700)&&!blockedNewsMaterial(item))&&
@@ -171,8 +246,23 @@ export async function getNewsSnapshotHealth(){
   });
 }
 
-const editorialReports=([...reports,...archiveRepairs] as PublisherBrief[]).filter(brief=>!retracted.has(brief.id)&&!blockedNewsMaterial(brief.headline,brief.body,...(brief.paragraphs??[])));
-function mergeReports(rows:PublisherBrief[]) {
+type BundledReport=PublisherBrief&{originUrl?:string};
+/**
+ * A bundled report keeps the id of the article it was first built from:
+ * sha256(originUrl) when an editor rewrote it in place from a later source
+ * (the URL readers and search engines know never changes), else sha256(url).
+ * A row that breaks the rule is an id reused for another story and never renders.
+ */
+export function bundledReportIdValid(row:BundledReport){
+  try{return row.id===briefIdFor(row.originUrl??row.url)}catch{return false}
+}
+const editorialReports=([...reports,...archiveRepairs] as BundledReport[]).filter(brief=>{
+  if(!bundledReportIdValid(brief)){console.warn('[urban-news] bundled report id does not match its source URL',brief.id);return false}
+  return !retracted.has(brief.id)&&!blockedNewsMaterial(brief.headline,brief.body,...(brief.paragraphs??[]));
+});
+
+/** Every copy of every brief, newest copy per id: feed rows, then the saved backup, then the editors' bundled reports. */
+function combineReports(rows:PublisherBrief[]) {
   const saved=parsePublisherBriefs(publicBackup);
   const newest=new Map(rows.map(story=>[story.id,story]));
   for(const story of saved){
@@ -180,7 +270,39 @@ function mergeReports(rows:PublisherBrief[]) {
     if(!current||(!isFullNewsReport(current)&&isFullNewsReport(story)))newest.set(story.id,story);
   }
   for(const story of editorialReports)newest.set(story.id,story);
-  return [...newest.values()]
+  return [...newest.values()];
+}
+
+const words=(brief:PublisherBrief)=>[brief.body,...(brief.paragraphs??[])].join(' ').split(/\s+/).length;
+/** The richest version survives a collapse: a full report, then more paragraphs and words, then the first published (its URL is the one already known). */
+function richer(a:PublisherBrief,b:PublisherBrief){
+  return Number(isFullNewsReport(b))-Number(isFullNewsReport(a))||(b.paragraphs?.length??0)-(a.paragraphs?.length??0)||
+    words(b)-words(a)||Date.parse(a.publishedAt)-Date.parse(b.publishedAt)||a.id.localeCompare(b.id);
+}
+
+/**
+ * One event, one brief. Owner-approved merges leave first; then briefs that
+ * share an identity key (briefIdentityKeys) collapse into the richest one.
+ * `into` maps each collapsed id to its survivor for the redirect.
+ */
+const loggedCollapses=new Set<string>();
+function collapseBriefs(rows:PublisherBrief[]){
+  const live=rows.filter(story=>!mergedBriefs.has(story.id)).sort(richer);
+  const owner=new Map<string,PublisherBrief>(),kept:PublisherBrief[]=[],into=new Map<string,PublisherBrief>();
+  for(const story of live){
+    const keys=briefIdentityKeys(story);
+    const survivor=keys.map(key=>owner.get(key)).find(Boolean);
+    if(survivor){
+      into.set(story.id,survivor);
+      if(!loggedCollapses.has(story.id)){loggedCollapses.add(story.id);console.info('[urban-news] brief collapsed into the same event',story.id,survivor.id)}
+    }else kept.push(story);
+    for(const key of keys)if(!owner.has(key))owner.set(key,survivor??story);
+  }
+  return {kept,into};
+}
+
+function mergeReports(rows:PublisherBrief[]) {
+  return collapseBriefs(combineReports(rows)).kept
     .sort((a,b)=>Date.parse(b.publishedAt)-Date.parse(a.publishedAt));
 }
 
@@ -208,10 +330,51 @@ export function briefPhoto(brief:PublisherBrief) {
   return {...photo,srcSet:photo.smallWidth<photo.width?`${photo.small} ${photo.smallWidth}w, ${photo.path} ${photo.width}w`:undefined};
 }
 
+const latestRows=()=>cached('urban-news:local-edition',5*60_000,async()=>{
+  return parsePublisherBriefs(await readEdition('latest-briefs.json'));
+}).catch(error=>{console.warn('[urban-news] latest-briefs unavailable, serving bundled copy',errorText(error));return parsePublisherBriefs(bundledBriefs)});
+
+/** Every brief we hold (latest, archive, bundled and backup copies) and which ones collapse into another. */
+const briefIndex=()=>cached('urban-news:brief-index',15*60_000,async()=>{
+  const [fresh,historical]=await Promise.all([
+    latestRows(),
+    archiveRows().catch(error=>{console.warn('[urban-news] archive-briefs unavailable',errorText(error));return [] as PublisherBrief[]}),
+  ]);
+  const all=combineReports([...parsePublisherBriefs(bundledBriefs),...historical,...fresh]);
+  return {all,into:collapseBriefs(all).into};
+});
+
+/**
+ * C2: every event key a brief covers (latest, archive and bundled reports),
+ * mapped to the href of the brief that now tells that story. The chart lane
+ * and the engine check it before publishing. Cached 15 minutes.
+ */
+export async function getBriefEventKeys():Promise<Map<string,string>>{
+  return cached('urban-news:brief-event-keys',15*60_000,async()=>{
+    const {all,into}=await briefIndex();
+    const href=(brief:PublisherBrief)=>mergedBriefs.get(brief.id)??publisherBriefHref(into.get(brief.id)??brief);
+    const keys=new Map<string,string>();
+    for(const brief of [...all].sort(richer))for(const key of briefEventKeys(brief))if(!keys.has(key))keys.set(key,href(brief));
+    return keys;
+  });
+}
+
+/**
+ * Where a brief URL now answers from, for a permanent redirect: an
+ * owner-approved merge, else the richer brief its event collapsed into.
+ * Undefined when the brief stands on its own (or the archive is unreadable).
+ */
+export async function getPublisherBriefRedirect(day:string,id:string):Promise<string|undefined>{
+  if(!validDay.test(day)||!validId.test(id)||retracted.has(id))return;
+  const merged=mergedBriefs.get(id);
+  if(merged)return merged;
+  const index=await briefIndex().catch(()=>undefined);
+  const survivor=index?.into.get(id);
+  return survivor?publisherBriefHref(survivor):undefined;
+}
+
 export async function getPublisherBriefs(country?:string) {
-  const fresh=await cached('urban-news:local-edition',5*60_000,async()=>{
-    return parsePublisherBriefs(await readEdition('latest-briefs.json'));
-  }).catch(error=>{console.warn('[urban-news] latest-briefs unavailable, serving bundled copy',errorText(error));return parsePublisherBriefs(bundledBriefs)});
+  const fresh=await latestRows();
   return mergeReports(fresh.filter(brief=>Date.now()-Date.parse(brief.sourceDate)<72*3600_000)).filter(brief=>(!country||brief.country===country)&&Date.parse(brief.publishedAt)>Date.now()-7*86400_000);
 }
 
@@ -234,7 +397,8 @@ export async function getPublisherBriefStatus(day:string,id:string):Promise<Publ
   }).catch(error=>{console.warn('[urban-news] edition unavailable',day,errorText(error));return undefined});
   if(edition)return found(edition.find(sameStory)??local);
   const historical=await archiveRows().catch(error=>{console.warn('[urban-news] archive-briefs unavailable',errorText(error));return undefined});
-  if(historical)return found(mergeReports([...historical,...latest]).filter(isFullNewsReport).find(sameStory)??local);
+  // Every copy, collapsed or not: a collapsed brief still resolves (its page redirects to the survivor).
+  if(historical)return found(combineReports([...historical,...latest]).filter(isFullNewsReport).find(sameStory)??local);
   return local?{brief:local}:{unavailable:true};
 }
 

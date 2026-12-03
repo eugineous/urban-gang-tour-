@@ -17,15 +17,22 @@ function values(selector:string,property:string){const result:string[]=[];postcs
 describe('premium public footer',()=>{
  it('restores the contact invitation before the genuine discovery and help destinations',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,props()));
-  expect(FOOTER_NAVIGATION).toHaveLength(2);
-  // Release 6: Explore gains Advertise; Help gains Ownership and Notifications.
-  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([8,10]);
+  expect(FOOTER_NAVIGATION).toHaveLength(3);
+  // Release 7: Explore, Newsroom (the trust pages together) and Help.
+  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([7,6,7]);
+  // Phones: one accordion per group, each a real <h2> holding a disclosure
+  // button; the links stay in the server HTML while collapsed.
+  expect(html.match(/<div[^>]*data-footer-group/g)).toHaveLength(3);
+  expect(html).not.toContain('<details');
+  expect(html.match(/<h2><button type="button" aria-expanded="false" aria-controls="[^"]+-footer-group-\d"><span>(Explore|Newsroom|Help)<\/span>/g)).toHaveLength(3);
+  expect(html.match(/<nav id="[^"]+-footer-group-\d" aria-label="(Explore|Newsroom|Help)" hidden="">/g)).toHaveLength(3);
+  for(const href of ['/about','/contact-us','/editorial-policy','/corrections','/ownership'])expect(html).toContain('href="'+href+'"');
   expect(html).toContain('<h2>Let’s talk</h2>');
   expect(html).toContain('Events, hosting &amp; production');
   expect(html.indexOf('<h2>Let’s talk</h2>')).toBeLessThan(html.indexOf('aria-label="Explore"'));
   expect(html).not.toContain('<form');expect(html).not.toContain('<video');
   expect(html).toContain('data-site-footer');
-  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(31);
+  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(33);
   expect(html).toContain('href="/app"');
   expect(html).toContain('href="/apply"');
  });
@@ -52,14 +59,27 @@ describe('premium public footer',()=>{
   expect(html).toContain('aria-pressed="false">Focus view: off</button>');
  });
  it('retains compact aligned tracks, wrapping, visible focus and 44px controls',()=>{
-  expect(values('.columns','grid-template-columns')).toContain('repeat(2,minmax(0,1fr))');
-  expect(values('.columns','grid-template-columns')).toContain('minmax(220px,1.4fr) repeat(2,minmax(0,1fr))');
+  expect(values('.columns','grid-template-columns')).toContain('minmax(0,1fr)');
+  expect(values('.columns','grid-template-columns')).toContain('minmax(220px,1.4fr) minmax(0,3fr)');
+  expect(values('.groups','grid-template-columns')).toContain('repeat(3,minmax(0,1fr))');
+  expect(values('.linkGroup h2>button','min-height')).toEqual(['52px','0']);
+  expect(values('.linkGroup nav[hidden]','display')).toEqual(['none','grid']);
   expect(values('.contactLinks>a','min-height')).toEqual(['44px']);
-  expect(values('.linkGroup>a','min-height')).toEqual(['44px']);
+  expect(values('.linkGroup nav>a','min-height')).toEqual(['44px']);
   expect(values('.legal a,.preferences button','min-height')).toEqual(['44px']);
   expect(values('.socials>a','width')).toEqual(['44px']);
   expect(values('.socials','flex-wrap')).toEqual(['wrap']);
-  expect(values('.footer :is(a,button,select):focus-visible','outline')).toEqual(['3px solid #55d9ed']);
+  expect(values('.footer :is(a,button,select,summary):focus-visible','outline')).toEqual(['3px solid #55d9ed']);
+ });
+ it('switches the columns layout and the accordion state at the same measured width',()=>{
+  const source=readFileSync('ui/components/ContactInterface.tsx','utf8');
+  expect(source).toContain('export const FOOTER_COLUMNS_MIN_WIDTH=700;');
+  expect(source).toContain('new ResizeObserver');
+  expect(source).not.toContain('matchMedia(');
+  const queries:string[]=[];postcss.parse(css).walkAtRules('container',at=>{queries.push(at.params)});
+  expect(queries).toContain('site-footer (min-width:700px)');
+  // A container cannot query itself, so no .footer rule may sit inside the query.
+  postcss.parse(css).walkAtRules('container',at=>at.walkRules(rule=>{expect(rule.selector).not.toMatch(/^\.footer(?![\s:])/)}));
  });
  it.skipIf(!existsSync('/usr/bin/chromium'))('keeps the rendered contact action, native choices and preferences usable across phone, tablet and desktop',async()=>{
   const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`

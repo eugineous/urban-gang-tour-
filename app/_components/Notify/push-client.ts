@@ -20,7 +20,7 @@ const READS_KEY = 'ugt-push-stories-read';
 const VIEWS_KEY = 'ugt-push-page-views';
 
 const EDITION_INDEX = /^\/news(?:\/(east-africa|global))?\/?$/;
-const NOT_STORIES = new Set(['east-africa', 'global', 'brief']);
+const NOT_STORIES = new Set(['east-africa', 'global', 'brief', 'latest']);
 
 export function isNewsIndex(path:string) {return EDITION_INDEX.test(path);}
 export function isStoryPath(path:string) {
@@ -68,13 +68,24 @@ export function recordPageView():number {
 }
 export const pageViews = () => Number(read('session', VIEWS_KEY)) || 0;
 
+/** Stories remembered as read on this device (for read/unread marks on /news/latest). Never sent anywhere. */
+export const STORIES_READ_LIMIT = 200;
+/** Story ids (post slugs and brief ids) read on this device, oldest first. */
+export function readStoryIds():string[] {
+  try {const parsed = JSON.parse(read('local', READS_KEY) || '[]'); if (Array.isArray(parsed)) return parsed.filter((v):v is string => typeof v === 'string').slice(-STORIES_READ_LIMIT);} catch {/* reset */}
+  return [];
+}
 export function recordStoryRead(slug:string):number {
-  let list:string[] = [];
-  try {const parsed = JSON.parse(read('local', READS_KEY) || '[]'); if (Array.isArray(parsed)) list = parsed.filter((v):v is string => typeof v === 'string');} catch {/* reset */}
-  if (!list.includes(slug)) list = [...list, slug].slice(-20);
+  let list = readStoryIds();
+  if (!list.includes(slug)) list = [...list, slug].slice(-STORIES_READ_LIMIT);
   write('local', READS_KEY, JSON.stringify(list));
   return list.length;
 }
+
+const LATEST_SEEN_KEY = 'ugt-news-latest-seen';
+/** When this device last opened /news/latest (ms), or 0. Device-only. */
+export function latestSeenAt():number {return Number(read('local', LATEST_SEEN_KEY)) || 0;}
+export function markLatestSeen(now = Date.now()) {write('local', LATEST_SEEN_KEY, String(now));}
 
 export function snoozePush(now = Date.now()) {write('local', SNOOZE_KEY, String(now + SNOOZE_DAYS * 86_400_000));}
 export function pushSnoozed(now = Date.now()) {return (Number(read('local', SNOOZE_KEY)) || 0) > now;}

@@ -22,8 +22,10 @@ describe('desktop header',()=>{
   vi.mocked(usePathname).mockReturnValue('/');
   const html=renderToStaticMarkup(createElement(AppShell,{breaking:createElement('div',{'data-breaking-id':'x'}),children:createElement('h1',null,'Home')}));
   const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));
-  expect(HEADER_CTA).toEqual({label:'Get Tickets',href:'/events'});
-  expect(header).toContain('class="start-link" href="/events" data-header-cta="true"');
+  // The pill opens ticketed events so it never repeats the Events link beside it.
+  expect(HEADER_CTA).toEqual({label:'Get Tickets',href:'/events?kind=ticketed'});
+  expect(header).toContain('class="start-link" href="/events?kind=ticketed" data-header-cta="true"');
+  expect(header.match(/href="\/events"/g)).toHaveLength(1);
   expect(header).toContain('<span>Get Tickets</span><span aria-hidden="true">Get Tickets</span>');
   expect(header).toContain('class="cart-link" href="/cart"');
   expect(header).toContain('class="tickets-link" href="/my-tickets"');

@@ -150,7 +150,8 @@ it('changes the shared preference immediately and exposes a visit-only storage s
 it('keeps footer cookie and focus handlers functional after localization',()=>{
  locale('fr');const onCookies=vi.fn(),onFocus=vi.fn();
  const footer=renderHook(()=>ContactFooter({onCookies,onFocus,focusView:false}));
- const buttons=nodes(footer).filter(node=>node.type==='button');
+ // The link groups collapse on phones (their own toggle buttons come first); Cookie settings and Focus view are the last two.
+ const buttons=nodes(footer).filter(node=>node.type==='button').slice(-2);
  (buttons[0].props.onClick as ()=>void)();(buttons[1].props.onClick as ()=>void)();
  expect(onCookies).toHaveBeenCalledOnce();expect(onFocus).toHaveBeenCalledOnce();
  expect(buttons[0].props.children).toBe('Paramètres des cookies');

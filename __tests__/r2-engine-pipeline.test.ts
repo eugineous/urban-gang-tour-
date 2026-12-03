@@ -151,7 +151,7 @@ describe('automatic publication policy',()=>{
    headline({title:'Nadia Mukami arrested over club incident',url:'https://b.example/4',owner:'b',publisher:'B',minutesAgo:5}),
   ];
   const arrestCluster=clusterHeadlines(arrest)[0];
-  expect(autoPublishDecision(arrestCluster,buildFactBrief(clusterHeadlines(KHALIGRAPH)[0])!.draft)).toEqual({publish:false,reason:'sensitive_topic'});
+  expect(autoPublishDecision(arrestCluster,buildFactBrief(clusterHeadlines(KHALIGRAPH)[0])!.draft)).toEqual({publish:false,reason:'sensitive_needs_three_outlets'});
   const death=[
    headline({title:'Ugandan singer Jose Chameleone dies at 47',url:'https://bigeye.ug/x/',owner:'bigeye',publisher:'Bigeye',country:'UG',minutesAgo:40}),
    headline({title:'Jose Chameleone dies, family confirms',url:'https://softpower.ug/x/',owner:'softpower',publisher:'SoftPower',country:'UG',minutesAgo:30}),
@@ -161,8 +161,8 @@ describe('automatic publication policy',()=>{
   expect(twoBrief.draft.author).toBe('Eugine Micah');
   expect(autoPublishDecision(two,twoBrief.draft)).toEqual({publish:false,reason:'death_needs_three_outlets'});
   const three=clusterHeadlines([...death,headline({title:'Tributes as Jose Chameleone dies',url:'https://nilepost.co.ug/x',owner:'nile-post',publisher:'Nile Post',country:'UG',minutesAgo:20})])[0];
-  // Three outlets confirm the death, but deaths still wait for a host (Release 2.3 owner safety rule).
-  expect(autoPublishDecision(three,buildFactBrief(three)!.draft)).toEqual({publish:false,reason:'death_needs_review'});
+  // Autonomous newsroom (owner decision, 3 Dec 2026): three independent outlets and a public figure are the gate; no host step.
+  expect(autoPublishDecision(three,buildFactBrief(three)!.draft)).toEqual({publish:true});
  });
  it('rejects drafts with a non-host byline or raw formatting',()=>{
   const cluster=clusterHeadlines(KHALIGRAPH)[0];
@@ -282,7 +282,7 @@ describe('death reports apply only to the subject',()=>{
   ])[0];
   expect(cluster.items).toHaveLength(3);
   expect(analyseEvent(cluster).kind).toBe('death');
-  expect(autoPublishDecision(cluster,buildFactBrief(cluster)!.draft)).toEqual({publish:false,reason:'death_needs_review'});
+  expect(autoPublishDecision(cluster,buildFactBrief(cluster)!.draft)).toEqual({publish:true});
  });
 });
 
@@ -350,6 +350,6 @@ describe('one person, two events',()=>{
   const analysis=analyseEvent(cluster);
   expect(analysis.kind).toBe('win');
   expect(analysis.reports.map(item=>item.owner).sort()).toEqual(['nation','tuko']);
-  expect(buildFactBrief(cluster)!.draft.body[0]).toContain('two outlets');
+  expect(buildFactBrief(cluster)!.draft.body[0]).toContain('two independent outlets');
  });
 });

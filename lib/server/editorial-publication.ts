@@ -53,8 +53,29 @@ export function getPublicPostSelect():string{
   to_jsonb(posts)->'urban_news_public'->>'verification' AS public_verification,
   to_jsonb(posts)->'urban_news_public'->>'country' AS public_country,
   to_jsonb(posts)->'urban_news_public'->>'correction' AS public_correction,
-  to_jsonb(posts)->>'urban_news_revision' AS public_revision,'NewsArticle' AS schema_type
+  to_jsonb(posts)->>'urban_news_revision' AS public_revision,${PUBLIC_CONTEXT_COLUMN},'NewsArticle' AS schema_type
  FROM posts WHERE ${getPublicPostPredicate()} ORDER BY (to_jsonb(posts)->'urban_news_public'->>'publishedAt')::timestamptz DESC,slug ASC`;
+}
+/** The C3 story context of a public snapshot (absent keys dropped). Read only; eligibility is unchanged. */
+const PUBLIC_CONTEXT_COLUMN=`jsonb_strip_nulls(jsonb_build_object(${['eventKey','whyItMatters','quickFacts','relatedSlugs','kenyaAngle','storyType','chart','whatWeKnow','whatWeDontKnow','supersededBy'].map(key=>`'${key}',to_jsonb(posts)->'urban_news_public'->'${key}'`).join(',')})) AS public_context`;
+/** Most stories a list view (fronts, Latest, Read next) reads. Story pages, feeds and sitemaps keep the full select. */
+export const NEWS_LIST_LIMIT=300;
+/**
+ * Urban News list views: the newest public snapshots without manuscripts, with
+ * their sources (chart detection, event identity) and C3 context. Same
+ * predicate and order as getPublicPostSelect, capped at NEWS_LIST_LIMIT.
+ */
+export function getNewsListSelect():string{
+ return `SELECT slug,headline,section,image,dek,date,updated_at,
+  to_jsonb(posts)->'urban_news_public'->>'publishedAt' AS publication_time,
+  to_jsonb(posts)->'urban_news_public'->>'modifiedAt' AS modification_time,
+  to_jsonb(posts)->'urban_news_public'->>'author' AS author,
+  jsonb_build_object('alt',to_jsonb(posts)->'urban_news_public'->>'imageAlt') AS public_asset,
+  to_jsonb(posts)->'urban_news_public'->'sources' AS public_sources,
+  to_jsonb(posts)->'urban_news_public'->>'verification' AS public_verification,
+  to_jsonb(posts)->'urban_news_public'->>'country' AS public_country,
+  to_jsonb(posts)->>'urban_news_revision' AS public_revision,${PUBLIC_CONTEXT_COLUMN},'NewsArticle' AS schema_type
+ FROM posts WHERE ${URBAN_NEWS_PUBLIC_PREDICATE} ORDER BY (to_jsonb(posts)->'urban_news_public'->>'publishedAt')::timestamptz DESC,slug ASC LIMIT ${NEWS_LIST_LIMIT}`;
 }
 export function getPublicPostSummarySelect():string{
  if(!urbanNewsEnabled())return PUBLIC_POST_SUMMARY_SELECT;

@@ -1,4 +1,9 @@
+/* Buy actions in the ticket-panel language: full-width pills, primary first. */
 .actions{display:grid;gap:10px;min-width:0}
-.actions .buyNow{background:var(--action,#ad1264);color:#fff;min-height:44px}
-.actions .buyNow:hover{background:var(--deep,#790c46)}
-.actions button:disabled{cursor:not-allowed}
+.actions.actions :global(.button){display:flex;align-items:center;justify-content:center;width:100%;min-height:52px;padding:0 20px;border-radius:var(--radius-pill,999px);font-family:var(--font-body);font-size:16px;font-weight:600;line-height:1.25;text-align:center;overflow-wrap:anywhere}
+.actions.actions .buyNow{background:var(--primary,#c60073);color:var(--primary-ink,#fff);border:0}
+.actions.actions .buyNow:hover{background:#a3005f}
+.actions.actions :global(.button.secondary){background:var(--surface,#fff);color:var(--ink,#0a0a0a);border:1px solid var(--ink,#0a0a0a)}
+.actions.actions button:disabled{background:rgba(10,10,10,.08);color:var(--ink-3,#777);border-color:transparent;cursor:not-allowed}
+@media(prefers-reduced-motion:no-preference){.actions button:not(:disabled):active{transform:scale(.98)}}
+@media(min-width:420px){.actions{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}

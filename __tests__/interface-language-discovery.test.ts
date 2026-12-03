@@ -84,11 +84,16 @@ it.each(INTERFACE_LOCALES)('localizes discovery chrome with canonical filters in
  selected.locale=locale;
  const html=renderToStaticMarkup(createElement(EventDiscovery,{events:[],initialNow:Date.parse('2026-10-26T21:30:00Z')}));
  expect(html).toContain(headings[locale]);
- for(const value of ['all','ticketed','partner','school','past'])expect(html).toContain(`value="${value}"`);
+ // Category chips are canonical /events links; 'All' is the default.
+ expect(html).toContain(`<a href="/events" aria-current="page" data-chip="all">${formatMessage(discoveryMessages,locale,'events.all').text}</a>`);
+ const withKinds=renderToStaticMarkup(createElement(EventDiscovery,{events:[hydrationEvent],initialNow:hydrationNow}));
+ expect(withKinds).toContain('href="/events?kind=school"');expect(withKinds).toContain('href="/events?eventCategory=category-campus"');
+ expect(withKinds).toContain(formatMessage(discoveryMessages,locale,'events.school').text);
 });
-it.each(INTERFACE_LOCALES)('renders text-only native options on both discovery surfaces in %s',locale=>{
+it.each(INTERFACE_LOCALES)('renders text-only native options on the calendar and link chips on the directory in %s',locale=>{
  selected.locale=locale;
- for(const component of [createElement(EventDiscovery,{events:[hydrationEvent],initialNow:hydrationNow}),createElement(TourTimeline,{events:[hydrationEvent],initialNow:hydrationNow})]){
+ expect(renderToStaticMarkup(createElement(EventDiscovery,{events:[hydrationEvent],initialNow:hydrationNow}))).not.toContain('<option');
+ for(const component of [createElement(TourTimeline,{events:[hydrationEvent],initialNow:hydrationNow})]){
   const html=renderToStaticMarkup(component),options=[...html.matchAll(/<option\b[^>]*>([\s\S]*?)<\/option>/g)];
   expect(options.length).toBeGreaterThanOrEqual(5);
   for(const option of options)expect(option[1]).not.toMatch(/<[^>]+>/);
@@ -262,14 +267,13 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('hydrates parsed directory/calendar 
    await page.addScriptTag({content:bundle.outputFiles[0].text});
    await page.waitForFunction(expected=>{
     const selects=document.querySelectorAll<HTMLSelectElement>('select');
-    return document.querySelector('[data-filters-ready="true"]')&&selects.length===3&&selects[0].value==='school'&&selects[1].value===expected&&selects[2].value==='school';
+    return document.querySelector('[data-filters-ready="true"]')&&selects.length===1&&selects[0].value==='school'&&document.querySelector('#directory [data-event-categories] a[aria-current="page"]')?.getAttribute('href')==='/events?eventCategory='+expected;
    },category);
-   const before=await page.evaluate(()=>({url:location.href,values:Array.from(document.querySelectorAll<HTMLSelectElement>('select'),select=>({value:select.value,options:Array.from(select.options,option=>option.value)}))}));
-   expect(before.values.map(select=>select.value)).toEqual(['school',category,'school']);
-   expect(before.values[0].options).toEqual(['all','ticketed','partner','school','past']);
-   expect(before.values[1].options).toContain('category-campus');
-   if(category==='category-unknown')expect(before.values[1].options).toContain(category);
-   expect(before.values[2].options).toEqual(['all','school','partner','ticketed','past']);
+   const before=await page.evaluate(()=>({url:location.href,values:Array.from(document.querySelectorAll<HTMLSelectElement>('select'),select=>({value:select.value,options:Array.from(select.options,option=>option.value)})),chips:Array.from(document.querySelectorAll('#directory [data-event-categories] a'),chip=>chip.getAttribute('href'))}));
+   expect(before.values.map(select=>select.value)).toEqual(['school']);
+   expect(before.chips).toContain('/events?eventCategory=category-campus');
+   if(category==='category-unknown')expect(before.chips).toContain('/events?eventCategory='+category);
+   expect(before.values[0].options).toEqual(['all','school','partner','ticketed','past']);
    for(const locale of INTERFACE_LOCALES){
     await page.evaluate(locale=>(window as any).chooseLocale(locale),locale);
     await page.waitForFunction(locale=>document.documentElement.lang===(locale==='en'?'en-KE':locale),locale);
@@ -277,11 +281,10 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('hydrates parsed directory/calendar 
     expect(after.url).toBe(before.url);expect(after.values).toEqual(before.values);
     expect(after.nestedOptions.every(count=>count===0)).toBe(true);
     expect(after.hydrationErrors).toEqual([]);expect(after.sameServerNodes).toBe(true);
-    const optionLabels=await page.locator('#directory select').first().locator('option').allTextContents();
-    expect(optionLabels[0]).toBe(formatMessage(discoveryMessages,locale,'events.allTypes').text);
+    expect(await page.locator('#directory [data-chip="all"]').textContent()).toBe(formatMessage(discoveryMessages,locale,'events.all').text);
     const calendarLabels=await page.locator('#timeline option').allTextContents();
     expect(calendarLabels[0]).toBe(formatMessage(discoveryMessages,locale,'events.all').text);
-    if(category==='category-unknown')expect(await page.locator('#directory option[value="category-unknown"]').textContent()).toBe(formatMessage(discoveryMessages,locale,'events.selectedCategory').text);
+    if(category==='category-unknown')expect(await page.locator('#directory [data-chip="category-selected"]').textContent()).toBe(formatMessage(discoveryMessages,locale,'events.selectedCategory').text);
    }
    await page.close();
   }

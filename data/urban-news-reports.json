@@ -34,7 +34,8 @@
     "categories": [
       "creators"
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "62d92fc3f158608b"
   },
   {
     "id": "a718e86203b96bd82f16ecb4",
@@ -49,8 +50,10 @@
     "publishedAt": "2026-11-30T09:46:57+03:00",
     "paragraphs": [
       "The London performance edged out Josh Kerr’s mile world record for the new prize. Kerr ran 3:42.66 at the London Stadium, lowering a record that had stood for 27 years. In Monaco, Olympic distance champion Mo Farah presented Sawe with the award.",
+      "How the run unfolded: Sawe ran the second half of the London Marathon in 59 minutes and one second and made his move with a mile to go. Ethiopia’s Yomif Kejelcha followed him home in 1:59:41, the fastest marathon debut on record, and Uganda’s Jacob Kiplimo was third in 2:00:28. All three finished inside Kelvin Kiptum’s previous world record of 2:00:35.",
       "Sawe was also a finalist for the men’s World Athlete of the Year award. That honour went to Brazil’s Alison dos Santos, while US hurdler Masai Russell won the women’s award. The organisers announced the awards at the same ceremony.",
-      "Kenya’s Emmanuel Kiprono finished third in the men’s Rising Star category. The Monaco result follows Sawe’s nomination earlier in November, when his London run was one of the performances shortlisted for Moment of the Year."
+      "Kenya’s Emmanuel Kiprono finished third in the men’s Rising Star category. The Monaco result follows Sawe’s nomination earlier in November, when his London run was one of the performances shortlisted for Moment of the Year.",
+      "Update, 3 December: this story now includes our earlier report on the shortlist and the London run, which has been merged into it."
     ],
     "references": [
       {
@@ -60,10 +63,20 @@
       {
         "url": "https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year",
         "label": "World Athletics · Moment of the Year finalists"
+      },
+      {
+        "url": "https://worldathletics.org/news/report/sawe-two-hour-assefa-world-record-london-marathon",
+        "label": "World Athletics · London Marathon race report"
+      },
+      {
+        "url": "https://worldathletics.org/awards/news/focus-on-finalists-men-world-athlete-of-the-year-2026",
+        "label": "World Athletics · men’s athlete finalists"
       }
     ],
     "photo": "sabastian-sawe-berlin",
-    "kind": "reported"
+    "kind": "reported",
+    "updatedAt": "2026-12-03T11:45:00+00:00",
+    "contentHash": "26eaa030c5f54918"
   },
   {
     "id": "684a6f87b2fd88b7894a4393",
@@ -97,7 +110,8 @@
       "creators",
       "celebrity"
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "cf78eeaa07e9e70f"
   },
   {
     "id": "163a61ca52d09d8bd6e3c650",
@@ -134,7 +148,8 @@
         "label": "QNC News · Dholuo and album format"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "9904166842da7e83"
   },
   {
     "id": "88128ce576fa795314a797bb",
@@ -170,7 +185,8 @@
         "label": "Deezer · Grace (2024) tracklist"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "be8defa07c94d15f"
   },
   {
     "id": "bf1531db913586787f13a9c0",
@@ -207,7 +223,8 @@
         "label": "Apple Music · artist discography"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "7c30f98990c66980"
   },
   {
     "id": "942a2115ec5717bab1e4de4e",
@@ -240,7 +257,8 @@
         "label": "The Star · the film and its premiere"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "5050e6e069453299"
   },
   {
     "id": "97de27e27fe449a06fd5feb3",
@@ -268,7 +286,8 @@
         "label": "OkayAfrica · film and creative team",
         "url": "https://www.okayafrica.com/to-catch-a-dream-a-surreal-kenyan-fashion-film-from-the-nest/126997"
       }
-    ]
+    ],
+    "contentHash": "5fee1a9122e0478b"
   },
   {
     "id": "2d14c932394c0d3de0fc923d",
@@ -299,7 +318,8 @@
         "label": "Smithsonian · Kenyan beadwork artists",
         "url": "https://www.si.edu/object/posts_cec4a6ceed545964f68c7687806b2a7f"
       }
-    ]
+    ],
+    "contentHash": "8b1681ebd3ca2469"
   },
   {
     "id": "058a8319a8f8fdf4026c5b1d",
@@ -326,7 +346,8 @@
         "label": "Stanley Museum of Art · Eldoret kanga and maker credit",
         "url": "https://stanleymuseum.uiowa.edu/sites/stanleymuseum.uiowa.edu/files/2025-11/Press-Release_Stanley-Museum-of-Art_Weaving-Narratives.pdf"
       }
-    ]
+    ],
+    "contentHash": "1eedba052a284090"
   },
   {
     "id": "94df24b6958fd6fbe056ad0e",
@@ -361,7 +382,8 @@
         "label": "Citizen Digital · squad and schedule"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "b46a99a002f373ed"
   },
   {
     "id": "42074ec21db77ceab801ae31",
@@ -396,7 +418,8 @@
         "label": "World Athletics · London Marathon race report"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "c81cc56a513bea27"
   },
   {
     "id": "4e5dfc9ce75456a6026d4abb",
@@ -425,7 +448,8 @@
         "label": "Associated Press · finish-line report",
         "url": "https://apnews.com/article/d0cb13c06ec5c5e72c40ae62b1e96218"
       }
-    ]
+    ],
+    "contentHash": "7c1b65c3d22043d7"
   },
   {
     "id": "ad20f3c20a11ff05d0936f2f",
@@ -466,7 +490,8 @@
     "categories": [
       "creators"
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "524b82af82a75ad5"
   },
   {
     "id": "9c5d15866a34646323479fdc",
@@ -499,7 +524,8 @@
     ],
     "kind": "reported",
     "photo": "lamu-dhow-race",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "e307c63bfc8e8072"
   },
   {
     "id": "288a0d5bf4b6e7737e1214f1",
@@ -526,7 +552,8 @@
     "photo": "nairobi-national-museum",
     "categories": [
       "creators"
-    ]
+    ],
+    "contentHash": "453e6859456b2886"
   },
   {
     "id": "2f466a40c91172148af4ad1f",
@@ -554,7 +581,8 @@
       }
     ],
     "kind": "reported",
-    "photo": "eliud-kipchoge-berlin"
+    "photo": "eliud-kipchoge-berlin",
+    "contentHash": "9f2526919be918a6"
   },
   {
     "id": "cee91c0b0e428551b5d230ce",
@@ -585,7 +613,8 @@
     "photo": "nairobi-matatu-2025",
     "categories": [
       "creators"
-    ]
+    ],
+    "contentHash": "f0dae245569ca11e"
   },
   {
     "id": "52ba5e86a25bd63d7b5590e1",
@@ -612,7 +641,8 @@
     "photo": "faces-of-kenya-runway",
     "categories": [
       "style"
-    ]
+    ],
+    "contentHash": "93b9bbad3b88608e"
   },
   {
     "id": "9c3d13eecc5b89d5eb8bf454",
@@ -643,7 +673,8 @@
     "photo": "lupita-nyongo-berlinale",
     "categories": [
       "celebrity"
-    ]
+    ],
+    "contentHash": "aae5f1b92d3c3053"
   },
   {
     "id": "1c87bd1df16d7af93e559445",
@@ -651,6 +682,7 @@
     "topic": "Music",
     "publisher": "K24 Digital",
     "url": "https://k24.digital/entertainment/celebrity/kodong-klan-announces-investigations-after-several-fans-were-injured-at-their-concert",
+    "originUrl": "https://www.tnx.africa/entertainment/article/2001563187/sunquick-backs-kodong-klan-s-all-hands-on-deck-nairobi-concert",
     "headline": "Kodong Klan seeks answers after stage effects hurt fans at its Nairobi concert",
     "body": "Kodong Klan’s All Hands On Deck concert went ahead at Nairobi’s ASK Grounds on Saturday, 28 November. During Charisma’s set, a stage pyrotechnic effect fired towards the crowd and injured fans near the front.",
     "sourceHeadline": "Kodong Klan announces investigations after several fans were injured at their concert",
@@ -681,7 +713,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "43438b201b3bdf31"
   },
   {
     "id": "bea1c1bd2577f0853377069a",
@@ -709,7 +742,8 @@
         "label": "Mwananchi · the 1B album and label"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "f40a3b5317128d0a"
   },
   {
     "id": "9f9808d75f65ca195d681a77",
@@ -727,7 +761,8 @@
     "publishedAt": "2026-11-27T17:21:00.876475+03:00",
     "sourceDate": "2015-10-22T09:00:00Z",
     "kind": "feature",
-    "references": []
+    "references": [],
+    "contentHash": "6dc23665df3bc37a"
   },
   {
     "id": "690495ad23bdb0aa3a5b75ae",
@@ -767,7 +802,8 @@
       }
     ],
     "photo": "taylor-ongwae",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "5ce8034dc9481c36"
   },
   {
     "id": "58d98c645b3724d9c8cfc401",
@@ -775,6 +811,7 @@
     "topic": "Music",
     "publisher": "Matooke Republic",
     "url": "https://www.matookerepublic.com/entertainment/20261129/racheal-magoola-celebrates-60-years-of-life-40-years-in-music-at-still-shining-concert/",
+    "originUrl": "https://www.matookerepublic.com/entertainment/events/20261126/kingdom-kampala-to-host-racheal-magoolas-still-shining-concert-as-singer-celebrates-60th-birthday-and-40-years-in-music",
     "headline": "Racheal Magoola marks 60 years and four decades in music at “Still Shining”",
     "body": "Racheal Magoola celebrated her 60th birthday and 40 years in music at her “Still Shining” concert at Kingdom Kampala on Friday, 27 November.",
     "sourceHeadline": "Racheal Magoola celebrates 60 years of life, 40 years in music at Still Shining concert",
@@ -801,7 +838,8 @@
         "label": "Matooke Republic · concert preview, 26 November"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "0d1303c914a54059"
   },
   {
     "id": "2ca8f47ad98009d6d5d87050",
@@ -834,7 +872,8 @@
         "label": "HapaKenya · the exchange programme"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "c8204c4b26c196aa"
   },
   {
     "id": "3d086ab8596c1128b2c67c80",
@@ -859,7 +898,8 @@
         "label": "Soundcharts · Tanzania rankings",
         "url": "https://www.soundcharts.com/en/charts/apple-music/tanzania"
       }
-    ]
+    ],
+    "contentHash": "5434af9cc5b2029a"
   },
   {
     "id": "188911d5621d2f40dc6063ae",
@@ -892,6 +932,7 @@
         "url": "https://ccc.prio.org/events/15"
       }
     ],
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "5f1be92dd5cae569"
   }
 ]

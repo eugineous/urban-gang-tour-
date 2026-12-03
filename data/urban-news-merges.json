@@ -1,0 +1,54 @@
+{
+  "about": "Urban News duplicate clean-up (owner approved 3 Dec 2026). A merged story is never deleted: its record stays in the data files and its URL answers with a permanent redirect to the surviving story. 'briefs' is applied by /news/brief/<day>/<id> (lib/server/urban-news-briefs.ts). 'posts' is decided and approved; the /news/<slug> story page applies it through newsMergeTarget(). 'proposed' lists database stories for the chart lane and story page owners to merge or retire; nothing in it redirects yet.",
+  "approved": "2026-12-03",
+  "briefs": {
+    "0487cc38fd1eee8a1b143cd0": {"to": "/news/brief/2026-11-29/fdfd3dec834c728d5b1ac4f4", "reason": "2Baba 'Oldest Young Man' track brief (Permit Me); same album 6832381363 as the album story."},
+    "918e3fc613a069363760f36b": {"to": "/news/brief/2026-11-29/fdfd3dec834c728d5b1ac4f4", "reason": "2Baba 'Oldest Young Man' track brief (First of All); same album."},
+    "26fab8c8906719b5905a86ea": {"to": "/news/brief/2026-11-29/fdfd3dec834c728d5b1ac4f4", "reason": "2Baba 'Oldest Young Man' track brief (Loyal); same album."},
+    "db2e6dea15be3b491b874b6a": {"to": "/news/brief/2026-11-29/fdfd3dec834c728d5b1ac4f4", "reason": "2Baba 'Oldest Young Man' track brief (Yeye Things); same album."},
+    "68ff06c1ed08f0d92c0c069a": {"to": "/news/brief/2026-11-29/fdfd3dec834c728d5b1ac4f4", "reason": "2Baba 'Oldest Young Man' track brief (Location); same album."},
+    "54e99a3ba86f5941c271ca9b": {"to": "/news/brief/2026-11-29/fdfd3dec834c728d5b1ac4f4", "reason": "2Baba 'Oldest Young Man' track brief (Special Love); same album."},
+    "9d87062cb76279ada5fa2066": {"to": "/news/brief/2026-11-29/fdfd3dec834c728d5b1ac4f4", "reason": "2Baba 'Oldest Young Man' track brief (Pim Pim Pim); same album."},
+    "aeabf3d6ec367e105547c735": {"to": "/news/brief/2026-11-29/fdfd3dec834c728d5b1ac4f4", "reason": "2Baba 'Oldest Young Man' track brief (Kogbagidi); same album."},
+    "42074ec21db77ceab801ae31": {"to": "/news/brief/2026-11-30/a718e86203b96bd82f16ecb4", "reason": "Sabastian Sawe shortlist and award are one event; a718e862 now carries both as one updated story."}
+  },
+  "posts": {
+    "ibraah-s-usela-ranks-no-1-on-apple-music-s-tanzania-songs-chart-31f0c682": {"to": "/news/brief/2026-11-27/bea1c1bd2577f0853377069a", "reason": "Same Apple track 6824504051. The brief is richer (93 words, sourced background) than the chart story (24 words), so the brief survives."},
+    "diamond-platnumz-xduppy-dj-maphorisa-s-tse-monate-feat-focalistic-uncool-mc-angekebabuye-mc-ricky-lenyora-rank-d62f8d1d": {"to": "/news/brief/2026-11-27/3d086ab8596c1128b2c67c80", "reason": "Same Apple track 6825750250. The brief (66 words) is richer than the chart story (39 words)."},
+    "bien-s-i-ll-be-okay-leads-apple-music-s-kenya-songs-chart-5b009a26": {"to": "/news/brief/2026-11-27/ad20f3c20a11ff05d0936f2f", "reason": "Same Apple track 6816237760. The brief (148 words, credits, album, update line) is richer than the chart story (26 words)."}
+  },
+  "proposed": {
+    "crossMarketCharts": [
+      {"keep": "asake-s-forgiveness-ranks-no-3-on-apple-music-s-kenya-songs-chart-42017656", "merge": ["asake-s-forgiveness-ranks-no-2-on-apple-music-s-nigeria-songs-chart-bea159e4"], "reason": "Same track (i=1891869454) in KE and NG; keep the Kenya story and add the Nigeria position to it."},
+      {"keep": "mariah-carey-s-all-i-want-for-christmas-is-you-ranks-no-1-on-apple-music-s-united-states-songs-chart-b06c7443", "merge": ["mariah-carey-s-all-i-want-for-christmas-is-you-ranks-no-1-on-apple-music-s-sweden-songs-chart-bba64775"], "reason": "Same song in US and SE; both markets are off-market (see offMarketCharts)."},
+      {"keep": "wham-s-last-christmas-single-version-ranks-no-1-on-apple-music-s-united-kingdom-songs-chart-78cf9663", "merge": ["wham-s-last-christmas-single-version-ranks-no-2-on-apple-music-s-netherlands-songs-chart-faa9e702"], "reason": "Same song in UK and NL; both off-market."},
+      {"keep": "justice-tame-impala-sza-king-gizzard-the-lizard-wizard-s-flower-in-a-hurricane-from-gtavi-original-score-ranks-3daa196f", "merge": ["justice-tame-impala-sza-king-gizzard-the-lizard-wizard-s-flower-in-a-hurricane-from-gtavi-original-score-ranks-50144d61"], "reason": "Same song in SE and NL, 15 minutes apart; both off-market."}
+    ],
+    "offMarketCharts": {
+      "rule": "Chart stories from markets outside AUTOMATIC_CHART_MARKETS (KE, UG, TZ, SO, NG), all published before Release 1. The owner decides: retire with noindex, or redirect.",
+      "slugs": [
+        {"market": "ZA", "slug": "tman-xpress-mellow-sleazy-s-remember-ranks-no-2-on-apple-music-s-south-africa-songs-chart-38e9ed6c"},
+        {"market": "SE", "slug": "mariah-carey-s-all-i-want-for-christmas-is-you-ranks-no-1-on-apple-music-s-sweden-songs-chart-bba64775"},
+        {"market": "US", "slug": "bobby-helms-s-jingle-bell-rock-ranks-no-4-on-apple-music-s-united-states-songs-chart-66939168"},
+        {"market": "GB", "slug": "shakin-stevens-s-merry-christmas-everyone-ranks-no-2-on-apple-music-s-united-kingdom-songs-chart-7ad13a6f"},
+        {"market": "IN", "slug": "cheema-y-gur-sidhu-s-luxury-ranks-no-1-on-apple-music-s-india-songs-chart-8df18d90"},
+        {"market": "RW", "slug": "rema-s-oh-no-ranks-no-1-on-apple-music-s-rwanda-songs-chart-689b7257"},
+        {"market": "US", "slug": "kelly-clarkson-s-underneath-the-tree-ranks-no-2-on-apple-music-s-united-states-songs-chart-7cc8d792"},
+        {"market": "KZ", "slug": "icegergert-a-this-52-s-ranks-no-1-on-apple-music-s-kazakhstan-songs-chart-d4eb8035"},
+        {"market": "GH", "slug": "kofi-mole-s-balotelli-supa-ranks-no-3-on-apple-music-s-ghana-songs-chart-02fad655"},
+        {"market": "NL", "slug": "wham-s-last-christmas-single-version-ranks-no-2-on-apple-music-s-netherlands-songs-chart-faa9e702"},
+        {"market": "GH", "slug": "kweku-smoke-s-bra-ranks-no-2-on-apple-music-s-ghana-songs-chart-2399b604"},
+        {"market": "US", "slug": "mariah-carey-s-all-i-want-for-christmas-is-you-ranks-no-1-on-apple-music-s-united-states-songs-chart-b06c7443"},
+        {"market": "GB", "slug": "wham-s-last-christmas-single-version-ranks-no-1-on-apple-music-s-united-kingdom-songs-chart-78cf9663"},
+        {"market": "GH", "slug": "kweku-smoke-lasmid-s-faith-ranks-no-1-on-apple-music-s-ghana-songs-chart-b5c18bb7"},
+        {"market": "ZA", "slug": "dj-zinhle-nayvee-womculo-young-stunna-s-nayvee-s-prayer-ranks-no-1-on-apple-music-s-south-africa-songs-chart-d02e48eb"},
+        {"market": "IN", "slug": "karan-aujla-mxrci-s-ashke-ranks-no-1-on-apple-music-s-india-songs-chart-fc02e7e5"},
+        {"market": "KZ", "slug": "kairat-nurtas-v-x-v-prince-s-aq-pen-qara-ranks-no-1-on-apple-music-s-kazakhstan-songs-chart-b503460a"},
+        {"market": "NL", "slug": "justice-tame-impala-sza-king-gizzard-the-lizard-wizard-s-flower-in-a-hurricane-from-gtavi-original-score-ranks-50144d61"},
+        {"market": "SE", "slug": "justice-tame-impala-sza-king-gizzard-the-lizard-wizard-s-flower-in-a-hurricane-from-gtavi-original-score-ranks-3daa196f"},
+        {"market": "US", "slug": "ella-langley-s-choosin-texas-ranks-no-1-on-apple-music-s-united-states-songs-chart-b3ae7fa8"},
+        {"market": "GB", "slug": "jamie-miller-s-babydoll-ranks-no-1-on-apple-music-s-united-kingdom-songs-chart-38265a93"}
+      ]
+    }
+  }
+}

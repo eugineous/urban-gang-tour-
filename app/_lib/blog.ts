@@ -5,9 +5,9 @@ import { cached } from '@/lib/server/microcache';
 import { q, hasDb } from '@/lib/server/db';
 import { NEWSORG } from './jsonld';
 import { nairobiIso, storyImageCrops } from './seo';
-import {getPublicPostSelect,getPublicPostSummarySelect} from '@/lib/server/editorial-publication';
+import {getNewsListSelect,getPublicPostSelect,getPublicPostSummarySelect} from '@/lib/server/editorial-publication';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
-import type {PublicNewsSource,NewsVerification} from '@/lib/shared/urban-news';
+import {NEWS_STORY_TYPES,type NewsStoryContext,type PublicNewsSource,type NewsVerification} from '@/lib/shared/urban-news';
 
 export type BlogPost = {
   slug: string;
@@ -30,6 +30,8 @@ export type BlogPost = {
   newsCorrection?:string;
   newsRevision?:number;
   newsCountry?:string;
+  /** C3 story context (why it matters, quick facts, chart box, related slugs, supersededBy), when the snapshot has any. */
+  context?:NewsStoryContext;
 };
 
 export type BlogPostSummary = Pick<BlogPost,'slug'|'headline'|'datePublished'|'section'|'image'|'description'|'imageAlt'|'newsCountry'|'newsVerification'>;
@@ -64,28 +66,86 @@ export async function getBlogPostSummaries(throwOnError=false): Promise<BlogPost
   return [];
 }
 
+const text=(value:unknown,max=600)=>typeof value==='string'?cleanNewsText(value).slice(0,max):'';
+const textList=(value:unknown,limit=8)=>Array.isArray(value)?value.map(item=>text(item,400)).filter(Boolean).slice(0,limit):[];
+const SLUG=/^[a-z0-9][a-z0-9-]{0,180}$/;
+const position=(value:unknown)=>typeof value==='number'&&Number.isInteger(value)&&value>0&&value<=500?value:undefined;
+
+/**
+ * The C3 context of a public snapshot, shape-checked before it is rendered.
+ * Unknown keys and malformed values are dropped; an empty result is undefined.
+ */
+export function publicStoryContext(raw:unknown):NewsStoryContext|undefined{
+  if(!raw||typeof raw!=='object'||Array.isArray(raw))return undefined;
+  const value=raw as Record<string,unknown>,out:NewsStoryContext={};
+  if(typeof value.eventKey==='string'&&/^[a-z]+\|/.test(value.eventKey)&&value.eventKey.length<=400)out.eventKey=value.eventKey;
+  if(text(value.whyItMatters))out.whyItMatters=text(value.whyItMatters);
+  if(text(value.kenyaAngle))out.kenyaAngle=text(value.kenyaAngle);
+  if(NEWS_STORY_TYPES.includes(value.storyType as never))out.storyType=value.storyType as NewsStoryContext['storyType'];
+  if(typeof value.supersededBy==='string'&&SLUG.test(value.supersededBy))out.supersededBy=value.supersededBy;
+  const related=Array.isArray(value.relatedSlugs)?value.relatedSlugs.filter((slug):slug is string=>typeof slug==='string'&&SLUG.test(slug)).slice(0,8):[];
+  if(related.length)out.relatedSlugs=related;
+  const facts=Array.isArray(value.quickFacts)?value.quickFacts.flatMap(fact=>{
+    const row=fact&&typeof fact==='object'?fact as Record<string,unknown>:{};
+    const label=text(row.label,80),factValue=text(row.value,240),sourceId=typeof row.sourceId==='string'?row.sourceId.slice(0,200):'';
+    return label&&factValue&&sourceId?[{label,value:factValue,sourceId}]:[];
+  }).slice(0,8):[];
+  if(facts.length)out.quickFacts=facts;
+  const known=textList(value.whatWeKnow),open=textList(value.whatWeDontKnow);
+  if(known.length)out.whatWeKnow=known;
+  if(open.length)out.whatWeDontKnow=open;
+  const chart=value.chart&&typeof value.chart==='object'?value.chart as Record<string,unknown>:null;
+  const market=chart&&typeof chart.market==='string'&&/^[A-Z]{2}$/.test(chart.market)?chart.market:'';
+  if(chart&&market&&position(chart.position)&&position(chart.peak)){
+    const others=Array.isArray(chart.otherMarkets)?chart.otherMarkets.flatMap(row=>{
+      const item=row&&typeof row==='object'?row as Record<string,unknown>:{};
+      return typeof item.market==='string'&&/^[A-Z]{2}$/.test(item.market)&&position(item.position)?[{market:item.market,position:item.position as number}]:[];
+    }).slice(0,8):[];
+    out.chart={market,position:chart.position as number,peak:chart.peak as number,daysOn:typeof chart.daysOn==='number'&&chart.daysOn>=0&&chart.daysOn<10_000?Math.floor(chart.daysOn):0,otherMarkets:others,...(position(chart.previous)?{previous:chart.previous as number}:{})};
+  }
+  return Object.keys(out).length?out:undefined;
+}
+
+const listPosts=new WeakMap<object,BlogPost[]>();
+export type BlogPostReadOptions={
+  /**
+   * List views (fronts, Latest, Read next): at most NEWS_LIST_LIMIT newest
+   * public snapshots without manuscripts (`body` is []). Urban News mode only;
+   * otherwise the full read is returned.
+   */
+  list?:boolean;
+};
+
 // DB-backed posts, edited and published through the Control Room. A missing
 // database or an empty newsroom is an honest empty feed, never a prewritten
 // article presented as a current report.
-export async function getBlogPosts(throwOnError=false): Promise<BlogPost[]> {
+export async function getBlogPosts(throwOnError=false,options:BlogPostReadOptions={}): Promise<BlogPost[]> {
   try {
     if (hasDb()) {
       // Match the public feed and the editor's Nairobi publication day, not
       // the database session's timezone. Stable slug order for date ties.
       // Coalesce bursts for one second, never serve stale approved/retracted
       // snapshots during an outage. Public HTML/XML have no outer story cache.
-      const key='blog-published-posts'+(urbanNewsEnabled()?':urban-news':'');
-      const sql=getPublicPostSelect();
+      const list=options.list===true&&urbanNewsEnabled();
+      const key=list?'blog-news-list:urban-news':'blog-published-posts'+(urbanNewsEnabled()?':urban-news':'');
+      const sql=list?getNewsListSelect():getPublicPostSelect();
       const rows = await cached(key, 1_000, () => q(sql), false);
+      // List reads share one mapped array per cached row set (read only), so
+      // the news desk's per-input memo holds across requests in that second.
+      const shared=list?listPosts.get(rows):undefined;
+      if (shared) return shared;
       if (rows.length) {
-        return rows.filter((row)=>!urbanNewsEnabled()||!blockedNewsMaterial(row.headline,row.dek,...(Array.isArray(row.body)?row.body:[]))).map((r: any) => ({
+        const posts:BlogPost[] = rows.filter((row)=>!urbanNewsEnabled()||!blockedNewsMaterial(row.headline,row.dek,...(Array.isArray(row.body)?row.body:[]))).map((r: any) => ({
           ...postSummary(r),
           dateModified: r.modification_time||r.updated_at ? new Date(Math.max(new Date(r.modification_time||r.updated_at).getTime(),r.publication_time?new Date(r.publication_time).getTime():0)).toISOString() : iso(r.date),
           body: Array.isArray(r.body) ? r.body.map(cleanNewsParagraph).filter(Boolean) : [],
           author:r.author||undefined,schemaType:r.schema_type||'NewsArticle',
           imageCaption:r.public_asset?.caption?cleanNewsText(r.public_asset.caption):undefined,imageIllustration:r.public_asset?.illustration===true,ogImage:r.public_asset?.og,disclosure:r.disclosure||undefined,
           ...(r.public_revision?{newsSources:Array.isArray(r.public_sources)?r.public_sources:[],newsVerification:r.public_verification,newsCorrection:r.public_correction||undefined,newsRevision:Number(r.public_revision)}:{}),
+          ...((context)=>context?{context}:{})(publicStoryContext(r.public_context)),
         }));
+        if (list) listPosts.set(rows, posts);
+        return posts;
       }
     }
   } catch(error) { if(throwOnError)throw error; /* no stale approvals on failure */ }

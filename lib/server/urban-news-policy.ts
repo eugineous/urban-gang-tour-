@@ -1,7 +1,7 @@
 import {blockedNewsMaterial,realNewsImage} from '@/lib/shared/urban-news-editing';
 import {createHash} from 'node:crypto';
 import {isIP} from 'node:net';
-import {NEWS_CATEGORIES,type UrbanNewsDraft,type NewsPublication} from '@/lib/shared/urban-news';
+import {NEWS_CATEGORIES,NEWS_STORY_CONTEXT_KEYS,NEWS_STORY_TYPES,type UrbanNewsDraft,type NewsPublication} from '@/lib/shared/urban-news';
 
 const object=(v:unknown):v is Record<string,unknown>=>!!v&&typeof v==='object'&&!Array.isArray(v);
 const exact=(v:Record<string,unknown>,keys:readonly string[])=>Object.keys(v).every(key=>keys.includes(key));
@@ -31,9 +31,31 @@ export function canonicalNewsUrl(value:unknown):string{
  return url.href;
 }
 
+const SLUG=/^[a-z0-9][a-z0-9-]{0,159}$/;
+const textList=(v:unknown,count:number,max:number)=>Array.isArray(v)&&v.length<=count&&v.every(item=>text(item,max,true));
+/** C3 story context (all optional). Strict: unknown sub-fields and malformed values are rejected, never dropped. */
+export function validateStoryContext(value:Record<string,unknown>):void{
+ const bad=()=>{throw Error('invalid_news_context')};
+ if(value.eventKey!==undefined&&(!text(value.eventKey,300,true)||!/^[a-z]+\|/.test(value.eventKey)))bad();
+ for(const key of ['whyItMatters','kenyaAngle'] as const)if(value[key]!==undefined&&!text(value[key],600))bad();
+ if(value.storyType!==undefined&&!member(value.storyType,NEWS_STORY_TYPES))bad();
+ if(value.relatedSlugs!==undefined&&(!Array.isArray(value.relatedSlugs)||value.relatedSlugs.length>8||value.relatedSlugs.some(slug=>typeof slug!=='string'||!SLUG.test(slug))))bad();
+ if(value.supersededBy!==undefined&&(typeof value.supersededBy!=='string'||!SLUG.test(value.supersededBy)))bad();
+ for(const key of ['whatWeKnow','whatWeDontKnow'] as const)if(value[key]!==undefined&&!textList(value[key],6,400))bad();
+ if(value.quickFacts!==undefined){
+  if(!Array.isArray(value.quickFacts)||value.quickFacts.length>8)bad();
+  for(const fact of value.quickFacts as unknown[])if(!object(fact)||!exact(fact,['label','value','sourceId'])||!text(fact.label,60,true)||!text(fact.value,200,true)||!text(fact.sourceId,200,true)||!/^(?:[a-zA-Z0-9_-]{1,80}|archive:[a-z0-9][a-z0-9-]{0,159})$/.test(fact.sourceId))bad();
+ }
+ if(value.chart!==undefined){
+  const chart=value.chart,position=(v:unknown)=>Number.isInteger(v)&&(v as number)>=1&&(v as number)<=200;
+  if(!object(chart)||!exact(chart,['market','position','previous','peak','daysOn','otherMarkets'])||typeof chart.market!=='string'||!/^[A-Z]{2}$/.test(chart.market)||!position(chart.position)||chart.previous!==undefined&&!position(chart.previous)||!position(chart.peak)||!Number.isInteger(chart.daysOn)||(chart.daysOn as number)<0||(chart.daysOn as number)>3650
+   ||!Array.isArray(chart.otherMarkets)||chart.otherMarkets.length>20||chart.otherMarkets.some(row=>!object(row)||!exact(row,['market','position'])||typeof row.market!=='string'||!/^[A-Z]{2}$/.test(row.market)||!position(row.position)))bad();
+ }
+}
+
 /** Private drafts may be incomplete; malformed data and arbitrary image fetch URLs are rejected. */
 export function validateUrbanNewsDraft(value:unknown):UrbanNewsDraft{
- if(!object(value)||!exact(value,['headline','dek','body','category','country','verification','subjectKind','risk','evidence','claims','image','imageAlt','imageRights','author','disclosure'])||
+ if(!object(value)||!exact(value,['headline','dek','body','category','country','verification','subjectKind','risk','evidence','claims','image','imageAlt','imageRights','author','disclosure',...NEWS_STORY_CONTEXT_KEYS])||
   !text(value.headline,500)||!text(value.dek,2000)||!text(value.country,80)||!/^(?:Global|[A-Z]{2})$/.test(value.country)||!text(value.author,180)||!text(value.disclosure,2000)||!text(value.imageAlt,1000)||
   !member(value.category,NEWS_CATEGORIES)||!member(value.verification,['confirmed','attributed','developing'])||!member(value.subjectKind,['public_figure','organization','unknown'])||!member(value.risk,['routine','sensitive','unknown'])||!member(value.imageRights,['none','owned','licensed'])||
   !Array.isArray(value.body)||value.body.length>200||value.body.some(paragraph=>!text(paragraph,12000))||value.body.join('').length>100000||
@@ -45,6 +67,7 @@ export function validateUrbanNewsDraft(value:unknown):UrbanNewsDraft{
   canonicalNewsUrl(evidence.url);ids.add(evidence.id);
  }
  for(const claim of value.claims)if(!object(claim)||!exact(claim,['text','evidenceIds'])||!text(claim.text,2000,true)||!Array.isArray(claim.evidenceIds)||claim.evidenceIds.length>30||claim.evidenceIds.some(id=>!text(id,80,true))||new Set(claim.evidenceIds).size!==claim.evidenceIds.length)throw Error('invalid_news_claim');
+ validateStoryContext(value);
  return value as UrbanNewsDraft;
 }
 

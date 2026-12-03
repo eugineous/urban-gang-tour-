@@ -70,13 +70,15 @@ function chartRows(payload:unknown,country:string,leadOnly=false):DiscoveredNews
 }
 
 const mirror='https://raw.githubusercontent.com/eugineous/urban-gang-tour-/urban-news-feeds/feeds.json';
-type SourceArchive={charts:Record<string,unknown>;press:Record<string,unknown>};
+/** `generatedAt` (epoch ms) when the collector wrote one; absent for the bundled copy and older mirrors. */
+type SourceArchive={charts:Record<string,unknown>;press:Record<string,unknown>;generatedAt?:number;bundled?:boolean};
 async function feedArchive():Promise<SourceArchive>{
  return cached('urban-news:source-archive',15*60_000,async()=>{
   const data:unknown=JSON.parse(await readFeed(mirror,'json'));
   if(!object(data)||!object(data.charts)||!object(data.press))throw Error('provider_output_invalid');
-  return {charts:data.charts,press:data.press};
- }).catch(()=>bundledFeeds);
+  const generatedAt=typeof data.generatedAt==='string'||typeof data.generatedAt==='number'?new Date(data.generatedAt).getTime():NaN;
+  return {charts:data.charts,press:data.press,...(Number.isFinite(generatedAt)?{generatedAt}:{})};
+ }).catch(()=>({...bundledFeeds,bundled:true}));
 }
 export async function archivedChart(country:string):Promise<unknown>{
  const live=(await feedArchive()).charts[country];
@@ -391,14 +393,15 @@ export const ENGINE_BLOCKED=/(?:tushinde|bingo|\bbet(?:s|ting|tor)?\b(?!\s+(?:aw
 
 export type EngineHeadline=DiscoveredNews&{feedId:string;owner:string;publishedAt:string;desk?:'sport'};
 const NEVER=/(?!)/;
-/** Rows for the engine; `tainted` receives titles excluded as sensitive so their subjects can be held too. */
-function engineRows(xml:string,feed:EngineFeed,maxAge:number,tainted?:string[]):EngineHeadline[]{
+type TaggedHeadline=EngineHeadline&{sensitive?:boolean};
+/** Rows for the engine. Sensitive titles come back tagged `sensitive` (never as story material) so their subjects can be held. */
+function taggedEngineRows(xml:string,feed:EngineFeed,maxAge:number):TaggedHeadline[]{
  const publisher:Publisher={url:feed.url,name:feed.name,language:feed.language,hosts:feed.hosts,mixed:feed.mixed};
  return rssRows(xml,publisher,feed.country,false,NEVER,maxAge).flatMap(row=>{
   const title=cleanReaderText(row.title);
-  if(ENGINE_SENSITIVE.test(title)){tainted?.push(title);return []}
-  if(!clean(title,300)||ENGINE_BLOCKED.test(title)||ENGINE_BLOCKED.test(row.url)||!row.publishedAt)return [];
-  return [{url:row.url,title,publisher:feed.name,country:feed.country,language:row.language,observedAt:row.observedAt,publishedAt:row.publishedAt,provider:'publisher_feed' as const,feedId:feed.id,owner:feed.owner,...(feed.desk?{desk:feed.desk}:{})}];
+  const sensitive=ENGINE_SENSITIVE.test(title);
+  if(!row.publishedAt||!sensitive&&(!clean(title,300)||ENGINE_BLOCKED.test(title)||ENGINE_BLOCKED.test(row.url)))return [];
+  return [{url:row.url,title:title.slice(0,300),publisher:feed.name,country:feed.country,language:row.language,observedAt:row.observedAt,publishedAt:row.publishedAt,provider:'publisher_feed' as const,feedId:feed.id,owner:feed.owner,...(feed.desk?{desk:feed.desk}:{}),...(sensitive?{sensitive:true}:{})}];
  });
 }
 
@@ -407,18 +410,60 @@ export async function enginePressArchive():Promise<Record<string,unknown>>{
  return (await feedArchive()).press;
 }
 
+/** Feeds read directly per tick (8 of 40: a full sweep about every 75 minutes at `*\/15`). Lower it if CPU gets tight. */
+export const ENGINE_DIRECT_FEEDS=8;
+/** The collector mirror is an extra source only while it is this fresh. */
+export const ENGINE_MIRROR_MAX_AGE=45*60_000;
+
 /**
- * Headlines for the engine: the collector mirror for every feed plus a small
- * rotating set of direct reads (fixed origins, 4.5 s, no redirects) so a stale
- * mirror never starves a market. Items older than `maxAge` are ignored.
+ * Mirror freshness: the collector's `generatedAt` when present; otherwise the
+ * newest headline in it (40 busy feeds always carry something under 45 minutes
+ * old when the collector has just run). The bundled offline copy never counts.
+ */
+function mirrorFresh(archive:SourceArchive,rows:readonly EngineHeadline[],now=Date.now()):boolean{
+ if(archive.bundled)return false;
+ if(archive.generatedAt!==undefined)return now-archive.generatedAt<=ENGINE_MIRROR_MAX_AGE;
+ const newest=Math.max(0,...rows.map(row=>Date.parse(row.publishedAt)).filter(Number.isFinite));
+ return newest>0&&now-newest<=ENGINE_MIRROR_MAX_AGE;
+}
+
+/**
+ * Headlines for the engine, without depending on the GitHub collector:
+ *  1. `direct` feeds read straight from their fixed origins (4.5 s, no
+ *     redirects), rotating through ENGINE_FEEDS with a cursor in Postgres;
+ *  2. every headline read in the last `maxAge` from Postgres (so one sweep's
+ *     reports from different outlets still meet);
+ *  3. the collector mirror (`feeds.json`), only while it is under 45 minutes old.
+ * Without a database the rotation follows `tick` and nothing is remembered.
+ * Items older than `maxAge` (36 hours) are ignored. `tainted` receives the
+ * titles excluded as sensitive so their subjects can be held too.
  */
 export async function readEngineHeadlines(tick:number,direct=4,maxAge=36*hour,tainted?:string[]):Promise<EngineHeadline[]>{
- const archive=await enginePressArchive().catch(()=>({} as Record<string,unknown>));
- const start=((tick%ENGINE_FEEDS.length)+ENGINE_FEEDS.length)%ENGINE_FEEDS.length;
- const live=Array.from({length:Math.min(Math.max(0,direct),ENGINE_FEEDS.length)},(_,index)=>ENGINE_FEEDS[(start+index)%ENGINE_FEEDS.length]);
- const fetched=await Promise.all(live.map(feed=>readFeed(feed.url,'xml').then(xml=>engineRows(xml,feed,maxAge,tainted)).catch(()=>[] as EngineHeadline[])));
- const archived=ENGINE_FEEDS.map(feed=>typeof archive[feed.id]==='string'?engineRows(archive[feed.id] as string,feed,maxAge,tainted):[]);
+ const count=Math.min(Math.max(0,Math.floor(direct)),ENGINE_FEEDS.length);
+ // Loaded lazily: the many readers of this module never pull in the database client.
+ const memory=await import('./db').then(db=>db.hasDb()?import('./news-engine/intake'):null).catch(()=>null);
+ let start=((tick%ENGINE_FEEDS.length)+ENGINE_FEEDS.length)%ENGINE_FEEDS.length;
+ if(memory&&count)start=await memory.nextFeedPosition(count,ENGINE_FEEDS.length).catch(()=>start);
+ const live=Array.from({length:count},(_,index)=>ENGINE_FEEDS[(start+index)%ENGINE_FEEDS.length]);
+ const [archive,fetched]=await Promise.all([
+  feedArchive().catch(():SourceArchive=>({charts:{},press:{},bundled:true})),
+  Promise.all(live.map(feed=>readFeed(feed.url,'xml').then(xml=>taggedEngineRows(xml,feed,maxAge)).catch(()=>[] as TaggedHeadline[]))),
+ ]);
+ const direct_=fetched.flat();
+ let remembered:TaggedHeadline[]=[];
+ if(memory){
+  await memory.rememberHeadlines(direct_).catch(()=>{});
+  remembered=await memory.recallHeadlines(maxAge).catch(()=>[]);
+ }
+ const archived=archive.bundled?[]:ENGINE_FEEDS.flatMap(feed=>typeof archive.press[feed.id]==='string'?taggedEngineRows(archive.press[feed.id] as string,feed,maxAge):[]);
+ const mirror_=mirrorFresh(archive,archived)?archived:[];
  const seen=new Set<string>(),out:EngineHeadline[]=[];
- for(const row of [...fetched.flat(),...archived.flat()]){if(seen.has(row.url))continue;seen.add(row.url);out.push(row)}
+ for(const row of [...direct_,...remembered,...mirror_]){
+  if(seen.has(row.url)||!fresh(Date.parse(row.publishedAt),maxAge))continue;
+  seen.add(row.url);
+  if(row.sensitive){tainted?.push(row.title);continue}
+  const {sensitive:_ignored,...headline}=row;
+  out.push(headline);
+ }
  return out;
 }

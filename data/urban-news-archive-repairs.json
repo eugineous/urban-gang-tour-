@@ -27,7 +27,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "e081e55c71f2dff9"
   },
   {
     "id": "918e3fc613a069363760f36b",
@@ -57,7 +58,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "3c5028000c7eb56e"
   },
   {
     "id": "fdfd3dec834c728d5b1ac4f4",
@@ -100,7 +102,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "4fc13d4360e4ba98"
   },
   {
     "id": "54e99a3ba86f5941c271ca9b",
@@ -108,6 +111,7 @@
     "topic": "Music",
     "publisher": "TheRadar",
     "url": "https://theradar.ng/entertainment/2babas-oldest-young-man-is-out-and-deeyasso-is-credited-as-producer-on-four-of-its-15-songs",
+    "originUrl": "https://notjustok.com/lyrics/special-love-lyrics-by-2baba-kunmie",
     "headline": "Kunmie joins 2Baba on “Special Love”",
     "body": "“Special Love” is the fourth song on Oldest Young Man, the 15-track album 2Baba released on 27 November. It is the first song on the album with a guest vocalist, Kunmie.",
     "sourceHeadline": "2Baba’s Oldest Young Man is out, and DeeYasso is credited as producer on four of its 15 songs",
@@ -129,7 +133,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "02f001d0273108cf"
   },
   {
     "id": "9d87062cb76279ada5fa2066",
@@ -137,6 +142,7 @@
     "topic": "Music",
     "publisher": "TheRadar",
     "url": "https://theradar.ng/entertainment/2babas-oldest-young-man-is-out-and-deeyasso-is-credited-as-producer-on-four-of-its-15-songs",
+    "originUrl": "https://notjustok.com/lyrics/pim-pim-pim-lyrics-by-2baba-jumabee",
     "headline": "Jumabee joins 2Baba on “Pim Pim Pim”",
     "body": "“Pim Pim Pim”, featuring Jumabee, is the ninth song on Oldest Young Man, the 15-track album 2Baba released on 27 November.",
     "sourceHeadline": "2Baba’s Oldest Young Man is out, and DeeYasso is credited as producer on four of its 15 songs",
@@ -154,7 +160,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "9c940be7dfc83690"
   },
   {
     "id": "68ff06c1ed08f0d92c0c069a",
@@ -162,6 +169,7 @@
     "topic": "Music",
     "publisher": "TheRadar",
     "url": "https://theradar.ng/entertainment/2babas-oldest-young-man-is-out-and-deeyasso-is-credited-as-producer-on-four-of-its-15-songs",
+    "originUrl": "https://notjustok.com/lyrics/location-lyrics-by-2baba",
     "headline": "Duktor Sett produces “Location” on 2Baba’s new album",
     "body": "“Location” is the 13th song on Oldest Young Man, the 15-track album 2Baba released on 27 November. It is one of the album’s nine songs without a guest vocalist.",
     "sourceHeadline": "2Baba’s Oldest Young Man is out, and DeeYasso is credited as producer on four of its 15 songs",
@@ -179,7 +187,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "6ca90bfa3725e087"
   },
   {
     "id": "db2e6dea15be3b491b874b6a",
@@ -187,6 +196,7 @@
     "topic": "Music",
     "publisher": "TheRadar",
     "url": "https://theradar.ng/entertainment/2babas-oldest-young-man-is-out-and-deeyasso-is-credited-as-producer-on-four-of-its-15-songs",
+    "originUrl": "https://notjustok.com/lyrics/yeye-things-lyrics-by-2baba",
     "headline": "Keyz Music produces “Yeye Things” on 2Baba’s new album",
     "body": "“Yeye Things” is the sixth song on Oldest Young Man, the 15-track album 2Baba released on 27 November. It follows “Mental”, the Fave collaboration he released as a single on 18 September.",
     "sourceHeadline": "2Baba’s Oldest Young Man is out, and DeeYasso is credited as producer on four of its 15 songs",
@@ -208,7 +218,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "f9eafc5116329d5c"
   },
   {
     "id": "26fab8c8906719b5905a86ea",
@@ -216,6 +227,7 @@
     "topic": "Music",
     "publisher": "TheRadar",
     "url": "https://theradar.ng/entertainment/2babas-oldest-young-man-is-out-and-deeyasso-is-credited-as-producer-on-four-of-its-15-songs",
+    "originUrl": "https://notjustok.com/lyrics/loyal-lyrics-by-2baba",
     "headline": "Chika and Deo produce “Loyal” on 2Baba’s new album",
     "body": "“Loyal” is the seventh song on Oldest Young Man, the 15-track album 2Baba released on 27 November.",
     "sourceHeadline": "2Baba’s Oldest Young Man is out, and DeeYasso is credited as producer on four of its 15 songs",
@@ -233,7 +245,8 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "709760565f9088cf"
   },
   {
     "id": "aeabf3d6ec367e105547c735",
@@ -241,6 +254,7 @@
     "topic": "Music",
     "publisher": "TheRadar",
     "url": "https://theradar.ng/entertainment/2babas-oldest-young-man-is-out-and-deeyasso-is-credited-as-producer-on-four-of-its-15-songs",
+    "originUrl": "https://notjustok.com/lyrics/kogbagidi-lyrics-by-2baba",
     "headline": "Masterkraft produces “Kogbagidi” on 2Baba’s new album",
     "body": "“Kogbagidi” is the 11th song on Oldest Young Man, the 15-track album 2Baba released on 27 November.",
     "sourceHeadline": "2Baba’s Oldest Young Man is out, and DeeYasso is credited as producer on four of its 15 songs",
@@ -262,6 +276,7 @@
       }
     ],
     "kind": "reported",
-    "updatedAt": "2026-12-02T19:07:16+00:00"
+    "updatedAt": "2026-12-02T19:07:16+00:00",
+    "contentHash": "e9d5df7754c9da4a"
   }
 ]

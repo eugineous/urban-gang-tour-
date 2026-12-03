@@ -311,7 +311,13 @@ export const blockedPushContent = (...parts: string[]) => parts.some(part => BLO
  * author slug (case and spacing aside); "Newsroom", "system", a cron job or an
  * automated pipeline is never an approver.
  */
-const PUSH_APPROVERS = new Set(Object.values(NEWS_AUTHORS).flatMap(author => [author.name.toLowerCase(), author.slug]));
+/**
+ * Owner decision, 3 December 2026: the site runs autonomously, so the engine's
+ * autopilot (lib/server/news-engine/autopilot.ts) may also send an alert. It is
+ * recorded under this name in push_sends.approved_by, never under a host's name.
+ */
+export const AUTOPILOT_PUSH_APPROVER = 'Urban News autopilot';
+const PUSH_APPROVERS = new Set([...Object.values(NEWS_AUTHORS).flatMap(author => [author.name.toLowerCase(), author.slug]), AUTOPILOT_PUSH_APPROVER.toLowerCase()]);
 export function isPushApprover(value: unknown): boolean {
   if (typeof value !== 'string' || value.length > 80) return false;
   return PUSH_APPROVERS.has(value.normalize('NFKC').trim().replace(/\s+/g, ' ').toLowerCase());

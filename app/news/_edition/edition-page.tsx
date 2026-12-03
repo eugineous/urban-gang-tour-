@@ -1,4 +1,5 @@
-import UrbanNewsFrontPage from '@/app/_components/UrbanNewsFrontPage';
+import UrbanNewsFrontPage,{editionFrontLayout} from '@/app/_components/UrbanNewsFrontPage';
+import {trendingReads} from '@/lib/server/news-reads';
 import {getKenyaXLinks} from '@/lib/server/urban-news-briefs';
 import {rankTrending} from '@/lib/shared/news-ranking';
 import {readNewsDesk} from '@/app/_lib/news-desk';
@@ -58,13 +59,15 @@ export async function EditionFront({edition,params}:{edition:NewsEditionId;param
   // same live campaigns and upcoming events. loadAdInventory never throws and
   // never invents an advertiser.
   const path=newsEdition(edition).path;
-  const [{visible,pageCount,current,matches},xLinks,inventory]=await Promise.all([readNewsDesk(query),edition==='ke'?getKenyaXLinks():[],loadAdInventory(path).catch(()=>EMPTY_AD_INVENTORY)]);
+  const [{visible,pageCount,current,matches},xLinks,inventory,reads]=await Promise.all([readNewsDesk(query),edition==='ke'?getKenyaXLinks():[],loadAdInventory(path).catch(()=>EMPTY_AD_INVENTORY),trendingReads()]);
   const sponsor=pickSponsorTile(inventory,path);
   if(query.page>pageCount){
     if(current)notFound();
     return <section className="wrap"><h1>Urban News</h1><p role="status">Stories are temporarily unavailable.</p></section>;
   }
   const now=requestTime();
-  const trending=rankTrending(matches,now);
+  // Trending never repeats Top Stories or the headline strip; anonymous reads (when enough) lead its order.
+  const {shown}=editionFrontLayout(visible,query,now);
+  const trending=rankTrending(matches,now,{limit:5,exclude:shown,reads});
   return <><JsonLd data={[...structuredDataForPath('/news'),newsIndexJsonLd(visible,SITE.domain+newsArchiveHref(query))]}/><AdInventoryProvider inventory={inventory}><UrbanNewsFrontPage stories={visible} trending={trending} query={query} now={now} pages={pageCount} xLinks={xLinks} sponsor={sponsor}/></AdInventoryProvider></>;
 }

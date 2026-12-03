@@ -1,13 +1,12 @@
 name: Site scheduled jobs
-# Host-independent scheduler for the site's internal jobs. It calls the same
-# authenticated routes the Cloudflare scheduled() handler used, so the jobs run
-# wherever the site is hosted. Every job is safe to overlap: the email outbox
-# claims work with leases and payment reconciliation uses advisory locks.
-# Urban News runs from urban-news-publisher.yml (every 10 minutes), not here,
-# so the same job is never scheduled twice.
+# Manual fallback only. The Cloudflare Worker's scheduled() handler
+# (worker-runtime.mjs -> scheduler.mjs) is the site's one clock: it calls these
+# same authenticated routes every 15-minute slot. GitHub's scheduler barely ran
+# for this repository, so this workflow has no schedule; run it by hand
+# (workflow_dispatch) if the Worker cron is ever down. Every job is safe to
+# overlap: the email outbox claims work with leases and payment reconciliation
+# uses advisory locks. urban-news is not called here (the Worker runs it every tick).
 on:
-  schedule:
-    - cron: '*/15 * * * *'
   workflow_dispatch:
 
 permissions: {}

@@ -75,3 +75,22 @@ it('does not turn a completed release into a 503 when the monitoring heartbeat c
  const response=await POST(req('fixture-secret-not-real'));expect(response.status).toBe(200);expect((await response.json()).ok).toBe(true);
  expect(warn).toHaveBeenCalledWith('[editorial-monitor] heartbeat unavailable');warn.mockRestore();
 });
+it('logs a code-only cause for editorial_check_failed (phase and SQLSTATE or internal code, never the message)',async()=>{
+ const error=vi.spyOn(console,'error').mockImplementation(()=>{});
+ state.release.mockRejectedValue(Object.assign(Error('canceling statement due to statement timeout at postgres://private'),{code:'57014'}));
+ expect((await POST(req('fixture-secret-not-real'))).status).toBe(503);
+ expect(error).toHaveBeenCalledWith('[editorial-monitor] check failed; no unapproved item released','release_due','sqlstate_57014');
+ state.release.mockRejectedValue(Error('db_not_configured'));
+ expect((await POST(req('fixture-secret-not-real'))).status).toBe(503);
+ expect(error).toHaveBeenLastCalledWith('[editorial-monitor] check failed; no unapproved item released','release_due','db_not_configured');
+ expect(JSON.stringify(error.mock.calls)).not.toMatch(/postgres|statement timeout/);
+ error.mockRestore();
+});
+it('logs a code-only cause when a staged step fails',async()=>{
+ const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
+ state.artwork.mockRejectedValue(new TypeError('private payload detail'));
+ expect((await POST(req('fixture-secret-not-real'))).status).toBe(200);
+ expect(warn).toHaveBeenCalledWith('[editorial-monitor] staged step failed:','artwork','TypeError');
+ expect(JSON.stringify(warn.mock.calls)).not.toContain('private payload');
+ warn.mockRestore();
+});

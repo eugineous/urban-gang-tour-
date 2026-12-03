@@ -5,7 +5,44 @@ export const NEWS_DRAFT_MODELS:Record<NewsProvider,readonly string[]>={nvidia:['
 export type NewsStage='discovered'|'draft'|'review'|'approved'|'live'|'held'|'retracted'|'archived';
 export type NewsVerification='confirmed'|'attributed'|'developing';
 export type NewsEvidence={id:string;url:string;publisher:string;title:string;observedAt:string;publishedAt:string|null;excerpt:string;rights:'unknown'|'link_only'|'public_facts'|'owned'|'licensed';role:'primary'|'report';independenceKey:string;checked:boolean};
-export type UrbanNewsDraft={headline:string;dek:string;body:string[];category:NewsCategory;country:string;verification:NewsVerification;subjectKind:'public_figure'|'organization'|'unknown';risk:'routine'|'sensitive'|'unknown';evidence:NewsEvidence[];claims:{text:string;evidenceIds:string[]}[];image:string;imageAlt:string;imageRights:'none'|'owned'|'licensed';author:string;disclosure:string};
+/** Story types the read side can template (C3). */
+export const NEWS_STORY_TYPES=['news','breaking','celebrity','release','chart','event','sport','explainer'] as const;
+export type NewsStoryType=typeof NEWS_STORY_TYPES[number];
+/** One quick fact. `sourceId` is an evidence id of the same draft, or `archive:<our slug>` (never a third-party page). */
+export type NewsQuickFact={label:string;value:string;sourceId:string};
+/** First-party chart context (Apple Music public chart data only). */
+export type NewsChartContext={market:string;position:number;previous?:number;peak:number;daysOn:number;otherMarkets:{market:string;position:number}[]};
+/**
+ * C3 story context: optional, first-party fields carried on the draft and copied
+ * into `urban_news_public`. Every field is optional so older drafts and public
+ * snapshots stay valid. None of them can loosen publication policy: the engine
+ * screens them with the same exclusions as the body before publishing.
+ */
+export type NewsStoryContext={
+ /** Cross-lane event identity (C1 key, e.g. `chart|<trackId>` or `ent|<entity>|<kind>|<bucket>`). */
+ eventKey?:string;
+ whyItMatters?:string;
+ quickFacts?:NewsQuickFact[];
+ /** Our own earlier stories (post slugs), chosen from our archive. */
+ relatedSlugs?:string[];
+ kenyaAngle?:string;
+ storyType?:NewsStoryType;
+ chart?:NewsChartContext;
+ /** What the cited reports agree on, and what they leave open (built from claims, never invented). */
+ whatWeKnow?:string[];
+ whatWeDontKnow?:string[];
+ /** Slug of the story that replaced this one; the story page answers 301 to it. */
+ supersededBy?:string;
+};
+export type UrbanNewsDraft={headline:string;dek:string;body:string[];category:NewsCategory;country:string;verification:NewsVerification;subjectKind:'public_figure'|'organization'|'unknown';risk:'routine'|'sensitive'|'unknown';evidence:NewsEvidence[];claims:{text:string;evidenceIds:string[]}[];image:string;imageAlt:string;imageRights:'none'|'owned'|'licensed';author:string;disclosure:string}&NewsStoryContext;
+/** The C3 keys, in one place for validators and public snapshots. */
+export const NEWS_STORY_CONTEXT_KEYS=['eventKey','whyItMatters','quickFacts','relatedSlugs','kenyaAngle','storyType','chart','whatWeKnow','whatWeDontKnow','supersededBy'] as const satisfies readonly (keyof NewsStoryContext)[];
+/** Copy only the C3 fields that are present (for `urban_news_public`). */
+export function storyContextOf(draft:NewsStoryContext):NewsStoryContext{
+ const out:Record<string,unknown>={};
+ for(const key of NEWS_STORY_CONTEXT_KEYS)if(draft[key]!==undefined)out[key]=draft[key];
+ return out as NewsStoryContext;
+}
 export type DiscoveredNews={url:string;title:string;publisher:string;country:string;language:string;observedAt:string;publishedAt?:string;provider:'gdelt'|'manual'|'apple_chart'|'publisher_feed'|'market_chart'};
 export type UrbanNewsItem={id:string;revision:number;draftHash:string;liveRevision:number|null;stage:NewsStage;draft:UrbanNewsDraft;createdAt:string;updatedAt:string;slug:string|null;publishedAt:string|null;correctionNote:string|null};
 export type NewsPublication={id:string;expectedRevision:number;expectedLiveRevision:number|null;approvedHash:string;scheduledAt?:string;correctionNote?:string;checks:{facts:boolean;rights:boolean;attribution:boolean;sensitiveNotes?:string}};

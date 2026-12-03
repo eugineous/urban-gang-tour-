@@ -2,13 +2,79 @@ import {NEWS_CATEGORIES} from './urban-news';
 import categories from '@/ui/data/news-categories.json';
 import {newestPublishedFirst} from './newsroom-chronology';
 import {editionFor,newsEdition,parseNewsEdition,type NewsEditionId} from './news-preferences';
+import {collapseNewsEvents} from './news-event-key';
+import {publicationDate} from './publication-date';
 
 export const NEWS_PAGE_SIZE=12;
 /** In news mode `edition` selects the page; `country` is only a legacy single-market filter kept for older callers. */
 export type NewsArchiveQuery={q:string;category:string;page:number;edition?:NewsEditionId;country?:string};
 export type NewsArchiveParams=Record<string,string|string[]|undefined>;
 export type NewsArchiveOptions={newsMode?:boolean;edition?:NewsEditionId};
-type Story={id?:string;slug?:string;headline:string;section?:string;dek?:string;description?:string;date?:unknown;datePublished?:unknown;newsCountry?:string;categories?:string[]};
+type Story={id?:string;slug?:string;href?:string;headline:string;section?:string;dek?:string;description?:string;date?:unknown;datePublished?:unknown;newsCountry?:string;categories?:string[];
+  /** Source URLs for event identity (C1). Stories without them are never collapsed. */
+  urls?:readonly string[];
+  /** An automated chart story (chart guard: one per artist per week, at most CHART_STORIES_PER_PAGE per page). */
+  chart?:boolean;
+  /** Normalized artist of a chart story. */
+  artist?:string;
+};
+
+/** Chart stories allowed on one list page (until the chart lane publishes only on a change, Group B). */
+export const CHART_STORIES_PER_PAGE=2;
+const WEEK=7*86400_000;
+/** Publication instant in ms (date-only legacy posts at Nairobi midnight), 0 when unknown. Same clock as newestPublishedFirst. */
+const time=(story:Story)=>{
+  const value=publicationDate(story.datePublished??story.date)?.dateTime;
+  if(!value)return 0;
+  return Date.parse(value.length===10?`${value}T00:00:00+03:00`:value)||0;
+};
+
+const collapsed=new WeakMap<readonly object[],object[]>();
+/**
+ * One story per event (C1 sameNewsEvent): a brief and a chart story about the
+ * same song, or two briefs citing each other's article, become the newest
+ * version. Stories without `urls` pass through. Every collapse is logged.
+ * Memoised on the input array, so one read per request does the work once.
+ */
+export function collapseSameEvents<T extends Story>(stories:readonly T[]):T[]{
+  const hit=collapsed.get(stories);
+  if(hit)return hit as T[];
+  const keyed=stories.filter(story=>story.urls!==undefined);
+  const survivors=new Set(collapseNewsEvents(keyed,story=>({headline:story.headline,urls:story.urls,publishedAt:time(story)||null}),(a,b)=>time(b)-time(a),(kept,dropped)=>{
+    console.info('[urban-news] collapsed duplicate story',JSON.stringify({kept:kept.href??kept.slug??kept.id,dropped:dropped.href??dropped.slug??dropped.id}));
+  }));
+  const result=stories.filter(story=>story.urls===undefined||survivors.has(story));
+  collapsed.set(stories,result);
+  return result;
+}
+
+/**
+ * Read-side chart guard: a newer chart story about the same artist within a
+ * week hides the older one, and no list page carries more than
+ * CHART_STORIES_PER_PAGE chart stories (later ones move down, nothing else
+ * changes order). Input must be newest first.
+ */
+export function guardChartStories<T extends Story>(stories:readonly T[],pageSize:number):T[]{
+  const kept:T[]=[];
+  const newest=new Map<string,number>();
+  for(const story of stories){
+    if(!story.chart){kept.push(story);continue}
+    const artist=story.artist||story.headline.toLowerCase(),seen=newest.get(artist),at=time(story);
+    if(seen!==undefined&&seen-at<WEEK)continue;
+    newest.set(artist,at);kept.push(story);
+  }
+  const charts=kept.filter(story=>story.chart),others=kept.filter(story=>!story.chart);
+  const out:T[]=[];
+  let pageCharts=0;
+  while(charts.length||others.length){
+    if(out.length%pageSize===0)pageCharts=0;
+    const chartFirst=charts.length&&(!others.length||time(charts[0])>=time(others[0]));
+    const next=chartFirst&&pageCharts<CHART_STORIES_PER_PAGE||!others.length?charts.shift()!:others.shift()!;
+    if(next.chart)pageCharts++;
+    out.push(next);
+  }
+  return out;
+}
 
 /** Duplicate/unknown inputs never become alternate archive URLs or unbounded offsets. */
 export function newsArchiveQuery(params:NewsArchiveParams={},options:NewsArchiveOptions={}):NewsArchiveQuery{
@@ -74,12 +140,24 @@ function inEdition(story:Story,query:NewsArchiveQuery){
 }
 
 /** Only accepts the already-public feed; never changes editorial eligibility. */
-export function newsArchive<T extends Story>(posts:readonly T[],query:NewsArchiveQuery,options:NewsArchiveOptions={}){
+const publishedCache=new WeakMap<readonly object[],{length:number;result:object[]}>();
+/** Newest first, one per id, one per event (collapseSameEvents). Memoised on the input array. */
+export function publishedNews<T extends Story>(posts:readonly T[]):T[]{
+ const hit=publishedCache.get(posts);
+ if(hit&&hit.length===posts.length)return hit.result as T[];
  const seen=new Set<string>();
- const published=newestPublishedFirst(posts).filter(story=>{const id=story.slug??story.id;if(!id||seen.has(id))return false;seen.add(id);return true;});
+ const result=collapseSameEvents(newestPublishedFirst(posts).filter(story=>{const id=story.slug??story.id;if(!id||seen.has(id))return false;seen.add(id);return true;}));
+ publishedCache.set(posts,{length:posts.length,result});
+ return result;
+}
+
+export function newsArchive<T extends Story>(posts:readonly T[],query:NewsArchiveQuery,options:NewsArchiveOptions={}){
+ const published=publishedNews(posts);
  const search=query.q.toLowerCase();
- const matches=published.filter(story=>(query.category==='all'||newsStoryCategory(story,options)?.id===query.category||story.categories?.includes(query.category))&&(!options.newsMode||inEdition(story,query))&&`${story.headline} ${story.dek??story.description??''} ${story.section||''} ${(story.slug??story.id??'').replaceAll('-',' ')}`.toLowerCase().includes(search));
+ const found=published.filter(story=>(query.category==='all'||newsStoryCategory(story,options)?.id===query.category||story.categories?.includes(query.category))&&(!options.newsMode||inEdition(story,query))&&`${story.headline} ${story.dek??story.description??''} ${story.section||''} ${(story.slug??story.id??'').replaceAll('-',' ')}`.toLowerCase().includes(search));
  const pageSize=options.newsMode&&query.category!=='all'&&!query.q?10:NEWS_PAGE_SIZE;
+ // Search shows every match; browsing applies the chart guard.
+ const matches=options.newsMode&&!query.q?guardChartStories(found,pageSize):found;
  const pageCount=Math.max(1,Math.ceil(matches.length/pageSize));
  return {published,matches,pageCount,visible:matches.slice((query.page-1)*pageSize,query.page*pageSize)};
 }

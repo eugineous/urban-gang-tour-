@@ -1,11 +1,12 @@
-import {beforeEach,describe,expect,it,vi} from 'vitest';
+import {beforeAll,beforeEach,describe,expect,it,vi} from 'vitest';
 import type {NewsConfigState,UrbanNewsDraft,UrbanNewsItem} from '@/lib/shared/urban-news';
 import type {EngineHeadline} from '@/lib/server/urban-news-market-sources';
 
 const s=vi.hoisted(()=>({headlines:vi.fn(),create:vi.fn(),get:vi.fn(),save:vi.fn(),settings:vi.fn(),allowance:vi.fn(),claimed:vi.fn(),claim:vi.fn(),publish:vi.fn(),flag:vi.fn(),recent:vi.fn()}));
 vi.mock('@/lib/server/urban-news-market-sources',async original=>({...await original<typeof import('@/lib/server/urban-news-market-sources')>(),readEngineHeadlines:s.headlines}));
+vi.mock('@/lib/server/news-events',()=>({findEvent:async()=>null,claimEvent:async()=>({claimed:true,keys:1}),touchEvent:async()=>true,postRef:(slug:string)=>'/news/'+slug,candidateRef:(id:string)=>'candidate:'+id,slugFromRef:()=>null}));
 vi.mock('@/lib/server/urban-news-store',()=>({createUrbanNewsCandidate:s.create,getUrbanNewsItem:s.get,saveUrbanNewsDraft:s.save}));
-vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.settings,remainingEngineAllowance:s.allowance,claimedSourceUrls:s.claimed,claimClusterSources:s.claim,publishEngineStory:s.publish,raiseEngineBreakingFlag:s.flag,recentEngineSubjects:s.recent,BREAKING_SETTING_KEY:'urban-news:breaking',ensureEngineSchema:async()=>{}}));
+vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.settings,remainingEngineAllowance:s.allowance,claimedSourceUrls:s.claimed,claimClusterSources:s.claim,publishEngineStory:s.publish,raiseEngineBreakingFlag:s.flag,recentEngineSubjects:s.recent,engineStoryBySlug:async()=>null,updateEngineStory:async()=>null,relatedEngineSlugs:async()=>[],BREAKING_SETTING_KEY:'urban-news:breaking',ensureEngineSchema:async()=>{}}));
 
 const now=Math.floor(Date.now()/60_000)*60_000;
 const row=(title:string,url:string,owner:string,minutesAgo:number,country='KE'):EngineHeadline=>{const at=new Date(now-minutesAgo*60_000).toISOString();return {title,url,owner,publisher:owner,feedId:owner,country,language:'English',observedAt:at,publishedAt:at,provider:'publisher_feed'}};
@@ -22,6 +23,8 @@ function candidate(revision:number,draft:Partial<UrbanNewsDraft>={},stage:UrbanN
 }
 const deps=(over:Partial<import('@/lib/server/news-engine/run').EngineDependencies>={})=>({generateDraft:vi.fn(async()=>({ok:false,state:'blocked' as const,code:'news_key_unavailable'})),hasProviderKey:vi.fn(async()=>false),heartbeat:vi.fn(async()=>true),proposeBreaking:vi.fn(async()=>'d4444444-4444-4444-8444-444444444444'),...over});
 
+// Load the engine module graph once, outside the per-test timeout (it is large).
+beforeAll(async()=>{await import('@/lib/server/news-engine/run')},60_000);
 beforeEach(()=>{
  for(const fn of Object.values(s))fn.mockReset();
  s.headlines.mockResolvedValue(burst('Khaligraph Jones'));
@@ -68,7 +71,7 @@ describe('news engine breaking proposals (Release 5)',()=>{
   await runNewsEngine(config,'lease-1',100,deps({classifyBreaking:unused}));
   expect(unused).not.toHaveBeenCalled();
  });
- it('turns a breaking story the engine may not publish (a death) into a private priority draft for the hosts',async()=>{
+ it('publishes a death three independent outlets confirm and files the breaking proposal for the autopilot (autonomous newsroom, 3 Dec 2026)',async()=>{
   const {runNewsEngine}=await import('@/lib/server/news-engine/run');
   s.headlines.mockResolvedValue([
    row('Khaligraph Jones dies aged 40, family confirms','https://www.tuko.co.ke/d1','tuko',18),
@@ -76,10 +79,10 @@ describe('news engine breaking proposals (Release 5)',()=>{
    row('Khaligraph Jones dead at 40 after short illness','https://www.ghafla.co.ke/d3','ghafla',4),
   ]);
   const d=deps();
-  expect(await runNewsEngine(config,'lease-1',100,d)).toMatchObject({published:0,review:1,breaking:1,proposals:1});
-  expect(s.publish).not.toHaveBeenCalled();
+  expect(await runNewsEngine(config,'lease-1',100,d)).toMatchObject({published:1,review:0,breaking:1,proposals:1});
+  expect(s.publish).toHaveBeenCalledTimes(1);
+  // The engine itself never raises the banner; the autopilot does, within its caps.
   expect(s.flag).not.toHaveBeenCalled();
-  expect(s.claim).toHaveBeenCalledWith(expect.any(String),expect.any(Array),ID,'review');
   // The proposal headline is our own fact-brief wording, never a publisher's headline.
   const proposal=(d.proposeBreaking.mock.calls[0] as unknown as [{headline:string}])[0];
   expect(proposal.headline).toMatch(/^Khaligraph Jones/);

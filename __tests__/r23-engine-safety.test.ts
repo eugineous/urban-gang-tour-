@@ -39,9 +39,13 @@ describe('death claims',()=>{
   expect(subjectDies('"Big Kev dies" post goes viral','Big Kev')).toBe(false);
   expect(subjectDies('Ugandan singer Jose Chameleone dies at 47','Jose Chameleone')).toBe(true);
  });
- it('sends even a three-outlet death to a host instead of publishing it',()=>{
+ it('publishes a death only when three independent outlets confirm it for a public figure (autonomous newsroom, 3 Dec 2026)',()=>{
   const cluster=clusterHeadlines([row('Ugandan singer Jose Chameleone dies at 47','bigeye',60,'UG'),row('Jose Chameleone dies after short illness','softpower',40,'UG'),row('Tributes as Jose Chameleone dies','nilepost',20,'UG')])[0];
-  expect(autoPublishDecision(cluster,buildFactBrief(cluster)!.draft)).toEqual({publish:false,reason:'death_needs_review'});
+  const draft=buildFactBrief(cluster)!.draft;
+  expect(autoPublishDecision(cluster,draft)).toEqual({publish:true});
+  expect(autoPublishDecision(cluster,{...draft,subjectKind:'organization'})).toEqual({publish:false,reason:'death_needs_public_figure'});
+  const two=clusterHeadlines([row('Ugandan singer Jose Chameleone dies at 47','bigeye',60,'UG'),row('Jose Chameleone dies after short illness','softpower',40,'UG')])[0];
+  expect(autoPublishDecision(two,buildFactBrief(two)!.draft)).toEqual({publish:false,reason:'death_needs_three_outlets'});
  });
 });
 

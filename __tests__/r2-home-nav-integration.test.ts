@@ -10,7 +10,7 @@ vi.mock('next/navigation',()=>({usePathname:vi.fn(()=>'/')}));
 import {AppShell} from '@/app/_components/AppShell';
 import {formatMessage} from '@/lib/i18n/messages';
 import {navigationGroupKey,navigationMessageKey,shellMessages} from '@/ui/i18n/catalogues/shell';
-import {FOOTER_NAVIGATION,PRIMARY_NAVIGATION,SITE_MENU_GROUPS,SITE_UTILITY_NAVIGATION} from '@/lib/site-navigation';
+import {FOOTER_NAVIGATION,PRIMARY_NAVIGATION,SITE_MENU_GROUPS,SITE_UTILITY_NAVIGATION,menuGroupsFor} from '@/lib/site-navigation';
 
 const LOCALES=['en','sw','fr','zh-Hans','ru','es'] as const;
 // AppShell translates these through the Urban News discovery catalogue instead.
@@ -25,7 +25,8 @@ describe('Release 2 menus in production news mode',()=>{
       const menuLinks=hrefs(menu);
       expect(menuLinks.length).toBeGreaterThan(0);
       expect(new Set(menuLinks).size).toBe(menuLinks.length);
-      expect(menuLinks).toEqual(SITE_MENU_GROUPS.flatMap(group=>group.items.map(([,href])=>href)));
+      // Newsroom-only shortcuts (editions, Trending) are left out while the newsroom is off.
+      expect(menuLinks).toEqual(menuGroupsFor(newsMode).flatMap(group=>group.items.map(([,href])=>href)));
       expect(menu).not.toMatch(/href="\/(?:for-you|news-preferences|book)"/);
       const desktopStart=html.indexOf('<nav class="desktop-nav"');
       const desktop=html.slice(desktopStart,html.indexOf('</nav>',desktopStart));

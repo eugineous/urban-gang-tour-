@@ -2,6 +2,8 @@ import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 const state=vi.hoisted(()=>({rows:vi.fn(),q:vi.fn()}));
 vi.mock('@/lib/server/db',()=>({q:state.q,qSchema:vi.fn(async()=>{}),hasDb:()=>true}));
 vi.mock('@/lib/server/editorial-schema',()=>({ensureEditorialSchema:async()=>{}}));
+vi.mock('@/lib/server/urban-news-briefs',()=>({getBriefEventKeys:async()=>new Map()}));
+vi.mock('@/lib/server/news-events',()=>({findEvent:async()=>null,claimEvent:async()=>({claimed:true,keys:1}),touchEvent:async()=>true}));
 vi.mock('@/lib/server/urban-news-market-sources',()=>({marketChartUrl:(country:string)=>'https://rss.marketingtools.apple.com/api/v2/'+country.toLowerCase()+'/music/most-played/10/songs.json',fetchAutomaticChartRows:state.rows}));
 import {AUTOMATIC_CHART_MARKETS,chartSlug,chartTrack,discoveryDraft,marketPlace,publishScheduledChartBrief} from '@/lib/server/urban-news-store';
 import {validateUrbanNewsDraft} from '@/lib/server/urban-news-policy';
@@ -35,24 +37,31 @@ describe('#13/#27 chart brief copy',()=>{
 });
 
 describe('automatic chart publishing scope',()=>{
- it('rotates only through markets with an Urban News edition',async()=>{
-  state.q.mockResolvedValue([{day:'2026-12-01'}]);state.rows.mockResolvedValue([]);
-  for(let tick=0;tick<20;tick++)await publishScheduledChartBrief(1,'lease',tick);
-  const countries=new Set(state.rows.mock.calls.map(([country])=>country));
+ it('fetches only markets with an Urban News edition, once each per pass',async()=>{
+  state.q.mockImplementation(async(sql:string)=>sql.includes('FOR SHARE OF settings,lease')?[{day_text:'2026-12-01',daily_cap:4}]:[]);state.rows.mockResolvedValue([]);
+  await publishScheduledChartBrief(1,'lease',0);
+  const countries=state.rows.mock.calls.map(([country])=>country);
   expect([...countries].sort()).toEqual([...AUTOMATIC_CHART_MARKETS].sort());
-  for(const excluded of ['US','GB','KZ','IN','SE','NL'])expect(countries.has(excluded)).toBe(false);
+  for(const excluded of ['US','GB','KZ','IN','SE','NL'])expect(countries.includes(excluded)).toBe(false);
  });
- it('skips a song already published in another market (same Apple id or same artist and title)',async()=>{
-  const sameId=lead(1,'Justice','Neverender','KE','555'),sameName=lead(2,'Asake','Gratitude','KE','777');
-  state.rows.mockResolvedValue([sameId,sameName]);
+ it('updates, never duplicates, a song already published in another market (same Apple id or same artist and title)',async()=>{
+  const before=[lead(1,'Bien','Kaumbete','KE','111'),lead(2,'Justice','Neverender','KE','555')].map(row=>({...row,observedAt:'2026-12-01T08:00:00.000Z'}));
+  const after=[lead(1,'Justice','Neverender','KE','555'),lead(2,'Bien','Kaumbete','KE','111')];
+  state.rows.mockImplementation(async(country:string)=>country==='KE'?after:[]);
+  const legacy=discoveryDraft(lead(1,'Justice','Neverender','NG','555'));
   state.q.mockImplementation(async(sql:string)=>{
-   if(sql.includes('FROM urban_news_chart_publications p JOIN'))return [{market_track:'NG:555',title:'Justice’s “Neverender” ranks No. 1 on Apple Music’s Nigeria songs chart'},{market_track:'UG:999',title:'Asake’s “Gratitude” ranks No. 3 on Apple Music’s Uganda songs chart'}];
-   if(sql.includes('SELECT canonical_url,'))return [];
+   if(sql.includes('FOR SHARE OF settings,lease')&&sql.trimStart().startsWith('SELECT'))return [{day_text:'2026-12-01',daily_cap:4}];
+   if(sql.includes('FROM urban_news_chart_snapshots WHERE'))return [{market:'KE',observed_at:'2026-12-01T08:00:00.000Z',fetched_at:'2026-12-01T08:00:00.000Z'}];
+   if(sql.includes('FROM urban_news_chart_state WHERE'))return before.map((row,index)=>({market:'KE',track_id:new URL(row.url).searchParams.get('i'),album_id:'1',artist:chartTrack(row.title)!.artist,track:chartTrack(row.title)!.track,url:row.url,position:index+1,previous_position:null,peak:index+1,days_on:1,first_seen:row.observedAt,last_seen:row.observedAt,last_story_at:null,since_seed:true}));
+   if(sql.includes('WITH refs AS'))return [{id:'00000000-0000-4000-8000-000000000555',market:'NG',track_id:'555',day:'2026-11-30',revision:2,slug:'justice-neverender-no-1-ng-apple-music-chart-00000000',draft:legacy,title:lead(1,'Justice','Neverender','NG','555').title,public_view:{sources:[{id:'chart-track'}]},updatable:true}];
    if(sql.includes('INSERT INTO urban_news_candidates'))throw Error('should not create a duplicate song');
-   return [{day:'2026-12-01'}];
+   if(sql.includes("'automatic_chart_update'"))return [{slug:'justice-neverender-no-1-ng-apple-music-chart-00000000'}];
+   return [];
   });
-  expect(await publishScheduledChartBrief(1,'lease',0)).toBe(0);
-  const dedupe=state.q.mock.calls.find(([sql])=>String(sql).includes('FROM urban_news_chart_publications p JOIN'))!;
-  expect(dedupe[1]).toEqual([['KE:555','KE:777'],['555','777'],['justice’s “neverender”','asake’s “gratitude”']]);
+  expect(await publishScheduledChartBrief(1,'lease',0)).toBe(1);
+  const update=state.q.mock.calls.find(([sql])=>String(sql).includes("'automatic_chart_update'"))!;
+  const draft=JSON.parse(String(update[1][5]));
+  expect(draft.body[0]).toMatch(/^Update \d{1,2} [A-Z][a-z]{2}: now No\. 1 in Kenya\.$/);
+  expect(update[1].slice(3,5)).toEqual(['00000000-0000-4000-8000-000000000555',2]);
  });
 });

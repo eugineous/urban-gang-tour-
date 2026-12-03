@@ -1,0 +1,91 @@
+{
+  "about": "C1 event identity. lib/shared/news-event-key.ts is the reference; scripts/news-event-key.py must pass the same cases. Chart and listing pages (chartstats.com, soundcharts.com, kworb.net, rss.marketingtools.apple.com, rss.applemarketingtools.com, Apple Music pages without a song or album id) never produce a url| key and never make two stories the same event.",
+  "normalizeNewsUrl": [
+    {"input": "https://www.bbc.co.uk/news/articles/cm0jx92d07n5o?utm_source=x#top", "expected": "https://bbc.com/news/articles/cm0jx92d07n5o"},
+    {"input": "https://www.bbc.com/news/articles/cm0jx92d07n5o", "expected": "https://bbc.com/news/articles/cm0jx92d07n5o"},
+    {"input": "https://WWW.Tuko.co.ke/a?fbclid=1&p=2", "expected": "https://tuko.co.ke/a?p=2"},
+    {"input": "http://www.standardmedia.co.ke/entertainment/1?z=1&a=2&gclid=9", "expected": "https://standardmedia.co.ke/entertainment/1?a=2&z=1"},
+    {"input": "https://news.bbc.co.uk/sport/1", "expected": "https://news.bbc.com/sport/1"},
+    {"input": "not a url", "expected": ""},
+    {"input": "ftp://example.com/file", "expected": ""}
+  ],
+  "appleIds": [
+    {"input": ["https://music.apple.com/tz/album/usela/6824504050?i=6824504051"], "expected": {"tracks": ["6824504051"], "albums": []}},
+    {"input": ["https://music.apple.com/ke/song/ill-be-okay/6816237760", "https://music.apple.com/us/album/alusa-continua/6822409881"], "expected": {"tracks": ["6816237760"], "albums": ["6822409881"]}},
+    {"input": ["https://soundcharts.com/en/charts/apple-music/kenya", "https://example.com/album/1"], "expected": {"tracks": [], "albums": []}}
+  ],
+  "eventKeys": [
+    {
+      "input": {"headline": "Sabastian Sawe’s sub-two-hour marathon wins World Athletics award", "urls": ["https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year", "https://www.theguardian.com/sport/2026/nov/29/sabastian-sawe?utm_source=x"], "publishedAt": "2026-11-30T09:46:57+03:00", "newsCountry": "KE"},
+      "expected": ["url|https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year", "url|https://theguardian.com/sport/2026/nov/29/sabastian-sawe", "ent|sabastian sawe|win|10393", "ent|sabastian sawe|sport|10393", "ent|athletics|win|10393", "ent|athletics|sport|10393"]
+    },
+    {
+      "input": {"headline": "Ibraah’s “Usela” tops Apple Music’s Tanzania chart", "urls": ["https://music.apple.com/tz/album/usela/6824504050?i=6824504051", "https://rss.marketingtools.apple.com/api/v2/tz/music/most-played/10/songs.json"], "publishedAt": "2026-11-27T17:21:00+03:00", "newsCountry": "TZ"},
+      "expected": ["chart|6824504051", "url|https://music.apple.com/tz/album/usela/6824504050?i=6824504051", "ent|ibraah usela|news|10392", "ent|apple|news|10392"]
+    },
+    {
+      "input": {"headline": "Bien releases new album Alusa Continua", "urls": ["https://music.apple.com/ke/album/alusa-continua/6822409881", "https://www.soundcharts.com/en/charts/apple-music/kenya"], "publishedAt": "2026-12-01T10:00:00Z"},
+      "expected": ["album|6822409881", "url|https://music.apple.com/ke/album/alusa-continua/6822409881", "ent|bien|release|10394", "ent|alusa continua|release|10394"]
+    },
+    {
+      "input": {"headline": "Diamond Platnumz announces East Africa tour", "urls": [], "publishedAt": "2026-12-02T08:00:00Z"},
+      "expected": ["ent|diamond platnumz|announce|10394", "ent|diamond platnumz|live|10394"]
+    }
+  ],
+  "sameNewsEvent": [
+    {
+      "name": "Sawe shortlist and award briefs cite each other's article",
+      "a": {"headline": "Sabastian Sawe’s sub-two-hour marathon wins World Athletics award", "urls": ["https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year", "https://www.theguardian.com/sport/2026/nov/29/sabastian-sawe-london-marathon-josh-kerr-masai-russell-world-athletics-awards", "https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year"], "publishedAt": "2026-11-30T09:46:57+03:00"},
+      "b": {"headline": "The 59-minute second half that put Sabastian Sawe on the awards shortlist", "urls": ["https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year", "https://worldathletics.org/awards/news/focus-on-finalists-men-world-athlete-of-the-year-2026", "https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year"], "publishedAt": "2026-11-29T05:31:03+00:00"},
+      "expected": true
+    },
+    {
+      "name": "Ibraah brief and chart story share the Apple track",
+      "a": {"headline": "Ibraah’s “Usela” tops Apple Music’s Tanzania chart", "urls": ["https://music.apple.com/tz/album/usela/6824504050?i=6824504051", "https://rss.marketingtools.apple.com/api/v2/tz/music/most-played/10/songs.json"], "publishedAt": "2026-11-27T17:21:00+03:00"},
+      "b": {"headline": "Ibraah's Usela ranks No. 1 on Apple Music's Tanzania songs chart", "urls": ["https://music.apple.com/tz/album/usela/6824504050?i=6824504051"], "publishedAt": "2026-12-02T17:00:00+03:00"},
+      "expected": true
+    },
+    {
+      "name": "Bien brief (/song/ URL) and chart story (?i= URL) are the same song",
+      "a": {"headline": "Bien leads Kenya’s Apple Music chart with “I’ll Be Okay”", "urls": ["https://chartstats.com/KE/songs/2026-11-27", "https://music.apple.com/ke/song/ill-be-okay/6816237760"], "publishedAt": "2026-11-27T23:55:52+03:00"},
+      "b": {"headline": "Bien's I'll Be Okay leads Apple Music's Kenya songs chart", "urls": ["https://music.apple.com/ke/album/alusa-continua/6822409881?i=6816237760"], "publishedAt": "2026-11-24T22:00:00+03:00"},
+      "expected": true
+    },
+    {
+      "name": "Two different songs on one chart only share listing pages",
+      "a": {"headline": "Zuchu's new song is No. 4 in Tanzania", "urls": ["https://music.apple.com/tz/album/a/111?i=112", "https://www.soundcharts.com/en/charts/apple-music/tanzania"], "publishedAt": "2026-12-03T07:16:00+03:00"},
+      "b": {"headline": "Jose Chameleone climbs Tanzania's Apple Music chart", "urls": ["https://music.apple.com/tz/album/b/221?i=222", "https://soundcharts.com/en/charts/apple-music/tanzania"], "publishedAt": "2026-12-03T09:46:00+03:00"},
+      "expected": false
+    },
+    {
+      "name": "Templated chart headlines about two different songs are two events",
+      "a": {"headline": "Bien’s “Run Like Water” ranks No. 5 on Apple Music’s Kenya songs chart", "urls": ["https://music.apple.com/ke/album/a/10?i=11"], "publishedAt": "2026-12-03T11:17:57Z"},
+      "b": {"headline": "Bien’s “Finale” ranks No. 6 on Apple Music’s Kenya songs chart", "urls": ["https://music.apple.com/ke/album/b/20?i=21"], "publishedAt": "2026-12-03T02:01:00Z"},
+      "expected": false
+    },
+    {
+      "name": "Same outlet article on bbc.co.uk and bbc.com",
+      "a": {"headline": "Fixture band releases new album One", "urls": ["https://www.bbc.co.uk/news/articles/cfixture1"], "publishedAt": "2026-12-01T10:00:00Z"},
+      "b": {"headline": "A different headline entirely", "urls": ["https://www.bbc.com/news/articles/cfixture1?utm_medium=social"], "publishedAt": "2026-12-09T10:00:00Z"},
+      "expected": true
+    },
+    {
+      "name": "Same subject, different events",
+      "a": {"headline": "Diamond Platnumz wins best male artist award", "urls": ["https://example.com/a"], "publishedAt": "2026-12-02T08:00:00Z"},
+      "b": {"headline": "Diamond Platnumz releases new single with Zuchu", "urls": ["https://example.org/b"], "publishedAt": "2026-12-02T09:00:00Z"},
+      "expected": false
+    },
+    {
+      "name": "Same subject and wording inside one bucket",
+      "a": {"headline": "Sauti Sol announce reunion tour dates for Nairobi", "urls": ["https://example.com/a"], "publishedAt": "2026-12-02T08:00:00Z"},
+      "b": {"headline": "Sauti Sol confirm reunion tour dates", "urls": ["https://example.org/b"], "publishedAt": "2026-12-02T20:00:00Z"},
+      "expected": true
+    },
+    {
+      "name": "Identical headline in different 48-hour buckets is not merged without a shared source",
+      "a": {"headline": "Sauti Sol announce reunion tour dates", "urls": ["https://example.com/a"], "publishedAt": "2026-11-20T08:00:00Z"},
+      "b": {"headline": "Sauti Sol announce reunion tour dates", "urls": ["https://example.org/b"], "publishedAt": "2026-12-02T08:00:00Z"},
+      "expected": false
+    }
+  ]
+}

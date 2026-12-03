@@ -9,9 +9,18 @@ import {hasFormattingResidue} from './text';
 export const BREAKING_TTL_MS=4*3600_000;
 const MINUTE=60_000;
 
+/** Children are never the subject of an automatically published sensitive story. */
+const MINOR=/\b(?:minors?|under-?age\w*|child(?:ren)?|kids?|school\s?(?:girl|boy|child)\w*|pupils?|toddlers?|bab(?:y|ies)|infants?|teen(?:s|age\w*)?|juveniles?|(?:[1-9]|1[0-7])[- ]year[- ]old|sons?|daughters?)\b/i;
+
 export type PublishDecision={publish:true}|{publish:false;reason:string};
 
 /**
+ * Owner decision, 3 December 2026: the newsroom is autonomous. Nothing waits
+ * for a host any more, so the human gate on deaths and sensitive stories is
+ * replaced by stricter automatic checks: three independent newsrooms, a public
+ * figure or organisation as the subject, and no children. A story that fails
+ * them is simply not published.
+ *
  * Automatic publication policy (owner decision, Release 2):
  * corroborated by >= 2 independent newsrooms (3 for deaths), clear of the
  * editorial exclusions, the gambling/adult filter and the sensitive-topic filter,
@@ -25,17 +34,22 @@ export function autoPublishDecision(cluster:NewsCluster,draft:UrbanNewsDraft):Pu
  if(reports.length<2)return {publish:false,reason:'needs_corroboration'};
  if(kind==='loss')return {publish:false,reason:'death_unconfirmed'};
  if(kind==='death'&&reports.length<3)return {publish:false,reason:'death_needs_three_outlets'};
- // A false death notice is the worst error an automated desk can make: deaths always wait for a host.
- if(kind==='death')return {publish:false,reason:'death_needs_review'};
+ // A false death notice is the worst error an automated desk can make: it needs three independent newsrooms (above) and a known public figure.
+ if(kind==='death'&&draft.subjectKind!=='public_figure')return {publish:false,reason:'death_needs_public_figure'};
  const titles=cluster.items.map(item=>item.title);
  const text=[draft.headline,draft.dek,...draft.body];
  if(blockedNewsMaterial(...text,...titles,...draft.evidence.map(item=>item.url)))return {publish:false,reason:'editorial_exclusion'};
  if([...text,...titles].some(value=>ENGINE_BLOCKED.test(value)))return {publish:false,reason:'gambling_or_adult'};
- if([...text,...titles].some(value=>ENGINE_SENSITIVE.test(value)))return {publish:false,reason:'sensitive_topic'};
+ // Allegations, arrests, court cases, health and scandal: three newsrooms, a public subject, never a child.
+ const sensitive=draft.risk==='sensitive'||[...text,...titles].some(value=>ENGINE_SENSITIVE.test(value));
+ if(sensitive){
+  if([...text,...titles].some(value=>MINOR.test(value)))return {publish:false,reason:'minor_protected'};
+  if(reports.length<3)return {publish:false,reason:'sensitive_needs_three_outlets'};
+  if(draft.subjectKind!=='public_figure'&&draft.subjectKind!=='organization')return {publish:false,reason:'private_person_protected'};
+ }
  if(!isHostByline(draft.author))return {publish:false,reason:'byline_required'};
  if(!draft.headline.trim()||!draft.body.length||draft.body.length<3||text.some(value=>hasFormattingResidue(value)))return {publish:false,reason:'incomplete_or_unclean'};
  if(draft.verification==='developing'||draft.subjectKind==='unknown'||draft.risk==='unknown')return {publish:false,reason:'needs_review'};
- if(draft.risk==='sensitive')return {publish:false,reason:'needs_review'};
  if(!draft.claims.length||draft.claims.some(claim=>!claim.evidenceIds.length))return {publish:false,reason:'claims_need_evidence'};
  if(draft.image&&!draft.image.startsWith('/news/photos/')&&!draft.image.startsWith('/media/admin-stories/'))return {publish:false,reason:'image_rights'};
  return {publish:true};

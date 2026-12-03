@@ -19,9 +19,10 @@ describe('new public news journeys',()=>{
   const query=newsArchiveQuery({category:'culture'},options);
   expect(newsArchive([{slug:'eugine-micah-profile',headline:'Fictional culture report',section:'music',datePublished:'2026-11-17'}],query,options).visible).toEqual([]);
  });
- it('puts news and events beside a central home with shop and contact',()=>{
+ it('leads the dock with news, then events, tickets, shop and More',()=>{
   const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/news/fixture',newsMode:true}));
-  expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(m=>m[1])).toEqual(['/news','/events','/','/shop','/apply']);
+  expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(m=>m[1])).toEqual(['/news','/events','/my-tickets','/shop']);
+  expect(html).toContain('aria-controls="site-menu"');
   expect(html).toContain('href="/news" aria-current="page"');
  });
 });

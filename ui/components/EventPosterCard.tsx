@@ -71,15 +71,21 @@ export function EventPosterCard({event, now, availabilityCurrent=true, featured=
   const action=!availabilityCurrent?'card.latest':!/^\/events\//.test(view.href)?view.school?'action.school':'action.ask':view.onlineCheckoutAvailable?'action.tickets':'action.details';
   const label=t(!availabilityCurrent&&view.onlineCheckoutAvailable?'card.check':statusMessage);
   const venue=[text(event.venue),text(event.city)].filter((value,index,values) => !!value && values.indexOf(value)===index).join(', ');
+  // The poster sits whole (contain) in a fixed 4:5 rounded frame over a small
+  // blurred copy of itself, so poster text is never cropped and no card shows
+  // letterbox bars. Copy sits under the frame, never on top of the artwork.
   return <Link href={view.href} className={styles.card} data-featured={featured || undefined} data-has-artwork={hasImage} aria-label={name+' — '+t(action)}>
-    {hasImage && <FallbackImage key={image} className={styles.poster} src={cfImage(image,480)} srcSet={cfSrcSetWidths(image,POSTER_WIDTHS)} sizes={featured?POSTER_SIZES_FEATURED:POSTER_SIZES} original={image} alt={t('card.image',{name})} width={600} height={800} loading={featured?'eager':'lazy'} decoding="async" onFallback={() => setFailedImage(image)}/>}
-    <div className={styles.content}>
-      <div className={styles.top}>
-        {date ? <time className={styles.dateBadge} dateTime={date.dateTime} aria-label={formatCalendarDay(date.dateTime,locale)||undefined}><span>{date.day}</span><strong>{date.month}</strong><small>{date.weekday}</small></time> : <span className={styles.unconfirmedDate}>{t('date.follow')}</span>}
-        <h3 title={name} lang="en-KE">{name}</h3>
-      </div>
+    <div className={styles.frame}>
+      {hasImage && <img className={styles.backdrop} src={cfImage(image,64)} alt="" aria-hidden="true" loading="lazy" decoding="async" onError={event => {event.currentTarget.hidden=true}}/>}
+      {hasImage && <FallbackImage key={image} className={styles.poster} src={cfImage(image,480)} srcSet={cfSrcSetWidths(image,POSTER_WIDTHS)} sizes={featured?POSTER_SIZES_FEATURED:POSTER_SIZES} original={image} alt={t('card.image',{name})} width={600} height={750} loading={featured?'eager':'lazy'} decoding="async" onFallback={() => setFailedImage(image)}/>}
       {!hasImage && <p className={styles.artworkState}>{t(image?'card.artworkUnavailable':'card.artworkFollow')}</p>}
-      <div className={styles.bottom}><p className={styles.venue}>{venue?<span lang="en-KE">{venue}</span>:t('card.venue')}</p><p className={styles.price}>{price}</p>{price!==label && <small className={styles.status}>{label}</small>}</div>
+      {date ? <time className={styles.dateBadge} dateTime={date.dateTime} aria-label={formatCalendarDay(date.dateTime,locale)||undefined}><span>{date.day}</span><strong>{date.month}</strong><small>{date.weekday}</small></time> : <span className={styles.unconfirmedDate}>{t('date.follow')}</span>}
+    </div>
+    <div className={styles.content}>
+      <h3 title={name} lang="en-KE">{name}</h3>
+      <p className={styles.venue}>{venue?<span lang="en-KE" title={venue}>{venue}</span>:t('card.venue')}</p>
+      <p className={styles.price}>{price}</p>
+      {price!==label && <small className={styles.status}>{label}</small>}
     </div>
   </Link>;
 }
