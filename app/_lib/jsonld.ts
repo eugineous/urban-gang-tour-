@@ -289,3 +289,33 @@ export function breadcrumbFor(path: string) {
   }
   return { '@context': 'https://schema.org', '@type': 'BreadcrumbList', itemListElement: items };
 }
+
+/**
+ * Every public event (upcoming, past, school and partner) as an ItemList of
+ * Event entities with their artwork, for the /events page. No offers here:
+ * bookable offers stay on the upcoming-events graph and the event's own page.
+ * Owner request, 3 Dec 2026: the whole events catalogue must be discoverable,
+ * not only upcoming ticketed inventory.
+ */
+export async function eventsCatalogJsonLd(): Promise<unknown | null> {
+  try {
+    const { q, hasDb } = await import('@/lib/server/db');
+    const { PUBLIC_EVENT_STATUSES, isPubliclyVisible } = await import('@/lib/server/event-lifecycle');
+    if (!hasDb()) return null;
+    const rows = await q<{slug:string;kind:string;status:string;name:string;image:string|null;description:string|null;event_date:string|null;event_time:string|null;venue:string|null;city:string|null}>(
+      `SELECT slug,kind,status,name,image,description,event_date::text AS event_date,event_time,venue,city FROM tour_events
+       WHERE kind IN ('ticketed','partner','school','past') AND status=ANY($1) AND slug != '' ORDER BY event_date DESC NULLS LAST,slug ASC LIMIT 200`,
+      [[...PUBLIC_EVENT_STATUSES]]);
+    const items = rows.filter(row => isPubliclyVisible(row.status) && /^[a-z0-9-]{1,80}$/.test(row.slug)).map((row, index) => {
+      const url = `${SITE.domain}/events/${row.slug}`;
+      const startDate = eventDiscoveryDate(row.event_date, row.event_time);
+      const image = discoveryImageUrl(row.image);
+      return {'@type': 'ListItem', position: index + 1, url, item: {'@type': 'Event', '@id': url + '#event', name: row.name, url,
+        ...(startDate ? {startDate} : {}), eventStatus: eventSchemaStatus(String(row.status || 'published')), eventAttendanceMode: 'https://schema.org/OfflineEventAttendanceMode',
+        ...(row.venue ? {location: {'@type': 'Place', name: row.venue, address: {'@type': 'PostalAddress', addressLocality: row.city || undefined, addressCountry: 'KE'}}} : {}),
+        ...(image ? {image: [image]} : {}), ...(row.description ? {description: String(row.description).slice(0, 500)} : {}), organizer: {'@id': `${SITE.domain}/#org`}}};
+    });
+    if (!items.length) return null;
+    return {'@context': 'https://schema.org', '@type': 'ItemList', name: 'Urban Gang Tour events', url: `${SITE.domain}/events`, numberOfItems: items.length, itemListElement: items};
+  } catch { return null; }
+}
