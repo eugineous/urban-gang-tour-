@@ -1,7 +1,7 @@
 /* Eventify mobile composition. Desktop and transaction contracts stay intact. */
 .mobile-search{display:none}
 @media(max-width:767px),(max-device-width:600px) and (pointer:coarse){
- :root{--radius:26px;--mobile-pop:var(--ugt-primary);--mobile-mint:var(--ugt-cyan)}
+ :root{--mobile-pop:var(--ugt-primary);--mobile-mint:var(--ugt-cyan)}
  body{background:var(--paper)}
  body:has([data-mobile-app-navigation]){padding-bottom:110px}
  .desktop-home-hero{display:none!important}

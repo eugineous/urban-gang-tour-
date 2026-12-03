@@ -4,6 +4,7 @@ import {describe, expect, it} from 'vitest';
 import Site from '@/ui/components/Site';
 import {WEBSITE_DEFAULTS} from '@/lib/website-content';
 import {EMPTY_PARTNER} from '@/lib/partner-events';
+import {cfImage,cfSrcSetWidths} from '@/lib/img';
 
 const now = Date.parse('2026-10-22T12:00:00+03:00');
 type Props = ComponentProps<typeof Site>;
@@ -67,7 +68,9 @@ describe('homepage front-door integration', () => {
     for (const event of [owned, ...partners]) {
       expect(events).toContain(`data-home-event="${event.slug}"`);
       expect(events).toContain(`href="/events/${event.slug}"`);
-      expect(events).toContain(`src="${event.image}"`);
+      // Posters load a resized copy; the original is kept only as the one retry.
+      expect(events).toContain(`src="${cfImage(event.image,480)}"`);
+      expect(events).toContain(`srcSet="${cfSrcSetWidths(event.image,[320,480,720])}"`);
       expect(events).toContain(`alt="Event image: ${event.name}"`);
       expect(events).toContain(`dateTime="${event.eventDate}"`);
       expect(events).toContain(event.venue);

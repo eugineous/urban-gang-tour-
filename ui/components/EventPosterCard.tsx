@@ -5,11 +5,20 @@ import {discoveryMessages} from '@/ui/i18n/catalogues/discovery';
 import {useInterfaceLanguage,useMessages} from '@/ui/i18n/LanguageProvider';
 import {formatCalendarDay,formatKes} from '@/lib/i18n/format';
 import type {InterfaceLocale} from '@/lib/i18n/locale';
-import {useState} from 'react';
+import {useState,type CSSProperties,type ReactNode} from 'react';
 import Link from './DocumentLink';
 import {normalizePosterUrl, partnerAdmission, posterUrl, publicPartnerDetails} from '../../lib/partner-events';
 import {ownedEventPresentation, type OwnedEvent} from '../lib/owned-event-presentation';
+import {FallbackImage} from '@/app/_components/FallbackImage';
+import {cfImage,cfSrcSetWidths} from '@/lib/img';
+import {MediaCard} from './MediaCard';
 import styles from './EventPosterCard.module.css';
+
+// Posters are requested resized; a failed resize retries the original once.
+const POSTER_WIDTHS=[320,480,720] as const;
+const POSTER_SIZES='(max-width:639px) 46vw, 280px';
+const POSTER_SIZES_FEATURED='(max-width:639px) 92vw, 420px';
+const BANNER_WIDTHS=[480,720,960,1440] as const;
 
 const text=(value:unknown) => typeof value==='string' ? value.trim() : '';
 
@@ -63,7 +72,7 @@ export function EventPosterCard({event, now, availabilityCurrent=true, featured=
   const label=t(!availabilityCurrent&&view.onlineCheckoutAvailable?'card.check':statusMessage);
   const venue=[text(event.venue),text(event.city)].filter((value,index,values) => !!value && values.indexOf(value)===index).join(', ');
   return <Link href={view.href} className={styles.card} data-featured={featured || undefined} data-has-artwork={hasImage} aria-label={name+' — '+t(action)}>
-    {hasImage && <img className={styles.poster} src={image} alt={t('card.image',{name})} loading={featured?'eager':'lazy'} decoding="async" onError={() => setFailedImage(image)}/>}
+    {hasImage && <FallbackImage key={image} className={styles.poster} src={cfImage(image,480)} srcSet={cfSrcSetWidths(image,POSTER_WIDTHS)} sizes={featured?POSTER_SIZES_FEATURED:POSTER_SIZES} original={image} alt={t('card.image',{name})} width={600} height={800} loading={featured?'eager':'lazy'} decoding="async" onFallback={() => setFailedImage(image)}/>}
     <div className={styles.content}>
       <div className={styles.top}>
         {date ? <time className={styles.dateBadge} dateTime={date.dateTime} aria-label={formatCalendarDay(date.dateTime,locale)||undefined}><span>{date.day}</span><strong>{date.month}</strong><small>{date.weekday}</small></time> : <span className={styles.unconfirmedDate}>{t('date.follow')}</span>}
@@ -90,3 +99,19 @@ export function eventStatusMessage(event:OwnedEvent,now:number):keyof typeof dis
  return keys[status as keyof typeof keys]||'status.update';
 }
 export function EventStatus({event,now}:{event:OwnedEvent;now:number}){return <MessageText catalogue={discoveryMessages} message={eventStatusMessage(event,now)}/>}
+
+/** The artwork the event detail banner may show, or '' for unsafe or missing values. */
+export function eventBannerImage(value:unknown):string {
+ const image=normalizePosterUrl(text(value));
+ return image&&posterUrl(image)?image:'';
+}
+/**
+ * Event detail banner: a 16:9 rounded MediaCard that shows the whole poster
+ * (contain) over a blurred copy, so poster text is never cropped. `fallback`
+ * (the branded placeholder) renders when there is no safe artwork.
+ */
+export function EventBannerImage({name,image,style,fallback=null}:{name:string;image:string;style?:CSSProperties;fallback?:ReactNode}){
+ const t=useMessages(discoveryMessages),src=eventBannerImage(image);
+ if(!src)return <>{fallback}</>;
+ return <MediaCard ratio="16/9" fit="contain" priority src={cfImage(src,960)} srcSet={cfSrcSetWidths(src,BANNER_WIDTHS)||undefined} sizes="(max-width:1000px) 92vw, 600px" original={src} alt={t('card.image',{name})} style={style} fallback={fallback}/>;
+}

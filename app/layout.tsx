@@ -9,6 +9,7 @@ import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
 import {DISPLAY_PREFERENCES_BOOTSTRAP} from '@/lib/client/display-preferences';
 import {PAGE_ENTRY_BOOTSTRAP} from '@/lib/client/page-entry-scroll';
 import type { Metadata, Viewport } from 'next';
+import './tokens.css';
 import './globals.css';
 import './design.css';
 import './modern.css';
@@ -74,7 +75,8 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: '#E6218C',
+  // Single brand primary, same value as --primary in app/tokens.css.
+  themeColor: '#c60073',
   width: 'device-width',
   initialScale: 1,
   viewportFit: 'cover',
@@ -92,6 +94,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {/* Meta app binding — enables FB share insights + Graph API attribution */}
         <meta property="fb:app_id" content="1338478978482580" />
         <link href="/fonts/inter.woff2" rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" />
+        {/* Display face for h1/h2 and the home hero (app/tokens.css). */}
+        <link href="/assets/fonts/display/cabinet-grotesk-500-v1.woff2" rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" />
+        <link href="/assets/fonts/display/cabinet-grotesk-700-v1.woff2" rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" />
         {/* Device id for rate limiting (lib/server/ratelimit.ts).
             Set here in the browser rather than in middleware on purpose: a
             middleware Set-Cookie lands on the page response, and a response

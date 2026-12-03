@@ -31,6 +31,8 @@ export type EventTruth = {
     price: number;
     capacity: number | null;
     remaining: number | null;
+    /** Paid tickets for this tier (holds excluded); null when the tier has no capacity. Feeds EventProgress. */
+    sold: number | null;
     sellable: boolean;
     per_order_min: number;
     per_order_max: number;
@@ -81,13 +83,14 @@ export async function resolveEventTruth(slug: string): Promise<EventTruth | null
     const tierTruth = await Promise.all(
       tiers.map(async (tier, index) => {
         if (tier.capacity === null) {
-          return { ...tier, remaining: null, sellable: false };
+          return { ...tier, remaining: null, sold: null, sellable: false };
         }
         const {sold,reserved} = await ticketCapacity(row.id,index,tier.name);
         const remaining = Math.max(0, tier.capacity - sold - reserved);
         return {
           ...tier,
           remaining,
+          sold: Number.isSafeInteger(sold) && sold >= 0 ? sold : null,
           sellable: sellable && (saleWindowOpen === null || saleWindowOpen) && remaining >= tier.per_order_min,
         };
       })

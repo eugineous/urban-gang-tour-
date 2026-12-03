@@ -12,7 +12,8 @@ vi.mock('@/lib/server/instagram-archive',()=>({readPublicInstagramArchive:vi.fn(
 import * as gallerySlugPage from '@/app/gallery/[slug]/page';
 import HomeHero from '@/app/_components/HomeHero';
 import HomeEventsRail from '@/app/_components/HomeEventsRail';
-import {HOME_PRESENTERS,homeEventRail,homeHeroEvent,homeHeroRecent} from '@/app/_components/HomeFrontData';
+import {HomeUpcoming} from '@/app/_components/HomeFront';
+import {HOME_PRESENTERS,homeEventRail,homeHeroEvent} from '@/app/_components/HomeFrontData';
 import {cfImage} from '@/lib/img';
 
 const now=Date.parse('2026-12-03T12:00:00+03:00');
@@ -36,7 +37,7 @@ describe('gallery collection route',()=>{
 
 describe('home hero images',()=>{
   const featured=homeHeroEvent([...upcoming,...past],now)!;
-  const html=renderToStaticMarkup(createElement(HomeHero,{featured,recent:homeHeroRecent([...upcoming,...past],now,featured.event),now,current:true}));
+  const html=renderToStaticMarkup(createElement(HomeHero,{featured,now,current:true}));
   it('loads a 480px hero poster with a responsive srcset, still eager and high priority',()=>{
     const tag=imgs(html).find(img=>img.includes('Event image: Next Show'))!;
     expect(tag).toContain('src="'+cfImage('/media/admin-events/abc/next.webp',480)+'"');
@@ -45,11 +46,14 @@ describe('home hero images',()=>{
     expect(tag).toContain('loading="eager"');expect(tag).toContain('fetchPriority="high"');
     expect(tag).not.toContain('src="/media/admin-events/abc/next.webp"');
   });
-  it('loads 96px recent-event thumbnails, never the full poster',()=>{
-    expect(html).toContain('data-home-recent-event="old-show"');
-    expect(html).toContain('src="'+cfImage('/media/admin-events/abc/old.jpg',96)+'"');
+  it('loads resized, lazy posters in the Release 3 rail (recent mode), never the full poster',()=>{
+    const rail=renderToStaticMarkup(createElement(HomeUpcoming,{rail:homeEventRail(past,now),now,current:true}));
+    expect(rail).toContain('data-home-rail-event="old-show"');
+    const tag=imgs(rail).find(img=>img.includes('Event image: Old Show'))!;
+    expect(tag).toContain('src="'+cfImage('/media/admin-events/abc/old.jpg',480)+'"');
+    expect(tag).toContain('loading="lazy"');
     // Cross-origin artwork cannot be resized and is left untouched.
-    expect(html).toContain('src="https://example.org/poster.jpg"');
+    expect(rail).toContain('src="https://example.org/poster.jpg"');
   });
   it('loads small host avatars',()=>{
     for(const host of HOME_PRESENTERS){
@@ -62,10 +66,14 @@ describe('home hero images',()=>{
 
 describe('home events rail images',()=>{
   const render=(events:typeof upcoming)=>renderToStaticMarkup(createElement(HomeEventsRail,{rail:homeEventRail(events,now),now,current:true}));
-  it('keeps the original poster, because the card has no retry if the resizer fails',()=>{
+  // Release 3: EventPosterCard now retries the original through FallbackImage,
+  // so the rail requests resized posters with a 320/480/720 srcset.
+  it('requests resized posters with a srcset now that the card retries the original',()=>{
     const html=render(upcoming);
-    expect(html).toContain('src="/media/admin-events/abc/next.webp"');
-    expect(html).not.toContain('/cdn-cgi/image/');
+    const tag=imgs(html).find(img=>img.includes('Event image: Next Show'))!;
+    expect(tag).toContain('src="'+cfImage('/media/admin-events/abc/next.webp',480)+'"');
+    for(const w of [320,480,720])expect(tag).toContain(cfImage('/media/admin-events/abc/next.webp',w)+' '+w+'w');
+    expect(tag).toContain('sizes="(max-width:639px) 46vw, 280px"');
   });
   it('never turns a protocol-relative poster into a same-origin resizer URL',()=>{
     const html=render([{...upcoming[0],image:'//evil.example/a.jpg'}]);

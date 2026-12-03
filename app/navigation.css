@@ -24,10 +24,15 @@ html:has(.site-header [data-breaking-id]){--breaking-h:44px}
 .site-header :is(.cart-link,.tickets-link):hover{background:#f3e1eb}
 .site-header :is(a,button):focus-visible,dialog.menu-panel :is(a,button):focus-visible{outline:3px solid #087b98;outline-offset:3px}
 .header-rolling-label{position:relative;display:block;overflow:hidden;perspective:180px;height:1.4em}
-.header-rolling-label>span{display:block;transform-origin:center;transition:transform .3s ease-in-out,opacity .15s ease-in-out}
-.header-rolling-label>span+span{position:absolute;inset:0;transform:translateY(100%) rotateX(-90deg);opacity:0}
-.start-link:is(:hover,:focus-visible) .header-rolling-label>span:first-child{transform:translateY(-100%) rotateX(90deg);opacity:0}
-.start-link:is(:hover,:focus-visible) .header-rolling-label>span+span{transform:none;opacity:1}
+.header-rolling-label>span{display:block;transform-origin:center;backface-visibility:hidden;transition:transform .3s cubic-bezier(.4,0,.2,1),opacity .3s cubic-bezier(.4,0,.2,1)}
+.header-rolling-label>span+span{position:absolute;inset:0;transform:translateY(52%) rotateX(-90deg);opacity:0}
+/* Nixtio 3D label flip: 150ms in (hover state's timing), 300ms out (base timing).
+   Real hover pointers only, and never under reduced motion or focus view. */
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ html:not([data-focus-view=true]) .start-link:hover .header-rolling-label>span{transition-duration:.15s}
+ html:not([data-focus-view=true]) .start-link:hover .header-rolling-label>span:first-child{transform:translateY(-52%) rotateX(90deg);opacity:0}
+ html:not([data-focus-view=true]) .start-link:hover .header-rolling-label>span+span{transform:none;opacity:1}
+}
 dialog.menu-panel{position:fixed;inset:12px 12px auto auto;width:min(540px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:min(84dvh,calc(100dvh - 24px));margin:0;padding:0 16px 16px;border:1px solid var(--line);border-radius:14px;overflow:auto;overscroll-behavior:contain;background:#fff;color:var(--ink);box-sizing:border-box}
 dialog.menu-panel:not([open]){display:none}
 dialog.menu-panel[open]{animation:menu-arrive .2s ease both}
@@ -174,4 +179,83 @@ html[data-focus-view=true] .site-header .menu-toggle::after{animation:none;opaci
  dialog.menu-panel .menu-groups{gap:16px}
  .site-header :is(a,button):focus-visible,dialog.menu-panel :is(a,button):focus-visible{outline:2px solid var(--ugt-focus-ink);outline-offset:4px}
  dialog.menu-panel[open]{animation:none}
+}
+
+/* Release 3: MOOKH + Nixtio desktop header, always light. Fixed and transparent
+   at the top; once HeaderScroll sets data-elevated (past 8px) it turns
+   white/85 with a 12px blur and a 1px --line border, and its padding eases
+   28px -> 12px over 300ms. Centre pill nav, then cart, My tickets and the
+   magenta Get Tickets pill. Phones, tablets and zoomed phones keep the rules above. */
+@media screen and (min-width:1024px){
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface]{
+  background:transparent;border-block-end:1px solid transparent;
+  transition:background-color .3s cubic-bezier(.4,0,.2,1),border-color .3s cubic-bezier(.4,0,.2,1);
+ }
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface][data-elevated=true]{
+  background:rgba(255,255,255,.85);
+  -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  border-block-end-color:var(--line,rgba(10,10,10,.1));
+ }
+ html:not([data-phone-viewport=wide]) .site-header .header-content{
+  min-height:0;gap:24px;padding:28px 32px;
+  transition:padding .3s cubic-bezier(.4,0,.2,1);
+ }
+ html:not([data-phone-viewport=wide]) .site-header[data-elevated=true] .header-content{padding-block:12px}
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .desktop-nav{
+  flex:0 1 auto;width:auto;max-width:none;height:40px;
+  justify-content:center;gap:40px;padding:0 32px;margin-inline:auto;
+  border:1px solid transparent;border-radius:999px;background:transparent;box-shadow:none;
+  transition:background-color .3s cubic-bezier(.4,0,.2,1),border-color .3s cubic-bezier(.4,0,.2,1);
+ }
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface][data-elevated=true] .desktop-nav{
+  background:var(--surface,#fff);border-color:var(--line,rgba(10,10,10,.1));
+ }
+ /* Links keep a 44px hit area; the 40px pill is the visual track. */
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .desktop-nav a{
+  min-height:44px;padding:0;color:var(--ink,#0a0a0a);
+  font:600 15px/1 var(--font-body,Inter),Inter,Arial,sans-serif;letter-spacing:-.02em;
+ }
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .desktop-nav a[aria-current=page]{color:var(--primary,#c60073)}
+ html:not([data-phone-viewport=wide]) .site-header .desktop-nav a::after{inset:auto 0 10px}
+ html:not([data-phone-viewport=wide]) .site-header .header-actions{gap:8px}
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] :is(.cart-link,.tickets-link){
+  height:44px;border:1px solid var(--line,rgba(10,10,10,.1));border-radius:999px;
+  background:var(--surface,#fff);color:var(--ink,#0a0a0a);
+  font:600 15px/1 var(--font-body,Inter),Inter,Arial,sans-serif;letter-spacing:-.02em;
+ }
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .tickets-link{padding:0 16px}
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] :is(.cart-link,.tickets-link):hover{background:var(--inset,#f4f3f0);border-color:var(--ink-3,rgba(10,10,10,.4))}
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] :is(.cart-link,.tickets-link)[aria-current=page]{border-color:var(--primary,#c60073);color:var(--primary,#c60073)}
+ html:not([data-phone-viewport=wide]) .site-header .cart-count{inset:-4px -4px auto auto;background:var(--primary,#c60073)}
+ html:not([data-phone-viewport=wide]) .site-header .cart-count[data-empty]{display:none}
+ html:not([data-phone-viewport=wide]) .site-header .start-link{
+  height:44px;gap:8px;padding:0 24px;border:1px solid var(--primary,#c60073);border-radius:999px;
+  background:var(--primary,#c60073);color:#fff;
+  font:600 15px/1 var(--font-body,Inter),Inter,Arial,sans-serif;letter-spacing:-.02em;
+  transition:background-color .15s cubic-bezier(.4,0,.2,1);
+ }
+ html:not([data-phone-viewport=wide]) .site-header .start-link:active{transform:scale(.98)}
+}
+@media screen and (min-width:1024px) and (hover:hover){
+ html:not([data-phone-viewport=wide]) .site-header .start-link:hover{background:color-mix(in srgb,var(--primary,#c60073) 88%,#000)}
+}
+/* Laptop widths: tighten the pill so six links, three actions and the logo share one row. */
+@media screen and (min-width:1024px) and (max-width:1279px){
+ html:not([data-phone-viewport=wide]) .site-header .header-content{gap:12px;padding-inline:20px}
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .desktop-nav{gap:20px;padding:0 18px}
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .desktop-nav a{font-size:14px}
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .tickets-link{padding:0 12px}
+ html:not([data-phone-viewport=wide]) .site-header .start-link{padding:0 18px}
+}
+/* Same specificity as the rules above, later in the file, so these win. */
+@media screen and (prefers-reduced-motion:reduce){
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface],
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .header-content,
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .desktop-nav,
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .start-link{transition:none}
+ html:not([data-phone-viewport=wide]) .site-header[data-public-surface] .start-link:active{transform:none}
+}
+@media screen{
+ html[data-focus-view=true]:not([data-phone-viewport=wide]) .site-header[data-public-surface],
+ html[data-focus-view=true]:not([data-phone-viewport=wide]) .site-header[data-public-surface] :is(.header-content,.desktop-nav,.start-link){transition:none}
 }

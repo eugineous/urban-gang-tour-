@@ -1,0 +1,135 @@
+/* UGT design tokens (Release 3). Imported first in app/layout.tsx.
+   This is the ONLY place that defines --paper, --magenta, --radius, --line,
+   --ink and --muted on :root. Other stylesheets read these tokens; they do not
+   redefine them. Legacy names stay as aliases so existing selectors keep
+   working while components move to the new names. */
+
+/* Display face: Cabinet Grotesk (Indian Type Foundry via Fontshare, ITF Free
+   Font License, web embedding allowed). Fontshare ships 500 and 700 only, so a
+   600 request renders the 700 face (no synthetic bold). Self-hosted under
+   /assets/ for the year-long immutable cache in public/_headers. */
+@font-face{font-family:'Cabinet Grotesk';src:url('/assets/fonts/display/cabinet-grotesk-500-v1.woff2') format('woff2');font-weight:500;font-style:normal;font-display:swap}
+@font-face{font-family:'Cabinet Grotesk';src:url('/assets/fonts/display/cabinet-grotesk-700-v1.woff2') format('woff2');font-weight:700;font-style:normal;font-display:swap}
+/* Metric-matched fallbacks so the swap does not shift layout. Values come from
+   the woff2 tables (upm 1000, ascender 870, descender -280, line gap 90) and a
+   letter-frequency weighted advance width against Arial / Arial Bold. */
+@font-face{font-family:'Cabinet Grotesk Fallback';src:local('Arial'),local('ArialMT'),local('Helvetica'),local('Liberation Sans');font-weight:100 599;size-adjust:97.7%;ascent-override:89.05%;descent-override:28.66%;line-gap-override:9.21%}
+@font-face{font-family:'Cabinet Grotesk Fallback';src:local('Arial Bold'),local('Arial-BoldMT'),local('Helvetica Bold'),local('Liberation Sans Bold');font-weight:600 900;size-adjust:91.5%;ascent-override:95.08%;descent-override:30.6%;line-gap-override:9.84%}
+
+/* Inter itself is declared in design.css (/fonts/inter.woff2, preloaded in
+   layout.tsx). This fallback matches its metrics (upm 2048, 1984/-494). */
+@font-face{font-family:'Inter Fallback';src:local('Arial'),local('ArialMT'),local('Helvetica'),local('Liberation Sans');size-adjust:107.3%;ascent-override:90.28%;descent-override:22.48%;line-gap-override:0%}
+
+/* News serif for story H1 / lead headlines only: the Playfair Display variable
+   font the shop already ships (assets/fonts/shop, SIL OFL, weights 400-900). */
+@font-face{font-family:'UGT Serif';src:url('/assets/fonts/shop/playfair-700.woff2') format('woff2');font-weight:400 900;font-style:normal;font-display:swap}
+@font-face{font-family:'UGT Serif Fallback';src:local('Georgia');font-weight:100 599;size-adjust:102.4%;ascent-override:105.7%;descent-override:24.5%;line-gap-override:0%}
+@font-face{font-family:'UGT Serif Fallback';src:local('Georgia Bold'),local('Georgia-Bold');font-weight:600 900;size-adjust:91%;ascent-override:118.9%;descent-override:27.6%;line-gap-override:0%}
+
+:root{
+ color-scheme:light;
+ /* Ink is one rgb triplet so text, secondary text and hairlines flip together. */
+ --ink-rgb:10,10,10;
+ --bg:#f5f5f5;
+ --surface:#fff;
+ --inset:#F4F3F0;
+ --ink:rgb(var(--ink-rgb));
+ --ink-2:rgba(var(--ink-rgb),.6);
+ --ink-3:rgba(var(--ink-rgb),.4);
+ --line:rgba(var(--ink-rgb),.1);
+ --dark:#0a0a0a;
+ --primary:#c60073;
+ --primary-ink:#fff;
+ --accent-violet:#5b21b6;
+ --accent-cyan:#10cddd;
+ --highlight:#ffd23f;
+ --live:#DB0000;
+ --ok:#40a53c;
+
+ /* Pastel highlighter set (hero blobs, tags). Text on them stays --ink. */
+ --hl-yellow:#FAED89;
+ --hl-green:#7BE0A3;
+ --hl-purple:#E8C4FD;
+ --hl-pink:#FFB8DE;
+
+ /* Radii */
+ --radius-card:20px;
+ --radius-bento:25px;
+ --radius-tile:16px;
+ --radius-control:12px;
+ --radius-pill:999px;
+
+ /* Spacing */
+ --space-1:4px;
+ --space-2:8px;
+ --space-3:12px;
+ --space-4:16px;
+ --space-5:24px;
+ --space-6:40px;
+ --space-7:96px;
+
+ /* Motion */
+ --dur-fast:150ms;
+ --dur-base:300ms;
+ --dur-slow:500ms;
+ --ease:cubic-bezier(.4,0,.2,1);
+
+ /* Type */
+ --font-body:Inter,'Inter Fallback',system-ui,-apple-system,'Segoe UI',Arial,sans-serif;
+ --font-display:'Cabinet Grotesk','Cabinet Grotesk Fallback',Inter,Arial,sans-serif;
+ --font-serif:'UGT Serif','UGT Serif Fallback',Georgia,'Times New Roman',serif;
+ --tracking-tight:-.02em;
+ --tracking-display:-.04em;
+ --text-14:14px;--leading-14:20px;
+ --text-16:16px;--leading-16:24px;
+ --text-18:18px;--leading-18:24px;
+ --text-20:20px;--leading-20:24px;
+ --text-24:24px;--leading-24:32px;
+ --text-28:28px;--leading-28:28px;
+ --text-32:32px;--leading-32:32px;
+ --text-36:36px;--leading-36:44px;
+ --text-display:clamp(34px,1.4rem + 7vw,150px);
+
+ /* Legacy aliases: one definition each, all pointing at the tokens above. */
+ --paper:var(--bg);
+ --magenta:var(--primary);
+ --radius:var(--radius-bento);
+ --muted:#625c67;
+}
+
+/* Dark theme. Only an explicit opt-in flips it today: most component CSS still
+   hard-codes light surfaces, so following the OS setting automatically would
+   leave white cards with light text. [data-theme=system] is the switch for
+   "follow the device" once components read --surface/--ink. */
+:root[data-theme=dark]{
+ color-scheme:dark;
+ --ink-rgb:245,245,245;
+ --bg:#0a0a0a;
+ --surface:#161616;
+ --inset:#1f1f1f;
+ --muted:#b5aeb9;
+}
+@media (prefers-color-scheme:dark){
+ :root[data-theme=system]{
+  color-scheme:dark;
+  --ink-rgb:245,245,245;
+  --bg:#0a0a0a;
+  --surface:#161616;
+  --inset:#1f1f1f;
+  --muted:#b5aeb9;
+ }
+}
+@media print{:root{--bg:#fff}}
+
+/* Display headings use Cabinet Grotesk; body copy stays Inter. :where() keeps
+   specificity at zero so any component heading rule still wins. */
+:where(h1,h2){font-family:var(--font-display);letter-spacing:var(--tracking-tight)}
+.display-face{font-family:var(--font-display)}
+.display-hero{font-family:var(--font-display);font-size:var(--text-display);line-height:.93;letter-spacing:var(--tracking-display);font-weight:600}
+@media (min-width:640px){.display-hero{font-weight:500}}
+.section-label{font-family:var(--font-display);font-size:var(--text-20);line-height:var(--leading-20);font-weight:600;letter-spacing:var(--tracking-tight)}
+/* Story H1 and lead headlines only. */
+.serif-headline{font-family:var(--font-serif);font-weight:600;letter-spacing:-.01em}
+
+/* Prices and counters never jitter as digits change. */
+:where(.price,.amount,.counter,.count,.tabular-nums,[data-price],[data-count],[data-counter],time,output,data){font-variant-numeric:tabular-nums}

@@ -106,12 +106,12 @@ describe('home selection rules',()=>{
 });
 
 describe('home sections',()=>{
-  it('renders both hosts, the headline event and recent events in the hero',()=>{
+  it('renders both hosts and the headline event in the hero (Release 3 moves recent events to the rail)',()=>{
     const featured=homeHeroEvent([...upcoming,...past],now);
-    const html=renderToStaticMarkup(createElement(HomeHero,{featured,recent:homeHeroRecent([...upcoming,...past],now,featured?.event),now,current:true}));
+    const html=renderToStaticMarkup(createElement(HomeHero,{featured,now,current:true}));
     for(const host of HOME_PRESENTERS){expect(html).toContain('href="'+host.href+'"');expect(html).toContain(host.name);}
     expect(html).toContain('Next event');expect(html).toContain('data-home-hero-event="next-show"');expect(html).toContain('href="/events/next-show"');
-    expect(html).toContain('data-home-recent-event="old-show"');
+    expect(html).not.toContain('data-home-recent-event');
     expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
     // Small owned headshots, not the full-size library duo photos, and never eager.
     for(const host of HOME_PRESENTERS){
@@ -124,13 +124,13 @@ describe('home sections',()=>{
     for(const href of ['/events','/news','/apply'])expect(html).toContain('href="'+href+'"');
   });
   it('never renders an empty hero, even without any event records',()=>{
-    const html=renderToStaticMarkup(createElement(HomeHero,{featured:null,recent:[],now,current:false}));
+    const html=renderToStaticMarkup(createElement(HomeHero,{featured:null,now,current:false}));
     expect(html).toContain('data-home-hero-archive');expect(html).toContain('href="'+HOME_ARCHIVE_FALLBACK.href+'"');
     expect(html).toContain('src="'+HOME_ARCHIVE_FALLBACK.image+'"');
   });
   it('withholds sales claims when the event read is stale',()=>{
     const featured=homeHeroEvent(upcoming,now);
-    const html=renderToStaticMarkup(createElement(HomeHero,{featured,recent:[],now,current:false}));
+    const html=renderToStaticMarkup(createElement(HomeHero,{featured,now,current:false}));
     expect(html).toContain('Check latest availability');expect(html).not.toContain('Tickets on sale');
   });
   it('shows one large lead story and four more, with the branded tile for missing images',()=>{
@@ -173,13 +173,16 @@ describe('presenter photos',()=>{
 
 describe('home page composition',()=>{
   beforeEach(()=>{vi.mocked(readPublicEvents).mockReset();vi.mocked(readPublicProducts).mockReset();vi.mocked(readNewsDesk).mockReset();});
-  it('server-renders hero, news, events, shop and subscribe in that order',async()=>{
+  it('server-renders hero, upcoming, news, shop and subscribe in that order',async()=>{
     vi.mocked(readPublicEvents).mockResolvedValue([...upcoming,...past] as never);
     vi.mocked(readPublicProducts).mockResolvedValue([{id:'tee',name:'Tour Tee',price:1000,image:'/uploads/tee.webp',category:'T-shirts',stock:null,variants:[],description:'',name_on_back_enabled:false,made_to_order:false}]);
     vi.mocked(readNewsDesk).mockResolvedValue({visible:[story(1),story(2)],current:true} as never);
     const html=await renderAll(await HomeFront({newsMode:true}));
-    expect(html).toContain('data-home-story="/news/story-1"');expect(html).not.toContain('data-home-news-loading');
-    const order=['hero','news','events','shop','subscribe'].map(name=>html.indexOf('data-section="'+name+'"'));
+    // React may outline the resolved news boundary after a large shell (same HTML
+    // response, swapped in by its inline script), so the stories must be present
+    // and the empty state absent; the loading placeholder can appear in the shell.
+    expect(html).toContain('data-home-story="/news/story-1"');expect(html).not.toContain('data-home-news-empty');
+    const order=['hero','upcoming','news','shop','subscribe'].map(name=>html.indexOf('data-section="'+name+'"'));
     expect(order.every(index=>index>=0)).toBe(true);
     expect([...order].sort((a,b)=>a-b)).toEqual(order);
     expect(html).toContain('data-home-product="tee"');
@@ -192,7 +195,7 @@ describe('home page composition',()=>{
     vi.mocked(readNewsDesk).mockRejectedValue(new Error('down'));
     const html=await renderAll(await HomeFront({newsMode:true}));
     expect(html).toContain('data-home-news-empty');
-    for(const name of ['hero','news','events','shop','subscribe'])expect(html).toContain('data-section="'+name+'"');
+    for(const name of ['hero','upcoming','news','shop','subscribe'])expect(html).toContain('data-section="'+name+'"');
     expect(html).toContain('data-home-hero-archive');
   });
   it('does not hold the hero, events or shop for a slow newsroom',async()=>{
@@ -202,7 +205,7 @@ describe('home page composition',()=>{
     const front=await Promise.race([HomeFront({newsMode:true}),new Promise<null>(resolve=>setTimeout(()=>resolve(null),500))]);
     expect(front).not.toBeNull();
     const html=renderToStaticMarkup(front!);
-    for(const name of ['hero','news','events','shop','subscribe'])expect(html).toContain('data-section="'+name+'"');
+    for(const name of ['hero','upcoming','news','shop','subscribe'])expect(html).toContain('data-section="'+name+'"');
     expect(html).toContain('data-home-hero-event="next-show"');expect(html).toContain('data-home-rail-event=');
     expect(html).toContain('data-home-news-loading');expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain('data-home-news-empty');

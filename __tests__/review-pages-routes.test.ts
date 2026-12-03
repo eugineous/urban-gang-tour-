@@ -1,4 +1,4 @@
-import {readFileSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import path from 'node:path';
 import {expect,it,vi} from 'vitest';
 vi.mock('@/lib/server/instagram-archive',()=>({readPublicInstagramArchive:async()=>null}));
@@ -6,9 +6,13 @@ import library from '@/ui/data/media-library.json';
 import {generateMetadata} from '@/app/gallery/[slug]/page';
 import {galleryCollection} from '@/data/gallery-collections';
 
-// The real HTTP 404 for unknown /events/<slug> and /shop/<id> needs AppShell's
-// Suspense boundaries removed too; until then app/loading.tsx stays (it gives
-// the instant loading UI) and only the metadata path is checked here.
+// A real HTTP 404 for unknown /events/<slug> and /news/<slug> needs notFound()
+// to run before anything streams: no Suspense around {children} in AppShell and
+// no root app/loading.tsx boundary (Release 3 removed both).
+it('keeps no root loading boundary that would stream a 200 before notFound()',()=>{
+ expect(existsSync(path.join(process.cwd(),'app','loading.tsx'))).toBe(false);
+});
+
 it('does not let event metadata swallow a missing event with an empty object',()=>{
  expect(readFileSync(path.join(process.cwd(),'app','events','[slug]','page.tsx'),'utf8')).not.toContain('return {};');
 });

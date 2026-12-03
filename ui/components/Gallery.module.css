@@ -36,7 +36,7 @@
 .viewerBar span{margin-right:auto}
 .viewerBar a{color:#fff;text-decoration:underline;text-underline-offset:3px}
 .viewer button{min-height:44px;min-width:44px;padding:10px 14px;border:1px solid #555;border-radius:14px;background:#1d1d1d;color:#fff;font:inherit;cursor:pointer}
-.viewer button:focus-visible,.viewerBar a:focus-visible{outline:3px solid var(--magenta,#e6218c);outline-offset:2px}
+.viewer button:focus-visible,.viewerBar a:focus-visible{outline:3px solid var(--magenta,#c60073);outline-offset:2px}
 .viewerFigure{margin:0;min-height:0;display:grid;grid-template-rows:minmax(0,1fr) auto;gap:10px;place-items:center}
 .viewerFigure img{max-width:100%;max-height:100%;width:auto;height:auto;object-fit:contain;border-radius:12px}
 .viewerFigure figcaption{font-size:15px;line-height:1.5;text-align:center;color:#e8e8e8}

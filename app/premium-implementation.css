@@ -1,16 +1,13 @@
 /* Public presentation only. Screen scoping leaves documents and print untouched.
    Semantic shell hooks keep staff routes out of this visual layer. */
 @media screen {
+  /* --paper, --ink, --muted and --line come from app/tokens.css. */
   [data-public-surface] {
-    --paper: #faf9fb;
-    --ink: #1c1820;
-    --muted: #625c67;
-    --line: #ded9e1;
-    --ugt-border: #ded9e1;
-    --ugt-surface-base: #faf9fb;
-    --ugt-surface-raised: #fff;
+    --ugt-border: var(--line);
+    --ugt-surface-base: var(--bg, #f5f5f5);
+    --ugt-surface-raised: var(--surface, #fff);
     --ugt-surface-stone: #f0edf2;
-    --ugt-surface-ink: #1c1820;
+    --ugt-surface-ink: var(--dark, #0a0a0a);
     --ugt-reading-width: 68ch;
   }
 

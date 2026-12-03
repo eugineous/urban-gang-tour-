@@ -39,3 +39,20 @@ export function cfSrcSet(src: string, quality = 76): string {
   if (!isResizable(src)) return '';
   return IMG_WIDTHS.map((w) => `${cfImage(src, w, quality)} ${w}w`).join(', ');
 }
+
+/**
+ * A srcset for a specific set of card widths (for example 320/480/720 for a
+ * poster card). Bundled /assets/ images only exist at IMG_WIDTHS, so each
+ * request is described by the width that file really has and duplicates are
+ * dropped; a wrong `w` descriptor would make the browser pick too small a file.
+ */
+export function cfSrcSetWidths(src: string, widths: readonly number[], quality = 76): string {
+  if (!isResizable(src)) return '';
+  const seen = new Map<string, number>();
+  for (const w of [...widths].filter((n) => Number.isFinite(n) && n > 0).sort((a, b) => a - b)) {
+    const url = cfImage(src, w, quality);
+    const actual = src.startsWith('/assets/') ? (IMG_WIDTHS.find((n) => n >= w) ?? 1440) : Math.round(w);
+    if (!seen.has(url)) seen.set(url, actual);
+  }
+  return [...seen].map(([url, w]) => `${url} ${w}w`).join(', ');
+}

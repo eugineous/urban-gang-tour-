@@ -22,8 +22,8 @@ it('leads with Home, News and Events before shopping, photos and booking, with G
 it('keeps a compact footer with support and seller entry without deleting canonical routes',()=>{
  expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Explore','Help']);
  const footer=FOOTER_NAVIGATION.flatMap(group=>group.items);
- expect(footer).toHaveLength(13);
- for(const href of ['/events','/shop','/gallery','/watch','/news','/about','/partners','/my-tickets','/apply','/organizer/login','/contact-us','/accessibility','/app'])expect(footer.some(([,target])=>target===href)).toBe(true);
+ expect(footer).toHaveLength(15);
+ for(const href of ['/events','/shop','/gallery','/watch','/news','/about','/partners','/my-tickets','/apply','/organizer/login','/contact-us','/editorial-policy','/corrections','/accessibility','/app'])expect(footer.some(([,target])=>target===href)).toBe(true);
 });
 
 it('routes the cart symbol to the basket and preserves canonical discovery links',()=>{

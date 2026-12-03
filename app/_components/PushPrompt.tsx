@@ -94,26 +94,7 @@ export function PushPrompt() {
       const key = await pushPublicKey();
       if (!key || cancelled || automaticPopupWasShown()) return;
       markAutomaticPopupShown();
-      if (mode === 'install-hint') {
-        notify({id:PUSH_PROMPT_ID, tone:'info', title:IOS_TITLE, body:IOS_BODY, extra:<IosSteps />, action:{label:'Got it', onAction:() => snoozePush()}, onDismiss:() => snoozePush(), duration:null});
-        return;
-      }
-      const edition = pageEditionTopic(path);
-      const choice = topicChoice(edition ? [edition] : []);
-      notify({
-        id:PUSH_PROMPT_ID, tone:'info', title:TITLE, body:BODY, duration:null,
-        extra:<TopicChoices choice={choice} />,
-        action:{label:'Turn on', keepOpen:true, onAction:() => {
-          const topics = choice.require();
-          if (!topics) return;
-          // enablePush asks for permission before its first await: still inside the click.
-          const result = enablePush(key, topics);
-          dismissNotification(PUSH_PROMPT_ID);
-          void result.then(announce);
-        }},
-        secondaryAction:{label:'Not now'},
-        onDismiss:() => snoozePush(),
-      });
+      presentPrompt(mode, key, path);
     };
     if (front) timer = setTimeout(() => void show(false, 0), FRONT_DELAY_MS);
     else {
@@ -144,7 +125,53 @@ export function PushPrompt() {
     }
     return () => {cancelled = true; clearTimeout(timer);};
   }, [path]);
+  // The onboarding's "Turn on alerts" button asks for the prompt explicitly, so
+  // the visit budget, page count and snooze do not apply; browser support does.
+  // Permission is still requested only from the card's own "Turn on" click.
+  useEffect(() => {
+    let live = true;
+    const open = () => {
+      const env = pushEnvironment();
+      if (env.permission === 'denied') {announce('denied'); return;}
+      const mode = inlinePromptMode(env, false);
+      if (mode === 'hidden') {
+        notify({id:'push:result', tone:'info', title:'Alerts aren’t available here', body:env.permission === 'granted' ? 'This browser already allows notifications from Urban News.' : 'This browser can’t receive Breaking News alerts.', duration:9000});
+        return;
+      }
+      void pushPublicKey().then(key => {
+        if (!live) return;
+        if (!key) {notify({id:'push:result', tone:'info', title:'Alerts aren’t available yet', body:'Breaking News alerts are not switched on for Urban News yet. Please check back soon.', duration:9000}); return;}
+        presentPrompt(mode, key, location.pathname);
+      });
+    };
+    addEventListener('ugt:push-prompt', open);
+    return () => {live = false; removeEventListener('ugt:push-prompt', open);};
+  }, []);
   return null;
+}
+
+/** Shows the floating opt-in card (or the iOS install hint). */
+function presentPrompt(mode:'push'|'install-hint', key:string, path:string) {
+  if (mode === 'install-hint') {
+    notify({id:PUSH_PROMPT_ID, tone:'info', title:IOS_TITLE, body:IOS_BODY, extra:<IosSteps />, action:{label:'Got it', onAction:() => snoozePush()}, onDismiss:() => snoozePush(), duration:null});
+    return;
+  }
+  const edition = pageEditionTopic(path);
+  const choice = topicChoice(edition ? [edition] : []);
+  notify({
+    id:PUSH_PROMPT_ID, tone:'info', title:TITLE, body:BODY, duration:null,
+    extra:<TopicChoices choice={choice} />,
+    action:{label:'Turn on', keepOpen:true, onAction:() => {
+      const topics = choice.require();
+      if (!topics) return;
+      // enablePush asks for permission before its first await: still inside the click.
+      const result = enablePush(key, topics);
+      dismissNotification(PUSH_PROMPT_ID);
+      void result.then(announce);
+    }},
+    secondaryAction:{label:'Not now'},
+    onDismiss:() => snoozePush(),
+  });
 }
 
 /**

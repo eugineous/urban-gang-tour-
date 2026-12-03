@@ -52,7 +52,7 @@ it.each(['/','/gallery','/shop'])('renders the same premium public navigation on
   expect(await page.locator('.site-header .tickets-link').innerText()).toBe('My tickets');
   expect(await page.locator('.site-header .cart-link').getAttribute('href')).toBe('/cart');
   expect(await page.locator('.site-header .cart-link').getAttribute('aria-label')).toBe('Cart (0)');
-  expect(await page.locator('.site-header .start-link').getAttribute('href')).toBe('/apply');
+  expect(await page.locator('.site-header .start-link').getAttribute('href')).toBe('/events');
   expect(await page.locator('[aria-controls="site-menu"]').count()).toBe(1);
  }finally{await page.close()}
 });
@@ -66,7 +66,14 @@ it('keeps the desktop header and centered navigation pill light at entry and aft
    for(const elevated of ['false','true']){
     await page.locator('.site-header').evaluate((header,elevated)=>{header.setAttribute('data-elevated',elevated);header.setAttribute('data-dark','true')},elevated);
     await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
-    await expectLight(page,'.site-header');await expectLight(page,'.desktop-nav');
+    // Release 3: transparent over the light page at the top, frosted white/85 once elevated.
+    const surfaces=await page.evaluate(()=>['.site-header','.desktop-nav'].map(selector=>getComputedStyle(document.querySelector(selector)!).backgroundColor.match(/[\d.]+/g)!.map(Number)));
+    for(const channels of surfaces){
+     const alpha=channels[3]??1;
+     if(alpha>0)expect(channels.slice(0,3).every(channel=>channel>=220)).toBe(true);
+     expect(alpha).toBe(elevated==='true'?alpha:0);
+    }
+    if(elevated==='true'){expect(surfaces[0][3]).toBeCloseTo(.85,2);await expectLight(page,'.desktop-nav')}
     const bounds=await page.locator('.site-header').evaluate(header=>{
      const nav=header.querySelector('.desktop-nav')!,actions=header.querySelector('.header-actions')!,brand=header.querySelector('.brand')!;
      const n=nav.getBoundingClientRect(),a=actions.getBoundingClientRect(),b=brand.getBoundingClientRect();
