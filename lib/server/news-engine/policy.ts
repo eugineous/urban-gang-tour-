@@ -31,7 +31,10 @@ export type PublishDecision={publish:true}|{publish:false;reason:string};
  */
 export function autoPublishDecision(cluster:NewsCluster,draft:UrbanNewsDraft):PublishDecision{
  const {kind,reports}=analyseEvent(cluster);
- if(reports.length<2)return {publish:false,reason:'needs_corroboration'};
+ // One named report is enough for a routine story written as attributed reporting (owner decision, 3 Dec 2026);
+ // fact briefs still need two (facts.ts), deaths and sensitive stories three (below).
+ if(reports.length<1)return {publish:false,reason:'needs_corroboration'};
+ if(reports.length<2&&draft.verification!=='attributed')return {publish:false,reason:'needs_corroboration'};
  if(kind==='loss')return {publish:false,reason:'death_unconfirmed'};
  if(kind==='death'&&reports.length<3)return {publish:false,reason:'death_needs_three_outlets'};
  // A false death notice is the worst error an automated desk can make: it needs three independent newsrooms (above) and a known public figure.

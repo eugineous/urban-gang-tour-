@@ -31,3 +31,20 @@ it('accepts only https image and report URLs with a plain credit',()=>{
  expect(validSourceImage({url:'https://a.example/x.jpg',credit:'Outlet',sourceUrl:'https://a.example/s'})).toBe(true);
  for(const bad of [{url:'http://a.example/x.jpg',credit:'Outlet',sourceUrl:'https://a.example/s'},{url:'https://a.example/x.jpg',credit:'<b>x</b>',sourceUrl:'https://a.example/s'},{url:'https://a.example/x.jpg',credit:'',sourceUrl:'https://a.example/s'},{url:'https://a.example/x.jpg',credit:'Outlet',sourceUrl:'javascript:alert(1)'},{url:'https://a.example/x.jpg',credit:'Outlet',sourceUrl:'https://a.example/s',extra:1},null])expect(validSourceImage(bad)).toBe(false);
 });
+
+it('gives the writer the report summary and opening paragraphs as plain text',async()=>{
+ const {articleFactsFromHtml,enrichEvidence}=await import('@/lib/server/news-engine/source-image');
+ const article=`<html><head><meta property="og:description" content="Bien &amp; Alikiba drop a joint single ahead of their Nairobi show."></head><body>
+ <nav><p>Home News Entertainment Sports and more navigation links here</p></nav><script>var x='<p>not this one, it is code inside a script tag</p>';</script>
+ <p>Read also: some other story that the page links to from the middle</p>
+ <p>The two artists announced the song on Wednesday, saying it was recorded in Dar es Salaam over three days in November.</p>
+ <p>Short.</p><p>Tickets for the 20 December concert at the KICC grounds go on sale on Friday, the organisers said in a statement.</p></body></html>`;
+ const facts=articleFactsFromHtml(article);
+ expect(facts).toBe('Bien & Alikiba drop a joint single ahead of their Nairobi show. The two artists announced the song on Wednesday, saying it was recorded in Dar es Salaam over three days in November. Tickets for the 20 December concert at the KICC grounds go on sale on Friday, the organisers said in a statement.');
+ const fetcher=vi.fn(async()=>html(article));
+ const [first,second]=await enrichEvidence([evidence(1),{...evidence(2),url:'http://insecure.example/x'}],fetcher as never);
+ expect(first.excerpt).toContain('What the report says: Bien & Alikiba drop a joint single');
+ expect(second).toEqual({...evidence(2),url:'http://insecure.example/x'});
+ expect(fetcher).toHaveBeenCalledTimes(1);
+ expect(await enrichEvidence([evidence(3)],(async()=>{throw Error('down')}) as never)).toEqual([evidence(3)]);
+});
