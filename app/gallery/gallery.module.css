@@ -1,0 +1,70 @@
+/* /gallery: phone-first media hub. Cocoon cards = rounded frames with a fixed
+   aspect ratio (16:9 films, 9:16 reels) and object-fit:cover posters, so
+   nothing shifts while images stream in. Tokens come from app/tokens.css. */
+.page{padding-bottom:var(--space-7,96px);color:var(--ink,#0a0a0a);overflow-x:clip}
+.crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:var(--text-14,14px);color:var(--muted,#625c67)}
+.crumbs a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline;text-underline-offset:3px}
+.intro{padding-block:var(--space-4,16px) var(--space-2,8px);max-width:980px}
+.intro h1{font-family:var(--font-display);font-weight:700;font-size:clamp(40px,1.6rem + 6vw,88px);line-height:.98;letter-spacing:var(--tracking-display,-.04em);margin:8px 0 12px}
+.intro p{font-size:var(--text-16,16px);line-height:var(--leading-16,24px);max-width:62ch;margin:0;color:var(--ink-2,rgba(10,10,10,.6))}
+
+/* Chips: real links, one per view. Wraps on phones instead of scrolling the page. */
+.chips{display:flex;flex-wrap:wrap;gap:var(--space-2,8px);margin:var(--space-5,24px) 0 0;padding:0;list-style:none}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--line,rgba(10,10,10,.1));border-radius:var(--radius-pill,999px);background:var(--surface,#fff);color:var(--ink,#0a0a0a);font-size:15px;font-weight:600;text-decoration:none}
+.chip small{font-size:12px;font-weight:600;color:var(--muted,#625c67);font-variant-numeric:tabular-nums}
+.chip[aria-current=page]{background:var(--ink,#0a0a0a);border-color:var(--ink,#0a0a0a);color:var(--surface,#fff)}
+.chip[aria-current=page] small{color:inherit;opacity:.75}
+.chip:hover{border-color:var(--primary,#c60073)}
+.chip:focus-visible,.frameLink:focus-visible,.more:focus-visible,.external:focus-visible{outline:3px solid var(--primary,#c60073);outline-offset:3px}
+
+.section{margin-top:var(--space-6,40px);scroll-margin-top:96px}
+.sectionHead{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 16px;margin:0 0 var(--space-4,16px)}
+.sectionHead h2{font-family:var(--font-display);font-weight:700;font-size:clamp(24px,1rem + 2vw,34px);letter-spacing:var(--tracking-tight,-.02em);line-height:1.15;margin:0}
+.sectionHead p{margin:0;font-size:var(--text-14,14px);color:var(--muted,#625c67)}
+.more{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--primary,#c60073);text-underline-offset:4px}
+
+/* Featured film: full-width cocoon with the text beside it on wide screens. */
+.featured{display:grid;gap:var(--space-4,16px);margin-top:var(--space-5,24px);padding:var(--space-3,12px);border-radius:var(--radius-bento,25px);background:var(--dark,#0a0a0a);color:#fff}
+.featured .meta{color:rgba(255,255,255,.72)}
+.featured .title{font-size:clamp(20px,1rem + 1.6vw,30px);-webkit-line-clamp:3;line-clamp:3}
+.featuredText{display:grid;align-content:center;gap:8px;padding:0 var(--space-2,8px) var(--space-2,8px)}
+.featuredText .eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--hl-pink,#ffb8de)}
+.featuredText p{margin:0;font-size:15px;line-height:1.55;color:rgba(255,255,255,.8)}
+.external{display:inline-flex;align-items:center;min-height:44px;width:fit-content;color:#fff;font-weight:600;text-underline-offset:4px}
+@media (min-width:900px){
+ .featured{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);padding:var(--space-4,16px)}
+}
+
+/* Grids. Two reel columns fit a 320px phone (2 x 136px + gap). */
+.grid{list-style:none;margin:0;padding:0;display:grid;gap:var(--space-5,24px) var(--space-4,16px);grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr))}
+.reels{grid-template-columns:repeat(auto-fill,minmax(min(calc(50% - 8px),180px),1fr));gap:var(--space-4,16px) var(--space-3,12px)}
+.grid>li{min-width:0}
+
+.card{margin:0;display:grid;gap:10px;min-width:0}
+.frame{position:relative;display:block;width:100%;aspect-ratio:16/9;border-radius:var(--radius-card,20px);overflow:hidden;background:#1b181c;isolation:isolate}
+.reel{aspect-ratio:9/16}
+.frameLink{position:absolute;inset:0;display:block;color:#fff;border-radius:inherit}
+.frame img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.frame iframe,.frame video{position:absolute;inset:0;width:100%;height:100%;border:0;background:#000;object-fit:contain}
+.frameLink::after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,rgba(0,0,0,0) 55%,rgba(0,0,0,.45));pointer-events:none}
+.play{position:absolute;left:50%;top:50%;z-index:1;display:grid;place-items:center;width:56px;height:56px;margin:-28px 0 0 -28px;border-radius:50%;background:rgba(255,255,255,.94);color:var(--primary,#c60073);box-shadow:0 6px 24px rgba(0,0,0,.28)}
+.play svg{width:22px;height:22px;margin-left:3px}
+.badge{position:absolute;z-index:1;right:10px;bottom:10px;padding:3px 8px;border-radius:var(--radius-pill,999px);background:rgba(10,10,10,.78);color:#fff;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.source{position:absolute;z-index:1;left:10px;top:10px;padding:3px 8px;border-radius:var(--radius-pill,999px);background:rgba(255,255,255,.92);color:var(--ink,#0a0a0a);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
+.title{margin:0;font-size:16px;line-height:1.35;font-weight:650;letter-spacing:-.01em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.meta{margin:0;font-size:13px;line-height:1.4;color:var(--muted,#625c67)}
+.reels .title{font-size:14px}
+
+@media (prefers-reduced-motion:no-preference){
+ .frame img{transition:transform var(--dur-slow,500ms) cubic-bezier(.22,1,.36,1)}
+ .frameLink:hover img,.frameLink:focus-visible img{transform:scale(1.04)}
+ .play{transition:transform var(--dur-fast,150ms) var(--ease)}
+ .frameLink:hover .play{transform:scale(1.06)}
+ .frameLink:active .play{transform:scale(.96)}
+}
+
+.empty{padding:var(--space-5,24px);border:1px dashed var(--line,rgba(10,10,10,.1));border-radius:var(--radius-card,20px);color:var(--muted,#625c67)}
+@media (max-width:640px){
+ .section{margin-top:var(--space-6,40px)}
+ .play{width:48px;height:48px;margin:-24px 0 0 -24px}
+}

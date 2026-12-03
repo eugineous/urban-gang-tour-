@@ -27,6 +27,7 @@ const opsLoading = () => (
 const Campaigns = dynamic(() => import('./Campaigns'), { ssr: false, loading: opsLoading });
 const WebsiteStudio=dynamic(()=>import('./WebsiteStudio'),{ssr:false,loading:opsLoading});
 const UrbanNewsDesk=dynamic(()=>import('./UrbanNewsDesk'),{ssr:false,loading:opsLoading});
+const MagazineDesk=dynamic(()=>import('./MagazineDesk'),{ssr:false,loading:opsLoading});
 const PerformancePanel=dynamic(()=>import("./PerformancePanel"),{ssr:false,loading:opsLoading});
 const Budgeter = dynamic(() => import("./ops/Budgeter"), {
   ssr: false,
@@ -188,6 +189,7 @@ const TABS = [
   "Orders",
   "Content",
   "Urban News",
+  "Magazine",
   "Website",
   "Newsroom",
   "Comms",
@@ -258,6 +260,7 @@ export const NAV_GROUPS: NavGroup[] = [
     ],
     more: [
       { tab: "Content", icon: "✎", label: "Stories" },
+      { tab: "Magazine", icon: "▥", label: "Magazine" },
       { tab: "Newsroom", icon: "✉", label: "Story pitches" },
       { tab: "Comms", icon: "◒", label: "Comms" },
       { tab: "Site & SEO", icon: "⌕", label: "Site & SEO" },
@@ -330,6 +333,7 @@ const TAB_PERM: Partial<Record<Tab, string | string[]>> = {
   Orders: "orders",
   Content: "content",
   "Urban News": "content",
+  Magazine: "content",
   Website: "site_seo",
   Newsroom: "newsroom",
   Comms: "comms",
@@ -793,6 +797,7 @@ export default function AdminApp({
 
       {tab === "Connected Tools" && canSee("Connected Tools") && <ConnectedTools />}
       {canSee('Urban News')&&(tab==='Urban News'||openedTools.includes('Urban News'))&&<div hidden={tab!=='Urban News'}><UrbanNewsDesk/></div>}
+      {tab==='Magazine'&&canSee('Magazine')&&<MagazineDesk/>}
       {tab === "Dashboard" && (
         <ControlRoomHome stats={stats} scope={session?.scope} perms={session?.perms || []} onOpen={(next) => setTab(next as Tab)} />
       )}
@@ -1042,6 +1047,7 @@ export const PAGE_LABELS: Partial<Record<Tab, [string, string]>> = {
   Events: ["Events", "Create, publish and run your events."],
   Content: ["Stories", "Write, add photos and publish when ready."],
   "Urban News": ["Urban News", "Source, draft and review entertainment reporting."],
+  Magazine: ["Magazine", "The monthly AI-built issue: preview, price, publish and carousel."],
   Gallery: ["Media", "Upload, caption and publish approved photos and video."],
   Website: ["Website", "Draft, preview and publish your page content."],
   Documents: ["Documents", "Invoices, receipts, passes, letters and proposals."],

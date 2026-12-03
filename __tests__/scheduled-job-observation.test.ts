@@ -3,7 +3,7 @@ import {afterEach,expect,it,vi} from 'vitest';
 import {createWorker} from '../worker-runtime.mjs';
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 // The Worker is the only clock: urban-news every tick, the five site jobs every 15-minute slot (scheduler.mjs).
-const names=['urban-news','payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements'];
+const names=['urban-news','payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements','magazine'];
 const quarter={scheduledTime:Date.UTC(2026,11,3,9,15)};
 const worker=createWorker({fetch:async()=>new Response('fixture')});
 const ctx=()=>({waitUntil:vi.fn()});

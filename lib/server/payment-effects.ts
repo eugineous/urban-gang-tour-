@@ -182,6 +182,9 @@ export async function processPaymentEffects(limit = 25, orderId?: string): Promi
         // Promoter reward (Release 4). Idempotent per order; it never fails or
         // delays ticket issue or the receipt that waits on this effect.
         await creditAffiliateReward(order.id).catch(() => { console.error('[payment-effects] promoter_reward_deferred'); return null; });
+        // Digital products (magazine PDF): email the download link. Idempotent per
+        // order, never throws, and the magazine cron retries anything unsent.
+        await import('./magazine/access').then(m => m.deliverDigitalOrder(order)).catch(() => { console.error('[payment-effects] digital_delivery_deferred'); });
       }
       else receiptId = await enqueueReceiptEmail(order.id);
     } catch { failed = true; }

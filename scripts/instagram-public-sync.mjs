@@ -15,6 +15,7 @@ const exec=promisify(execFile),manifestPath=fileURLToPath(new URL('../ui/data/in
 const MAX_FILE=250*1024*1024,MAX_BATCH=1024*1024*1024;
 import {TAG,gh,releaseInfo,archiveIndex,readPublicIndex,reconcileInstagramProjection,publishIndex} from './instagram-github-store.mjs';
 import {knownVisibleInstagramLinks} from './instagram-discovery-counts.mjs';
+import {collectGraphInstagram} from './instagram-graph-media.mjs';
 export async function collectPublicInstagram(profile=INSTAGRAM_PROFILE,{maxScrolls=3,knownCodes=new Set()}={}){
  const normalized=normalizeOwnedInstagramUrl(profile);if(!normalized)throw Error('only_owned_instagram_allowed');
  const proxyUrl=process.env.HTTPS_PROXY||process.env.HTTP_PROXY,u=proxyUrl?new URL(proxyUrl):null;
@@ -96,7 +97,9 @@ export async function runInstagramImport({profile=INSTAGRAM_PROFILE,inspect=fals
  if(scheduled){if(!stored.automation?.enabled)return{mode:'scheduled',state:'not_enabled',imported:0,failed:0};publish=stored.automation.publishGeneral===true;rightsConfirmed=true}
  if(!inspect&&!rightsConfirmed)throw Error('republication_confirmation_required');
  for(const post of main.posts)known.set(post.id,post);
- let discovered;try{discovered=await collectPublicInstagram(profile,{knownCodes:new Set([...known.values()].map(post=>post.code))});if(!discovered.posts.length&&!discovered.knownVisible)throw Error('no_owned_public_media_exposed_no_login_bypass');}catch(error){if(release)await publishIndex({...stored,lastChecked:new Date().toISOString()},dir,{archived:stored.posts.length,failed:1});throw error}
+ let discovered;try{const knownCodes=new Set([...known.values()].map(post=>post.code));
+  // The official API (owner secret INSTAGRAM_ACCESS_TOKEN) replaces the signed-out browser check when present.
+  discovered=process.env.INSTAGRAM_ACCESS_TOKEN?await collectGraphInstagram(process.env.INSTAGRAM_ACCESS_TOKEN,{knownCodes}):await collectPublicInstagram(profile,{knownCodes});if(!discovered.posts.length&&!discovered.knownVisible)throw Error('no_owned_public_media_exposed_no_login_bypass');}catch(error){if(release)await publishIndex({...stored,lastChecked:new Date().toISOString()},dir,{archived:stored.posts.length,failed:1});throw error}
  if(inspect)return{mode:'inspect',discovered:discovered.posts.length,known:discovered.knownVisible,failed:discovered.failures.length,coverage:discovered.coverage};
  const fresh=discovered.posts.filter(post=>!known.has(post.id));
  const budget={bytes:0},failures=[...discovered.failures];let imported=0;

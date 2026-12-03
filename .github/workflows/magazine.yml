@@ -1,0 +1,50 @@
+name: Urban News Magazine render
+# Renders the monthly magazine PDF and Instagram carousel in headless Chromium
+# (a multi-page, image-heavy issue with web fonts exceeds a Worker's CPU budget)
+# and uploads them to the site's private storage through the authenticated
+# /api/internal/cron/magazine/render route. The Worker builds the issue on the
+# 1st (Africa/Nairobi) and dispatches this workflow at once when
+# GH_DISPATCH_TOKEN is set; the schedule below (03:00 UTC = 06:00 Nairobi on
+# the 1st) is the backstop. Safe to re-run: uploads are idempotent per issue
+# revision and the site refuses a stale render (409 issue_changed).
+on:
+  schedule:
+    - cron: '0 3 1 * *'
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: 'Issue month to render (YYYY-MM). Empty = the oldest built issue waiting for a render.'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+concurrency:
+  group: magazine-render
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SITE_URL: ${{ vars.UGT_SITE_URL || 'https://urbangangtour.co.ke' }}
+      UGT_CRON_SECRET: ${{ secrets.UGT_CRON_SECRET }}
+      MAGAZINE_ISSUE: ${{ github.event.inputs.issue }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Install Playwright Chromium only
+        run: |
+          mkdir -p "$RUNNER_TEMP/render" && cd "$RUNNER_TEMP/render"
+          npm init -y >/dev/null
+          PW=$(node -p "require('$GITHUB_WORKSPACE/package.json').devDependencies.playwright.replace(/^[^0-9]*/,'')")
+          npm install --no-audit --no-fund "playwright@$PW"
+          npx playwright install --with-deps chromium
+      - name: Render and upload
+        run: |
+          if [ -z "$UGT_CRON_SECRET" ]; then echo "::error::UGT_CRON_SECRET is not set for this repository"; exit 1; fi
+          cp scripts/magazine/render.mjs scripts/magazine/render-jpeg.mjs "$RUNNER_TEMP/render/"
+          node "$RUNNER_TEMP/render/render.mjs"
