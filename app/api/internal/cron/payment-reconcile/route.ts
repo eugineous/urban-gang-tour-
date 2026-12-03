@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { timingSafeEqual } from 'node:crypto';
+import { cronSecretMatches } from '@/lib/server/cron-auth';
 import { reconcileStuckOrders } from '@/lib/server/reconcile';
 import { processPaymentEffects } from '@/lib/server/payment-effects';
 
@@ -8,9 +8,7 @@ export const dynamic = 'force-dynamic';
 const headers = { 'Cache-Control': 'private, no-store' };
 
 function sameSecret(given: string, expected: string): boolean {
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return cronSecretMatches(given, expected);
 }
 
 // Internal-only payment reconciliation: recovers orders stuck in

@@ -293,7 +293,7 @@ Page-view counter (path only, no PII, no third-party trackers). 429 (60/min/IP).
 - `GET /api/admin/bookings/reply?id=B-...` → booking reply trail. `POST`
   `{id,subject,body}` sends from the connected Gmail account, records the
   reply, audit-logs it, and advances a new/review booking to `replied`.
-- `GET /api/admin/data?view=bookings|orders|posts|users|submissions|subscribers|traffic|settings|audit|stats|tickets`
+- `GET /api/admin/data?view=bookings|orders|posts|users|submissions|subscribers|traffic|settings|audit|stats|tickets|today` (see Release 5 for `today`, rate limits and error bodies)
 - `POST /api/tickets/verify` `{code}` — gate check-in (admin session +
   gate_scanner permission + strict Origin; 120/min/signed scanner session,
   4,800/min/network). Actual streamed JSON is limited to 1 KiB/5 seconds
@@ -1413,7 +1413,8 @@ no browser-supplied scheduled mode or custom provider URL is accepted. Qwen uses
 only the fixed Singapore application endpoint and supported `qwen3.8-flash` model.
 See [provider setup](docs/platform-integration-operations.md#qwencloud-provider-setup).
 `POST /api/internal/cron/urban-news` accepts only the existing server scheduler
-credential. Public `/api/site-data/posts`, `/blog`, feeds and sitemaps all share
+credential. Since Release 5 its only scheduler is `.github/workflows/urban-news-publisher.yml`
+(neither `site-cron.yml` nor the Worker `scheduled()` handler calls it); see Release 5 below. Public `/api/site-data/posts`, `/blog`, feeds and sitemaps all share
 the currently selected publication predicate. See [operations](docs/urban-news-operations.md).
 
 `GET /api/site-data/news-preview` is a public, rate-limited read for the news
@@ -1466,10 +1467,10 @@ Roles: public (anon). All three are rate-limited and same-origin, and unknown fi
   - The response includes `check: {provider, valid, modelListed, latencyMs, code?}`. The key is never echoed back.
 - **`key.check`**: returns `{check}`.
 - **`engine.save`**: super_admin only. Body: `{settings:{enabled, factBriefs, aiDrafts, dailyStoryLimit (1-60), perRunLimit (1-4)}, expectedRevision}`.
-- **`GET ?view=engine`**: requires the content permission. Returns the engine settings and the active breaking story.
+- **`GET ?view=engine`**: requires the content permission. Returns the engine settings, the live public banner and the open breaking-proposal count (Release 5 shape below).
 - **`breaking.clear`**: super_admin only (403 otherwise), same origin check and write rate limit as the other actions. Body: `{action:'breaking.clear'}`; any other field returns 400. Sets the `urban-news:breaking` flag to `active:false`, whoever raised it, clears the cached copies and writes an `audit_log` row (`urbanNews.breaking.clear` with the flag's id, url and source). Returns `200 {ok:true, cleared}`, where `cleared` is false when no active flag existed. There is no `breaking.set`.
 
-`POST /api/internal/cron/urban-news` (requires the `x-ugt-cron` secret) now also reports engine counts: published, held and attempted. The engine publishes only stories with at least 2 independent outlets (3 for a death), no gambling or adult material, no sensitive subjects, a host byline, clean text and sourced claims.
+`POST /api/internal/cron/urban-news` (requires the `x-ugt-cron` secret) now also reports engine counts (full Release 5 contract below). The engine publishes on its own only stories with at least 2 independent outlets, no gambling or adult material, no sensitive subjects, a host byline, clean text and sourced claims. Deaths are never published automatically: they always wait for a host (`lib/server/news-engine/policy.ts`).
 
 ## Release 4: ticketing (3 December 2026)
 
@@ -1637,3 +1638,82 @@ Roles: the same as `/codes`. Without `code`, it covers all codes. Any other quer
 - `rewardKes` is 0 once the order is no longer paid, for example after a refund.
 - `format=csv` downloads `ugt-affiliate-sales-<code|all>-<date>.csv`. Cells that start with `=`, `+`, `-` or `@` are prefixed with `'` so spreadsheets do not run them as formulas.
 - Each read writes an `affiliate.sales_view` or `affiliate.sales_export` audit row.
+
+## Release 5: news providers, breaking approval, scheduled publisher and documents (3 December 2026)
+
+Roles below follow the access control matrix in CLAUDE.md. "Content staff"
+means any admin with the `content` module permission (super_admin always has it).
+Every `/api/admin/urban-news` call needs an admin session (401) and the content
+permission (403); writes also need a same-site Origin (403 `bad_origin`) and are
+limited to 30/min per IP; reads to 90/min per IP. Responses are
+`Cache-Control: private, no-store` and never contain a provider key beyond its last 4 characters.
+
+### GET /api/admin/urban-news views
+- **`?view=keys`** (super_admin only, 403 otherwise; no other parameter, 400): `{ok, keys:{<provider>:{configured, keySource:'managed'|'environment'|'none', last4|null}}}` for all 9 providers (gemini, openai, qwen, nvidia, anthropic, deepseek, groq, mistral, openrouter).
+- **`?view=engine`** (content staff): `{ok, engine, engineRevision, breaking, breakingProposals}`.
+  - `breaking` is the live public banner, read from the same stored flag readers see (`publicBreaking(readBreakingSetting())`): `{headline, href, expiresAt}` or `null`. A cleared, expired or inactive flag is `null`.
+  - `breakingProposals` is the number of open proposals (status `proposed`, not expired), or `null` when they cannot be counted.
+- **`?view=breaking`** (content staff): `{ok, banner, proposals, hosts, canClear, you}`.
+  - `banner`: `{live:{id, headline, url, expiresAt}|null, active, source:'engine'|'desk'|null, approvedBy}`.
+  - `proposals`: `[{id, headline, url, live, edition, score, outlets, watchlisted, status, createdAt, expiresAt}]`, or `null` if listing fails. Candidate ids and decision metadata stay server-side.
+  - `hosts`: `[{slug:'eugine-micah', name:'Eugine Micah'}, {slug:'lucy-ogunde', name:'Lucy Ogunde'}]`.
+  - `canClear`: true for super_admin only.
+  - `you`: `{host: <host slug>|null, canDecide}`. `host` is the host this session is linked to on the server (see "Who decides breaking news"); `canDecide` says whether this session may approve or reject.
+- **`?view=provider-attempts[&candidateId=<uuid>][&limit=1..200]`** (super_admin only, 403 otherwise): the provider attempts ledger, newest first: `{ok, attempts:[{id, job:'draft'|'classification', candidateId, provider, model, outcome:'started'|'succeeded'|'failed'|'skipped', code, inputTokens, outputTokens, reservedCents, at}]}`. No key, prompt or output text is stored. An invalid `candidateId`, `limit` or any other parameter returns 400 `invalid_news_request`.
+
+### POST /api/admin/urban-news actions (Release 5)
+- **`key.save`** (super_admin): the response adds `keyHint:{provider, last4}` (last 4 characters only) when a key was saved, plus `check:{provider, valid, modelListed, latencyMs, code?}`.
+- **`budget.save`** (super_admin): `budget` may now include an optional `dailyCaps:{<provider>: 0..1000}` (network attempts per provider per UTC day; 0 stops that provider; a missing provider keeps its default: anthropic 20, openai 20, gemini 30, deepseek 30, qwen 40, nvidia 40, groq 200, mistral 200, openrouter 100). Unknown providers, negative, fractional or larger values return 400. `providers.budget.dailyCaps` is returned in every readiness payload when the owner has set any.
+- **`breaking.approve`** `{id, host?}` and **`breaking.reject`** `{id}`: see below. Any other field returns 400.
+- **`breaking.clear`** (super_admin, unchanged): additionally ends every open engine breaking window (`urban_news_engine_publications.breaking_until`), so no admin view reports a banner that is gone.
+
+### Who decides breaking news (breaking.approve / breaking.reject)
+The engine only proposes. The public banner, and the push alert, need a host's approval here.
+- **Identity:** the session must be an individual Google-signed-in admin. The shared access-code session (actor `admin`), a recovery session, a scheduler or any automated actor gets **403 `breaking_approver_required`**.
+- **Who may decide:** until the owner confirms that newsroom staff may approve, only the **owner (super_admin)** or an admin whose email is linked to a host in the Worker variable **`URBAN_NEWS_HOST_EMAILS`** (`eugine-micah=<email>,lucy-ogunde=<email>`) may approve or reject. Anyone else, crew admins with `content` included, gets **403 `breaking_host_required`**.
+- **The host comes from the session, never the body.** `host` in the body is optional and only a cross-check: naming a different host than the session's returns **403 `breaking_host_mismatch`**; an unknown slug returns 400.
+- **Push:** the public push is sent only when the session is a linked host, in that host's name. Otherwise (for example the owner's own account when it is not linked) the banner is set and `push` is `{sent:false, reason:'not_host'}`.
+- **Stored:** the acting admin's email (`decided_by`) and the linked host slug (`decided_host`, or null) on the proposal, `approvedBy`/`approvedHost` on the banner flag, and `host` in the `urban_news_audit` row. If the flag or audit row cannot be written the whole approval is rolled back (503 `newsroom_unavailable`).
+- **A live owner/desk-set banner is never replaced:** 409 `breaking_banner_in_use`.
+- `breaking.approve` returns `{ok, id, approvedBy, host, banner:{headline, url, expiresAt}, push:{sent, delivered?, complete?, reason?}}`. `complete:false` means more subscribers remain; the scheduled publisher finishes the send. A failed push never undoes the banner.
+- `breaking.reject` returns `{ok, id, rejected:true}`. Nothing public changes.
+- Failures: `proposal_not_found` 404 `breaking_not_found`; 409 `breaking_already_decided`, `breaking_expired`, `breaking_story_not_live`, `breaking_banner_in_use`; 400 `invalid_news_request`.
+
+### POST /api/internal/cron/urban-news (scheduler only)
+- **Roles:** none. Only the `x-ugt-cron` secret (`UGT_CRON_SECRET`), compared in constant time (both sides SHA-256 hashed first); missing or wrong returns 401 `unauthorized`. 12/min per IP. 503 `news_scheduler_not_configured` without the secret.
+- **Scheduler:** `.github/workflows/urban-news-publisher.yml` only (minutes 4, 14, …, 54 plus manual dispatch). The Worker `scheduled()` handler and `site-cron.yml` no longer call it.
+- **Body:** empty, or exactly `{"job":"publisher"}`. Anything else (unknown fields, another job, non-JSON, over 256 bytes) returns 400 `invalid_request`.
+- **200:** the existing run fields (`ok, state, code?, released, automaticPublished, engine:{…}`) plus
+  - `counts:{intake, deduped, corroborated, drafted, readyForReview, published, held, breaking, proposals, failed, released, discovered}` (numbers only), where `breaking` is clusters that scored as breaking and `proposals` new proposals filed for a host;
+  - `pushResume:{stories, delivered, completed}|null`: host-approved breaking pushes the approval request left unfinished, continued from their stored cursor (only sends already started for a proposal a linked host approved in the last 6 hours; never a new push).
+  - `state` may be `needs_human` (every AI provider failed; the story is held for a host) or `blocked` (for example `news_mode_disabled`).
+- **503:** the run failed or its outcome is unknown; the body carries a code only.
+- The route adds no publication path: automatic publication stays exactly `lib/server/news-engine/policy.ts`, and the public banner is only ever raised by a host approval.
+
+### POST /api/internal/cron/editorial (scheduler only)
+- **Roles:** none; `x-ugt-cron` secret only, constant-time (401 otherwise). Every internal cron route (`editorial`, `email-delivery`, `content-announcements`, `payment-reconcile`, `ticket-sweeper`, `urban-news`) now uses the shared hashed comparison in `lib/server/cron-auth.ts`.
+- Each owner-staged step runs on its own. A failing step reports `{staged:true, ok:false, error:'<step>_failed'}` and the response adds `degraded: string[]`; the status stays 200.
+- A heartbeat write failure no longer causes a 503. 503 `editorial_check_failed` only when `releaseDueEditorial` itself fails.
+
+### GET /api/admin/ops/pdf
+- **Roles (unchanged):** 401 without an admin session; `doc` needs `ops_invoices`, `budget` needs `ops_budgeter`, `report` is super_admin only.
+- Unknown query parameters return 400 `unknown_parameter`. Ids must be positive integers (400 `missing_id` / `missing_eventId`). These checks run before any database read.
+- 422 `budget_unreadable`; 500 `{error:'pdf_failed'}` with no internal detail.
+- Headers: `Cache-Control: private, no-store`, `Cloudflare-CDN-Cache-Control: no-store`, `X-Content-Type-Options: nosniff`. PDFs are drawn with jsPDF (Worker-safe); `@react-pdf/renderer` is no longer imported by any route, including `/api/receipts/<id>/pdf` and `/api/tickets/<code>/pdf`.
+- Document Generator preview/generate read their HTML masters through `lib/server/document-templates.ts` (disk under Node, the `ASSETS` binding on the Worker).
+- Document and invoice serial numbers use the Nairobi calendar year.
+
+### GET /api/admin/data
+- **`?view=today`** (the `orders` permission; super_admin always): `{ok, today:{day:'YYYY-MM-DD', paidOrders, revenue, pendingOrders, ticketsIssued|null, complimentaryTickets, partial:false}}` on the Nairobi calendar. Aggregates only: no order rows or contact details. Used by the Control Room home instead of downloading `view=orders` and `view=tickets`.
+- `?view=stats` revenue now counts `paid` and `fulfilled` orders.
+- `?view=orders` no longer returns the raw Paystack payloads (`paystack_ticket`, `paystack_marketplace`).
+- All views are limited to 120/min per IP (429 `too_many_requests`). A database failure returns 500 `{error:'admin_data_unavailable'}`, never the database's error text.
+
+### Control Room (client only, no route change)
+- Sessions is an owner-only tab; System is hidden from crew admins (the server already refused them).
+- The home reads `/api/admin/data?view=stats|worklist|today`, `/api/admin/urban-news?stage=review` and `?view=engine`, and (owner only) `/api/admin/email-delivery`.
+
+### New tables and columns (created on first use)
+- `urban_news_provider_attempts` (provider attempts ledger) and `urban_news_provider_budget.daily_caps`.
+- `urban_news_breaking_proposals`, plus column `decided_host` (added by `ALTER TABLE … ADD COLUMN IF NOT EXISTS`).
+- `urban_news_breaking_checks` (one remembered model opinion per story cluster for an hour, so a held cluster is not re-classified and re-billed every tick).

@@ -7,7 +7,9 @@ import { receiptLines } from './receipt-lines';
 import { ticketsForOrder, type TicketRow } from './tickets';
 import { getMarketplaceEventById } from './marketplace';
 import { renderReceiptPdf, renderTicketPdf } from '@/lib/tickets/pdf';
-import { getLogoDataUri } from '@/lib/ops/pdf';
+// The logo constant directly: '@/lib/ops/pdf' would pull @react-pdf/renderer
+// (runtime WebAssembly, refused by the Worker) into the payment email path.
+import { printLogo } from '@/lib/tickets/brand-logo';
 import {enqueueReceiptEmail,deliverReceiptEmailJob} from './email-outbox';
 
 const BIZ = {
@@ -181,7 +183,7 @@ export async function renderReceiptEmailPayload(order: OrderRow): Promise<string
     // receipt email itself.
     const attachments: { filename: string; content: string }[] = [];
     try {
-      const logo = await getLogoDataUri();
+      const logo = printLogo;
       const receiptBuf = await renderReceiptPdf(
         order,
         logo,

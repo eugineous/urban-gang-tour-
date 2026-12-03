@@ -5,7 +5,6 @@ vi.mock('@/lib/server/catalog',()=>({orderLines:()=>[]}));
 vi.mock('@/lib/server/tickets',()=>({ticketsForOrder:async()=>[]}));
 vi.mock('@/lib/server/marketplace',()=>({getMarketplaceEventById:async()=>null}));
 vi.mock('@/lib/tickets/pdf',()=>({renderReceiptPdf:async()=>Buffer.from('sample-pdf'),renderTicketPdf:async()=>Buffer.from('sample-ticket')}));
-vi.mock('@/lib/ops/pdf',()=>({getLogoDataUri:async()=>null}));
 import {sendReceiptEmail,renderReceiptEmailPayload} from '@/lib/server/receipt-email';
 beforeEach(()=>vi.clearAllMocks());
 afterEach(()=>{vi.unstubAllEnvs();vi.unstubAllGlobals()});

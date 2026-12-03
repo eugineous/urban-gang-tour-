@@ -1,18 +1,43 @@
 'use client';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import UrbanNewsCoverage from './UrbanNewsCoverage';
-import NewsProviderAccess from './NewsProviderAccess';
+import NewsProviderAccess,{type KeyCheck} from './NewsProviderAccess';
+import {KEY_PROVIDERS,KEY_PROVIDER_NAMES,type KeyProvider} from '@/lib/shared/news-provider-key';
 import ImageUploadField from './ImageUploadField';
 import NewsMarketPreview from './NewsMarketPreview';
 import UrbanNewsCommunityReplies from './UrbanNewsCommunityReplies';
 import {NEWS_CATEGORIES,NEWS_DRAFT_MODELS,type NewsProvider,type UrbanNewsItem,type UrbanNewsDraft,type UrbanNewsConfig,type NewsProviderReadiness,type NewsEvidence} from '@/lib/shared/urban-news';
 import styles from './UrbanNewsDesk.module.css';
 
-type ResponseData={limited?:boolean;added?:number;duplicates?:number;access?:'public_catalogue'|'private_catalogue'|'authenticated_public_catalogue';ok?:boolean;error?:string;code?:string;state?:string;item?:UrbanNewsItem;items?:UrbanNewsItem[];nextCursor?:string|null;counts?:Record<string,number>;config?:UrbanNewsConfig;configRevision?:number;providers?:NewsProviderReadiness;canPublish?:boolean;enabled?:boolean};
+type ResponseData={limited?:boolean;added?:number;duplicates?:number;access?:'public_catalogue'|'private_catalogue'|'authenticated_public_catalogue';ok?:boolean;error?:string;code?:string;state?:string;item?:UrbanNewsItem;items?:UrbanNewsItem[];nextCursor?:string|null;counts?:Record<string,number>;config?:UrbanNewsConfig;configRevision?:number;providers?:NewsProviderReadiness;canPublish?:boolean;enabled?:boolean;check?:KeyCheck;keyHint?:{provider:KeyProvider;last4:string};engine?:EngineSettings;engineRevision?:number;banner?:BannerState;proposals?:BreakingProposal[]|null;canClear?:boolean;hosts?:{slug:string;name:string}[];you?:{host:string|null;canDecide:boolean};cleared?:boolean;approvedBy?:string;push?:{sent:boolean;reason?:string;delivered?:number;complete?:boolean}|null;rejected?:boolean};
+type EngineSettings={enabled:boolean;factBriefs:boolean;aiDrafts:boolean;dailyStoryLimit:number;perRunLimit:number};
+type BannerState={live:{id:string;headline:string;url:string;expiresAt:string}|null;active:boolean;source:'engine'|'desk'|null;approvedBy:string|null};
+type BreakingProposal={id:string;headline:string;url:string|null;live:boolean;edition:string|null;score:number|null;outlets:number|null;watchlisted:string[];status:string;createdAt:string|null;expiresAt:string|null};
+/** A failed request still resolves to null; `report` receives its code and human wording. */
+type Failure={code:string;message:string};
+type Send=(payload:Record<string,unknown>,report?:(failure:Failure)=>void)=>Promise<ResponseData|null>;
 class DeskError extends Error{constructor(readonly code:string){super(code)}}
 const clone=<T,>(value:T):T=>JSON.parse(JSON.stringify(value));
 const initialConfig:UrbanNewsConfig={discoveryEnabled:false,draftingEnabled:false,provider:'gemini',model:'gemini-3.5-flash-lite',dailyDraftLimit:2,dailyDiscoveryLimit:96,termsConfirmed:false};
-const messages:Record<string,string>={provider_non_json:'The source returned an unreadable response. Try the Kenya music brief or retry discovery later.',provider_json_invalid:'The source returned incomplete data. Try again later.',provider_output_invalid:'The source returned an unexpected format. Check the source before retrying.',provider_body_too_large:'The source response was too large to import.',provider_backoff:'The provider asked the newsroom to wait. Try again after 15 minutes.',provider_outcome_unknown:'The previous request has no confirmed result. Refresh the inbox to check it.',news_storage_unavailable:'Newsroom storage is unavailable. Refresh the inbox before retrying.',news_model_not_listed:'The provider did not list the selected model. Check model access in your provider console.',provider_unavailable:'The provider could not complete the request. Check its status and model availability.',provider_timeout:'The provider did not respond in time.',provider_auth_rejected:'The provider rejected this key or model access. Check the key’s workspace and permissions.',insufficient_evidence:'Add a checked source excerpt before generating a draft.',news_key_unavailable:'Save a full API key for the selected writing provider.',provider_rate_limited:'The provider has reached its quota. Check its usage dashboard.',daily_budget_exhausted:'The daily provider limit is reached. No additional draft request was sent.',monthly_budget_exhausted:'The monthly AI budget reservation limit is reached. No paid request was sent.',news_provider_disabled:'This provider is switched off in budget controls. No paid request was sent.',news_config_changed:'Provider settings changed. Reload them before saving or generating. Your edits remain here.',news_capacity_reached:'The discovery inbox is full. Review the existing candidates before importing more.',news_terms_required:'Confirm provider terms in Provider access and save settings before requesting work.',unauthorized:'Your session has expired. Sign in again.',forbidden:'Your account cannot perform this action.',news_conflict:'The saved version changed. Your text is preserved. Reload the saved version to compare.',invalid_news_request:'Check the story fields and source details.',news_evidence_required:'Add and check the evidence for this story.',news_claim_evidence_required:'Link the draft’s claims to checked sources.',news_independent_sources_required:'This story needs the required independent sources.',news_image_rights_required:'Add an original owned or licensed photo with alt text.',news_editorial_exclusion:'Urban News excludes advertorials, gambling and adult material.',news_correction_note_required:'Explain the correction before publishing a new live version.',news_review_checks_required:'Complete the review checks before publication.',news_risk_review_required:'Review the story’s risk classification first.',news_sensitive_notes_required:'Record the additional review for sensitive reporting.',news_incomplete_draft:'Complete the headline, summary and story before publication.',too_many_requests:'Too many requests. Wait a moment, then retry.',newsroom_unavailable:'The newsroom is unavailable. Check the connection and retry.'};
+const baseMessages:Record<string,string>={provider_non_json:'The source returned an unreadable response. Try the Kenya music brief or retry discovery later.',provider_json_invalid:'The source returned incomplete data. Try again later.',provider_output_invalid:'The source returned an unexpected format. Check the source before retrying.',provider_body_too_large:'The source response was too large to import.',provider_backoff:'The provider asked the newsroom to wait. Try again after 15 minutes.',provider_outcome_unknown:'The previous request has no confirmed result. Refresh the inbox to check it.',news_storage_unavailable:'Newsroom storage is unavailable. Refresh the inbox before retrying.',news_model_not_listed:'The provider did not list the selected model. Check model access in your provider console.',provider_unavailable:'The provider could not complete the request. Check its status and model availability.',provider_timeout:'The provider did not respond in time.',provider_auth_rejected:'The provider rejected this key or model access. Check the key’s workspace and permissions.',insufficient_evidence:'Add a checked source excerpt before generating a draft.',news_key_unavailable:'Save a full API key for the selected writing provider.',provider_rate_limited:'The provider has reached its quota. Check its usage dashboard.',daily_budget_exhausted:'The daily provider limit is reached. No additional draft request was sent.',monthly_budget_exhausted:'The monthly AI budget reservation limit is reached. No paid request was sent.',news_provider_disabled:'This provider is switched off in budget controls. No paid request was sent.',news_config_changed:'Provider settings changed. Reload them before saving or generating. Your edits remain here.',news_capacity_reached:'The discovery inbox is full. Review the existing candidates before importing more.',news_terms_required:'Confirm provider terms in Provider access and save settings before requesting work.',unauthorized:'Your session has expired. Sign in again.',forbidden:'Your account cannot perform this action.',news_conflict:'The saved version changed. Your text is preserved. Reload the saved version to compare.',invalid_news_request:'Check the story fields and source details.',news_evidence_required:'Add and check the evidence for this story.',news_claim_evidence_required:'Link the draft’s claims to checked sources.',news_independent_sources_required:'This story needs the required independent sources.',news_image_rights_required:'Add an original owned or licensed photo with alt text.',news_editorial_exclusion:'Urban News excludes advertorials, gambling and adult material.',news_correction_note_required:'Explain the correction before publishing a new live version.',news_review_checks_required:'Complete the review checks before publication.',news_risk_review_required:'Review the story’s risk classification first.',news_sensitive_notes_required:'Record the additional review for sensitive reporting.',news_incomplete_draft:'Complete the headline, summary and story before publication.',too_many_requests:'Too many requests. Wait a moment, then retry.',newsroom_unavailable:'The newsroom is unavailable. Check the connection and retry.'};
+const messages:Record<string,string>={...baseMessages,
+ news_key_provider_unknown:'We could not tell which provider issued this key. Choose the provider from the list, then save again.',
+ breaking_not_found:'This breaking proposal no longer exists. Refresh the list.',
+ breaking_approver_required:'Sign in with your own admin account to approve a breaking alert.',
+ breaking_already_decided:'Another host already decided this proposal. Refresh the list.',
+ breaking_expired:'This proposal is too old to send as breaking news.',
+ breaking_story_not_live:'Publish the story first. The banner can only link to a live story.',
+ breaking_host_required:'Only Eugine Micah, Lucy Ogunde or the owner can decide breaking proposals.',
+ breaking_host_mismatch:'You can only approve as the host your admin account belongs to. Refresh the desk.',
+ breaking_banner_in_use:'A banner set from the desk is still live. Clear it first, then approve this proposal.',
+};
+/** Human wording for any server error code. Raw codes and JSON never reach the page. */
+export function describeNewsError(code:string|null|undefined):string{
+ if(code&&Object.hasOwn(messages,code))return messages[code];
+ if(code?.startsWith('breaking_'))return 'The breaking proposal could not be updated. Refresh the list and try again.';
+ return 'The request could not be completed. Check the saved version and retry.';
+}
+const PUSH_OUTCOMES:Record<string,string>={daily_cap:'Push not sent: today’s limit of breaking alerts for this edition is reached.',push_unavailable:'Push not sent: web push is not configured yet.',not_approved:'Push not sent: only Eugine Micah or Lucy Ogunde can approve a public alert.',already_sent:'Push was already sent for this story.',blocked_content:'Push not sent: the headline failed the content filter.',invalid_story:'Push not sent: the story link could not be confirmed.',push_failed:'Push not sent: the push service did not respond. The banner is live.',not_host:'Push not sent: only Eugine Micah or Lucy Ogunde, signed in with their own admin account, can send the public alert. The banner is live.'};
 const label=(value:string)=>value.replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());
 async function request(path:string,payload?:Record<string,unknown>,parent?:AbortSignal):Promise<ResponseData>{
  const controller=new AbortController(),abort=()=>controller.abort();parent?.addEventListener('abort',abort,{once:true});if(parent?.aborted)abort();const timer=setTimeout(abort,15000);
@@ -26,7 +51,7 @@ export default function UrbanNewsDesk(){
  const [savedConfig,setSavedConfig]=useState<UrbanNewsConfig|null>(null),[configRevision,setConfigRevision]=useState<number|null>(null),[configConflict,setConfigConflict]=useState(false);
  const providerSnapshot=useRef<{config:UrbanNewsConfig;revision:number}|null>(null);
  const [deskTerms,setDeskTerms]=useState(false);
- const [budgetDraft,setBudgetDraft]=useState<{monthlyLimitCents:number;enabledProviders:{qwen:boolean;gemini:boolean;openai:boolean;nvidia:boolean};revision:number}|null>(null);
+ const [budgetDraft,setBudgetDraft]=useState<{monthlyLimitCents:number;enabledProviders:Partial<Record<KeyProvider,boolean>>;revision:number}|null>(null);
  const [busy,setBusy]=useState(false),[imageBusy,setImageBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState(''),[checks,setChecks]=useState({facts:false,rights:false,attribution:false}),[reviewNotes,setReviewNotes]=useState(''),[correction,setCorrection]=useState(''),[schedule,setSchedule]=useState('');
  const [source,setSource]=useState({url:'',title:'',publisher:'',country:'Global'}),[unconfirmed,setUnconfirmed]=useState<UrbanNewsDraft|null>(null);
  const lock=useRef(false),selected=useRef<string|null>(null),listController=useRef<AbortController|null>(null),jobKeys=useRef<Record<string,string>>({});
@@ -47,10 +72,11 @@ export default function UrbanNewsDesk(){
  },[query,stage,apply,adoptProviderState]);
  useEffect(()=>{const timer=setTimeout(()=>void load(),200);return()=>{clearTimeout(timer);listController.current?.abort()}},[load]);
  useEffect(()=>{if(!dirty)return;const protect=(event:BeforeUnloadEvent)=>{event.preventDefault();event.returnValue=''};addEventListener('beforeunload',protect);return()=>removeEventListener('beforeunload',protect)},[dirty]);
- async function send(payload:Record<string,unknown>){
+ async function send(payload:Record<string,unknown>,report?:(failure:Failure)=>void){
   if(lock.current)return null;lock.current=true;setBusy(true);setError('');setNotice('');
-  try{const data=await request('/api/admin/urban-news',payload);if(data.ok===false){if(data.code==='news_config_changed')setConfigConflict(true);setError(payload.action==='discover'&&['provider_unavailable','provider_timeout'].includes(data.code||'')?'The discovery feeds did not respond. Your writing key was not used. Try Open Kenya music brief or retry later.':messages[data.code||'']||'This request did not complete. Refresh the inbox and check the last run.');return null}return data}
-  catch(e){if(e instanceof DeskError){if(e.code==='news_config_changed')setConfigConflict(true);setError(messages[e.code]||'The request could not be completed. Check the saved version and retry.')}else{setError('The response was not confirmed. Check the saved version before retrying.');if(payload.action==='save'&&draft)setUnconfirmed(clone(draft))}return null}
+  const fail=(code:string,message:string)=>{report?.({code,message});setError(message);return null};
+  try{const data=await request('/api/admin/urban-news',payload);if(data.ok===false){if(data.code==='news_config_changed')setConfigConflict(true);return fail(data.code||'request_failed',payload.action==='discover'&&['provider_unavailable','provider_timeout'].includes(data.code||'')?'The discovery feeds did not respond. Your writing key was not used. Try Open Kenya music brief or retry later.':messages[data.code||'']||'This request did not complete. Refresh the inbox and check the last run.')}return data}
+  catch(e){if(e instanceof DeskError){if(e.code==='news_config_changed')setConfigConflict(true);return fail(e.code,describeNewsError(e.code))}if(payload.action==='save'&&draft)setUnconfirmed(clone(draft));return fail('unconfirmed','The response was not confirmed. Check the saved version before retrying.')}
   finally{lock.current=false;setBusy(false);}
  }
  async function choose(value:UrbanNewsItem){if(busy||imageBusy)return;if(dirty&&!confirm('Discard unsaved changes and open this story?'))return;setError('');setNotice('');apply(value)}
@@ -83,10 +109,10 @@ export default function UrbanNewsDesk(){
    if(result?.item){apply(result.item);setNotice('Kenya chart brief opened. Check its dated source before publishing.');void load()}
   }}>Open Kenya music brief</button>}<button type="button" className={styles.quiet} disabled={loading} onClick={()=>void load()}>Refresh inbox</button></div></header>
   <div className={styles.readiness}><span>{providers?.storageAvailable?'Newsroom connected':loading?'Checking newsroom…':'Storage unavailable'}</span><span>{providers?.providers[config.provider]?.configured?`${label(config.provider)} key configured`:'Writing provider not configured'}</span><span>{providers?`${providers.draftsUsedToday} / ${config.dailyDraftLimit} drafts today`:'Provider usage unavailable'}</span>{providers?.budget&&<span>AI budget reservations: ${(providers.budget.reservedCents/100).toFixed(2)} of ${(providers.budget.monthlyLimitCents/100).toFixed(2)} this UTC month</span>}{!enabled&&<span>Public news mode is disabled</span>}</div>
-  {owner&&<details className={styles.setup}><summary>Provider access and automation</summary><button type="button" className={styles.quiet} disabled={busy} onClick={()=>void reloadProviderSettings()}>Reload provider settings</button><div className={styles.fields}><NewsProviderAccess busy={busy} config={config} providers={providers} send={send} onProviderState={data=>adoptProviderState(data,true)}/><section><h3>AI spending and provider switches</h3>
+  {owner&&<details className={styles.setup}><summary>Provider access and automation</summary><button type="button" className={styles.quiet} disabled={busy} onClick={()=>void reloadProviderSettings()}>Reload provider settings</button><div className={styles.fields}><NewsProviderAccess busy={busy} config={config} providers={providers} send={send} onProviderState={data=>adoptProviderState(data,true)}/><EngineSettingsPanel busy={busy} send={send}/><section><h3>AI spending and provider switches</h3>
  <p>Budget values are conservative reservations, not actual provider invoices. They include uncertain sends. Check provider-side billing alerts. No automatic paid fallback is configured.</p>
  {budgetDraft&&<><label>Monthly AI budget in USD ($3 to $5)<input type="number" min={3} max={5} step={1} value={budgetDraft.monthlyLimitCents/100} disabled={busy} onChange={e=>setBudgetDraft({...budgetDraft,monthlyLimitCents:Number(e.target.value)*100})}/></label>
- {(['qwen','gemini','openai','nvidia'] as NewsProvider[]).map(p=><label key={p} className={styles.check}><input type="checkbox" disabled={busy} checked={budgetDraft.enabledProviders[p]} onChange={e=>setBudgetDraft({...budgetDraft,enabledProviders:{...budgetDraft.enabledProviders,[p]:e.target.checked}})}/>{label(p)} API enabled</label>)}
+ {KEY_PROVIDERS.map(p=><label key={p} className={styles.check}><input type="checkbox" disabled={busy} checked={budgetDraft.enabledProviders[p]===true} onChange={e=>setBudgetDraft({...budgetDraft,enabledProviders:{...budgetDraft.enabledProviders,[p]:e.target.checked}})}/>{KEY_PROVIDER_NAMES[p]} API enabled</label>)}
  <button type="button" disabled={busy||!Number.isSafeInteger(budgetDraft.monthlyLimitCents)||budgetDraft.monthlyLimitCents<300||budgetDraft.monthlyLimitCents>500} onClick={async()=>{const result=await send({action:'budget.save',budget:{monthlyLimitCents:budgetDraft.monthlyLimitCents,enabledProviders:budgetDraft.enabledProviders},expectedBudgetRevision:budgetDraft.revision});if(result?.providers?.budget){setProviders(result.providers);setBudgetDraft(result.providers.budget);setNotice('Provider switches and monthly budget saved.')}}}>Save AI budget and switches</button></>}
  </section><section><h3>Automatic work</h3>
  <label>Daily automatic chart brief limit across all markets<input type="number" min={1} max={15} value={config.dailyPublicationLimit??10} disabled={busy} onChange={e=>setConfig({...config,dailyPublicationLimit:Number(e.target.value)})}/></label>
@@ -100,7 +126,8 @@ export default function UrbanNewsDesk(){
  <label>House writing style<textarea rows={3} maxLength={1000} disabled={busy} placeholder="Lead with the entertainment news. Name the source. Explain why fans care." value={config.voice??''} onChange={e=>setConfig({...config,voice:e.target.value})}/></label>
  <div className={styles.fields}><label>Daily draft limit<input type="number" min={1} max={100} value={config.dailyDraftLimit} disabled={busy} onChange={e=>setConfig({...config,dailyDraftLimit:Number(e.target.value)})}/></label><label>Daily discovery limit<input type="number" min={1} max={96} value={config.dailyDiscoveryLimit} disabled={busy} onChange={e=>setConfig({...config,dailyDiscoveryLimit:Number(e.target.value)})}/></label></div><label className={styles.check}><input type="checkbox" checked={config.termsConfirmed} disabled={busy} onChange={e=>setConfig({...config,termsConfirmed:e.target.checked,draftingEnabled:false})}/>I checked that this provider/project permits this editorial use</label><p className={styles.help}><a href="https://aistudio.google.com/docs/terms" target="_blank" rel="noopener noreferrer">Google terms</a> · <a href="https://openai.com/policies/business-terms/" target="_blank" rel="noopener noreferrer">OpenAI terms</a> · <a href="https://docs.qwencloud.com/api-reference/preparation/api-key" target="_blank" rel="noopener noreferrer">QwenCloud API access</a>. Model quotas and costs depend on your account.</p><label className={styles.check}><input type="checkbox" checked={config.discoveryEnabled} disabled={busy} onChange={e=>setConfig({...config,discoveryEnabled:e.target.checked})}/>Automatically discover stories</label><label className={styles.check}><input type="checkbox" checked={config.draftingEnabled} disabled={busy||!providerReady} onChange={e=>setConfig({...config,draftingEnabled:e.target.checked})}/>Automatically draft stories</label><p className={styles.help}>Editors review reported stories before publication. Verified chart briefs can publish under the automatic chart setting.</p><button type="button" disabled={busy||configConflict||configRevision===null||!Number.isInteger(config.dailyMarketTarget??5)||(config.dailyMarketTarget??5)<1||(config.dailyMarketTarget??5)>20} onClick={async()=>{const result=await send({action:'config.save',config:{...config,dailyMarketTarget:config.dailyMarketTarget??5},expectedConfigRevision:configRevision});if(result?.config){adoptProviderState(result,true);setNotice('Automation settings saved.')}}}>Save settings</button></section></div></details>}
   {providers?.lastRun&&<p className={styles.help}>Last newsroom run · {new Date(providers.lastRun.at).toLocaleString()} · {label(providers.lastRun.state)}{providers.lastRun.code?' · '+(messages[providers.lastRun.code]||label(providers.lastRun.code)):''}</p>}
-  {error&&<p className={styles.error} role="alert">{error}</p>}{notice&&<p className={styles.notice} role="status">{notice}</p>}
+  <p className={error?styles.error:undefined} role="alert">{error}</p><p className={notice?styles.notice:undefined} role="status" aria-live="polite">{notice}</p>
+  <BreakingControls busy={busy} send={send}/>
   <details onToggle={event=>setPreviewOpen(event.currentTarget.open)}><summary>Market preview</summary>{previewOpen&&<NewsMarketPreview/>}</details>
   <UrbanNewsCoverage target={savedConfig?.dailyMarketTarget??5}/>
   <UrbanNewsCommunityReplies/>
@@ -124,5 +151,143 @@ export default function UrbanNewsDesk(){
    </div>
   </div>
 
+ </section>;
+}
+
+/* Release 5: engine settings (owner) and breaking banner controls (newsroom staff). */
+const ENGINE_LIMITS={dailyStoryLimit:{min:1,max:60,text:'Stories per day'},perRunLimit:{min:1,max:4,text:'Stories per scheduled run'}} as const;
+type EngineForm={enabled:boolean;factBriefs:boolean;aiDrafts:boolean;dailyStoryLimit:string;perRunLimit:string};
+type EngineLimit=keyof typeof ENGINE_LIMITS;
+/** Mirrors parseEngineSettings in lib/server/news-engine/store.ts so mistakes show beside the field before any save. */
+export function engineFormErrors(form:EngineForm):Partial<Record<EngineLimit,string>>{
+ const errors:Partial<Record<EngineLimit,string>>={};
+ for(const field of Object.keys(ENGINE_LIMITS) as EngineLimit[]){
+  const {min,max}=ENGINE_LIMITS[field],raw=form[field].trim(),value=Number(raw);
+  if(!/^\d{1,3}$/.test(raw)||value<min||value>max)errors[field]=`Enter a whole number from ${min} to ${max}.`;
+ }
+ return errors;
+}
+const toEngineForm=(s:EngineSettings):EngineForm=>({enabled:s.enabled,factBriefs:s.factBriefs,aiDrafts:s.aiDrafts,dailyStoryLimit:String(s.dailyStoryLimit),perRunLimit:String(s.perRunLimit)});
+const fromEngineForm=(f:EngineForm):EngineSettings=>({enabled:f.enabled,factBriefs:f.factBriefs,aiDrafts:f.aiDrafts,dailyStoryLimit:Number(f.dailyStoryLimit),perRunLimit:Number(f.perRunLimit)});
+
+function EngineSettingsPanel({busy,send}:{busy:boolean;send:Send}){
+ const [saved,setSaved]=useState<{settings:EngineSettings;revision:number}|null>(null),[form,setForm]=useState<EngineForm|null>(null);
+ const [state,setState]=useState<'loading'|'ready'|'error'>('loading'),[formError,setFormError]=useState(''),[note,setNote]=useState('');
+ // State changes only after the response, so the mount effect never sets state synchronously.
+ const fetchEngine=useCallback((signal?:AbortSignal)=>request('/api/admin/urban-news?view=engine',undefined,signal).then(data=>{
+  if(!data.engine||!Number.isSafeInteger(data.engineRevision))throw Error('engine_view');
+  setSaved({settings:data.engine,revision:Number(data.engineRevision)});setForm(toEngineForm(data.engine));setFormError('');setState('ready');
+ }).catch(()=>{if(!signal?.aborted)setState('error')}),[]);
+ useEffect(()=>{const controller=new AbortController();void fetchEngine(controller.signal);return()=>controller.abort()},[fetchEngine]);
+ const load=()=>{setState('loading');void fetchEngine()};
+ const errors=form?engineFormErrors(form):{},invalid=Object.keys(errors).length>0;
+ const changed=!!form&&!!saved&&!invalid&&JSON.stringify(fromEngineForm(form))!==JSON.stringify(saved.settings);
+ async function save(){
+  if(!form||!saved||invalid)return;
+  setNote('');setFormError('');
+  const explain=(failure:Failure)=>setFormError(failure.code==='news_config_changed'?'Someone else changed the engine settings. Reload them, then make your change again.':failure.code==='invalid_news_request'?'The server did not accept these values. Check that each number is within its range.':failure.message);
+  const result=await send({action:'engine.save',settings:fromEngineForm(form),expectedRevision:saved.revision},explain);
+  if(result?.engine&&Number.isSafeInteger(result.engineRevision)){setSaved({settings:result.engine,revision:Number(result.engineRevision)});setForm(toEngineForm(result.engine));setNote('Engine settings saved.');return}
+  setFormError(old=>old||'Engine settings were not saved.');
+ }
+ const toggle=(name:'enabled'|'factBriefs'|'aiDrafts',text:string)=><label className={styles.check} key={name}><input type="checkbox" checked={form![name]} disabled={busy} onChange={e=>{setForm({...form!,[name]:e.target.checked});setNote('')}}/>{text}</label>;
+ const limit=(name:EngineLimit)=>{
+  const {min,max,text}=ENGINE_LIMITS[name],error=errors[name],id='engine-'+name+'-hint';
+  return <div key={name} className={styles.limitField}><label>{text}<input type="number" inputMode="numeric" min={min} max={max} step={1} value={form![name]} disabled={busy} aria-invalid={!!error} aria-describedby={id} onChange={e=>{setForm({...form!,[name]:e.target.value});setNote('')}}/></label><small id={id} className={error?styles.fieldError:undefined}>{error||`${min} to ${max}`}</small></div>;
+ };
+ return <section className={styles.panel} aria-labelledby="news-engine-title">
+  <h3 id="news-engine-title">News engine</h3>
+  <p>The engine turns corroborated stories into drafts on the scheduled runs. It publishes on its own only what the existing policy allows: at least two independent newsrooms, a host byline, and no gambling or adult material. Deaths and sensitive stories always wait for a host.</p>
+  {state==='loading'&&!form&&<p className={styles.help}>Loading engine settings…</p>}
+  {state==='error'&&<div className={styles.inlineProblem}><p>Engine settings could not load.</p><button type="button" className={styles.quiet} disabled={busy} onClick={load}>Retry</button></div>}
+  {form&&saved&&<>
+   {toggle('enabled','Run the news engine on schedule')}
+   {toggle('factBriefs','Write fact briefs without AI')}
+   {toggle('aiDrafts','Use AI providers for full drafts')}
+   <div className={styles.fields}>{limit('dailyStoryLimit')}{limit('perRunLimit')}</div>
+   <p className={formError?styles.error:undefined} role="alert">{formError}</p>
+   <p className={note?styles.notice:undefined} role="status" aria-live="polite">{note}</p>
+   <div className={styles.actions}><button type="button" disabled={busy||!changed} onClick={()=>void save()}>Save engine settings</button><button type="button" className={styles.quiet} disabled={busy} onClick={load}>Reload engine settings</button></div>
+   <p className={styles.help}>Saved revision {saved.revision}</p>
+  </>}
+ </section>;
+}
+
+const DECIDED=['approved','rejected','dismissed','expired'];
+function BreakingControls({busy,send}:{busy:boolean;send:Send}){
+ const [data,setData]=useState<{banner:BannerState;proposals:BreakingProposal[]|null;hosts:{slug:string;name:string}[];canClear:boolean;you:{host:string|null;canDecide:boolean}}|null>(null);
+ const [state,setState]=useState<'loading'|'ready'|'error'>('loading'),[note,setNote]=useState(''),[problem,setProblem]=useState(''),[acting,setActing]=useState<string|null>(null);
+ const hostName=data?.you.host?data.hosts.find(row=>row.slug===data.you.host)?.name??null:null,canDecide=data?.you.canDecide===true;
+ const fetchBreaking=useCallback((signal?:AbortSignal)=>request('/api/admin/urban-news?view=breaking',undefined,signal).then(result=>{
+  if(!result.banner)throw Error('breaking_view');
+  const hosts=Array.isArray(result.hosts)?result.hosts:[];
+  // The server decides who the signed-in admin approves as; it is never a choice made on this page.
+  const mine=result.you;
+  const you={host:mine&&typeof mine.host==='string'&&hosts.some(row=>row.slug===mine.host)?mine.host:null,canDecide:mine?.canDecide===true};
+  setData({banner:result.banner,proposals:Array.isArray(result.proposals)?result.proposals:null,hosts,canClear:result.canClear===true,you});setState('ready');
+ }).catch(()=>{if(!signal?.aborted)setState('error')}),[]);
+ useEffect(()=>{const controller=new AbortController();void fetchBreaking(controller.signal);return()=>controller.abort()},[fetchBreaking]);
+ const load=()=>{setState('loading');void fetchBreaking()};
+ const report=(failure:Failure)=>setProblem(failure.message);
+ const failed=(fallback:string)=>setProblem(old=>old||fallback);
+ async function clear(){
+  if(!confirm('Take the Breaking banner down for every reader now?'))return;
+  setNote('');setProblem('');
+  const result=await send({action:'breaking.clear'},report);
+  if(result?.ok){setNote(result.cleared?'Breaking banner cleared.':'No banner was live.');void load()}else failed('The banner could not be cleared.');
+ }
+ async function approve(proposal:BreakingProposal){
+  if(!canDecide)return;
+  if(!confirm((hostName?'Set the public Breaking banner and send the push alert, approved by '+hostName+'?':'Set the public Breaking banner? Your account is not linked to a host, so no push alert is sent.')+'\n\n'+proposal.headline))return;
+  setNote('');setProblem('');setActing(proposal.id);
+  const result=await send({action:'breaking.approve',id:proposal.id},report);
+  setActing(null);
+  if(!result?.ok){failed('The proposal could not be approved.');return}
+  const push=result.push;
+  const pushNote=push?.sent?`Push sent${typeof push.delivered==='number'?' to '+push.delivered+' subscribers':''}.${push.complete===false?' The remaining subscribers are sent on the next scheduled run.':''}`:push?.reason?PUSH_OUTCOMES[push.reason]||'Push not sent.':'';
+  setNote(['Breaking banner is live.',pushNote].filter(Boolean).join(' '));
+  void load();
+ }
+ async function dismiss(proposal:BreakingProposal){
+  if(!confirm('Dismiss this proposal? Nothing is sent to readers.\n\n'+proposal.headline))return;
+  setNote('');setProblem('');setActing(proposal.id);
+  const result=await send({action:'breaking.reject',id:proposal.id},report);
+  setActing(null);
+  if(result?.ok){setNote('Proposal dismissed. Nothing was sent.');void load()}else failed('The proposal could not be dismissed.');
+ }
+ const live=data?.banner.live;
+ return <section className={styles.panel} aria-labelledby="news-breaking-title">
+  <div className={styles.panelHead}><h3 id="news-breaking-title">Breaking</h3><button type="button" className={styles.quiet} disabled={state==='loading'} onClick={load}>Refresh breaking</button></div>
+  {state==='loading'&&!data&&<p className={styles.help}>Checking the banner…</p>}
+  {state==='error'&&!data&&<p className={styles.help}>Breaking status could not load. Refresh to try again.</p>}
+  {data&&<>
+   <div className={live?styles.bannerLive:styles.bannerIdle}>
+    {live?<div><strong>Live now</strong><a href={live.url} target="_blank" rel="noopener noreferrer">{live.headline}</a><small>Until {new Date(live.expiresAt).toLocaleString()} · {data.banner.source==='engine'?'Raised by the news engine':'Set from the desk'}{data.banner.approvedBy?' · Approved by '+data.banner.approvedBy:''}</small></div>:<p>No breaking banner is live.</p>}
+    {data.canClear&&<button type="button" className={styles.danger} disabled={busy||!data.banner.active} onClick={()=>void clear()}>Clear banner</button>}
+   </div>
+   <h4>Proposals waiting for a host</h4>
+   <p className={styles.help}>The engine proposes; nothing reaches readers until a host approves. Approving sets the public banner for the live story and sends the push alert in the approving host’s name.</p>
+   {data.proposals===null?<p className={styles.help}>Breaking proposals are not available right now.</p>:!data.proposals.length?<p className={styles.help}>No breaking proposals are waiting.</p>:<>
+    {hostName?<p className={styles.help}>You approve as <strong>{hostName}</strong>. The push alert goes out in your name.</p>
+     :canDecide?<p className={styles.help}>Your admin account is not linked to a host, so approving sets the banner only. The push alert needs Eugine Micah or Lucy Ogunde signed in with their own account.</p>
+     :<p className={styles.help}>Only Eugine Micah, Lucy Ogunde or the owner can approve or dismiss breaking proposals.</p>}
+    <ul className={styles.proposals}>{data.proposals.map(proposal=>{
+     const decided=DECIDED.includes(proposal.status);
+     const meta=[proposal.edition&&label(proposal.edition),proposal.outlets!==null&&proposal.outlets+' outlets in 30 min',proposal.score!==null&&'Score '+Math.round(proposal.score*100)+'%',proposal.createdAt&&new Date(proposal.createdAt).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}),decided&&label(proposal.status)].filter(Boolean).join(' · ');
+     return <li key={proposal.id}>
+      <strong>{proposal.headline}</strong>
+      {meta&&<small>{meta}</small>}
+      {proposal.watchlisted.length>0&&<small>Watch-list: {proposal.watchlisted.join(', ')}</small>}
+      {proposal.live&&proposal.url?<a href={proposal.url} target="_blank" rel="noopener noreferrer">Open the live story</a>:<small className={styles.fieldError}>The story is not published yet. Publish it first; the banner only links to a live story.</small>}
+      <div className={styles.actions}>
+       <button type="button" disabled={busy||decided||!proposal.live||!canDecide} onClick={()=>void approve(proposal)}>{acting===proposal.id?'Sending…':'Approve and send'}</button>
+       <button type="button" className={styles.quiet} disabled={busy||decided||!canDecide} onClick={()=>void dismiss(proposal)}>Dismiss</button>
+      </div>
+     </li>;
+    })}</ul>
+   </>}
+  </>}
+  <p className={problem?styles.error:undefined} role="alert">{problem}</p>
+  <p className={note?styles.notice:undefined} role="status" aria-live="polite">{note}</p>
  </section>;
 }

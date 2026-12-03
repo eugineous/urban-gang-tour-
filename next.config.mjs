@@ -12,8 +12,8 @@ const nextConfig = {
   // visitor. A streamed Suspense placeholder needs JavaScript to become the
   // real page, which made otherwise server-rendered routes look blank.
   htmlLimitedBots: /.*/,
-  // @react-pdf/renderer (pdfkit inside) ships font data that breaks if webpack
-  // tries to bundle it; keep it external so Node resolves it normally.
+  // @react-pdf/renderer is no longer imported by any route (PDFs use jsPDF);
+  // kept external until the dependency itself is removed from package.json.
   serverExternalPackages: ['@react-pdf/renderer'],
   // Owned media live in /assets and are copied into /public/assets at build time
   // by scripts/sync-assets.mjs so we never have to move 77MB of media in git.

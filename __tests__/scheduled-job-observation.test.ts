@@ -2,7 +2,8 @@ import {afterEach,expect,it,vi} from 'vitest';
 // @ts-expect-error The Worker wrapper is an unbundled ES module.
 import {createWorker} from '../worker-runtime.mjs';
 afterEach(()=>vi.restoreAllMocks());
-const names=['payment-reconcile','urban-news','ticket-sweeper','editorial','email-delivery','content-announcements'];
+// urban-news is scheduled only by .github/workflows/urban-news-publisher.yml (Release 5).
+const names=['payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements'];
 const worker=createWorker({fetch:async()=>new Response('fixture')});
 it('reports failed scheduled HTTP responses without exposing their bodies or replaying jobs',async()=>{
  const warning=vi.spyOn(console,'warn').mockImplementation(()=>{});
@@ -35,4 +36,5 @@ it('bounds concurrent self-requests and waits for downstream work to finish',asy
  const fetch=vi.fn(async()=>{open++;peak=Math.max(peak,open);await new Promise(r=>setTimeout(r,5));open--;complete++;return new Response('ok')});
  await worker.scheduled({}, {UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch}});
  expect(peak).toBe(2);expect(complete).toBe(names.length);
+ expect(fetch.mock.calls.map(call=>new URL((call as unknown as [Request])[0].url).pathname)).not.toContain('/api/internal/cron/urban-news');
 });

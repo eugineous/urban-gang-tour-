@@ -2,6 +2,7 @@
 // numbering and audit logging. Every ops API route calls ensureOpsSchema()
 // lazily; all callers must tolerate db()==null and answer 503, never crash.
 import { db, q, qSchema } from "./db";
+import { nairobiYear } from "@/lib/shared/nairobi-year";
 
 export const OPS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS ops_events (
@@ -551,7 +552,7 @@ export async function createNumberedDocument(
   if (!pool) throw new Error("db_not_configured");
   const prefix = DOC_PREFIX[docType];
   if (!prefix) throw new Error("bad_doc_type");
-  const year = new Date().getFullYear();
+  const year = nairobiYear(); // Nairobi calendar year, never the server UTC year
   const client = await pool.connect();
   try {
     await client.query("BEGIN");

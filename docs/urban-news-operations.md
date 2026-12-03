@@ -93,8 +93,10 @@ network-isolated SQL fixtures with `UGT_URBAN_NEWS_PG_FIXTURE=1` and the two
 `urban-news-*-postgres.integration.test.ts` files. Never point these fixtures at
 `DATABASE_URL`. Provider/browser tests intercept outbound requests.
 
-The existing worker schedule now includes `/api/internal/cron/urban-news`, protected
-by the existing cron secret. Preserve existing bindings and cron with a keep-vars
+`/api/internal/cron/urban-news` is scheduled only by the GitHub Actions workflow
+`.github/workflows/urban-news-publisher.yml` (every 10 minutes at minutes 4, 14, …, 54),
+protected by the existing cron secret. The Worker `scheduled()` handler and `site-cron.yml`
+no longer call it. Preserve existing bindings and cron with a keep-vars
 release; the only intentional new binding is the nonsecret news cutover flag.
 Verify public eligibility, admin 401, old article 404, private cache controls, event
 and shop access after deployment. No live test purchase or model call is required.

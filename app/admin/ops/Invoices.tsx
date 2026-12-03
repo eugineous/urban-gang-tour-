@@ -15,6 +15,7 @@ import {
   computeBudget,
   BudgetData,
 } from "@/lib/ops/budget-calc";
+import { downloadPdf } from "@/lib/shared/pdf-download";
 import {
   OC,
   card,
@@ -235,6 +236,16 @@ export default function Invoices() {
     say(edit.id ? "Document updated" : `Created ${data.row.doc_number}`);
     setEdit(null);
     reload();
+  };
+
+  // Fetch the PDF so a failure shows in the notice instead of a raw JSON page.
+  const [pdfBusy, setPdfBusy] = useState<number | null>(null);
+  const savePdf = async (r: { id: number; doc_number: string }) => {
+    if (pdfBusy !== null) return;
+    setPdfBusy(r.id);
+    const result = await downloadPdf(`/api/admin/ops/pdf?type=doc&id=${r.id}`, `${r.doc_number}.pdf`);
+    setPdfBusy(null);
+    say(result.ok ? `Downloaded ${result.filename}` : `PDF failed: ${result.message}`);
   };
 
   const setStatus = async (id: number, status: string) => {
@@ -698,8 +709,15 @@ export default function Invoices() {
                         <a
                           style={{ ...btnSmall, textDecoration: "none" }}
                           href={`/api/admin/ops/pdf?type=doc&id=${r.id}`}
+                          aria-busy={pdfBusy === r.id}
+                          aria-label={`Download ${r.doc_number} as PDF`}
+                          onClick={(e) => {
+                            if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+                            e.preventDefault();
+                            void savePdf(r);
+                          }}
                         >
-                          PDF
+                          {pdfBusy === r.id ? "Preparing PDF..." : "PDF"}
                         </a>
                         <button
                           style={{ ...btnSmall, background: "#fff" }}

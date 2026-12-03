@@ -20,16 +20,8 @@ import {AdminNotice,useAdminNotice} from './AdminNotice';
 
 // UGT Ops Suite tools live in their own lazy chunks so this shell stays light.
 const opsLoading = () => (
-  <div
-    style={{
-      background: "#fff",
-      border: "1px solid #d8d2d6",
-      borderRadius: 14,
-      boxShadow: "none",
-      padding: 24,
-    }}
-  >
-    Loading tool...
+  <div className="cr-panel cr-loading" role="status">
+    Loading tool…
   </div>
 );
 const Campaigns = dynamic(() => import('./Campaigns'), { ssr: false, loading: opsLoading });
@@ -128,6 +120,10 @@ const SearchConsolePanel = dynamic(() => import("./SearchConsolePanel"), {
   ssr: false,
   loading: opsLoading,
 });
+const AdminSessions = dynamic(() => import("./AdminSessions"), {
+  ssr: false,
+  loading: opsLoading,
+});
 
 const C = { pink: "#E6218C", yellow: "#FFD400", cyan: "#21C7E6", ink: "#111" };
 const card: React.CSSProperties = {
@@ -202,6 +198,7 @@ const TABS = [
   "Security",
   "Connected Tools",
   "System",
+  "Sessions",
 ] as const;
 const OPS_TABS = [
   "Events",
@@ -224,71 +221,101 @@ const OPS_TABS = [
   "Checklists",
   "Reviews",
 ] as const;
-type Tab = (typeof TABS)[number] | (typeof OPS_TABS)[number];
+export type Tab = (typeof TABS)[number] | (typeof OPS_TABS)[number];
+export const ALL_TABS: readonly Tab[] = [...TABS, ...OPS_TABS];
 
-const NAV_GROUPS: {
-  label: string;
-  items: { tab: Tab; icon: string; label: string }[];
-}[] = [
+export type NavItem = { tab: Tab; icon: string; label: string };
+export type NavGroup = { label: string; items: NavItem[]; more: NavItem[] };
+
+// Home sits above the groups. Each group leads with the owner's everyday
+// modules (`items`); the rest of that area stays one tap away under "More"
+// so nothing that existed before the redesign loses its entry point.
+export const NAV_HOME: NavItem = { tab: "Dashboard", icon: "⌂", label: "Home" };
+export const NAV_GROUPS: NavGroup[] = [
   {
-    label: "Work now",
-    items: [
-      { tab: "Dashboard", icon: "⌂", label: "Today" },
-      { tab: "Bookings", icon: "◎", label: "Bookings" },
-      { tab: "Inbox", icon: "✉", label: "Inbox" },
-      { tab: "Orders", icon: "▣", label: "Orders & payments" },
-    ],
-  },
-  {
-    label: "Run the tour",
+    label: "Sell",
     items: [
       { tab: "Events", icon: "◉", label: "Events" },
-      { tab: "Event Operations", icon: "◍", label: "Event operations" },
-      { tab: "Pipeline", icon: "↗", label: "Leads pipeline" },
-      { tab: "Contacts", icon: "◌", label: "Contacts" },
-      { tab: "Suppliers", icon: "⊡", label: "Suppliers" },
+      { tab: "Orders", icon: "▣", label: "Tickets" },
+      { tab: "Payments", icon: "◈", label: "Payments" },
       { tab: "Promos", icon: "★", label: "Promos" },
-      { tab: "Checklists", icon: "✓", label: "Checklists" },
+    ],
+    more: [
+      { tab: "Bookings", icon: "◎", label: "Bookings" },
+      { tab: "Event Operations", icon: "◍", label: "Event operations" },
+      { tab: "Products", icon: "□", label: "Products" },
+      { tab: "Merch Desk", icon: "◇", label: "Merch desk" },
+      { tab: "Marketplace", icon: "▥", label: "Marketplace" },
+      { tab: "Campaigns", icon: "✦", label: "Campaigns" },
     ],
   },
   {
-    label: "Content & shop",
+    label: "Publish",
     items: [
       { tab: "Urban News", icon: "▤", label: "Urban News" },
-      { tab: "Content", icon: "✎", label: "Stories" },
-      { tab: "Website", icon: "▦", label: "Edit website" },
-      { tab: "Newsroom", icon: "▤", label: "Newsroom" },
-      { tab: "Comms", icon: "◒", label: "Comms" },
-      { tab: "Campaigns", icon: "★", label: "Campaigns" },
-      { tab: "Products", icon: "□", label: "Products" },
-      { tab: "Merch Desk", icon: "◈", label: "Merch desk" },
-      { tab: "Marketplace", icon: "▥", label: "Marketplace" },
       { tab: "Gallery", icon: "▧", label: "Media" },
+      { tab: "Website", icon: "▦", label: "Website" },
     ],
-  },
-  {
-    label: "Business",
-    items: [
-      { tab: "Invoices", icon: "▤", label: "Invoices" },
-      { tab: "Expenses", icon: "−", label: "Expenses" },
-      { tab: "Payouts", icon: "↑", label: "Payouts" },
-      { tab: "Budgeter", icon: "≈", label: "Budget" },
-      { tab: "Documents", icon: "▱", label: "Documents" },
+    more: [
+      { tab: "Content", icon: "✎", label: "Stories" },
+      { tab: "Newsroom", icon: "✉", label: "Story pitches" },
+      { tab: "Comms", icon: "◒", label: "Comms" },
+      { tab: "Site & SEO", icon: "⌕", label: "Site & SEO" },
       { tab: "Reviews", icon: "♥", label: "Reviews" },
     ],
   },
   {
-    label: "System",
+    label: "Run",
     items: [
-      { tab: "System", icon: "⚙", label: "System tools" },
+      { tab: "Documents", icon: "▱", label: "Documents" },
+      { tab: "Contacts", icon: "◌", label: "Contacts" },
+      { tab: "Suppliers", icon: "⊡", label: "Suppliers" },
+      { tab: "Expenses", icon: "−", label: "Expenses" },
+    ],
+    more: [
+      { tab: "Inbox", icon: "✉", label: "Inbox" },
+      { tab: "Pipeline", icon: "↗", label: "Leads pipeline" },
+      { tab: "Checklists", icon: "✓", label: "Checklists" },
+      { tab: "Invoices", icon: "▤", label: "Invoices" },
+      { tab: "Payouts", icon: "↑", label: "Payouts" },
+      { tab: "Budgeter", icon: "≈", label: "Budget" },
+    ],
+  },
+  {
+    label: "Admin",
+    items: [
+      { tab: "Admins", icon: "♟", label: "Admins" },
+      { tab: "Security", icon: "⌑", label: "Security" },
+      { tab: "Sessions", icon: "◷", label: "Sessions" },
+      { tab: "System", icon: "⚙", label: "System" },
+    ],
+    more: [
       { tab: "People", icon: "♙", label: "Audience" },
       { tab: "Traffic", icon: "▥", label: "Traffic" },
-      { tab: "Admins", icon: "♟", label: "Staff access" },
-      { tab: "Security", icon: "⌑", label: "Security" },
       { tab: "Connected Tools", icon: "↔", label: "Connected tools" },
     ],
   },
 ];
+
+// Client-side visibility only: which links the drawer shows. A search shows
+// every match flat; a group whose leading modules are all hidden for this
+// account shows its visible "More" modules directly instead of an empty
+// heading with a lone disclosure.
+export function visibleNav(canSee: (tab: Tab) => boolean, query = ""): NavGroup[] {
+  const needle = query.trim().toLowerCase();
+  const matches = (item: NavItem) => !needle || `${item.label} ${item.tab}`.toLowerCase().includes(needle);
+  return NAV_GROUPS.map((group) => {
+    const items = group.items.filter((item) => canSee(item.tab) && matches(item));
+    const more = group.more.filter((item) => canSee(item.tab) && matches(item));
+    if (needle || !items.length) return { label: group.label, items: [...items, ...more], more: [] };
+    return { label: group.label, items, more };
+  }).filter((group) => group.items.length || group.more.length);
+}
+
+// Owner-only tabs. Their routes are super_admin-gated server-side
+// (gmail, accounts, security, sessions, setup/backup, connected-tools);
+// hiding them here only keeps a crew account from seeing dead controls.
+const OWNER_TABS: readonly Tab[] = ["Inbox", "Admins", "Security", "Sessions", "System", "Connected Tools"];
 
 // Client-side ONLY - this decides which tab buttons render, nothing more.
 // The real security boundary is server-side: every route behind these tabs
@@ -330,9 +357,23 @@ const TAB_PERM: Partial<Record<Tab, string | string[]>> = {
   Reviews: "reviews",
 };
 
-interface AdminSession {
+export interface AdminSession {
   scope: "super_admin" | "crew_admin";
   perms: string[];
+  email?: string;
+}
+
+// Client-side visibility only (see TAB_PERM's note above). Without a loaded
+// session every scoped or owner tab stays hidden rather than flashing access
+// the account may not actually have.
+export function tabVisible(t: Tab, session: Pick<AdminSession, "scope" | "perms"> | null): boolean {
+  if (t === "Dashboard") return true;
+  if (OWNER_TABS.includes(t)) return session?.scope === "super_admin";
+  const perm = TAB_PERM[t];
+  if (!perm) return true;
+  if (!session) return false;
+  const required = Array.isArray(perm) ? perm : [perm];
+  return session.scope === "super_admin" || required.some((p) => session.perms.includes(p));
 }
 
 // A scoped teammate should land in the place where they can act immediately,
@@ -414,25 +455,7 @@ export default function AdminApp({
   const [session, setSession] = useState<AdminSession | null>(null);
   const [probeError, setProbeError] = useState("");
 
-  // Client-side visibility only (see TAB_PERM's note above) - while the
-  // session hasn't loaded yet, hide every scoped tab rather than flash
-  // access the account may not actually have.
-  const canSee = useCallback(
-    (t: Tab): boolean => {
-      if (t === "Dashboard") return true;
-      if (t === "Inbox" || t === "Admins" || t === "Security" || t === "Connected Tools")
-        return session?.scope === "super_admin";
-      const perm = TAB_PERM[t];
-      if (!perm) return true;
-      if (!session) return false;
-      const required = Array.isArray(perm) ? perm : [perm];
-      return (
-        session.scope === "super_admin" ||
-        required.some((p) => session.perms.includes(p))
-      );
-    },
-    [session],
-  );
+  const canSee = useCallback((t: Tab): boolean => tabVisible(t, session), [session]);
 
   const load = useCallback(async (view: string) => {
     setBusy(true);
@@ -467,12 +490,10 @@ export default function AdminApp({
       setProbeError("Could not check your session. Please try again.");
       return;
     }
-    setSession({ scope: data.scope, perms: data.perms });
+    const next: AdminSession = { scope: data.scope, perms: data.perms, ...(typeof data.email === "string" && data.email.length <= 320 ? { email: data.email } : {}) };
+    setSession(next);
     const requested = new URLSearchParams(window.location.search || '').get("tab") as Tab | null;
-    const permission = requested ? TAB_PERM[requested] : undefined;
-    const special = requested && ["Inbox", "Admins", "Security", "Connected Tools"].includes(requested);
-    const allowed = data.scope === "super_admin" || (!special && (!permission || (Array.isArray(permission) ? permission : [permission]).some(p => data.perms.includes(p))));
-    setTab(requested && ([...TABS, ...OPS_TABS] as readonly string[]).includes(requested) && allowed ? requested : startingTab(data.scope, data.perms));
+    setTab(requested && (ALL_TABS as readonly string[]).includes(requested) && tabVisible(requested, next) ? requested : startingTab(data.scope, data.perms));
     setAuthed(true);
     const s = await load("stats");
     setStats(s[0] || null);
@@ -755,6 +776,7 @@ export default function AdminApp({
       tab={tab}
       setTab={setTab}
       canSee={canSee}
+      account={session}
       onLogout={async () => {
         const { status, data } = await api("/api/admin/login", { method: "DELETE" });
         if (status !== 200 || !data.ok) {
@@ -993,10 +1015,11 @@ export default function AdminApp({
       {tab === "People" && <PeopleTab load={load} />}
       {tab === "Traffic" && <TrafficTab rows={rows} />}
       {tab === "Admins" && <AdminAccounts />}
-      {tab === "Security" && (
-        <SecurityPanel googleClientId={googleClientId} say={say} />
+      {tab === "Security" && canSee("Security") && (
+        <SecurityPanel googleClientId={googleClientId} say={say} onOpen={(next) => setTab(next as Tab)} />
       )}
-      {tab === "System" && (
+      {tab === "Sessions" && canSee("Sessions") && <AdminSessions />}
+      {tab === "System" && canSee("System") && (
         <SystemPanel
           onOpen={(next) => setTab(next as Tab)}
           onRepair={runSetup}
@@ -1007,44 +1030,77 @@ export default function AdminApp({
   );
 }
 
+export const PAGE_LABELS: Partial<Record<Tab, [string, string]>> = {
+  Inbox: ["Inbox", "Read and reply to Urban Gang conversations from Gmail."],
+  Bookings: ["Bookings", "Turn new requests into clear next steps."],
+  Orders: ["Tickets & orders", "Track paid orders, receipts and gate-ready tickets."],
+  Payments: ["Payments", "Record and reconcile money in and out."],
+  System: ["System", "Health, backups and maintenance live here."],
+  Sessions: ["Sessions", "See who is signed in to the Control Room and end sessions."],
+  Security: ["Security", "Password, Google sign-in and Gmail access."],
+  Admins: ["Admins", "Staff accounts and the modules each person can use."],
+  Events: ["Events", "Create, publish and run your events."],
+  Content: ["Stories", "Write, add photos and publish when ready."],
+  "Urban News": ["Urban News", "Source, draft and review entertainment reporting."],
+  Gallery: ["Media", "Upload, caption and publish approved photos and video."],
+  Website: ["Website", "Draft, preview and publish your page content."],
+  Documents: ["Documents", "Invoices, receipts, passes, letters and proposals."],
+  Promos: ["Promos", "Manage codes, dates and eligible products."],
+  Campaigns: ["Campaigns", "Schedule banners and pop-ups."],
+  Newsroom: ["Story pitches", "Student blog pitches waiting for a decision."],
+  People: ["Audience", "Accounts and newsletter subscribers."],
+};
+
 function Shell({
   children,
   tab,
   setTab,
   canSee,
+  account,
   onLogout,
 }: {
   children: React.ReactNode;
   tab: Tab;
   setTab: (tab: Tab) => void;
   canSee: (tab: Tab) => boolean;
+  account?: AdminSession | null;
   onLogout: () => void;
 }) {
   const [navOpen,setNavOpen]=useState(false);
   const [moduleQuery,setModuleQuery]=useState("");
-  const labels: Record<string, [string, string]> = {
-    Dashboard: [
-      "Today",
-      "Your focused starting point for enquiries, messages and commitments.",
-    ],
-    Inbox: ["Inbox", "Read and reply to Urban Gang conversations from Gmail."],
-    Bookings: ["Bookings", "Turn new requests into clear next steps."],
-    Orders: [
-      "Orders & payments",
-      "Track orders, receipts and gate-ready tickets.",
-    ],
-    System: ["System tools", "Access, backups and maintenance live here."],
-    Events: ["Events", "Create, publish and run your events."],
-    Content: ["Stories", "Write, add photos and publish when ready."],
-    "Urban News": ["Urban News", "Source, draft and review entertainment reporting."],
-    Website: ["Edit website", "Draft, preview and publish your page content."],
-    Promos: ["Discounts", "Manage codes, dates and eligible products."],
-    Campaigns: ["Campaigns", "Schedule banners and pop-ups."],
-  };
-  const [title, subtitle] = labels[tab] || [
+  const toggleRef=useRef<HTMLButtonElement>(null);
+  const closeRef=useRef<HTMLButtonElement>(null);
+  // Phone drawer: Escape closes it and returns focus to the Menu button, the
+  // page behind does not scroll while it is open, and focus starts inside.
+  useEffect(()=>{
+    if(!navOpen)return;
+    const root=document.documentElement,previous=root.style.overflow;
+    root.style.overflow='hidden';
+    closeRef.current?.focus({preventScroll:true});
+    const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape'){setNavOpen(false);toggleRef.current?.focus()}};
+    document.addEventListener('keydown',onKey);
+    return()=>{root.style.overflow=previous;document.removeEventListener('keydown',onKey)};
+  },[navOpen]);
+  const groups=visibleNav(canSee,moduleQuery);
+  const [title, subtitle] = PAGE_LABELS[tab] || [
     tab,
     "Manage this part of the Urban Gang operation.",
   ];
+  const go=(next:Tab)=>{setTab(next);setNavOpen(false);try{window.scrollTo({top:0})}catch{}};
+  const link=(item:NavItem)=>(
+    <a
+      key={item.tab}
+      href={'/admin?tab='+encodeURIComponent(item.tab)}
+      className="cr-nav-button"
+      aria-current={tab === item.tab ? "page" : undefined}
+      onClick={(event) => {if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();go(item.tab);}}
+    >
+      <i className="cr-nav-icon" aria-hidden="true">{item.icon}</i>
+      <span>{item.label}</span>
+    </a>
+  );
+  const who=account?.scope==='super_admin'?'Owner':account?'Crew':'';
+  const initial=(account?.email||who||'?').trim().charAt(0).toUpperCase();
   return (
     <div className={`cr-shell ${navOpen?"cr-nav-open":""}`}>
       <a className="cr-skip" href="#control-room-main">Skip to workspace</a>
@@ -1055,59 +1111,53 @@ function Shell({
             src="/uploads/URBAN%20GANG%20TOUR%20OFFICIAL%20LOGO.png"
             alt="Urban Gang Tour"
           />
-          <strong>CONTROL ROOM</strong>
-          <span>Internal operations</span>
+          <strong className="display-face">Control Room</strong>
         </div>
-        <div className="cr-topbar-spacer" /><button className="cr-menu-toggle" aria-controls="control-room-nav" aria-expanded={navOpen} onClick={()=>setNavOpen(v=>!v)}>Modules</button>
-        <button className="cr-logout" onClick={onLogout}>
+        <div className="cr-topbar-spacer" />
+        <button ref={toggleRef} type="button" className="cr-menu-toggle" aria-controls="control-room-nav" aria-expanded={navOpen} onClick={()=>setNavOpen(v=>!v)}>
+          <span className="cr-burger" aria-hidden="true"><i/><i/><i/></span>Menu
+        </button>
+        {who&&<span className="cr-account" title={account?.email||undefined}><b aria-hidden="true">{initial}</b><span>{who}</span></span>}
+        <button type="button" className="cr-logout" onClick={onLogout}>
           Log out
         </button>
       </header>
       <div className="cr-layout">
+        <button type="button" className="cr-scrim" aria-hidden="true" tabIndex={-1} onClick={()=>setNavOpen(false)} />
         <aside id="control-room-nav" className="cr-sidebar" aria-label="Control Room navigation">
-          <label className="cr-module-search">Find a module<input type="search" value={moduleQuery} onChange={e=>setModuleQuery(e.target.value)} placeholder="Bookings, payments, gallery…"/></label>
-          {NAV_GROUPS.map((group) => {
-            const items = group.items.filter((item) => canSee(item.tab)&&`${item.label} ${item.tab}`.toLowerCase().includes(moduleQuery.toLowerCase()));
-            if (!items.length) return null;
-            return (
+          <div className="cr-drawer-head">
+            <strong className="display-face">Menu</strong>
+            <button ref={closeRef} type="button" className="cr-drawer-close" onClick={()=>{setNavOpen(false);toggleRef.current?.focus()}}>Close<span aria-hidden="true"> ×</span></button>
+          </div>
+          <nav aria-label="Control Room modules">
+            <div className="cr-nav-group cr-nav-home">{link(NAV_HOME)}</div>
+            <label className="cr-module-search">Find a module<input type="search" value={moduleQuery} onChange={e=>setModuleQuery(e.target.value)} placeholder="Tickets, payments, media…"/></label>
+            {groups.map((group) => (
               <div className="cr-nav-group" key={group.label}>
                 <span className="cr-nav-label">{group.label}</span>
-                {items.map((item) => (
-                  <a
-                    key={item.tab}
-                    href={'/admin?tab='+encodeURIComponent(item.tab)}
-                    className="cr-nav-button"
-                    aria-current={tab === item.tab ? "page" : undefined}
-                    onClick={(event) => {if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();setTab(item.tab);setNavOpen(false);window.scrollTo({top:0});}}
-                  >
-                    <i className="cr-nav-icon">{item.icon}</i>
-                    {item.label}
-                  </a>
-                ))}
+                {group.items.map(link)}
+                {group.more.length>0&&(
+                  <details className="cr-nav-more" open={group.more.some(item=>item.tab===tab)||undefined}>
+                    <summary>More in {group.label}<span className="cr-nav-count">{group.more.length}</span></summary>
+                    {group.more.map(link)}
+                  </details>
+                )}
               </div>
-            );
-          })}
-          {moduleQuery&&!NAV_GROUPS.some(group=>group.items.some(item=>canSee(item.tab)&&`${item.label} ${item.tab}`.toLowerCase().includes(moduleQuery.toLowerCase())))&&<div className="cr-empty-search" role="status"><p>No modules match “{moduleQuery}”.</p><button onClick={()=>setModuleQuery('')}>Clear search</button></div>}
-          <div className="cr-sidebar-note">
-            Start with bookings and inbox. Use system tools for access and maintenance.
-          </div>
+            ))}
+            {moduleQuery&&!groups.length&&<div className="cr-empty-search" role="status"><p>No modules match “{moduleQuery}”.</p><button type="button" onClick={()=>setModuleQuery('')}>Clear search</button></div>}
+          </nav>
         </aside>
-        <div id="control-room-main" className="cr-main" role="region" aria-label="Current admin module" tabIndex={-1}>
-          {tab!=='Dashboard'&&canSee('Dashboard')&&<button className="cr-back" onClick={()=>setTab('Dashboard')}>Back to Today</button>}
-          <div className="cr-page-head">
-            <div>
-              <h1>{title}</h1>
-              <p>{subtitle}</p>
+        {/* While the phone drawer is open the page behind it is inert: Tab stays in the drawer and the header. */}
+        <div id="control-room-main" className="cr-main" role="region" aria-label="Current admin module" tabIndex={-1} inert={navOpen}>
+          {tab!=='Dashboard'&&<button type="button" className="cr-back" onClick={()=>setTab('Dashboard')}><span aria-hidden="true">← </span>Home</button>}
+          {tab!=='Dashboard'&&(
+            <div className="cr-page-head">
+              <div>
+                <h1>{title}</h1>
+                <p>{subtitle}</p>
+              </div>
             </div>
-            {tab === "Dashboard" && (
-              <button
-                className="cr-system-action"
-                onClick={() => setTab("System")}
-              >
-                ⚙ System tools
-              </button>
-            )}
-          </div>
+          )}
           {children}
         </div>
       </div>

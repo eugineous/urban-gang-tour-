@@ -72,7 +72,25 @@ describe('public vendor and partnership documents', () => {
         expect(rect![3]).toBeLessThanOrEqual(841.9);
       }
     }
-  });
+    // Four full builds with the 200 KB logo: allow headroom when the whole suite shares the CPU.
+  }, 30_000);
+
+  it('writes the same bytes whatever the host time zone is (the full suite does not always run in UTC)', async () => {
+    const {buildVendorApplication,buildSponsorshipPack,DOCUMENT_CREATION_DATE} = await import('../lib/vendor/documents.mjs');
+    const before = process.env.TZ;
+    try {
+      for (const zone of ['Africa/Nairobi', 'America/Los_Angeles', 'UTC']) {
+        process.env.TZ = zone;
+        for (const [name, builder] of [['vendor-application.pdf', buildVendorApplication], ['sponsorship-partnership-pack.pdf', buildSponsorshipPack]] as const) {
+          const raw = builder().output();
+          expect(raw, `${zone} ${name}`).toContain(`/CreationDate (${DOCUMENT_CREATION_DATE})`);
+          expect(raw).not.toMatch(/\/ModDate/);
+        }
+      }
+    } finally {
+      if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+    }
+  }, 30_000);
 
   it('provides complete native-language application guidance without placeholder drift', () => {
     expect(catalogueProblems(vendorMessages)).toEqual([]);

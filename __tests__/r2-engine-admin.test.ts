@@ -6,7 +6,9 @@ vi.mock('@/lib/server/urban-news-store',()=>({}));
 vi.mock('@/lib/server/urban-news-automation',()=>({getUrbanNewsProviderStatus:s.readiness}));
 vi.mock('@/lib/server/urban-news-secrets',()=>({saveUrbanNewsProviderKey:s.saveKey,deleteUrbanNewsProviderKey:s.deleteKey}));
 vi.mock('@/lib/server/urban-news-providers',async original=>({...await original<typeof import('@/lib/server/urban-news-providers')>(),checkProviderKey:s.check,resolveKeyProvider:s.resolve}));
-vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.getEngine,saveEngineSettings:s.saveEngine,getActiveBreaking:s.breaking}));
+vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.getEngine,saveEngineSettings:s.saveEngine}));
+vi.mock('@/app/api/site-data/breaking/flag',async original=>({...await original<typeof import('@/app/api/site-data/breaking/flag')>(),readBreakingSetting:s.breaking}));
+vi.mock('@/lib/server/news-engine/breaking',async original=>({...await original<typeof import('@/lib/server/news-engine/breaking')>(),listBreakingProposals:async()=>[]}));
 
 const route=()=>import('@/app/api/admin/urban-news/route');
 const req=(body?:unknown,query='')=>new Request('https://urbangangtour.co.ke/api/admin/urban-news'+query,{method:body===undefined?'GET':'POST',headers:{origin:'https://urbangangtour.co.ke','content-type':'application/json'},...(body===undefined?{}:{body:JSON.stringify(body)})});
@@ -80,7 +82,7 @@ it('lets only the owner change the engine switch, and shows the active breaking 
  expect(saved).toMatchObject({ok:true,engine:{enabled:false},engineRevision:1});
  expect(s.saveEngine).toHaveBeenCalledWith({enabled:false},'fixture-owner',0);
  s.getEngine.mockResolvedValue({settings:{enabled:true,factBriefs:true,aiDrafts:true,dailyStoryLimit:30,perRunLimit:2},revision:1});
- s.breaking.mockResolvedValue({headline:'Story',slug:'story-1',href:'/news/story-1',edition:'kenya',expiresAt:'2026-12-03T13:00:00.000Z',publishedAt:'2026-12-03T09:00:00.000Z'});
+ s.breaking.mockResolvedValue({id:'engine-story-1',headline:'Story headline',url:'/news/story-1',expiresAt:new Date(Date.now()+3600_000).toISOString(),active:true,source:'news-engine'});
  const view=await(await api.GET(req(undefined,'?view=engine'))).json();
- expect(view).toMatchObject({ok:true,engine:{enabled:true},breaking:{href:'/news/story-1'}});
+ expect(view).toMatchObject({ok:true,engine:{enabled:true},breaking:{href:'/news/story-1'},breakingProposals:0});
 });

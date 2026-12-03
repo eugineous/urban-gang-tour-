@@ -8,7 +8,6 @@ vi.mock('@/lib/server/receipt-email',()=>({maskPhone:()=> 'masked'}));
 vi.mock('@/lib/server/receipt-lines',()=>({receiptLines:async()=>[]}));
 vi.mock('@/lib/server/tickets',()=>({ensureTickets:f.mint}));
 vi.mock('@/lib/tickets/pdf',()=>({renderReceiptPdf:f.render}));
-vi.mock('@/lib/ops/pdf',()=>({getLogoDataUri:async()=>null}));
 vi.mock('next/headers',()=>({cookies:async()=>({toString:()=> 'fixture-session'})}));
 vi.mock('next/navigation',()=>({notFound:()=>{throw Error('not_found')}}));
 import {GET} from '@/app/api/receipts/[id]/pdf/route';

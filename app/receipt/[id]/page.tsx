@@ -52,7 +52,9 @@ async function getOrder(id: string) {
 
 export default async function ReceiptPage({ params }: { params: Promise<{ id: string }> }) {
   const { id: rawId } = await params;
-  const id = decodeURIComponent(rawId || '');
+  // A malformed escape ("/receipt/ORD-%E0") must be a 404, not a thrown URIError (500).
+  let id = '';
+  try { id = decodeURIComponent(rawId || ''); } catch { notFound(); }
   if (!ID_RE.test(id)) notFound();
   const o = await getOrder(id);
   if (!o) notFound();

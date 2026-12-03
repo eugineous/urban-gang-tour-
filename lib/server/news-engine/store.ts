@@ -141,6 +141,8 @@ export const BREAKING_SETTING_KEY='urban-news:breaking';
 /**
  * Raise the red banner for an engine story. An owner-set flag that is still live
  * is never replaced; only an expired, inactive or engine-raised flag is.
+ * @deprecated Release 5: the engine no longer calls this. The public banner
+ * needs an approving host user id - use approveBreakingProposal (./breaking.ts).
  */
 export async function raiseEngineBreakingFlag(input:{candidateId:string;headline:string;slug:string;expiresAt:string}):Promise<boolean>{
  const value={id:'engine-'+input.candidateId.replace(/[^a-f0-9]/gi,'').slice(0,24),headline:input.headline.slice(0,180),url:'/news/'+input.slug,expiresAt:input.expiresAt,startsAt:new Date().toISOString(),active:true,source:'news-engine'};

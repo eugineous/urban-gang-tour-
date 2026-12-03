@@ -1,0 +1,85 @@
+name: Urban News publisher
+# Runs the Urban News engine on a schedule: feed intake, de-duplication,
+# drafting and breaking detection, up to the host review queue. It calls the
+# authenticated /api/internal/cron/urban-news route; automatic publication stays
+# exactly what lib/server/news-engine/policy.ts allows (deaths and sensitive
+# stories always wait for a host). This is the only scheduler for that route:
+# site-cron.yml and the Worker's scheduled() handler (worker-runtime.mjs) no
+# longer call it.
+#
+# Minutes 4,14,24,34,44,54: offset from news-source-refresh (2-57/5 and 13,43),
+# site-cron (0,15,30,45) and the Instagram import (17,47).
+on:
+  schedule:
+    - cron: '4-59/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+concurrency:
+  group: urban-news-publisher
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      SITE_URL: ${{ vars.UGT_SITE_URL || 'https://urbangangtour.co.ke' }}
+      UGT_CRON_SECRET: ${{ secrets.UGT_CRON_SECRET }}
+    steps:
+      - name: Run the Urban News engine
+        run: |
+          if [ -z "$UGT_CRON_SECRET" ]; then
+            echo "::error::UGT_CRON_SECRET is not set for this repository"; exit 1
+          fi
+          out="$RUNNER_TEMP/urban-news.json"
+          status=000
+          for attempt in 1 2 3; do
+            rm -f "$out"
+            status=$(curl -sS -o "$out" -w '%{http_code}' --max-time 120 -X POST \
+              -H "x-ugt-cron: $UGT_CRON_SECRET" -H 'content-type: application/json' \
+              -H 'user-agent: ugt-urban-news-publisher/1' \
+              --data '{"job":"publisher"}' \
+              "$SITE_URL/api/internal/cron/urban-news") || true
+            # curl already prints 000 on a transport failure; never append a second code.
+            status=${status:-000}
+            # 2xx done; 4xx means the request itself is wrong (bad secret, bad body): do not retry.
+            if [ "$status" -ge 200 ] && [ "$status" -lt 500 ]; then break; fi
+            # 503 for an unconfigured route is not transient either.
+            if [ "$status" = 503 ] && grep -q -E '"error":"[a-z_]*(disabled|not_configured)"' "$out"; then break; fi
+            # 5xx / transport failure: every pass runs under a lease, so a retry is safe.
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          echo "urban-news -> HTTP $status"
+          # Print only known count and code fields, never the raw body.
+          summary=$(jq -c '{ok,state,code,counts,engine:(.engine // {} | {ok,code})}' "$out" 2>/dev/null || echo '{}')
+          echo "$summary"
+          counts=$(jq -r '.counts // {} | to_entries | map("\(.key)=\(.value)") | join(" ")' "$out" 2>/dev/null || true)
+          if [ -n "$counts" ]; then echo "counts: $counts"; fi
+          {
+            echo "## Urban News publisher"
+            echo "HTTP $status"
+            echo
+            echo '| count | value |'
+            echo '|---|---|'
+            jq -r '.counts // {} | to_entries[] | "| \(.key) | \(.value) |"' "$out" 2>/dev/null || true
+            echo
+            echo "state: $(jq -r '.state // .error // "unknown"' "$out" 2>/dev/null || echo unknown)$(jq -r 'if .code then " (" + .code + ")" else "" end' "$out" 2>/dev/null || true)"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$status" -ge 200 ] && [ "$status" -lt 300 ]; then
+            code=$(jq -r '.code // empty' "$out" 2>/dev/null || true)
+            case "$code" in
+              news_mode_disabled) echo "::notice::Urban News automation is switched off (URBAN_NEWS_ENABLED is not true); nothing ran." ;;
+              news_job_busy) echo "::notice::A previous Urban News pass still holds the lease; this tick was skipped." ;;
+            esac
+            engine_code=$(jq -r '.engine.code // empty' "$out" 2>/dev/null || true)
+            if [ -n "$engine_code" ]; then echo "::notice::News engine: $engine_code"; fi
+            exit 0
+          fi
+          # The owner has not configured the route on the site yet: skip, don't fail.
+          if [ "$status" = 503 ] && grep -q -E '"error":"[a-z_]*(disabled|not_configured)"' "$out"; then
+            echo "::warning::urban-news skipped: $(jq -r '.error' "$out")"; exit 0
+          fi
+          echo "::error::urban-news failed with HTTP $status ($(jq -r '.code // .error // "no code"' "$out" 2>/dev/null || echo 'no body'))"
+          exit 1

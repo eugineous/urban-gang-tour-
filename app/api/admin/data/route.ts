@@ -4,6 +4,7 @@ import { isAdmin, isSuperAdmin, hasPerm, verifyAdminSession } from '@/lib/server
 import { getTicketTiers } from '@/lib/server/catalog';
 import { ensureContentWorkflowSchema } from '@/lib/server/content-workflow';
 import { ensureBookingsSchema } from '@/lib/server/bookings-schema';
+import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 
 const VIEWS: Record<string, string> = {
   bookings: `SELECT * FROM bookings ORDER BY created_at DESC LIMIT 500`,
@@ -20,7 +21,7 @@ const VIEWS: Record<string, string> = {
   stats: `SELECT
     (SELECT COUNT(*) FROM bookings WHERE status='new') AS new_bookings,
     (SELECT COUNT(*) FROM orders) AS orders,
-    (SELECT COALESCE(SUM(total),0) FROM orders WHERE status='paid') AS revenue,
+    (SELECT COALESCE(SUM(total),0) FROM orders WHERE status IN ('paid','fulfilled')) AS revenue,
     (SELECT COUNT(*) FROM posts WHERE published) AS posts,
     (SELECT COUNT(*) FROM users) AS users,
     (SELECT COUNT(*) FROM subscribers) AS subscribers,
@@ -32,6 +33,36 @@ const VIEWS: Record<string, string> = {
 // detail). 'audit' has no perm entry either - it's gated separately below,
 // always super_admin-only (CLAUDE.md CRITICAL EXCEPTION: viewing the audit
 // log itself is never a crew_admin capability, whatever perms they hold).
+// Raw provider payloads stay server-side: the Orders ledger never needs them in
+// the browser (the admin UI reads id, total, status, contact, receipt and items).
+const ORDER_PRIVATE_FIELDS = ['paystack_ticket', 'paystack_marketplace'];
+
+// Today's sales on the Nairobi calendar, aggregated in the database, so the
+// Control Room home no longer downloads 500 orders and 2,000 tickets (contact
+// details included) to count them. Mirrors ControlRoomHome summariseTodaySales:
+// revenue = paid or fulfilled, non-complimentary orders whose payment (older
+// rows: creation) is today. Optional columns are read through to_jsonb so a
+// database without them still answers.
+const TODAY_ORDERS = `WITH today AS (SELECT (now() AT TIME ZONE 'Africa/Nairobi')::date AS d),
+  o AS (SELECT status, total, to_jsonb(orders)->>'pay_method' AS pay_method, created_at,
+    COALESCE((to_jsonb(orders)->>'ticket_payment_received_at')::timestamptz, created_at) AS paid_at FROM orders)
+  SELECT to_char((SELECT d FROM today),'YYYY-MM-DD') AS day,
+   COUNT(*) FILTER (WHERE status IN ('paid','fulfilled') AND pay_method IS DISTINCT FROM 'comp' AND total>=0 AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date=(SELECT d FROM today)) AS paid_orders,
+   COALESCE(SUM(total) FILTER (WHERE status IN ('paid','fulfilled') AND pay_method IS DISTINCT FROM 'comp' AND total>=0 AND (paid_at AT TIME ZONE 'Africa/Nairobi')::date=(SELECT d FROM today)),0) AS revenue,
+   COUNT(*) FILTER (WHERE status='pending' AND (created_at AT TIME ZONE 'Africa/Nairobi')::date=(SELECT d FROM today)) AS pending_orders
+  FROM o`;
+const TODAY_TICKETS = `SELECT COUNT(*) FILTER (WHERE COALESCE(to_jsonb(o)->>'pay_method','') <> 'comp') AS tickets_issued,
+   COUNT(*) FILTER (WHERE to_jsonb(o)->>'pay_method' = 'comp') AS complimentary_tickets
+  FROM tickets t LEFT JOIN orders o ON o.id::text = t.order_id::text
+  WHERE (t.created_at AT TIME ZONE 'Africa/Nairobi')::date = (now() AT TIME ZONE 'Africa/Nairobi')::date`;
+const whole = (value: unknown) => { const n = Number(value ?? 0); return Number.isFinite(n) && n >= 0 ? n : 0; };
+
+/** Never send database error text (table and column names) to the browser. */
+function failed(scope: string, error: unknown) {
+  console.error('[admin-data]', scope, error instanceof Error ? error.message.slice(0, 200) : 'error');
+  return NextResponse.json({ error: 'admin_data_unavailable' }, { status: 500 });
+}
+
 const VIEW_PERM: Record<string, string> = {
   bookings: 'bookings',
   orders: 'orders',
@@ -119,7 +150,23 @@ function canReadSetting(req: Request, key: unknown): boolean {
 export async function GET(req: Request) {
   if (!(await verifyAdminSession(req))) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   if (!db()) return NextResponse.json({ error: 'db_not_configured' }, { status: 503 });
+  // Admin reads are per-IP limited (credentialed admin traffic, not a crowd).
+  if (!rateLimit('admin-data:' + clientIp(req), 120, 60_000)) return NextResponse.json({ error: 'too_many_requests' }, { status: 429 });
   const view = new URL(req.url).searchParams.get('view') || 'stats';
+  // Roles: the 'orders' permission (super_admin always). Aggregates only, no customer detail.
+  if (view === 'today') {
+    if (!hasPerm(req, 'orders')) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
+    try {
+      const [orders] = await q<any>(TODAY_ORDERS);
+      const tickets = await q<any>(TODAY_TICKETS).then((rows) => rows[0] ?? null).catch(() => null);
+      return NextResponse.json({ ok: true, today: {
+        day: String(orders?.day ?? ''), paidOrders: whole(orders?.paid_orders), revenue: whole(orders?.revenue), pendingOrders: whole(orders?.pending_orders),
+        ticketsIssued: tickets ? whole(tickets.tickets_issued) : null, complimentaryTickets: tickets ? whole(tickets.complimentary_tickets) : 0, partial: false,
+      } }, { headers: { 'Cache-Control': 'private, no-store' } });
+    } catch (e) {
+      return failed('today', e);
+    }
+  }
   // The dashboard used to return an all-business financial snapshot to any
   // signed-in admin. Filter it at the API boundary so a gallery contributor
   // or content editor never receives orders, revenue, bookings, audience, or
@@ -140,29 +187,29 @@ export async function GET(req: Request) {
       }
       if (hasPerm(req, 'traffic')) filtered.hits_7d = raw.hits_7d;
       return NextResponse.json({ ok: true, rows: [filtered] });
-    } catch (e: any) {
-      return NextResponse.json({ error: String(e.message).slice(0, 200) }, { status: 500 });
+    } catch (e) {
+      return failed(view, e);
     }
   }
   if (view === 'worklist') {
     try {
       return NextResponse.json({ ok: true, ...(await currentQueue(req)) });
-    } catch (e: any) {
-      return NextResponse.json({ error: String(e.message).slice(0, 200) }, { status: 500 });
+    } catch (e) {
+      return failed(view, e);
     }
   }
   if (view === 'posts') {
     try {
       await ensureContentWorkflowSchema();
-    } catch (e: any) {
-      return NextResponse.json({ error: String(e.message).slice(0, 200) }, { status: 500 });
+    } catch (e) {
+      return failed(view, e);
     }
   }
   if (view === 'bookings') {
     try {
       await ensureBookingsSchema();
-    } catch (e: any) {
-      return NextResponse.json({ error: String(e.message).slice(0, 200) }, { status: 500 });
+    } catch (e) {
+      return failed(view, e);
     }
   }
   // Not a DB view: the events/tiers catalog for the Issue Free Ticket form
@@ -192,8 +239,9 @@ export async function GET(req: Request) {
     if (view === 'settings') {
       return NextResponse.json({ ok: true, rows: rows.filter((row: any) => canReadSetting(req, row?.key)) });
     }
+    if (view === 'orders') for (const row of rows as Record<string, unknown>[]) for (const field of ORDER_PRIVATE_FIELDS) delete row[field];
     return NextResponse.json({ ok: true, rows });
-  } catch (e: any) {
-    return NextResponse.json({ error: String(e.message).slice(0, 200) }, { status: 500 });
+  } catch (e) {
+    return failed(view, e);
   }
 }
