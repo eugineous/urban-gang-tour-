@@ -15,7 +15,10 @@ const row={id:'partner',slug:'partner-show',name:'Partner show',kind:'partner',s
 const params={params:Promise.resolve({slug:'partner-show'})};
 beforeEach(()=>{vi.clearAllMocks();state.q.mockResolvedValue([row]);state.story=null});
 it('renders the contracted-event branch without asking UGT inventory for prices',async()=>{
- const element=await EventPage(params);expect(element.type).toBe(PartnerEventDetails);expect(state.truth).not.toHaveBeenCalled();
+ // Since 3 Dec 2026 every event page also carries its Event JSON-LD (no offers) beside the partner details.
+ const element=await EventPage(params);const parts=[element.props.children].flat().filter(Boolean);
+ expect(parts.map((part:{type:unknown})=>part.type)).toContain(PartnerEventDetails);expect(state.truth).not.toHaveBeenCalled();
+ const ld=renderToStaticMarkup(parts.find((part:{type:unknown})=>part.type!==PartnerEventDetails));expect(ld).toContain('"@type":"Event"');expect(ld).not.toContain('"offers"');
  const html=renderToStaticMarkup(await PartnerEventDetails({event:row}));
  expect(html).toContain('https://official.example/event');expect(html).toContain('noopener noreferrer');expect(html).toContain('Actual institution &amp; promoter');expect(html).toContain('Sherehe Vibes Africa');expect(html).toContain('Original vendor call');expect(html).toContain('/media/admin-events/original.jpg');
  expect(html).not.toContain('Get tickets');expect(html).not.toContain('/events?event=');expect(html).not.toContain('/news/real-story');expect(html).not.toContain('InStock');
