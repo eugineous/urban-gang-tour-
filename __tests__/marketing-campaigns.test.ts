@@ -29,7 +29,8 @@ describe('campaign publication contracts',()=>{
   });
   it('atomically audits updates with optimistic versions and invalidates the public snapshot',async()=>{
     state.q.mockResolvedValue([{...row,version:2}]);await saveCampaign({...valid,id:row.id,version:1},'fixture-admin');
-    const [sql,args]=state.q.mock.calls[0];expect(sql).toContain('AND version=$18');expect(sql).toContain('audit_log');expect(args[17]).toBe(1);expect(state.invalidate).toHaveBeenCalledWith('public-campaigns');
+    // Release 6: $18 is the paid-campaign flag (sponsored, false unless set), so the version check moved to $19.
+    const [sql,args]=state.q.mock.calls[0];expect(sql).toContain('sponsored=$18');expect(sql).toContain('AND version=$19');expect(sql).toContain('audit_log');expect(args[17]).toBe(false);expect(args[18]).toBe(1);expect(state.invalidate).toHaveBeenCalledWith('public-campaigns');
   });
   it('rejects concurrent overwrites or missing live checkout promotions',async()=>{
     state.q.mockResolvedValue([]);await expect(saveCampaign({...valid,id:row.id,version:1},'fixture')).rejects.toThrow('campaign_conflict');

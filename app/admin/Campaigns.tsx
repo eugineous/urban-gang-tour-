@@ -5,7 +5,7 @@ import { CAMPAIGN_STATUSES, fromNairobiInput, toNairobiInput, type Campaign, typ
 import { CampaignCreative } from '@/app/_components/CampaignDisplays';
 import styles from './Campaigns.module.css';
 import ImageUploadField from './ImageUploadField';
-const empty: CampaignInput = { name:'',headline:'',description:'',format:'banner',kind:'announcement',status:'draft',image:'',href:'/shop',ctaLabel:'Explore',startsAt:null,endsAt:null,targets:['/shop'],priority:0,cooldownHours:24,delaySeconds:12,promoId:null };
+const empty: CampaignInput = { name:'',headline:'',description:'',format:'banner',kind:'announcement',status:'draft',image:'',href:'/shop',ctaLabel:'Explore',startsAt:null,endsAt:null,targets:['/shop'],priority:0,cooldownHours:24,delaySeconds:12,promoId:null,sponsored:false };
 export default function Campaigns() {
   const [rows,setRows]=useState<Campaign[]>([]),[edit,setEdit]=useState<CampaignInput|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false),[promos,setPromos]=useState<Array<{id:number;name:string}>>([]);
   const [imageBusy,setImageBusy]=useState(false);
@@ -21,6 +21,7 @@ export default function Campaigns() {
       {(['name','headline','description','ctaLabel','href'] as const).map(key=><label key={key}>{({name:'Internal name',headline:'Headline',description:'Short description',ctaLabel:'Button label',href:'Site link',image:'Owned image URL'})[key]}<input required={['name','headline','ctaLabel','href'].includes(key)} maxLength={key==='description'?240:key==='href'?300:key==='headline'?100:key==='name'?80:40} value={edit[key]} onChange={e=>setEdit({...edit,[key]:e.target.value})}/></label>)}
       <label>Presentation<select value={edit.format} onChange={e=>setEdit({...edit,format:e.target.value as Campaign['format']})}><option value="banner">Banner</option><option value="popup">Pop-up</option></select></label>
       <label>Campaign type<select value={edit.kind} onChange={e=>setEdit({...edit,kind:e.target.value as Campaign['kind']})}>{['announcement','event','deal'].map(kind=><option key={kind}>{kind}</option>)}</select></label>
+      <label><input type="checkbox" checked={edit.sponsored===true} onChange={e=>setEdit({...edit,sponsored:e.target.checked})}/> Paid campaign (shows a “Sponsored” label)<small>Tick only when an advertiser paid for this campaign. Our own announcements stay unticked.</small></label>
       <label>Publication<select value={edit.status} onChange={e=>setEdit({...edit,status:e.target.value as Campaign['status']})}>{CAMPAIGN_STATUSES.map(status=><option key={status}>{status}</option>)}</select></label>
       {edit.kind==='deal'&&<label>Checkout promotion<select value={edit.promoId??''} onChange={e=>setEdit({...edit,promoId:e.target.value?Number(e.target.value):null})}><option value="">Choose promotion</option>{promos.map(p=><option key={p.id} value={p.id}>{p.name}</option>)}</select></label>}
       <label>Starts · Nairobi<input type="datetime-local" value={toNairobiInput(edit.startsAt)} onChange={e=>setDate('startsAt',e.target.value)}/></label><label>Ends · Nairobi<input type="datetime-local" value={toNairobiInput(edit.endsAt)} onChange={e=>setDate('endsAt',e.target.value)}/></label>

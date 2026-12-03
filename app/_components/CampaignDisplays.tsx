@@ -2,7 +2,7 @@
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 import {shellMessages} from '@/ui/i18n/catalogues/shell';
 import { useEffect, useRef, useState } from 'react';
-import { campaignIsLive, campaignTargets, campaignsAllowedOn, safeCampaignImage, safeCampaignLink, type Campaign } from '@/lib/marketing-campaigns';
+import { campaignIsLive, campaignIsSponsored, campaignTargets, campaignsAllowedOn, safeCampaignImage, safeCampaignLink, type Campaign } from '@/lib/marketing-campaigns';
 import { fetchWithTimeout } from '@/lib/client/fetch-with-timeout';
 import {hasConsentChoice} from '@/lib/client/consent';
 import {campaignCanInterrupt} from '@/lib/client/campaign-interruption';
@@ -10,13 +10,36 @@ import {openCampaignDialog} from '@/lib/client/campaign-dialog';
 import {automaticPopupWasShown,markAutomaticPopupShown} from '@/lib/client/automatic-popup';
 import {campaignSelectionAfterFeed} from '@/lib/client/campaign-selection';
 import styles from './CampaignDisplays.module.css';
+import adStyles from './Ads.module.css';
+import {AdFillCard} from './Ads';
+import {AD_FILL_LABELS,type AdFill} from '@/lib/shared/ad-placement';
 export type PublicCampaign = Omit<Campaign, 'name' | 'promoId'>;
 const storageKey = (id: string) => 'ugt-campaign-dismiss-' + id;
 function recentlySeen(campaign: PublicCampaign) {
   try { const at = Number(localStorage.getItem(storageKey(campaign.id))); return Number.isFinite(at) && at>0 && Date.now()-at<campaign.cooldownHours*3600000; } catch { return false; }
 }
-export function CampaignCreative({ campaign, preview = false, headingId }: { campaign: Pick<Campaign,'headline'|'description'|'image'|'href'|'ctaLabel'>; preview?: boolean; headingId?: string }) {
-  return <>{campaign.image && safeCampaignImage(campaign.image) && <img className={styles.image} src={campaign.image} alt="" loading="lazy"/>}<div className={styles.copy} lang="en-KE"><h2 id={headingId}>{campaign.headline}</h2>{campaign.description && <p>{campaign.description}</p>}{preview ? <span className={styles.cta}>{campaign.ctaLabel}</span> : <a className={styles.cta} href={campaign.href}>{campaign.ctaLabel}</a>}</div></>;
+/**
+ * A campaign's artwork and copy. A paid campaign (sponsored: true) opens with a
+ * visible 'Sponsored' label, so the banner, the pop-up and the admin preview
+ * all disclose it the way /advertise promises.
+ */
+export function CampaignCreative({ campaign, preview = false, headingId, labelId }: { campaign: Pick<Campaign,'headline'|'description'|'image'|'href'|'ctaLabel'|'sponsored'>; preview?: boolean; headingId?: string; labelId?: string }) {
+  return <>{campaign.image && safeCampaignImage(campaign.image) && <img className={styles.image} src={campaign.image} alt="" loading="lazy"/>}<div className={styles.copy} lang="en-KE">{campaignIsSponsored(campaign) && <p className={styles.sponsored} id={labelId} data-ad-label="sponsored">{AD_FILL_LABELS.sponsored}</p>}<h2 id={headingId}>{campaign.headline}</h2>{campaign.description && <p>{campaign.description}</p>}{preview ? <span className={styles.cta}>{campaign.ctaLabel}</span> : <a className={styles.cta} href={campaign.href}>{campaign.ctaLabel}</a>}</div></>;
+}
+/**
+ * First-party Sponsor tile for the news bento and the /events band. Shows one
+ * real, live, direct-sold campaign (decided on the server by loadSponsorTile)
+ * labelled 'Sponsored'. Given no campaign it renders nothing, so the page
+ * never reserves space for, or invents, an advertiser.
+ */
+export function SponsorTile({ sponsor, id = 'sponsor-tile' }: { sponsor: AdFill | null | undefined; id?: string }) {
+  if (!sponsor || sponsor.kind !== 'sponsored' || !safeCampaignLink(sponsor.href) || !safeCampaignImage(sponsor.image)) return null;
+  return <aside className={adStyles.sponsorTile} aria-labelledby={id} data-sponsor-tile={sponsor.id}>
+    <div className={adStyles.sponsorInner}>
+      <p className={adStyles.sponsorLabel} id={id}>{AD_FILL_LABELS.sponsored}</p>
+      <AdFillCard fill={sponsor}/>
+    </div>
+  </aside>;
 }
 export default function CampaignDisplays({ path, paused }: { path: string; paused: boolean }) {
   const t=useMessages(shellMessages);
@@ -97,7 +120,11 @@ export default function CampaignDisplays({ path, paused }: { path: string; pause
     return close;
   }, [popupId]);
   // Eligibility is snapshotted by the timer; render stays pure and text-only.
-  if (popup) return <dialog ref={dialog} data-ugt-origin-policy="automatic" className={styles.dialog} aria-labelledby="campaign-title" onCancel={event=>{event.preventDefault();dismiss(popup);}}><button className={styles.close} type="button" aria-label={t('campaign.closeOffer')} onClick={()=>dismiss(popup)}>×</button><div className={styles.creative}><CampaignCreative campaign={popup} headingId="campaign-title"/></div></dialog>;
+  // A paid campaign (sponsored: true) carries a visible 'Sponsored' label on
+  // the pop-up and the banner, as /advertise promises; the team's own
+  // announcements stay unlabelled.
+  if (popup) return <dialog ref={dialog} data-ugt-origin-policy="automatic" className={styles.dialog} aria-labelledby="campaign-title" aria-describedby={campaignIsSponsored(popup)?'campaign-sponsored':undefined} data-sponsored={campaignIsSponsored(popup)||undefined} onCancel={event=>{event.preventDefault();dismiss(popup);}}><button className={styles.close} type="button" aria-label={t('campaign.closeOffer')} onClick={()=>dismiss(popup)}>×</button><div className={styles.creative}><CampaignCreative campaign={popup} headingId="campaign-title" labelId="campaign-sponsored"/></div></dialog>;
   if (!banner) return null;
-  return <aside className={styles.banner} aria-label={t('campaign.current')}><button className={styles.close} type="button" aria-label={t('campaign.closeAnnouncement')} onClick={()=>dismiss(banner)}>×</button><CampaignCreative campaign={banner}/></aside>;
+  const paid=campaignIsSponsored(banner);
+  return <aside className={styles.banner} aria-label={paid?`${AD_FILL_LABELS.sponsored}: ${t('campaign.current')}`:t('campaign.current')} data-sponsored={paid||undefined}><button className={styles.close} type="button" aria-label={t('campaign.closeAnnouncement')} onClick={()=>dismiss(banner)}>×</button><CampaignCreative campaign={banner}/></aside>;
 }

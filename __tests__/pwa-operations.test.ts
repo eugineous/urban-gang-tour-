@@ -110,9 +110,9 @@ describe('PWA privacy and deliberate updates', () => {
     expect(await (await app.request('/assets/logo.png'))?.text()).toBe('public asset');
   });
 
-  it('offers shortcuts to existing customer routes', () => {
+  it('offers Breaking, Events and My Tickets shortcuts', () => {
     const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8'));
-    expect(manifest.shortcuts?.map((item:{url:string}) => item.url)).toEqual(['/shop', '/orders/track', '/account']);
+    expect(manifest.shortcuts?.map((item:{url:string}) => item.url)).toEqual(['/news', '/events', '/my-tickets']);
   });
 });
 

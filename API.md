@@ -76,6 +76,8 @@ versions return 409. Saves and audit entries are atomic. Draft, live, scheduled
 and paused states, owned image URLs, internal CTAs, Nairobi schedules, page
 targets, priority, cooldown and popup delay are supported. A published deal
 requires an active checkout promotion; campaign copy never changes prices.
+Release 6 adds the optional boolean `sponsored` (paid campaign) and the 400
+`invalid_campaign` gambling rule; see "Release 6" at the end of this file.
 
 `GET /api/campaigns` returns public campaigns only, serverTime and a publication
 lease of at most 15 seconds. No internal name/promo ID is exposed. Responses are
@@ -1456,8 +1458,8 @@ Roles: public (anon), read-only. Device rate limit with the network backstop. It
 Roles: public (anon). All three are rate-limited and same-origin, and unknown fields return 400.
 - `subscribe` body: `{subscription:{endpoint,expirationTime,keys:{p256dh,auth}}, topics?:('ke'|'ea'|'global'|'events')[], replaces?}`.
 - `unsubscribe` body: `{endpoint}`.
-- Every route returns `503 push_unavailable` until `UGT_VAPID_PUBLIC_KEY`, `UGT_VAPID_PRIVATE_KEY` and a database exist.
-- No route sends. Sending happens only through the server-side `sendBreakingPush`, which is limited to 3 alerts per edition per Nairobi day and requires a host approver (Eugine Micah or Lucy Ogunde).
+- Until `UGT_VAPID_PUBLIC_KEY`, `UGT_VAPID_PRIVATE_KEY` and a database exist, `config` answers `200 {enabled:false, reason}` and `subscribe`/`unsubscribe` answer `503 {error:'push_unavailable', reason}` (Release 6 contract below).
+- No route sends. Sending happens only through the server-side `sendBreakingPush` (3 alerts per edition per Nairobi day) and, since Release 6, `sendEventDropPush` (below). Both require a host approver (Eugine Micah or Lucy Ogunde).
 - Only browser push endpoints from known vendors are stored, never contact details.
 
 ### Admin: POST /api/admin/urban-news (news engine additions)
@@ -1717,3 +1719,58 @@ The engine only proposes. The public banner, and the push alert, need a host's a
 - `urban_news_provider_attempts` (provider attempts ledger) and `urban_news_provider_budget.daily_caps`.
 - `urban_news_breaking_proposals`, plus column `decided_host` (added by `ALTER TABLE … ADD COLUMN IF NOT EXISTS`).
 - `urban_news_breaking_checks` (one remembered model opinion per story cluster for an hour, so a held cluster is not re-classified and re-billed every tick).
+
+## Release 6: push alerts, Google News SEO and advertising (3 December 2026)
+
+### GET /api/push/config
+Roles: public (anon), read-only. Device rate limit (30/min) with the `PUBLIC_READ_NETWORK_LIMIT` backstop; 429 `too_many_requests`. `Cache-Control: public, max-age=300`.
+- `200 {enabled:true, publicKey, topics}`. `publicKey` is the VAPID public key only. `topics` lists the topics that have a host-approved sender, today `['ke','ea','global']`; the client shows a toggle for each listed topic only. `'events'` is accepted by `subscribe` but will be listed here only once an admin action calls `sendEventDropPush` with a host approver.
+- `200 {enabled:false, reason:'push_not_configured'|'push_storage_unavailable'}` while the VAPID secrets or the database are missing. Clients hide the bell, the soft prompt and the opt-in card.
+
+### POST /api/push/subscribe and POST /api/push/unsubscribe
+Roles: public (anon), same-origin, rate-limited per device, unknown fields 400 (unchanged).
+- `subscribe`: `503 {error:'push_unavailable', reason:'push_not_configured'|'push_storage_unavailable'}` while push is off; `503 {error:'push_unavailable'}` on a storage failure. Changing topics re-posts the same subscription with the new `topics`.
+- `unsubscribe`: `503 {error:'push_unavailable'}` without a database or on a storage failure. It deletes the stored subscription.
+- Endpoint hosts are limited to the browser vendors' push services (https, port 443, no credentials).
+
+### Server-only senders (no route)
+- `sendBreakingPush` (unchanged contract): 3 alerts per edition per Nairobi day, host approver required.
+- `sendEventDropPush({id, slug, title, summary, approvedBy})`: sends to the `events` topic only, refuses anything without a host approver, a valid event slug and allowed content, and has its own cap of 3 per Nairobi day. No route or admin action calls it yet, so no event-drop alert can go out.
+- A push service answer of 404/410 deletes the subscription; 5 consecutive failures delete it too.
+
+### Push tables (created or altered on first use by `ensurePushSchema`)
+- `push_receipts(send_id, endpoint_hash, status, created_at)`: one row per delivery attempt with the push service's HTTP status (201 = accepted), written before any 404/410 deletion and deleted after 30 days (`RECEIPT_RETENTION_DAYS`). No contact details.
+- `push_sends.kind` (`'breaking'|'event'`, default `'breaking'`) and `push_sends.approved_by` (the approving host's name), added with `ALTER TABLE … ADD COLUMN IF NOT EXISTS`.
+- `push_subscriptions.last_status` now records the real push service status.
+
+### Marketing campaigns (Release 6)
+Roles unchanged: `GET/POST /api/admin/campaigns` require an admin with `ops_promos` (or the owner); `GET /api/campaigns` is public.
+- New optional field `sponsored: boolean` (paid campaign). Anything other than a boolean returns 400 `invalid_campaign`; omitted means `false`. Stored in `marketing_campaigns.sponsored BOOLEAN NOT NULL DEFAULT false` (added on first use with `ALTER TABLE … ADD COLUMN IF NOT EXISTS`, so every existing campaign starts as the team's own). The audit detail records it. `GET /api/campaigns` now includes `sponsored` on each public campaign.
+- Labels: a paid campaign shows a visible "Sponsored" label on its banner, its pop-up, ad slots and the Sponsor tile. The team's own campaigns appear in ad slots labelled "From Urban Gang Tour", never in the Sponsor tile, and their banner and pop-up carry no label.
+- `POST /api/admin/campaigns` returns 400 `invalid_campaign` for gambling, betting or adult wording in any public field (name, headline, description, button label, link, image). Brand names are matched as whole words and also inside a compacted copy of each field (look-alike letters folded, punctuation and spaces removed, and digit look-alikes folded in text fields), so "Sport-Pesa", "S.portpesa", "B3tika" or a Cyrillic "о" are refused. `GET /api/campaigns` leaves out existing campaigns that match.
+
+### Ad inventory (server-rendered, no route)
+- `/news`, `/news/east-africa` and `/news/global` load `loadAdInventory(editionPath)`: the Sponsor tile shows the top live paid campaign targeting that path (or nothing), and the feed slot draws from the same inventory.
+- `/events` passes `loadSponsorTile('/events')` to the events band.
+- `/news/[slug]` wraps the story body in `AdInventoryProvider` with `loadAdInventory('/news/'+slug)`, read only when the story has a slot. Slots are planned by `planStoryAds`: none in stories under 400 words, the first after the third text paragraph, at most one per 400 words, never straight after a subheading and never after the last paragraph.
+- No slot, tile or `adsbygoogle` markup renders on `/checkout`, `/pay`, `/tickets`, `/my-tickets`, `/organizer` or `/admin`. On a client-side move onto those routes the loader pauses ad requests and removes units Auto ads already placed (in-page, anchor and vignette).
+- The inventory reads only what the public already sees (`publicCampaigns`, `readPublicEvents`), never throws, and is empty without a database.
+
+### /advertise
+Public page (anon). Its enquiry form posts to the existing `POST /api/contact` (contract above; subject "Advertising enquiry: {organisation}"). No new endpoint.
+
+### IndexNow for Urban News
+- `POST /api/admin/urban-news` action `publish` (owner only, unchanged): when the published or corrected story is live now (`publishedAt <= now`), `after()` sends IndexNow for the story, `/news`, `/news/east-africa`, `/news/global`, `/news-sitemap.xml` and `/feed.xml`. A story scheduled for later is not pinged here.
+- `POST /api/internal/cron/urban-news` (scheduler only): one IndexNow request per run, after the lease is released, covering every story that run made live (scheduled releases, automatic chart briefs and news-engine stories). Response shape unchanged.
+- Delivery stays bounded (4 s) and non-fatal; only the status and URL count are logged.
+
+### GET /news-sitemap.xml
+Roles: public (anon).
+- `<news:name>Urban News</news:name>` (was "Urban News — Urban Gang Tour"), matching the Publisher Center name.
+- `news:publication_date` is the original publication time in Nairobi time with `+03:00`; `news:title` is the cleaned headline the page shows as its H1. Only stories from the last 48 hours; entries with unreadable dates are skipped.
+- Headers: `Cache-Control: public, max-age=0, s-maxage=300, must-revalidate` and `Cloudflare-CDN-Cache-Control: public, max-age=300` (was `no-store`).
+- On Cloudflare the Worker keeps an anonymous `GET` (no query, no session cookie, no `Authorization`, no `no-cache`) in `caches.default` for 5 minutes (`publicFeedCacheSeconds` in `public-cache-policy.mjs`). The release label is part of the cache key. There is no purge on publish, so a new story can take up to 5 minutes to appear here.
+
+### New public pages
+- `/ownership` (founders, newsroom and accountability; the masthead for the Urban News publisher JSON-LD) and `/advertise` are in the sitemap, `data/public-page-routes.json` and the footer.
+- `/settings/notifications` (push alert settings) is linked from the footer, is `noindex, follow` and stays out of the sitemap.

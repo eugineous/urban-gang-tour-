@@ -38,10 +38,11 @@ afterEach(() => { process.env = { ...saved }; });
 describe('GET /api/push/config', () => {
   it('reports disabled until the owner installs VAPID keys, then exposes only the public key', async () => {
     const off = await (await config(new Request('https://urbangangtour.co.ke/api/push/config'))).json();
-    expect(off).toEqual({ enabled: false });
+    expect(off).toEqual({ enabled: false, reason: 'push_not_configured' });
     await enablePush();
     const on = await (await config(new Request('https://urbangangtour.co.ke/api/push/config'))).json();
-    expect(on).toEqual({ enabled: true, publicKey: process.env.UGT_VAPID_PUBLIC_KEY });
+    // topics lists only topics with a host-approved sender: no 'events' until an event-drop action exists.
+    expect(on).toEqual({ enabled: true, publicKey: process.env.UGT_VAPID_PUBLIC_KEY, topics: ['ke', 'ea', 'global'] });
     expect(JSON.stringify(on)).not.toContain(process.env.UGT_VAPID_PRIVATE_KEY);
   });
 });
@@ -76,7 +77,9 @@ describe('POST /api/push/subscribe', () => {
     const { store } = memory();
     const body = { subscription: { endpoint: ENDPOINT, keys: await keys() }, topics: ['ke'] };
     expect((await subscribeHandler(post('/api/push/subscribe', body, { Origin: 'https://evil.example' }), store)).status).toBe(403);
-    expect((await subscribeHandler(post('/api/push/subscribe', body), store)).status).toBe(503);
+    const dormant = await subscribeHandler(post('/api/push/subscribe', body), store);
+    expect(dormant.status).toBe(503);
+    expect(await dormant.json()).toEqual({ error: 'push_unavailable', reason: 'push_not_configured' });
   });
 
   it('moves editions to a rotated endpoint only when the old endpoint was subscribed', async () => {

@@ -34,17 +34,20 @@ import { AdSenseLoader } from './_components/Ads';
 import { GoogleAnalytics } from './_components/GoogleAnalytics';
 import { InstallableApp } from './_components/InstallableApp';
 import { ORG, WEBSITE } from './_lib/jsonld';
+import { SITE_ROBOTS_CONTENT } from './_lib/seo';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {requestTime} from '@/lib/server/request-time';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.domain),
+  // Dual positioning: Urban News (the newsroom) and Urban Gang Tour events.
+  // Only a fallback - every route still sets its own unique title.
   title: {
-    default: 'Urban Gang Tour — School & Campus Events, Hosting & Production',
+    default: 'Urban Gang Tour — Urban News & Live Events in Kenya',
     template: '%s',
   },
   description:
-    'School and campus events, live hosting and production in Kenya. Explore our work, find an event or book Urban Gang Tour.',
+    'Urban News covers entertainment, music and culture across Kenya, East Africa and the world. Urban Gang Tour runs school, campus and live events - find an event, get tickets or book us.',
   applicationName: SITE.name,
   manifest: '/manifest.json',
   icons: {
@@ -93,6 +96,11 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><script dangerouslySetInnerHTML={{__html:PAGE_ENTRY_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:DISPLAY_PREFERENCES_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:MEDIA_LIFECYCLE_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:VIEWPORT_BOOTSTRAP}}/>
         {/* Meta app binding — enables FB share insights + Graph API attribution */}
         <meta property="fb:app_id" content="1338478978482580" />
+        {/* Large image previews in Google Discover and Top Stories, on every
+            page. A raw tag rather than metadata.robots, which any page's own
+            robots field would replace; Google combines it with a page's
+            stricter noindex tag where one exists. */}
+        <meta name="robots" content={SITE_ROBOTS_CONTENT} />
         <link href="/fonts/inter.woff2" rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" />
         {/* Display face for h1/h2 and the home hero (app/tokens.css). */}
         <link href="/assets/fonts/display/cabinet-grotesk-500-v1.woff2" rel="preload" as="font" type="font/woff2" crossOrigin="anonymous" />

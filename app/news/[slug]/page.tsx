@@ -10,9 +10,12 @@ import { notFound } from 'next/navigation';
 import { getBlogPosts, getBlogPost, articleJsonLd, type BlogPost as BlogPostData } from '@/app/_lib/blog';
 import { JsonLd } from '@/app/_components/JsonLd';
 import { ShareBar } from '@/app/_components/ShareBar';
-import { ArticleAd } from '@/app/_components/Ads';
+import { AdInventoryProvider, InArticleAd } from '@/app/_components/Ads';
+import { planStoryAds } from '@/lib/shared/ad-placement';
+import { loadAdInventory } from '@/lib/server/ad-inventory';
 import { SITE } from '@/lib/site';
-import {publicImageUrl} from '@/lib/public-image-url';
+import {storyOgImage} from '@/app/_lib/seo';
+import styles from './story.module.css';
 import PartnerEventPortfolio from '@/app/_components/PartnerEventPortfolio';
 import ArticleText from '@/app/_components/ArticleText';
 import {NewsSourcePanel} from '@/app/_components/UrbanNews';
@@ -21,6 +24,8 @@ import {compiledDisclosure,newsByline} from '@/lib/shared/urban-news-editing';
 import StoryByline from '../_byline/StoryByline';
 import {editionFor} from '@/lib/shared/news-preferences';
 import {PushOptInCard} from '@/app/_components/PushPrompt';
+// Google's preferred-sources page for this domain (story footer and newsletter).
+import {PREFERRED_SOURCE_LABEL,PREFERRED_SOURCE_URL} from '@/lib/shared/preferred-source';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,18 +42,20 @@ export async function generateMetadata(
   // before Next's root loading boundary can begin a response stream.
   if (!post) notFound();
   const url = `${SITE.domain}/news/${post.slug}`;
-  // publicImageUrl('') is the site card. Next replaces (not merges) the layout's
-  // openGraph, so site name and locale are restated here.
-  const img = publicImageUrl(post.ogImage||post.image||'');
+  // og:image is the 16:9 crop of the story's own hero (the same crop as the
+  // first NewsArticle image); without a croppable hero it is the stored card,
+  // else the site card. Next replaces (not merges) the layout's openGraph, so
+  // site name and locale are restated here.
+  const og = storyOgImage(post);
   return {
     title: `${post.headline} — Urban News`,
     description: post.description,
     alternates: { canonical: url, types: { 'application/rss+xml': `${SITE.domain}/feed.xml` } },
     openGraph: {
       type: 'article', siteName: SITE.name, locale: 'en_KE', title: post.headline, description: post.description, url,
-      images: [{ url: img, alt: post.imageAlt || post.headline }], publishedTime: post.datePublished, modifiedTime: post.dateModified,
+      images: [{ ...og, alt: post.imageAlt || post.headline }], publishedTime: post.datePublished, modifiedTime: post.dateModified,
     },
-    twitter: { card: 'summary_large_image', title: post.headline, description: post.description, images: [img] },
+    twitter: { card: 'summary_large_image', title: post.headline, description: post.description, images: [og.url] },
   };
 }
 
@@ -82,6 +89,14 @@ export default async function BlogPost(
   const panelDisclosure=showCompiled?compiledDisclosure(post.disclosure).rest:post.disclosure;
   // Untagged stories leave the alert edition unselected rather than guessing Global.
   const edition=post.newsCountry?editionFor(post.newsCountry):undefined;
+  // In-article ad plan (lib/shared/ad-placement): indices of the paragraphs a
+  // slot follows. Slots only ever sit inside the body, below the H1, never
+  // straight after a subheading and never after the last paragraph, so none
+  // touches the source panel or Read next. Stories under 400 words carry none.
+  const adAfter=new Map(planStoryAds(post.body).map((index,slot)=>[index,slot]));
+  // Live campaigns and upcoming events for those slots, decided before paint.
+  // Without slots there is nothing to fill, so no inventory read is made.
+  const adInventory=adAfter.size?await loadAdInventory('/news/'+post.slug):null;
 
   return <section className="news-article-page wrap">
     <JsonLd data={articleJsonLd(post)}/><JsonLd data={{'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:SITE.domain+'/'},{'@type':'ListItem',position:2,name:'Urban News',item:SITE.domain+'/news'},{'@type':'ListItem',position:3,name:post.headline,item:SITE.domain+'/news/'+post.slug}]}}/>
@@ -93,10 +108,12 @@ export default async function BlogPost(
       <p className="article-summary" lang="en-KE">{post.description}</p>{post.image&&<img lang="en-KE" className="article-cover" src={post.image} alt={artwork.alt||post.headline} data-editorial-illustration={post.imageIllustration||undefined}/>}
       {artwork.caption&&<p className="article-caption" lang="en-KE">{artwork.caption}</p>}<ShareBar url={`${SITE.domain}/news/${post.slug}`} title={post.headline}/>
       {player&&<iframe src={player} title="Listen on Apple Music" width="100%" height="175" style={{border:0}} loading="lazy" referrerPolicy="no-referrer" allow="encrypted-media"/>}
-      <div className="article-body">{post.body.map((para,i)=><div key={i}>{i===3&&post.body.length>4&&<ArticleAd/>}<ArticleText paragraph={para}/></div>)}</div>
+      <AdInventoryProvider inventory={adInventory}><div className="article-body">{post.body.map((para,i)=><div key={i}><ArticleText paragraph={para}/>{adAfter.has(i)&&<InArticleAd slotIndex={adAfter.get(i)!}/>}</div>)}</div></AdInventoryProvider>
       {post.newsSources&&<NewsSourcePanel sources={post.newsSources} verification={post.newsVerification} correction={post.newsCorrection} disclosure={panelDisclosure} published={post.datePublished} modified={post.dateModified}/>}
       {newsMode&&<PushOptInCard edition={edition}/>}
-      {!post.newsSources&&post.disclosure&&<p className="article-disclosure" lang="en-KE">{post.disclosure}</p>}<div className="modern-actions"><a href="/news"><MessageText catalogue={discoveryMessages} message="news.all"/></a><a href="/events"><MessageText catalogue={discoveryMessages} message="events"/></a><a href="/shop"><MessageText catalogue={shellMessages} message="nav.shop"/></a><a href="/book"><MessageText catalogue={discoveryMessages} message="planEvent"/></a></div>
+      {!post.newsSources&&post.disclosure&&<p className="article-disclosure" lang="en-KE">{post.disclosure}</p>}
+      <aside className={styles.preferred} aria-label="Follow Urban News on Google" lang="en-KE" data-preferred-source><p>See more Urban News in Google’s Top Stories.</p><a className={styles.preferredLink} href={PREFERRED_SOURCE_URL} target="_blank" rel="noopener noreferrer">{PREFERRED_SOURCE_LABEL}</a></aside>
+      <div className="modern-actions"><a href="/news"><MessageText catalogue={discoveryMessages} message="news.all"/></a><a href="/events"><MessageText catalogue={discoveryMessages} message="events"/></a><a href="/shop"><MessageText catalogue={shellMessages} message="nav.shop"/></a><a href="/book"><MessageText catalogue={discoveryMessages} message="planEvent"/></a></div>
     </article>
     {newsMode&&<ReadNextStories current={{href:'/news/'+post.slug,headline:post.headline,section:post.section,country:post.newsCountry}}/>}
     <PartnerEventPortfolio newsSlug={post.slug}/>

@@ -106,10 +106,16 @@ const nextConfig = {
       { source: '/receipt/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Cloudflare-CDN-Cache-Control',value:'no-store'},{key:'Referrer-Policy',value:'no-referrer'},{key:'X-Robots-Tag',value:'noindex, nofollow'}] },
       { source: '/tickets/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Cloudflare-CDN-Cache-Control',value:'no-store'},{key:'Referrer-Policy',value:'no-referrer'},{key:'X-Robots-Tag',value:'noindex, nofollow'}] },
       { source: '/my-tickets/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Cloudflare-CDN-Cache-Control',value:'no-store'},{key:'Referrer-Policy',value:'no-referrer'},{key:'X-Robots-Tag',value:'noindex, nofollow'}] },
-      {
-        source: '/sw.js',
-        headers: [{ key: 'Cache-Control', value: 'no-cache, must-revalidate' }],
-      },
+      // Unhashed release files: never cached by a browser or the edge, so a
+      // deploy reaches installed apps on their next check (worker-runtime.mjs
+      // enforces the same on Cloudflare; this covers `next start`).
+      ...['/sw.js', '/manifest.json', '/release-client.js'].map(source => ({
+        source,
+        headers: [
+          { key: 'Cache-Control', value: 'no-store' },
+          { key: 'Cloudflare-CDN-Cache-Control', value: 'no-store' },
+        ],
+      })),
       {
         source: '/assets/:path*',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],

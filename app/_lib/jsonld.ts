@@ -19,7 +19,21 @@ export const PEOPLE = {
 // pages import this identifier too, so all newsroom markup resolves to one
 // canonical publisher instead of the retired /news URL.
 export const NEWS_PUBLISHER_ID = `${SITE.domain}/news#publisher`;
-export const NEWSORG = { ...data.newsorg, '@id': NEWS_PUBLISHER_ID, url: `${SITE.domain}/news` };
+// The trust pages (E-E-A-T) are attached to the publisher node itself, so
+// every article that names Urban News as publisher also points to who runs
+// it, how it reports and how to get a correction. /ownership is the masthead
+// (founders and hosts). It is deliberately NOT declared as
+// ownershipFundingInfo: that property asserts a legal ownership and funding
+// disclosure, and the legal owners and entity are unconfirmed owner inputs.
+// Add `ownershipFundingInfo: `${SITE.domain}/ownership`` once the owner signs
+// off the page's ownership wording.
+export const NEWSORG = {
+  ...data.newsorg, '@id': NEWS_PUBLISHER_ID, url: `${SITE.domain}/news`,
+  publishingPrinciples: `${SITE.domain}/editorial-policy`,
+  correctionsPolicy: `${SITE.domain}/corrections`,
+  actionableFeedbackPolicy: `${SITE.domain}/corrections`,
+  masthead: `${SITE.domain}/ownership`,
+};
 
 type NewsIndexItem = {
   slug: string;
@@ -195,6 +209,34 @@ export async function eventsFromDb(): Promise<unknown | null> {
   } catch {
     return null;
   }
+}
+
+/**
+ * The /ownership page: an AboutPage whose subject is the Urban News publisher
+ * node, with the founders named exactly as the site-wide Organization does.
+ */
+export function ownershipJsonLd(): unknown[] {
+  const url = SITE.domain + '/ownership';
+  return [{
+    '@context': 'https://schema.org', '@type': 'AboutPage', '@id': url + '#page', url,
+    name: 'Who runs Urban News',
+    isPartOf: { '@id': `${SITE.domain}/#website` },
+    about: { '@id': NEWS_PUBLISHER_ID },
+    mainEntity: {
+      '@type': 'NewsMediaOrganization', '@id': NEWS_PUBLISHER_ID, name: 'Urban News',
+      parentOrganization: { '@id': `${SITE.domain}/#org` },
+      founder: [
+        { '@type': 'Person', '@id': `${SITE.domain}/#member-eugine`, name: 'Eugine Micah', url: `${SITE.domain}/author/eugine-micah` },
+        { '@type': 'Person', '@id': `${SITE.domain}/#member-lucy`, name: 'Lucy Ogunde', url: `${SITE.domain}/author/lucy-ogunde` },
+      ],
+    },
+  }, {
+    '@context': 'https://schema.org', '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: SITE.domain + '/' },
+      { '@type': 'ListItem', position: 2, name: 'Ownership', item: url },
+    ],
+  }];
 }
 
 // Which extra JSON-LD blocks each route carries (beyond the site-wide Org/WebSite).

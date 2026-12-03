@@ -1,0 +1,23 @@
+/* Install banner: a quiet card. Bottom-left on desktop; above the app dock on
+   phones (the dock is 70, notifications 80, the alerts panel 85). */
+.banner{position:fixed;z-index:75;left:max(24px,env(safe-area-inset-left));bottom:max(24px,env(safe-area-inset-bottom));box-sizing:border-box;width:min(360px,calc(100vw - 48px));display:grid;grid-template-columns:40px minmax(0,1fr);grid-template-areas:"icon copy" "actions actions";column-gap:12px;padding:16px;border:1px solid var(--line,rgba(10,10,10,.1));border-radius:var(--radius-card,20px);background:var(--surface,#fff);color:var(--ink,#0a0a0a);box-shadow:0 18px 48px -16px rgba(10,10,10,.28);font:400 14px/1.45 var(--font-body,Inter,Arial,sans-serif);overflow-wrap:anywhere;animation:install-in .24s var(--ease,ease) both}
+.icon{grid-area:icon;width:40px;height:40px;border-radius:var(--radius-control,12px);display:grid;place-items:center;background:var(--primary,#c60073);color:var(--primary-ink,#fff)}
+.copy{grid-area:copy;min-width:0}
+.title{margin:0;font:700 18px/1.2 var(--font-display,'Cabinet Grotesk',Inter,Arial,sans-serif);letter-spacing:-.01em}
+.body{margin:4px 0 0;color:var(--ink-2,rgba(10,10,10,.6))}
+.actions{grid-area:actions;display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.primary,.ghost{flex:1 1 auto;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 18px;border-radius:var(--radius-pill,999px);font:600 14px/1 var(--font-body,Inter,Arial,sans-serif);cursor:pointer;transition:background-color .15s var(--ease,ease)}
+.primary{border:1px solid var(--primary,#c60073);background:var(--primary,#c60073);color:var(--primary-ink,#fff)}
+.primary:hover{background:color-mix(in srgb,var(--primary,#c60073) 88%,#000)}
+.primary:disabled{opacity:.7;cursor:progress}
+.ghost{border:1px solid var(--line,rgba(10,10,10,.1));background:transparent;color:var(--ink,#0a0a0a)}
+.ghost:hover{background:var(--bg,#f5f5f5)}
+.primary:focus-visible,.ghost:focus-visible{outline:2px solid var(--ugt-focus-ink,#087b98);outline-offset:3px}
+@media screen and (max-width:767px),screen and (max-device-width:600px) and (pointer:coarse){
+ .banner{left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));width:auto;bottom:calc(96px + env(safe-area-inset-bottom))}
+}
+:global(html[data-phone-viewport=wide]) .banner{left:12px;right:12px;width:auto;bottom:calc(96px + env(safe-area-inset-bottom))}
+:global(html[data-focus-view=true]) .banner{bottom:max(16px,env(safe-area-inset-bottom))}
+@keyframes install-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.banner{animation:none}.primary,.ghost{transition:none}}
+@media print{.banner{display:none}}

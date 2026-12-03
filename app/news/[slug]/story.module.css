@@ -1,0 +1,41 @@
+/* Story footer: the Google preferred-source invitation. Server-rendered, no JS. */
+.preferred{
+ box-sizing:border-box;
+ display:flex;
+ flex-wrap:wrap;
+ align-items:center;
+ justify-content:space-between;
+ gap:var(--space-3,12px);
+ margin:var(--space-5,24px) 0 0;
+ padding:var(--space-4,16px) clamp(16px,4vw,24px);
+ border-radius:var(--radius-card,20px);
+ background:var(--inset,#F4F3F0);
+ color:var(--ink,#0a0a0a);
+ max-width:100%;
+}
+.preferred p{margin:0;font-size:var(--text-14,14px);line-height:1.5;color:var(--ink-2,rgba(10,10,10,.6));max-width:46ch}
+.preferredLink{
+ display:inline-flex;
+ align-items:center;
+ justify-content:center;
+ min-height:44px;
+ padding:0 20px;
+ border-radius:var(--radius-pill,999px);
+ background:var(--primary,#c60073);
+ color:var(--primary-ink,#fff)!important;
+ font-weight:600;
+ font-size:15px;
+ line-height:1.2;
+ text-align:center;
+ text-decoration:none!important;
+ overflow-wrap:anywhere;
+}
+.preferredLink:focus-visible{outline:2px solid var(--primary,#c60073);outline-offset:3px}
+@media (hover:hover){
+ .preferredLink{transition:transform var(--dur-fast,150ms) var(--ease,cubic-bezier(.4,0,.2,1))}
+ .preferredLink:hover{transform:translateY(-1px)}
+}
+@media (prefers-reduced-motion:reduce){
+ .preferredLink{transition:none}
+ .preferredLink:hover{transform:none}
+}

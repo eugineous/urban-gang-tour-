@@ -4,6 +4,7 @@ import { q, qSchema, hasDb } from '@/lib/server/db';
 import { adminActor, isSuperAdmin, verifyAdminSession } from '@/lib/server/session';
 import { requireOrigin } from '@/lib/server/origin';
 import {marketingRecipients,siteUrl,unsubscribeConfigured,unsubscribeQuery} from '@/lib/server/marketing-preferences';
+import {PREFERRED_SOURCE_LABEL,PREFERRED_SOURCE_URL} from '@/lib/shared/preferred-source';
 import {EVENT_INTERESTS} from '@/lib/server/engagement';
 import {readJsonObject} from '@/lib/server/json-body';
 
@@ -42,7 +43,7 @@ function message(from: string, subject: string, body: string, email: string) {
   const unsubscribe = `${siteUrl()}/api/unsubscribe?${unsubscribeQuery(email)}`;
   return {
     from, to: [email], subject,
-    text: `${body}\n\n—\nUrban Gang Tour · urbangangtour.co.ke\nUnsubscribe: ${unsubscribe}`,
+    text: `${body}\n\n—\nUrban Gang Tour · urbangangtour.co.ke\n${PREFERRED_SOURCE_LABEL}: ${PREFERRED_SOURCE_URL}\nUnsubscribe: ${unsubscribe}`,
     headers: { 'List-Unsubscribe': `<${unsubscribe}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
   };
 }

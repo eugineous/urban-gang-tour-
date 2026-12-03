@@ -53,6 +53,15 @@ export default function EditorialPolicy(){return <article className={styles.page
   <section className={styles.card} aria-labelledby="ep-ai">
    <h2 id="ep-ai">Automation and AI assistance</h2>
    <p>Some routine updates are compiled from the listed reports with automated help. Those stories carry the line “Compiled by Urban News from the sources listed below.” When AI helped write a story, the story carries a disclosure line. AI output is a draft, not a source, and it cannot approve a story.</p>
+   <p>Breaking News alerts are never sent automatically. A host approves each breaking alert before it reaches readers who turned alerts on.</p>
+  </section>
+  <section className={styles.card} aria-labelledby="ep-ownership">
+   <h2 id="ep-ownership">Who runs Urban News</h2>
+   <p>Urban News is the newsroom of Urban Gang Tour, founded and run by Eugine Micah and Lucy Ogunde. It publishes Kenya, East Africa and Global editions.</p>
+   <div className={styles.actions}>
+    <a className={styles.ghost} href="/ownership">Ownership</a>
+    <a className={styles.ghost} href="/about">About us</a>
+   </div>
   </section>
   <section className={styles.card} aria-labelledby="ep-scope">
    <h2 id="ep-scope">Scope and independence</h2>

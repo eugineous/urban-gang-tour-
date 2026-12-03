@@ -1,9 +1,9 @@
-const CACHE = 'ugt-urban-news-alerts-v6';
+const CACHE = 'ugt-urban-news-alerts-v7';
 const RUNTIME = `${CACHE}-runtime`;
 const MAX_RUNTIME_ENTRIES = 80;
 // A standalone document cannot fail hydration when route chunks are unavailable.
 const OFFLINE = '/offline.html';
-const PRECACHE = [OFFLINE, '/manifest.json', '/icon-192.png'];
+const PRECACHE = [OFFLINE, '/manifest.json', '/icon-192.png', '/icon-badge-96.png'];
 let pendingWrite = Promise.resolve();
 
 // Cache only explicitly public assets, and honour response privacy directives.
@@ -74,7 +74,7 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  if (!/^\/(assets|design-assets|fonts|media-library)\//.test(url.pathname) && !/^\/(icon-\d+\.png|favicon\.ico)$/.test(url.pathname)) return;
+  if (!/^\/(assets|design-assets|fonts|media-library)\//.test(url.pathname) && !/^\/(icon-[a-z0-9-]{1,40}\.png|favicon\.ico)$/.test(url.pathname)) return;
   // Unversioned media/styles must revalidate after a release.
   event.respondWith(fetch(request).then((res) => {
     event.waitUntil(storePublic(request, res));
@@ -87,7 +87,8 @@ self.addEventListener('fetch', (event) => {
 // this event. Text is treated as untrusted: plain text only, bounded length,
 // and the click target must stay on this site.
 const PUSH_ICON = '/icon-192.png';
-const PUSH_BADGE = '/icon-96.png';
+// Android draws the badge from its alpha channel only: a white-on-transparent silhouette.
+const PUSH_BADGE = '/icon-badge-96.png';
 const PUSH_ENTITIES = {amp:'&', lt:'<', gt:'>', quot:'"', '#39':"'", apos:"'", nbsp:' '};
 const plain = (value, max) => typeof value !== 'string' ? '' : value
   .replace(/<[^>]*>/g, ' ')

@@ -1,6 +1,74 @@
 import type { Metadata } from 'next';
 import { ROUTES, SITE, routeByPath } from '@/lib/site';
 import mediaLibrary from '@/ui/data/media-library.json';
+import {isResizable} from '@/lib/img';
+import {publicationInstant} from '@/lib/editorial-time';
+import {publicImageUrl} from '@/lib/public-image-url';
+
+/**
+ * Site-wide robots directive (Google Discover and Top Stories). Rendered as a
+ * raw <meta name="robots"> in the root layout, so it is present on every page
+ * even where a page's own metadata sets or clears Next's `robots` field. A
+ * noindex page still carries its own stricter tag; Google combines them.
+ */
+export const SITE_ROBOTS_CONTENT = 'max-image-preview:large';
+
+/**
+ * An instant as Nairobi wall time with an explicit +03:00 offset, for
+ * NewsArticle datePublished/dateModified and the news sitemap. A legacy
+ * day-only value is Nairobi midnight (the documented editorial fallback in
+ * lib/editorial-time.ts); anything unparseable is returned unchanged rather
+ * than replaced with an invented time.
+ */
+export function nairobiIso(value: string): string {
+  let date: Date;
+  try { date = publicationInstant(value); } catch {
+    date = new Date(value);
+    if (!value || !Number.isFinite(date.getTime())) return value;
+  }
+  return new Date(date.getTime() + 3 * 3600_000).toISOString().slice(0, 19) + '+03:00';
+}
+
+/** Google's three recommended article image aspect ratios, each 1200px wide. */
+export const NEWS_IMAGE_CROPS = [
+  { ratio: '16:9', width: 1200, height: 675 },
+  { ratio: '4:3', width: 1200, height: 900 },
+  { ratio: '1:1', width: 1200, height: 1200 },
+] as const;
+
+export type NewsImageCrop = { url: string; ratio?: (typeof NEWS_IMAGE_CROPS)[number]['ratio']; width?: number; height?: number };
+
+/**
+ * Crops of a story's own hero photo for NewsArticle `image` and og:image.
+ * Same-origin uploads (/news/photos/, /media/admin-stories/) are cropped by
+ * the Cloudflare edge resizer that already serves the site's images
+ * (lib/img.ts, SITE.defaultOg): fit=cover with gravity=auto keeps the subject.
+ * Stored heroes are 1600x900 (lib/server/story-artwork.ts), so the 1:1 crop
+ * is enlarged slightly to reach 1200px. Anything the resizer cannot crop
+ * (bundled /assets/ files, brief photo routes, other origins) returns the one
+ * real image. No image returns [], never the site card: a story's image
+ * metadata stays truthful.
+ */
+export function newsImageCrops(image: string | undefined): NewsImageCrop[] {
+  const src = typeof image === 'string' ? image.trim() : '';
+  if (!src) return [];
+  if (isResizable(src) && !src.startsWith('/assets/') && !/[?#\s]/.test(src)) {
+    const path = src.replace(/^\/+/, '');
+    return NEWS_IMAGE_CROPS.map(({ ratio, width, height }) => ({
+      url: `${SITE.domain}/cdn-cgi/image/width=${width},height=${height},fit=cover,gravity=auto,quality=82,format=jpeg/${path}`,
+      ratio, width, height,
+    }));
+  }
+  const url = discoveryImageUrl(src);
+  return url ? [{ url }] : [];
+}
+
+/** og:image for a story: the 16:9 crop of its own hero, else its stored card, else the site card. */
+export function storyOgImage(post: { image?: string; ogImage?: string }): { url: string; width?: number; height?: number } {
+  const wide = newsImageCrops(post.image).find(crop => crop.ratio === '16:9');
+  if (wide) return { url: wide.url, width: wide.width, height: wide.height };
+  return { url: publicImageUrl(post.ogImage || post.image || '') };
+}
 
 /** Resolve actual public artwork without substituting a fabricated image. */
 export function discoveryImageUrl(raw: unknown): string | undefined {

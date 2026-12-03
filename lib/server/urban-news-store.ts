@@ -325,7 +325,7 @@ const chartAllowance=`SELECT clock.day,clock.tick,used.total+1 AS ordinal
  FOR SHARE OF settings,lease`;
 
 /** Every public claim is reconstructed from a newly fetched song position in Apple's own feed. */
-export async function publishScheduledChartBrief(configRevision:number,lease:string,tick:number):Promise<number>{
+export async function publishScheduledChartBrief(configRevision:number,lease:string,tick:number,onPublished?:(slug:string)=>void):Promise<number>{
  if(process.env.URBAN_NEWS_ENABLED!=='true')return 0;
  await ensureUrbanNewsSchema();
  const authority=[configRevision,lease,tick];
@@ -373,6 +373,7 @@ export async function publishScheduledChartBrief(configRevision:number,lease:str
    revision=Number(refreshed[0].revision);
   }
   // Readers get the song's public Apple Music page; the JSON feed URL stays internal (draft evidence and audit).
+  const slug=chartSlug(candidate.id,lead.title,country)??publicationSlug(candidate);
   const snapshot={...publicSnapshot(draft,revision,hash,null),publicationMethod:'automatic_chart',imageAlt:'',sources:[{id:'chart-track',publisher:'Apple Music',title:lead.title,url:lead.url,publishedAt:null}],disclosure:'Automatically compiled from Apple Music’s public song rankings.'};
   const rows=await q(`WITH allowance AS MATERIALIZED (${chartAllowance}), eligible AS MATERIALIZED (
    SELECT c.id FROM urban_news_candidates c JOIN urban_news_revisions r ON r.candidate_id=c.id AND r.revision=$13
@@ -396,8 +397,8 @@ export async function publishScheduledChartBrief(configRevision:number,lease:str
     updated_at=clock_timestamp() WHERE id IN(SELECT urban_news_id FROM projection) RETURNING id
   ) INSERT INTO urban_news_audit(candidate_id,actor,action,revision,detail)
    SELECT id,'scheduler','automatic_chart_publication',$13,jsonb_build_object('hash',$7::text,'feedUrl',$11::text,'observedAt',$12::text,'marketTrack',$8::text,'configRevision',$1::bigint)
-   FROM saved RETURNING candidate_id`,[...authority,candidate.id,JSON.stringify(lead),JSON.stringify(draft),hash,trackKey(lead),chartSlug(candidate.id,lead.title,country)??publicationSlug(candidate),JSON.stringify(snapshot),marketChartUrl(country),lead.observedAt,revision]);
-  if(rows.length){refreshPublic();return 1}
+   FROM saved RETURNING candidate_id`,[...authority,candidate.id,JSON.stringify(lead),JSON.stringify(draft),hash,trackKey(lead),slug,JSON.stringify(snapshot),marketChartUrl(country),lead.observedAt,revision]);
+  if(rows.length){refreshPublic();try{onPublished?.(slug)}catch{/* a listener never fails publication */}return 1}
   if(!(await q(chartAllowance,authority)).length)return 0;
  }
  return 0;

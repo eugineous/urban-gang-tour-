@@ -3,7 +3,8 @@ import {candidateProvidersForKey,ENGINE_PROVIDERS,forbiddenProviderKey,isEngineP
 import {getEngineSettings,saveEngineSettings} from '@/lib/server/news-engine/store';
 import {newsHostForEmail} from '@/lib/server/news-hosts';
 import {validProviderDailyCaps} from '@/lib/server/urban-news-budget';
-import {NextResponse} from 'next/server';
+import {NextResponse,after} from 'next/server';
+import {pingNewsStories} from '@/lib/server/indexnow';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {verifyAdminSession,hasPerm,isSuperAdmin,adminActor} from '@/lib/server/session';
 import {requireOrigin} from '@/lib/server/origin';
@@ -299,7 +300,11 @@ export async function POST(req:Request){
   if(action==='publish'){
    const p=body.publication;
    if(!object(p)||!keys(p,['id','expectedRevision','expectedLiveRevision','approvedHash','scheduledAt','correctionNote','checks'])||!identifier(p.id)||!revision(p.expectedRevision)||(p.expectedLiveRevision!==null&&!revision(p.expectedLiveRevision))||typeof p.approvedHash!=='string'||!/^[a-f0-9]{64}$/.test(p.approvedHash)||!object(p.checks)||!keys(p.checks,['facts','rights','attribution','sensitiveNotes']))return reply({error:'invalid_news_request'},400);
-   return reply({ok:true,item:await publishUrbanNews(p as NewsPublication,actor)});
+   const item=await publishUrbanNews(p as NewsPublication,actor);
+   // IndexNow on publish and on update/correction, once the story is live now.
+   // A future-scheduled story is pinged by the automation run that releases it.
+   if(item.slug&&item.publishedAt&&Date.parse(item.publishedAt)<=Date.now()){const slug=item.slug;after(()=>pingNewsStories([slug]))}
+   return reply({ok:true,item});
   }
   if(!identifier(body.id)||!revision(body.expectedRevision))return reply({error:'invalid_news_request'},400);
   if(action==='save'){if(!object(body.draft))return reply({error:'invalid_news_request'},400);return reply({ok:true,item:await saveUrbanNewsDraft(body.id,body.expectedRevision,body.draft as UrbanNewsDraft,actor)})}

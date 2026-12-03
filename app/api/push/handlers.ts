@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { hasDb } from '@/lib/server/db';
 import { readJsonObject } from '@/lib/server/json-body';
 import { sameOrigin } from '@/lib/server/origin';
-import { postgresPushStore, validPushEndpoint, validPushKeys, validTopics, vapidConfig, type PushStore, type PushTopic } from '@/lib/server/push';
+import { postgresPushStore, pushConfigState, validPushEndpoint, validPushKeys, validTopics, type PushStore, type PushTopic } from '@/lib/server/push';
 import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 
 // Shared by app/api/push/{subscribe,unsubscribe}/route.ts. The store is
@@ -13,7 +13,10 @@ import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 //   POST /api/push/subscribe
 //   { subscription: { endpoint, expirationTime?: number|null, keys: { p256dh, auth } },
 //     topics?: ('ke'|'ea'|'global'|'events')[], replaces?: string }
-//   -> 200 { ok: true } | 400 invalid_request | 403 bad_origin | 429 | 503 push_unavailable
+//   -> 200 { ok: true } | 400 invalid_request | 403 bad_origin | 429
+//    | 503 { error: 'push_unavailable', reason?: 'push_not_configured' | 'push_storage_unavailable' }
+// Endpoints must be https on a real push service (FCM, Mozilla autopush,
+// Apple web push, Windows WNS), so the sender can never be aimed elsewhere (SSRF).
 // `replaces` is used by the service worker's pushsubscriptionchange handler:
 // the new endpoint inherits the old endpoint's topics, then the old one is
 // removed. Endpoints must belong to a real browser push service. Unknown
@@ -34,7 +37,8 @@ export async function subscribeHandler(req: Request, store: PushStore = postgres
   if (body.topics !== undefined && !validTopics(body.topics)) return invalid();
   if (body.replaces !== undefined && !validPushEndpoint(body.replaces)) return invalid();
   if (body.topics === undefined && body.replaces === undefined) return invalid();
-  if (!vapidConfig() || !hasDb()) return NextResponse.json({ error: 'push_unavailable' }, { status: 503 });
+  const state = pushConfigState(hasDb());
+  if (state !== 'ready') return NextResponse.json({ error: 'push_unavailable', reason: state }, { status: 503 });
   try {
     let topics = body.topics as PushTopic[] | undefined;
     if (!topics && typeof body.replaces === 'string') topics = await store.topicsFor(body.replaces) ?? undefined;

@@ -5,15 +5,23 @@
 // Roles:
 //  - Public (anon): subscribe/unsubscribe through /api/push/* (rate-limited,
 //    validated). A subscription is an opaque browser endpoint, not contact info.
-//  - Server only: sendBreakingPush(). There is deliberately no public route that
-//    sends. Callers must pass a story a host approved: approvedBy must be
-//    Eugine Micah or Lucy Ogunde (isPushApprover); automated discovery never
-//    grants publication or a public alert (AGENTS.md).
+//  - Server only: sendBreakingPush() and sendEventDropPush(). There is
+//    deliberately no public route that sends. Callers must pass an item a host
+//    approved: approvedBy must be Eugine Micah or Lucy Ogunde (isPushApprover),
+//    resolved by the caller from the signed-in session (lib/server/news-hosts.ts),
+//    never from a request body. Automated discovery, cron jobs and the social
+//    content-announcements job never grant a public alert (AGENTS.md).
 //
 // Keys: UGT_VAPID_PUBLIC_KEY (base64url, 65-byte uncompressed P-256 point) and
 // UGT_VAPID_PRIVATE_KEY (base64url, 32-byte scalar) are Worker secrets held by
-// the owner. When either is missing or malformed, push is disabled end to end:
-// /api/push/config reports enabled:false and the opt-in card never renders.
+// the owner. When either is missing or malformed, push is dormant end to end:
+// pushConfigState() is 'push_not_configured', /api/push/config reports
+// { enabled:false, reason:'push_not_configured' }, the opt-in card never
+// renders and every send returns push_unavailable without touching the network.
+//
+// Receipts: push_sends holds one row per (item, topic) send with per-status
+// totals; push_receipts holds one row per delivery attempt with the push
+// service's HTTP status (201 = accepted). Receipts are kept for 30 days.
 import { createHash } from 'node:crypto';
 import { q, qSchema } from '@/lib/server/db';
 import { siteUrl } from '@/lib/server/marketing-preferences';
@@ -25,6 +33,10 @@ export type PushTopic = (typeof PUSH_TOPICS)[number];
 export type PushEdition = 'kenya' | 'east-africa' | 'global';
 /** Owner-approved suggestion: at most three public breaking alerts per topic per Nairobi day. */
 export const DAILY_BREAKING_CAP = 3;
+/** Event drops go only to the 'events' topic, under the same suggested daily cap (owner to confirm). */
+export const DAILY_EVENT_DROP_CAP = 3;
+/** Delivery receipts older than this are pruned when a send finishes. */
+export const RECEIPT_RETENTION_DAYS = 30;
 const RECORD_SIZE = 4096;
 const MAX_PAYLOAD_BYTES = 3000;
 const JWT_TTL_SECONDS = 12 * 60 * 60;
@@ -95,6 +107,17 @@ export function vapidConfig(env: Record<string, string | undefined> = process.en
 
 /** The public half only. Safe for the browser (applicationServerKey). */
 export function vapidPublicKey(): string | null { return vapidConfig()?.publicKey ?? null; }
+
+/**
+ * Why push is (or is not) live, without revealing which secret is wrong.
+ * 'push_not_configured': the owner has not installed a valid VAPID pair yet.
+ * 'push_storage_unavailable': keys are present but no database is configured.
+ */
+export type PushConfigState = 'ready' | 'push_not_configured' | 'push_storage_unavailable';
+export function pushConfigState(hasDatabase: boolean, env: Record<string, string | undefined> = process.env): PushConfigState {
+  if (!vapidConfig(env)) return 'push_not_configured';
+  return hasDatabase ? 'ready' : 'push_storage_unavailable';
+}
 
 /** ES256 JWT for the push service's origin (RFC 8292). WebCrypto returns raw r||s, which is JWS form. */
 export async function vapidAuthorization(endpoint: string, config: VapidConfig, nowSeconds = Math.floor(Date.now() / 1000)): Promise<string> {
@@ -174,15 +197,18 @@ export const endpointHash = (endpoint: string) => createHash('sha256').update(en
 export type StoredSubscription = { hash: string; endpoint: string; keys: PushKeys; topics: PushTopic[] };
 export type SendClaim = { id: string; cursor: string; status: 'sending' | 'done' };
 export type SendTally = { delivered: number; removed: number; failed: number; statuses: Record<string, number> };
+export type SendKind = 'breaking' | 'event';
+/** One delivery attempt: the subscription (by endpoint hash, never the endpoint) and the push service's HTTP status (0 = network error). */
+export type DeliveryReceipt = { hash: string; status: number };
 
 export interface PushStore {
   upsert(sub: { endpoint: string; keys: PushKeys; topics: PushTopic[] }): Promise<void>;
   topicsFor(endpoint: string): Promise<PushTopic[] | null>;
   remove(endpoint: string): Promise<void>;
   /** Claims a send under the daily cap. null = cap reached. Existing claims are returned unchanged. */
-  claimSend(input: { id: string; storyId: string; topic: PushTopic; cap: number }): Promise<SendClaim | null>;
+  claimSend(input: { id: string; storyId: string; topic: PushTopic; cap: number; kind?: SendKind; approvedBy?: string }): Promise<SendClaim | null>;
   page(topic: PushTopic, after: string, limit: number): Promise<StoredSubscription[]>;
-  recordBatch(input: { sendId: string; cursor: string; done: boolean; tally: SendTally; succeeded: string[]; gone: string[]; failed: string[] }): Promise<void>;
+  recordBatch(input: { sendId: string; cursor: string; done: boolean; tally: SendTally; succeeded: string[]; gone: string[]; failed: string[]; receipts?: DeliveryReceipt[] }): Promise<void>;
 }
 
 let schemaReady: Promise<void> | undefined;
@@ -199,7 +225,14 @@ export function ensurePushSchema(): Promise<void> {
       cursor TEXT NOT NULL DEFAULT '', delivered INT NOT NULL DEFAULT 0, removed INT NOT NULL DEFAULT 0, failed INT NOT NULL DEFAULT 0,
       statuses JSONB NOT NULL DEFAULT '{}'::jsonb, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), finished_at TIMESTAMPTZ
     );
-    CREATE INDEX IF NOT EXISTS push_sends_topic_day ON push_sends(topic, created_at)
+    CREATE INDEX IF NOT EXISTS push_sends_topic_day ON push_sends(topic, created_at);
+    ALTER TABLE push_sends ADD COLUMN IF NOT EXISTS kind TEXT NOT NULL DEFAULT 'breaking';
+    ALTER TABLE push_sends ADD COLUMN IF NOT EXISTS approved_by TEXT;
+    CREATE TABLE IF NOT EXISTS push_receipts (
+      send_id TEXT NOT NULL, endpoint_hash TEXT NOT NULL, status INT NOT NULL,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT now(), PRIMARY KEY (send_id, endpoint_hash)
+    );
+    CREATE INDEX IF NOT EXISTS push_receipts_created ON push_receipts(created_at)
   `).catch(error => { schemaReady = undefined; throw error; });
   return schemaReady;
 }
@@ -221,14 +254,14 @@ export const postgresPushStore: PushStore = {
     await ensurePushSchema();
     await q('DELETE FROM push_subscriptions WHERE endpoint_hash=$1', [endpointHash(endpoint)]);
   },
-  async claimSend({ id, storyId, topic, cap }) {
+  async claimSend({ id, storyId, topic, cap, kind = 'breaking', approvedBy }) {
     await ensurePushSchema();
     // One statement: the cap counts sends created today in Nairobi. The
     // GitHub Actions job runs with a concurrency group, so sends are serial.
-    const inserted = await q<{ id: string; cursor: string; status: string }>(`INSERT INTO push_sends(id,story_id,topic)
-      SELECT $1,$2,$3 WHERE (SELECT count(*) FROM push_sends WHERE topic=$3
+    const inserted = await q<{ id: string; cursor: string; status: string }>(`INSERT INTO push_sends(id,story_id,topic,kind,approved_by)
+      SELECT $1,$2,$3,$5,$6 WHERE (SELECT count(*) FROM push_sends WHERE topic=$3
         AND (created_at AT TIME ZONE 'Africa/Nairobi')::date=(now() AT TIME ZONE 'Africa/Nairobi')::date) < $4
-      ON CONFLICT(id) DO NOTHING RETURNING id,cursor,status`, [id, storyId, topic, cap]);
+      ON CONFLICT(id) DO NOTHING RETURNING id,cursor,status`, [id, storyId, topic, cap, kind, approvedBy ?? null]);
     const row = inserted[0] ?? (await q<{ id: string; cursor: string; status: string }>('SELECT id,cursor,status FROM push_sends WHERE id=$1', [id]))[0];
     return row ? { id: row.id, cursor: row.cursor, status: row.status === 'done' ? 'done' : 'sending' } : null;
   },
@@ -238,9 +271,18 @@ export const postgresPushStore: PushStore = {
       'SELECT endpoint_hash,endpoint,p256dh,auth,topics FROM push_subscriptions WHERE $1=ANY(topics) AND endpoint_hash>$2 ORDER BY endpoint_hash LIMIT $3', [topic, after, limit]);
     return rows.map(r => ({ hash: r.endpoint_hash, endpoint: r.endpoint, keys: { p256dh: r.p256dh, auth: r.auth }, topics: (r.topics || []).filter((t): t is PushTopic => (PUSH_TOPICS as readonly string[]).includes(t)) }));
   },
-  async recordBatch({ sendId, cursor, done, tally, succeeded, gone, failed }) {
+  async recordBatch({ sendId, cursor, done, tally, succeeded, gone, failed, receipts = [] }) {
+    // Receipts first, so a 404/410 is on record even though its subscription is deleted below.
+    if (receipts.length) {
+      await q(`INSERT INTO push_receipts(send_id,endpoint_hash,status)
+        SELECT $1, r.h, r.s FROM unnest($2::text[], $3::int[]) AS r(h, s)
+        ON CONFLICT(send_id,endpoint_hash) DO UPDATE SET status=EXCLUDED.status, created_at=now()`,
+        [sendId, receipts.map(r => r.hash), receipts.map(r => r.status)]);
+      await q(`UPDATE push_subscriptions p SET last_status=r.s FROM unnest($1::text[], $2::int[]) AS r(h, s) WHERE p.endpoint_hash=r.h`,
+        [receipts.map(r => r.hash), receipts.map(r => r.status)]);
+    }
     if (gone.length) await q('DELETE FROM push_subscriptions WHERE endpoint_hash=ANY($1::text[])', [gone]);
-    if (succeeded.length) await q('UPDATE push_subscriptions SET last_success_at=now(), last_status=201, failures=0 WHERE endpoint_hash=ANY($1::text[])', [succeeded]);
+    if (succeeded.length) await q('UPDATE push_subscriptions SET last_success_at=now(), failures=0 WHERE endpoint_hash=ANY($1::text[])', [succeeded]);
     // Persistently failing endpoints are retired after five consecutive failures.
     if (failed.length) {
       await q('UPDATE push_subscriptions SET failures=failures+1 WHERE endpoint_hash=ANY($1::text[])', [failed]);
@@ -251,6 +293,7 @@ export const postgresPushStore: PushStore = {
         FROM (SELECT jsonb_object_keys(statuses) AS k UNION SELECT jsonb_object_keys($7::jsonb)) keys),
       finished_at=CASE WHEN $3='done' THEN now() ELSE finished_at END WHERE id=$1`,
       [sendId, cursor, done ? 'done' : 'sending', tally.delivered, tally.removed, tally.failed, JSON.stringify(tally.statuses)]);
+    if (done) await q('DELETE FROM push_receipts WHERE created_at < now() - make_interval(days => $1::int)', [RECEIPT_RETENTION_DAYS]);
   },
 };
 
@@ -336,6 +379,8 @@ export type BreakingPushResult =
   | { ok: true; topic: PushTopic; delivered: number; removed: number; failed: number; done: boolean }
   | { ok: false; reason: 'push_unavailable' | 'not_approved' | 'blocked_content' | 'invalid_story' | 'daily_cap' | 'already_sent' };
 
+type SendOptions = { store?: PushStore; fetcher?: typeof fetch; batchSize?: number; concurrency?: number; env?: Record<string, string | undefined> };
+
 /**
  * Sends a host-approved breaking story to its edition's subscribers.
  *
@@ -343,23 +388,78 @@ export type BreakingPushResult =
  * and stores a keyset cursor, so a Worker invocation stays well inside its
  * subrequest budget; call again until `done`. 404/410 delete the subscription.
  */
-export async function sendBreakingPush(story: BreakingStory, options: { store?: PushStore; fetcher?: typeof fetch; batchSize?: number; concurrency?: number; env?: Record<string, string | undefined> } = {}): Promise<BreakingPushResult> {
+export async function sendBreakingPush(story: BreakingStory, options: SendOptions = {}): Promise<BreakingPushResult> {
   const config = vapidConfig(options.env ?? process.env);
   if (!config) return { ok: false, reason: 'push_unavailable' };
   if (!story || typeof story.id !== 'string' || !story.id || typeof story.title !== 'string' || !pushText(story.title, 200) || !['kenya', 'east-africa', 'global'].includes(story.edition)) return { ok: false, reason: 'invalid_story' };
   if (!isPushApprover(story.approvedBy)) return { ok: false, reason: 'not_approved' };
   if (blockedPushContent(story.title, story.standfirst || '', story.slug || '')) return { ok: false, reason: 'blocked_content' };
+  const topic = editionTopic(story.edition);
+  const sendId = createHash('sha256').update(`${story.id}\u0000${topic}`).digest('hex').slice(0, 32);
+  return sendToTopic({ sendId, itemId: story.id, topic, cap: DAILY_BREAKING_CAP, kind: 'breaking', approvedBy: story.approvedBy, payload: breakingPayload(story) }, config, options);
+}
+
+// ------------------------------------------------------------ event drops --
+
+export type EventDrop = {
+  /** Stable event id (the same id always maps to the same send, so a retry never double-sends). */
+  id: string;
+  /** The public event page slug: the alert opens /events/<slug>. */
+  slug: string;
+  title: string;
+  /** Short plain-text line, e.g. date and venue. Never prices invented for the alert. */
+  summary?: string;
+  /** Host who approved the drop alert, resolved from the session (lib/server/news-hosts.ts). */
+  approvedBy: string;
+  image?: string;
+};
+
+export function eventDropPayload(drop: EventDrop) {
+  const tag = 'event-' + createHash('sha256').update(String(drop.id)).digest('hex').slice(0, 24);
+  const image = typeof drop.image === 'string' && /^\/(?:assets|media-library|design-assets)\/[A-Za-z0-9/_.-]{1,200}$/.test(drop.image) ? drop.image : undefined;
+  return {
+    title: pushText(`New event: ${drop.title}`, 110),
+    body: pushText(drop.summary || 'Details and tickets on Urban Gang Tour.', 180),
+    url: `/events/${drop.slug}?utm_source=push&utm_medium=web_push`,
+    tag,
+    ...(image ? { image } : {}),
+  };
+}
+
+/**
+ * Sends a host-approved event drop to the 'events' topic only. Same rules as
+ * breaking: owner keys, a host approver, permitted content, a daily cap and
+ * resumable batches. Nothing calls this automatically; a host action must.
+ */
+export async function sendEventDropPush(drop: EventDrop, options: SendOptions = {}): Promise<BreakingPushResult> {
+  const config = vapidConfig(options.env ?? process.env);
+  if (!config) return { ok: false, reason: 'push_unavailable' };
+  if (!drop || typeof drop.id !== 'string' || !drop.id || drop.id.length > 120 || typeof drop.title !== 'string' || !pushText(drop.title, 200)
+    || typeof drop.slug !== 'string' || !/^[a-z0-9][a-z0-9-]{0,180}$/.test(drop.slug)
+    || (drop.summary !== undefined && typeof drop.summary !== 'string')) return { ok: false, reason: 'invalid_story' };
+  if (!isPushApprover(drop.approvedBy)) return { ok: false, reason: 'not_approved' };
+  if (blockedPushContent(drop.title, drop.summary || '', drop.slug)) return { ok: false, reason: 'blocked_content' };
+  const sendId = createHash('sha256').update(`event\u0000${drop.id}\u0000events`).digest('hex').slice(0, 32);
+  return sendToTopic({ sendId, itemId: `event:${drop.id}`, topic: 'events', cap: DAILY_EVENT_DROP_CAP, kind: 'event', approvedBy: drop.approvedBy, payload: eventDropPayload(drop) }, config, options);
+}
+
+// ------------------------------------------------------------- send core --
+
+async function sendToTopic(
+  send: { sendId: string; itemId: string; topic: PushTopic; cap: number; kind: SendKind; approvedBy: string; payload: { tag: string } },
+  config: VapidConfig,
+  options: SendOptions,
+): Promise<BreakingPushResult> {
   const store = options.store ?? postgresPushStore;
   const fetcher = options.fetcher ?? fetch;
   const batchSize = Math.min(500, Math.max(1, options.batchSize ?? 200));
   const concurrency = Math.min(20, Math.max(1, options.concurrency ?? 8));
-  const topic = editionTopic(story.edition);
-  const sendId = createHash('sha256').update(`${story.id}\u0000${topic}`).digest('hex').slice(0, 32);
-  const claim = await store.claimSend({ id: sendId, storyId: story.id, topic, cap: DAILY_BREAKING_CAP });
+  const { sendId, topic, payload } = send;
+  const approvedBy = send.approvedBy.normalize('NFKC').trim().replace(/\s+/g, ' ');
+  const claim = await store.claimSend({ id: sendId, storyId: send.itemId, topic, cap: send.cap, kind: send.kind, approvedBy });
   if (!claim) return { ok: false, reason: 'daily_cap' };
   if (claim.status === 'done') return { ok: false, reason: 'already_sent' };
 
-  const payload = breakingPayload(story);
   const body = encoder.encode(JSON.stringify(payload));
   const subscribers = await store.page(topic, claim.cursor, batchSize);
   const results: DeliveryResult[] = [];
@@ -376,6 +476,6 @@ export async function sendBreakingPush(story: BreakingStory, options: { store?: 
   }
   const done = subscribers.length < batchSize;
   const cursor = subscribers.length ? subscribers[subscribers.length - 1].hash : claim.cursor;
-  await store.recordBatch({ sendId, cursor, done, tally, succeeded, gone, failed });
+  await store.recordBatch({ sendId, cursor, done, tally, succeeded, gone, failed, receipts: results.map(({ hash, status }) => ({ hash, status })) });
   return { ok: true, topic, delivered: tally.delivered, removed: tally.removed, failed: tally.failed, done };
 }

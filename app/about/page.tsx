@@ -19,7 +19,8 @@ function UrbanNewsPanel() {
     <div className={styles.card}>
       <p className={styles.kicker}>Urban News</p>
       <h2 id="about-urban-news">Our newsroom</h2>
-      <p>Eugine Micah and Lucy Ogunde co-present Urban News on PPP TV Kenya. On this site, Urban News covers entertainment, music, screen, style, creators, sport and culture, and every story carries one of their names.</p>
+      <p>Urban Gang Tour is founded and run by Eugine Micah and Lucy Ogunde, with partner Hype Ola. Urban News is its newsroom.</p>
+      <p>Eugine Micah and Lucy Ogunde co-present Urban News on PPP TV Kenya. On this site, Urban News covers entertainment, music, screen, style, creators, sport and culture in Kenya, East Africa and Global editions, and every story carries one of their names.</p>
       <p>Stories are written in our own words from more than one independent source, link to the reports they rely on, and stories about deaths or sensitive subjects always wait for a host to review them.</p>
       <ul className={styles.hosts}>
         <li><a className={styles.host} href="/author/eugine-micah"><strong>Eugine Micah</strong><span>Co-founder · Host, Urban News</span></a></li>
@@ -29,6 +30,7 @@ function UrbanNewsPanel() {
         <a className={styles.button} href="/news">Read Urban News</a>
         <a className={styles.ghost} href="/editorial-policy">Editorial policy</a>
         <a className={styles.ghost} href="/corrections">Corrections</a>
+        <a className={styles.ghost} href="/ownership">Ownership</a>
       </div>
     </div>
   </section>;
