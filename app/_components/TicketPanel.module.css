@@ -1,0 +1,119 @@
+/* Event-page ticket panel (Release 4). Colour, radius and type come from
+   app/tokens.css. Selectors are doubled (.panel .x) where the event page's
+   legacy rules (.event-detail-grid dl>div, .event-detail-page dd, h2...) would
+   otherwise reach into the panel. */
+
+.panel,.panel *,.bar,.bar *{box-sizing:border-box}
+.panel{
+ --hold-warn-bg:#FAEEDA;--hold-warn-ink:#854F0B;
+ --hold-danger-bg:#FCEBEB;--hold-danger-ink:#A32D2D;
+ display:flex;flex-direction:column;gap:20px;min-width:0;
+ background:var(--surface);color:var(--ink);
+ border:1px solid var(--line);border-radius:28px;padding:32px;
+ font-family:var(--font-body);
+}
+@media (min-width:768px){
+ .panel{position:sticky;top:100px;align-self:start}
+}
+
+.panel .head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.panel .title{margin:0;font-family:var(--font-display);font-size:var(--text-24);line-height:var(--leading-24);font-weight:600;letter-spacing:var(--tracking-tight);color:var(--ink)}
+.panel .date{margin:4px 0 0;font-size:var(--text-14);line-height:var(--leading-14);color:var(--ink-2)}
+.panel .headEnd{display:flex;align-items:center;gap:8px;flex:none}
+
+.panel .hold{margin:0;display:inline-flex;align-items:center;min-height:32px;padding:4px 12px;border-radius:var(--radius-pill);
+ background:var(--hold-warn-bg);color:var(--hold-warn-ink);font-size:var(--text-14);font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.panel .holdDanger{background:var(--hold-danger-bg);color:var(--hold-danger-ink)}
+
+.panel .close{display:grid;place-items:center;width:44px;height:44px;padding:0;border:1px solid var(--line);border-radius:50%;
+ background:var(--surface);color:var(--ink);font-size:24px;line-height:1;cursor:pointer}
+
+.panel .tiers{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:12px}
+.panel .tier{display:flex;flex-direction:column;gap:8px;padding:20px;border-radius:var(--radius-card);background:var(--inset);
+ border:1.5px solid transparent;transition:border-color var(--dur-fast) var(--ease)}
+.panel .selected{border-color:var(--primary)}
+.panel .tierHead{display:flex;align-items:center;gap:10px;min-width:0}
+.panel .dot{flex:none;width:10px;height:10px;border-radius:50%}
+.panel .tierName{margin:0;flex:1;min-width:0;font-family:var(--font-body);font-size:var(--text-20);line-height:var(--leading-20);font-weight:500;letter-spacing:normal;color:var(--ink);overflow-wrap:anywhere}
+.panel .count{flex:none;display:inline-flex;align-items:center;min-height:28px;padding:2px 10px;border-radius:var(--radius-pill);
+ background:var(--primary);color:var(--primary-ink);font-size:var(--text-14);font-weight:600;font-variant-numeric:tabular-nums}
+.panel .stock{margin:0;font-size:var(--text-14);line-height:var(--leading-14);color:var(--hold-warn-ink);font-weight:500}
+
+.panel .tierBody{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.panel .price{margin:0;display:flex;flex-direction:column}
+.panel .price strong{font-size:var(--text-24);line-height:var(--leading-24);font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+.panel .price span{font-size:var(--text-14);line-height:var(--leading-14);color:var(--ink-2)}
+
+.panel .stepper{display:flex;align-items:center;gap:8px}
+.panel .step{display:grid;place-items:center;width:56px;height:56px;padding:0;border-radius:50%;border:1px solid var(--line);
+ background:var(--surface);color:var(--ink);font-size:26px;line-height:1;cursor:pointer;touch-action:manipulation;
+ transition:transform var(--dur-fast) var(--ease),background-color var(--dur-fast) var(--ease)}
+.panel .step:hover:not(:disabled){border-color:var(--ink-3)}
+.panel .step:active:not(:disabled){transform:scale(.96)}
+.panel .step:disabled{opacity:.4;cursor:not-allowed}
+.panel .qty{min-width:2ch;text-align:center;font-size:var(--text-20);font-weight:600;font-variant-numeric:tabular-nums}
+
+.panel .closed{display:flex;flex-direction:column;align-items:flex-end;gap:4px;text-align:right}
+.panel .closed strong{font-size:var(--text-16);font-weight:600;color:var(--ink-2)}
+.panel .closed a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+
+.panel .notice{margin:0;font-size:var(--text-14);line-height:var(--leading-14);color:var(--ink-2)}
+.panel .notice:empty{display:none}
+
+.panel .summary{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:0;padding:16px 0 0;border-top:1px solid var(--line)}
+.panel .summary>div{display:flex;flex-direction:column;justify-content:flex-start;gap:2px;padding:0;border:0}
+.panel .summary dt{font-size:var(--text-14);line-height:var(--leading-14);color:var(--ink-2)}
+.panel .summary dd{margin:0;text-align:left;font-size:var(--text-24);line-height:var(--leading-24);font-weight:600;font-variant-numeric:tabular-nums;color:var(--ink)}
+
+.panel .cta{display:flex;align-items:center;justify-content:center;width:100%;min-height:64px;margin:0;padding:0 24px;border:0;
+ border-radius:var(--radius-pill);background:var(--primary);color:var(--primary-ink);font-family:var(--font-body);font-size:var(--text-20);
+ font-weight:600;text-decoration:none;cursor:pointer;transition:transform var(--dur-fast) var(--ease),opacity var(--dur-fast) var(--ease)}
+.panel .cta:active{transform:scale(.98)}
+.panel .cta:disabled{background:rgba(var(--ink-rgb),.1);color:var(--ink-3);cursor:not-allowed;transform:none}
+.panel .cta[aria-busy=true]{opacity:.8;cursor:progress}
+.panel .note{margin:-8px 0 0;font-size:var(--text-14);line-height:var(--leading-14);color:var(--ink-2);text-align:center}
+
+.panel .footer{text-align:center;font-size:var(--text-14)}
+.panel .footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
+
+.panel :is(.step,.cta,.close,a):focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+
+.srOnly{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* Mobile: the panel stays inline as stacked cards; a fixed bar opens it as a
+   bottom sheet. The body is padded by the bar so it never covers the footer. */
+.bar,.backdrop{display:none}
+@media (max-width:767px),(max-device-width:600px) and (pointer:coarse){
+ .panel{padding:24px 16px;border-radius:24px}
+ .panel .tier{padding:16px}
+
+ :global(body):has(.bar){--ticket-bar-h:calc(72px + env(safe-area-inset-bottom,0px));padding-bottom:var(--ticket-bar-h)}
+ .bar{position:fixed;z-index:60;left:0;right:0;bottom:0;box-sizing:border-box;height:var(--ticket-bar-h,72px);
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  background:var(--surface);color:var(--ink);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.08)}
+ /* Above the app navigation dock (MobileAppNavigation, ~86px tall incl. gap). */
+ :global(body):has(.bar):has([data-mobile-app-navigation]){padding-bottom:calc(110px + 84px)}
+ :global(body):has([data-mobile-app-navigation]) .bar{left:16px;right:16px;bottom:calc(98px + env(safe-area-inset-bottom,0px));height:72px;
+  padding:12px 12px 12px 16px;border:1px solid var(--line);border-radius:22px}
+ .barPrice{margin:0;min-width:0;display:flex;flex-direction:column;font-size:var(--text-14);line-height:var(--leading-14);color:var(--ink-2)}
+ .barPrice strong{font-size:var(--text-16);line-height:var(--leading-16);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+ .barPrice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .barButton{flex:none;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:var(--radius-pill);
+  background:var(--primary);color:var(--primary-ink);font-weight:600;font-size:var(--text-16);text-decoration:none}
+ .barButton:active{transform:scale(.98)}
+ .barButton:focus-visible{outline:3px solid var(--primary);outline-offset:3px}
+
+ .backdrop{display:block;position:fixed;inset:0;z-index:110;padding:0;border:0;background:rgba(0,0,0,.5);cursor:pointer}
+ .panel.sheetOpen{position:fixed;z-index:120;left:0;right:0;bottom:0;top:auto;max-height:88dvh;overflow-y:auto;overscroll-behavior:contain;
+  border-radius:28px 28px 0 0;border-bottom:0;
+  padding:24px max(16px,env(safe-area-inset-right,0px)) calc(24px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
+  animation:sheet-in var(--dur-base) var(--ease)}
+}
+@keyframes sheet-in{from{transform:translateY(24px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){
+ .panel .tier,.panel .step,.panel .cta{transition:none}
+ .panel .step:active:not(:disabled),.panel .cta:active,.barButton:active{transform:none}
+ .panel.sheetOpen{animation:none}
+}
+@media print{.bar,.backdrop{display:none!important}}

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { timingSafeEqual } from 'node:crypto';
-import { expireStaleReservations, stalePaystackTicketHolds, closeFailedPaystackHold } from '@/lib/server/ticket-inventory';
+import { expireStaleReservations, expireCartHolds, stalePaystackTicketHolds, closeFailedPaystackHold } from '@/lib/server/ticket-inventory';
 import { paystackConfigured, paystackVerify } from '@/lib/server/paystack';
 
 export const runtime = 'nodejs';
@@ -28,7 +28,7 @@ async function closeResolvedPaystackHolds(): Promise<number> {
   return closed;
 }
 
-// Internal-only sweep: expires abandoned checkout holds so capped tiers
+// Internal-only sweep: expires abandoned checkout and cart holds so capped tiers
 // release seats without a callback ever arriving, and closes Paystack holds
 // that Paystack reports as failed/reversed/abandoned. Called by the Worker
 // scheduled handler. Stays inert until UGT_CRON_SECRET is configured —
@@ -40,7 +40,9 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401, headers });
   }
   try {
-    const expired = await expireStaleReservations();
+    // Order holds first (unchanged rules), then lapsed pre-payment cart holds.
+    // Cart holds already stop counting at expiry; this only tidies their status.
+    const expired = await expireStaleReservations() + await expireCartHolds();
     const paystackHoldsClosed = await closeResolvedPaystackHolds();
     return NextResponse.json({ ok: true, expired, paystackHoldsClosed }, { headers });
   } catch (error: unknown) {

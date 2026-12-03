@@ -1,4 +1,3 @@
-import {DocumentLabel,DocumentStatus} from '@/app/_components/PrintDocumentButton';
 import LanguageChooser from '@/app/_components/LanguageChooser';
 import {MessageText} from '@/ui/i18n/MessageText';
 import {documentsMessages} from '@/ui/i18n/catalogues/documents';
@@ -8,13 +7,19 @@ import {paymentPresentation} from '@/lib/client/payment-presentation';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import {cookies} from 'next/headers';
+import QRCode from 'qrcode';
 import {accessibleReceiptOrder} from '@/lib/server/receipt-access';
+import {ticketIsActive,scanTimeLabel} from '@/lib/server/ticket-entitlement';
 import { ensureTickets,ticketsForOrder, getEventMeta, getEventName, type TicketRow } from '@/lib/server/tickets';
 
-// All e-tickets of one order. Strong random references are guest capabilities;
+// Ticket wallet for one order. Strong random references are guest capabilities;
 // legacy references require the buyer owner or orders admin. This is also the lazy-mint
 // safety net: a paid ticket order that somehow missed webhook minting gets its
 // tickets minted right here on first view.
+// Each active ticket shows its own gate QR (the same /verify/ticket/<code>
+// payload as /t/<code> and the PDF), a status (Valid / Scanned at <time>) and
+// a PDF download. Transfer is not offered: the tickets table has no transfer
+// columns yet.
 
 export const dynamic = 'force-dynamic';
 
@@ -26,9 +31,49 @@ export const metadata: Metadata = {
 };
 
 const ID_RE = /^ORD-[A-Z0-9-]{4,40}$/;
+const SITE = 'https://urbangangtour.co.ke';
 
 const CSS = `
-.tks-stage{min-height:100svh;padding:32px 16px 56px;background:#f4f4f4;color:#151515;font-family:Inter,system-ui,sans-serif}.tks-wrap{max-width:560px;margin:auto}.tks-head{margin-bottom:24px}.tks-head img{width:72px;height:48px;object-fit:contain}.tks-title{font-size:40px;font-weight:600;letter-spacing:-.04em;line-height:1.1;margin:20px 0 12px}.tks-sub{font-size:14px;line-height:1.6;color:#686268;overflow-wrap:anywhere}.tks-sub b{color:#86104f}.tks-grid{display:grid;gap:20px}.tks-edge{border:1px solid #d6cbd1;border-radius:20px;overflow:hidden;background:#fff}.tks-card{display:flex;align-items:center;gap:16px;padding:24px;text-decoration:none;color:#151515}.tks-num{flex-shrink:0;width:48px;display:grid;gap:4px;text-align:center}.tks-num b{font-size:24px;line-height:1}.tks-num span{font-size:11px;color:#686268}.tks-info{flex:1;min-width:0}.tks-ev{font-size:20px;font-weight:600;line-height:1.3;overflow-wrap:anywhere}.tks-tier{display:inline-block;font-size:14px;border-radius:8px;background:#f7e8ef;color:#86104f;padding:5px 10px;margin-top:8px}.tks-tier.gold{background:#fff0b0;color:#534300}.tks-codeline{font:12px/1.6 ui-monospace,monospace;overflow-wrap:anywhere;color:#686268;margin-top:8px}.tks-open,.tks-usedtag{font-size:13px;color:#86104f;flex-shrink:0}.tks-usedtag{color:#a61925}.tks-pdfrow{display:flex;justify-content:center;align-items:center;min-height:48px;border-top:1px solid #e4dce0;color:#86104f;font-size:15px}.tks-pdfrow:hover{background:#f7e8ef}.tks-note{background:#fff;border:1px solid #d6cbd1;border-radius:16px;padding:20px;font-size:16px;line-height:1.7;margin-block:24px}.tks-note b{color:#86104f}.tks-links{display:flex;flex-wrap:wrap;gap:16px;margin-top:24px}.tks-links a{display:flex;align-items:center;justify-content:center;min-height:48px;background:white;border:1px solid #d6cbd1;border-radius:12px;padding:12px 20px;color:#86104f}.tks-slogan{font-size:14px;color:#686268;margin-top:32px}.tks-stage a:focus-visible{outline:3px solid #21c7e6;outline-offset:3px}@media(max-width:480px){.tks-card{flex-wrap:wrap;padding:20px}.tks-open,.tks-usedtag{margin-left:64px}.tks-title{font-size:36px}}@media(max-width:280px){.tks-info{flex-basis:100%}.tks-open,.tks-usedtag{margin-left:0}.tks-title{font-size:30px}}
+.tks-stage{min-height:100svh;padding:32px 16px 64px;background:var(--bg,#f5f5f5);color:var(--ink,#0a0a0a);font-family:var(--font-body,Inter,system-ui,sans-serif)}
+.tks-wrap{max-width:620px;margin:auto}
+.tks-head{margin-bottom:24px}.tks-head img{width:72px;height:48px;object-fit:contain}
+.tks-title{font-family:var(--font-display);font-size:clamp(36px,7vw,48px);font-weight:700;letter-spacing:var(--tracking-display,-.04em);line-height:1.02;margin:16px 0 10px}
+.tks-sub{font-size:14px;line-height:1.6;color:var(--ink-2,#686268);overflow-wrap:anywhere;font-variant-numeric:tabular-nums}.tks-sub b{color:var(--ink,#0a0a0a);font-weight:600}
+.tks-grid{display:grid;gap:16px}
+.tks-card{background:var(--surface,#fff);border-radius:25px;padding:20px;display:grid;gap:16px}
+.tks-card.used .tks-qr{opacity:.45}
+.tks-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.tks-info{min-width:0}
+.tks-ev{display:block;font-family:var(--font-display);font-size:22px;font-weight:700;line-height:1.15;overflow-wrap:anywhere}
+.tks-meta{display:block;font-size:13px;line-height:1.5;color:var(--ink-2,#686268);margin-top:4px;font-variant-numeric:tabular-nums}
+.tks-tier{display:inline-flex;align-items:center;min-height:28px;font-size:13px;font-weight:600;border-radius:999px;background:rgba(198,0,115,.08);color:var(--primary,#c60073);padding:4px 12px;margin-top:10px}
+.tks-tier.gold{background:#FAED89;color:#4a3d00}
+.tks-status{flex-shrink:0;display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:4px 12px;border-radius:999px;font-size:12px;font-weight:700;letter-spacing:.02em;white-space:nowrap}
+.tks-status::before{content:'';width:8px;height:8px;border-radius:50%;background:currentColor}
+.tks-status.valid{background:rgba(64,165,60,.12);color:#2b7a28}
+.tks-status.scanned{background:#FCEBEB;color:#A32D2D}
+.tks-body{display:grid;grid-template-columns:168px minmax(0,1fr);gap:16px;align-items:center}
+.tks-qr{background:var(--inset,#F4F3F0);border-radius:20px;padding:12px;aspect-ratio:1}
+.tks-qr svg{display:block;width:100%;height:auto;border-radius:8px}
+.tks-side{display:grid;gap:8px;min-width:0}
+.tks-num{font-size:13px;color:var(--ink-2,#686268);font-variant-numeric:tabular-nums}
+.tks-codeline{font:12px/1.5 ui-monospace,SFMono-Regular,monospace;overflow-wrap:anywhere;color:var(--ink-2,#686268);user-select:all}
+.tks-scan{font-size:13px;line-height:1.5;color:#A32D2D;font-variant-numeric:tabular-nums}
+.tks-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
+.tks-actions a{flex:1 1 140px;display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:10px 16px;border-radius:999px;font-size:14px;font-weight:600;text-decoration:none}
+.tks-actions .tks-open{background:var(--ink,#0a0a0a);color:var(--surface,#fff)}
+.tks-actions .tks-pdf{background:var(--surface,#fff);border:1.5px solid var(--line,rgba(10,10,10,.1));color:var(--ink,#0a0a0a)}
+.tks-actions a:active{transform:scale(.98)}
+.tks-note{background:var(--surface,#fff);border-radius:20px;padding:20px;font-size:15px;line-height:1.7;margin-block:20px}
+.tks-note b{color:var(--ink,#0a0a0a)}
+.tks-note a{display:inline-flex;align-items:center;min-height:44px;color:var(--primary,#c60073);text-underline-offset:4px}
+.tks-links{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
+.tks-links a{display:flex;align-items:center;justify-content:center;min-height:48px;background:var(--surface,#fff);border:1.5px solid var(--line,rgba(10,10,10,.1));border-radius:999px;padding:12px 20px;color:var(--ink,#0a0a0a);font-weight:600;text-decoration:none}
+.tks-slogan{font-size:14px;color:var(--ink-2,#686268);margin-top:32px}
+.tks-stage a:focus-visible{outline:3px solid var(--primary,#c60073);outline-offset:3px}
+@media(max-width:480px){.tks-body{grid-template-columns:minmax(0,1fr)}.tks-qr{max-width:240px;width:100%;justify-self:center}.tks-card{padding:16px;border-radius:22px}}
+@media(prefers-reduced-motion:reduce){.tks-actions a:active{transform:none}}
+@media print{.tks-stage{background:#fff}.tks-actions,.tks-links{display:none}}
 `;
 
 async function getOrder(id: string) {
@@ -38,6 +83,12 @@ async function getOrder(id: string) {
   } catch {
     return null;
   }
+}
+
+async function qrFor(code:string):Promise<string>{
+  try{
+    return await QRCode.toString(`${SITE}/verify/ticket/${code}`,{type:'svg',errorCorrectionLevel:'M',margin:2,color:{dark:'#0a0a0a',light:'#ffffff'}});
+  }catch{return ''}
 }
 
 export default async function OrderTicketsPage({ params }: { params: Promise<{ orderId: string }> }) {
@@ -62,8 +113,8 @@ export default async function OrderTicketsPage({ params }: { params: Promise<{ o
   }
 
   const meta = tickets.length ? await getEventMeta(tickets[0].event_id, tickets[0].marketplace_event_id) : undefined;
-  // Resolve names for every distinct event on this order up front — the grid
-  // below renders synchronously, so nothing in the .map() can itself await.
+  // Resolve names and QR codes up front — the grid below renders
+  // synchronously, so nothing in the .map() can itself await.
   const eventIds = Array.from(new Set(tickets.map((t) => t.event_id)));
   const eventNames = Object.fromEntries(
     await Promise.all(
@@ -73,6 +124,8 @@ export default async function OrderTicketsPage({ params }: { params: Promise<{ o
       })
     )
   );
+  const qrs = Object.fromEntries(await Promise.all(tickets.map(async t => [t.code, await qrFor(t.code)] as const)));
+  const metaLine = meta ? [meta.date, meta.time, meta.venue].filter(Boolean).join(' · ') : '';
 
   return (
     <div className="tks-stage"><div className="no-print"><LanguageChooser path="/documents"/></div>
@@ -94,35 +147,45 @@ export default async function OrderTicketsPage({ params }: { params: Promise<{ o
         ) : tickets.length === 0 ? (
           <div className="tks-note">
             {ticketOrder?<MessageText catalogue={paymentMessages} message={preparationUnavailable?'tickets.unknown':'tickets.preparing'}/>:<span lang="en-KE">This order has no event tickets.</span>}
-            <p><a href={`/receipt/${encodeURIComponent(id)}`} style={{ color: '#86104f' }}><MessageText catalogue={documentsMessages} message="copy.receipt"/></a></p>
+            <p><a href={`/receipt/${encodeURIComponent(id)}`}><MessageText catalogue={documentsMessages} message="copy.receipt"/></a></p>
             <p><a href={'/pay/success?ref='+encodeURIComponent(id)}><MessageText catalogue={accountMessages} message="copy.check_payment_again"/></a></p>
           </div>
         ) : (
-          <div className="tks-grid">
+          <ul className="tks-grid" role="list" aria-label="Tickets in this order" style={{listStyle:'none',margin:0,padding:0}}>
             {tickets.map((t) => {
               const vip = /vip/i.test(t.tier_name);
               const used = !!t.used_at;
+              const scannedAt = used ? scanTimeLabel(t.used_at) : '';
               return (
-                <div className={'tks-edge' + (used ? ' used' : '')} key={t.code}>
-                  <a className="tks-card" href={`/t/${encodeURIComponent(t.code)}`}>
-                    <span className="tks-num"><b>{t.position}</b><span><MessageText catalogue={documentsMessages} message="copy.of_2"/> {t.of_count}</span></span>
+                <li className={'tks-card' + (used ? ' used' : '')} key={t.code} data-ticket-status={used ? 'scanned' : 'valid'}>
+                  <div className="tks-top">
                     <span className="tks-info">
                       <span className="tks-ev">{eventNames[t.event_id]}</span>
-                      <br />
+                      {metaLine ? <span className="tks-meta">{metaLine}</span> : null}
                       <span className={'tks-tier' + (vip ? ' gold' : '')}>{t.tier_name}</span>
-                      <div className="tks-codeline">{t.code}</div>
                     </span>
-                    {used ? <span className="tks-usedtag"><MessageText catalogue={documentsMessages} message="copy.used"/></span> : <span className="tks-open"><MessageText catalogue={documentsMessages} message="copy.open"/></span>}
-                  </a>
-                  <a className="tks-pdfrow" href={`/api/tickets/${encodeURIComponent(t.code)}/pdf`}><MessageText catalogue={documentsMessages} message="copy.download_pdf"/></a>
-                </div>
+                    <span className={'tks-status ' + (used ? 'scanned' : 'valid')} lang="en-KE">{used ? 'Scanned' : 'Valid'}</span>
+                  </div>
+                  <div className="tks-body">
+                    {qrs[t.code] ? <div className="tks-qr" role="img" aria-label={`Gate QR code for ticket ${t.position} of ${t.of_count}`} dangerouslySetInnerHTML={{ __html: qrs[t.code] }} /> : null}
+                    <div className="tks-side">
+                      <span className="tks-num"><MessageText catalogue={documentsMessages} message="copy.ticket_2"/> {t.position} <MessageText catalogue={documentsMessages} message="copy.of"/> {t.of_count}</span>
+                      <div className="tks-codeline">{t.code}</div>
+                      {used ? <span className="tks-scan" lang="en-KE">{scannedAt ? `Scanned at ${scannedAt}` : 'Scanned at the gate'}</span> : null}
+                      <div className="tks-actions">
+                        <a className="tks-open" href={`/t/${encodeURIComponent(t.code)}`}><MessageText catalogue={documentsMessages} message="copy.open"/></a>
+                        <a className="tks-pdf" href={`/api/tickets/${encodeURIComponent(t.code)}/pdf`}><MessageText catalogue={documentsMessages} message="copy.download_pdf"/></a>
+                      </div>
+                    </div>
+                  </div>
+                </li>
               );
             })}
-          </div>
+          </ul>
         )}
 
         {paid && tickets.length > 0 ? (
-          <div className="tks-note" style={{ marginTop: 22 }}>
+          <div className="tks-note">
             <span lang="en-KE">Each ticket admits </span><b><span lang="en-KE">one person</span></b> <span lang="en-KE">and has its own QR code - open it, screenshot it,
             or forward the link to whoever is coming with you. It gets scanned once at the gate.
           </span></div>
@@ -137,4 +200,3 @@ export default async function OrderTicketsPage({ params }: { params: Promise<{ o
     </div>
   );
 }
-import {ticketIsActive} from '@/lib/server/ticket-entitlement';

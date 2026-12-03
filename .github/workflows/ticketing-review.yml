@@ -1,0 +1,38 @@
+name: Ticketing review
+on:
+  pull_request:
+    paths:
+      - 'lib/server/ticket-*'
+      - 'lib/server/paystack*'
+      - 'lib/server/checkout-*'
+      - 'lib/server/event-truth.ts'
+      - 'lib/server/affiliate-program.ts'
+      - 'lib/server/payment-effects.ts'
+      - 'app/api/checkout/**'
+      - 'app/api/paystack/**'
+      - 'app/api/marketplace/**'
+      - 'app/api/internal/cron/ticket-sweeper/**'
+      - '__tests__/*ticket*'
+      - '__tests__/cart-hold*'
+      - '__tests__/checkout-session*'
+      - '.github/workflows/ticketing-review.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ticketing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: npx tsc --noEmit --incremental false
+      - run: TZ=UTC npx vitest run __tests__/checkout-session-holds.test.ts __tests__/r4-ticketing-repairs.test.ts __tests__/promoter-reward-effect.test.ts __tests__/affiliate-promoter-codes.test.ts
+      # Real-SQL suites: the cart-hold and reservation SQL must run on a real Postgres before release.
+      - run: TZ=UTC UGT_TICKET_PG_FIXTURE=1 npx vitest run __tests__/cart-hold-postgres.integration.test.ts __tests__/ticket-reservation-postgres.integration.test.ts

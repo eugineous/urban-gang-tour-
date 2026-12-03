@@ -62,3 +62,13 @@ it('retains a real sold-out label without inventing that state from provider una
 it('refreshes presentation when online availability changes while inventory stays the same',()=>{
  expect(ownedEventSignature([{...event,onlineCheckoutAvailable:false}])).not.toBe(ownedEventSignature([{...event,onlineCheckoutAvailable:true}]));
 });
+
+it('never offers a free (price 0) tier online until an RSVP/free-order path exists',async()=>{
+ vi.stubEnv('PAYSTACK_TICKETS_ENABLED','true');vi.stubEnv('PAYSTACK_ENABLED','true');vi.stubEnv('PAYSTACK_SECRET_KEY','isolated-fixture-key');
+ state.q.mockImplementation(async(sql:string)=>sql===CAPACITY_COUNTS_SQL?[{sold:'0',reserved:'0'}]:sql.includes('FROM tour_events')?[{...row,tiers:[{name:'Standard',price:750,capacity:20},{name:'Free entry',price:0,capacity:50}]}]:[]);
+ const truth=await resolveEventTruth(row.slug);
+ expect(truth?.tiers.map(tier=>[tier.name,tier.sellable])).toEqual([['Standard',true],['Free entry',false]]);
+ expect(truth).toMatchObject({isSellable:true,onlineCheckoutAvailable:true});
+ state.q.mockImplementation(async(sql:string)=>sql===CAPACITY_COUNTS_SQL?[{sold:'0',reserved:'0'}]:sql.includes('FROM tour_events')?[{...row,tiers:[{name:'Free entry',price:0,capacity:50}]}]:[]);
+ expect(await resolveEventTruth(row.slug)).toMatchObject({isSellable:false,onlineCheckoutAvailable:false});
+});

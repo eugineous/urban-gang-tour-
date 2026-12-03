@@ -24,7 +24,7 @@ import {POST as comp} from '@/app/api/admin/tickets/comp/route';
 import {GET as status} from '@/app/api/orders/status/route';
 import {createCheckoutSession} from '@/lib/server/checkout-session';
 import {ensurePaystackAttemptSchema,paystackAttemptIdentity,preparePaystackAttempt,claimPaystackInitiation,recordPaystackAuthorization} from '@/lib/server/paystack-attempts';
-import {CAPACITY_COUNTS_SQL,ensureTicketInventorySchema,expireStaleReservations,ticketCapacity} from '@/lib/server/ticket-inventory';
+import {CAPACITY_COUNTS_SQL,CAPACITY_COUNTS_PAID_SQL,ensureTicketInventorySchema,expireStaleReservations,ticketCapacity} from '@/lib/server/ticket-inventory';
 import {ensurePaymentEffectsSchema,processPaymentEffects,settlePaystackOrder} from '@/lib/server/payment-effects';
 import {ensureEmailOutbox} from '@/lib/server/email-outbox';
 import {ensureTicketSchema,ensureTickets} from '@/lib/server/tickets';
@@ -48,7 +48,7 @@ beforeAll(async()=>{
  state.q.mockImplementation(query);state.qSchema.mockImplementation((sql:string)=>fixture.schema(sql));
  state.db.mockImplementation(()=>{
   const clients:ReturnType<DisposablePostgres['connect']>[]=[];
-  return {query:async(sql:string,args:unknown[]=[])=>({rows:await query(sql,args)}),connect:async()=>{const c=fixture.connect();clients.push(c);return {...c,query:async(sql:string,args:unknown[]=[])=>{const rows=normalize((await c.query(sql,args)).rows);if(sql==='SELECT * FROM orders WHERE id=$1 FOR UPDATE')state.orderLocked?.();if(sql===CAPACITY_COUNTS_SQL)await state.capacityBarrier?.();return {rows}}}},end:async()=>{await Promise.all(clients.map(c=>c.end()))}};
+  return {query:async(sql:string,args:unknown[]=[])=>({rows:await query(sql,args)}),connect:async()=>{const c=fixture.connect();clients.push(c);return {...c,query:async(sql:string,args:unknown[]=[])=>{const rows=normalize((await c.query(sql,args)).rows);if(sql==='SELECT * FROM orders WHERE id=$1 FOR UPDATE')state.orderLocked?.();if(sql===CAPACITY_COUNTS_SQL||sql===CAPACITY_COUNTS_PAID_SQL)await state.capacityBarrier?.();return {rows}}}},end:async()=>{await Promise.all(clients.map(c=>c.end()))}};
  });
  await ensureTicketInventorySchema();await ensurePaystackAttemptSchema();await ensurePaymentEffectsSchema();await ensureTicketSchema();await ensureEmailOutbox();
 },30000);

@@ -25,6 +25,19 @@ import {EventArtwork} from '@/app/_components/EventArtwork';
 import {EventBannerImage} from '@/ui/components/EventPosterCard';
 import {discoveryImageUrl} from '@/app/_lib/seo';
 import {eventDiscoveryDate} from '@/app/_lib/jsonld';
+import {TicketPanel,type PanelTier} from '@/app/_components/TicketPanel';
+import type {EventTruth} from '@/lib/server/event-truth';
+
+/** Server tiers -> panel tiers. Indexes stay those of the server tier list,
+ * which checkout, quotes and holds all use. Prices are never client-derived. */
+function panelTiers(tiers:EventTruth['tiers']):PanelTier[] {
+  return tiers.map((tier,index)=>{
+    const min=Number.isSafeInteger(tier.per_order_min)&&tier.per_order_min>0?tier.per_order_min:1;
+    const max=Number.isSafeInteger(tier.per_order_max)&&tier.per_order_max>=min?tier.per_order_max:Math.max(min,10);
+    const remaining=typeof tier.remaining==='number'&&Number.isFinite(tier.remaining)?Math.max(0,Math.floor(tier.remaining)):null;
+    return {index,name:tier.name,price:tier.price,remaining,sellable:tier.sellable===true,min,max};
+  });
+}
 
 // Event pages include sellability and Offer markup, so serve them on demand.
 // This avoids a stale ISR page advertising a show after an authoritative
@@ -158,7 +171,6 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const prev = eventDiscoveryDate(event.previous_start_at);
   const statusMessages={announced:'event.announced',ongoing:'event.ongoing',sales_paused:'event.sales_paused',sold_out:'event.sold_out',postponed:'event.postponed',rescheduled:prev&&prev!==String(event.event_date).slice(0,10)?'event.rescheduledPrevious':'event.rescheduled',cancelled:'event.cancelled',completed:'event.completed'} as const;
   const currentStatus=statusMessages[status as keyof typeof statusMessages];
-  const fromPrice = truth?.minPrice ?? (tiers.length ? Math.min(...tiers.map((t) => t.price)) : null);
   // Offers only where the public can actually buy (Google's requirement):
   // Inventory alone is not a supported online purchase. Other lifecycle and
   // provider states carry event information without purchase offers.
@@ -184,7 +196,6 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const eventDate = event.event_date?formatEventDate(event.event_date):'Date to be confirmed';
   const shareText = encodeURIComponent(`${event.name} — ${event.venue || ''} ${eventDate}`.trim());
   const shareUrl = encodeURIComponent(`${SITE.domain}${path}`);
-  const ticketHref = `/events?event=${encodeURIComponent(event.id)}`;
 
   return <section className="event-detail-page wrap"><MobileEventDate date={event.status==='postponed'?null:event.event_date}/>
     {eventJsonLd&&<JsonLd data={eventJsonLd}/>}
@@ -193,7 +204,12 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
     <section className="event-detail-hero"><div><p className="eyebrow"><MessageText catalogue={discoveryMessages} message="event.presents"/></p><h1 lang="en-KE">{event.name}</h1><p>{event.description?<OriginalContent inline disclose>{event.description}</OriginalContent>:<MessageText catalogue={discoveryMessages} message="event.moreDetails"/>}</p><p><EventDay day={String(event.event_date||'').slice(0,10)} long/> · {event.venue?<span lang="en-KE">{event.venue}</span>:<MessageText catalogue={discoveryMessages} message="card.venue"/>}</p></div><EventBannerImage name={event.name} image={event.image} style={{order:2}} fallback={<EventArtwork name={event.name}/>}/></section>
     {currentStatus&&<p className="modern-alert" role="status"><MessageText catalogue={discoveryMessages} message={currentStatus} values={{previous:<span lang="en-KE">{prev}</span>}}/></p>}
     <section className="event-detail-grid"><div><h2><MessageText catalogue={discoveryMessages} message={completed?'details.archive':'event.planVisit'}/></h2><dl><div><dt><MessageText catalogue={discoveryMessages} message="details.date"/></dt><dd><EventDay day={String(event.event_date||'').slice(0,10)} long/></dd></div>{([['details.time',event.event_time],['details.venue',event.venue],['details.city',event.city||'Kenya']] as const).map(([label,value])=><div key={label}><dt><MessageText catalogue={discoveryMessages} message={label}/></dt><dd>{value?<span lang="en-KE">{value}</span>:<MessageText catalogue={discoveryMessages} message="details.confirm"/>}</dd></div>)}</dl><div className="modern-actions"><a href={`https://wa.me/?text=${shareText}%20${shareUrl}`} target="_blank" rel="noopener noreferrer"><MessageText catalogue={discoveryMessages} message="event.whatsapp"/></a><a href={`https://x.com/intent/tweet?text=${shareText}&url=${shareUrl}`} target="_blank" rel="noopener noreferrer"><MessageText catalogue={discoveryMessages} message="event.x"/></a>{!completed&&/^\d{4}-\d{2}-\d{2}$/.test(String(event.event_date).slice(0,10))&&<EventCalendar name={event.name} date={String(event.event_date).slice(0,10)} start={startDate} venue={event.venue||''} url={`${SITE.domain}${path}`}/>}</div></div>
-    <aside className="modern-card"><h2><MessageText catalogue={discoveryMessages} message={completed?'details.archive':'event.options'}/></h2>{completed?<p role="status"><MessageText catalogue={discoveryMessages} message="details.ended"/></p>:<>{tiers.length?<dl>{tiers.map(tier=><div key={tier.name}><dt lang="en-KE">{tier.name}</dt><dd><EventAmount value={tier.price}/></dd></div>)}</dl>:<p><MessageText catalogue={discoveryMessages} message="event.noOptions"/></p>}{onlineCheckoutAvailable?<a className="button" href={ticketHref}><MessageText catalogue={discoveryMessages} message="event.getTickets"/></a>:<p role="status"><MessageText catalogue={discoveryMessages} message={soldOut?'status.sold_out':sellable?'status.onlineUnavailable':'event.notOnSale'}/></p>}</>}{sellable&&!onlineCheckoutAvailable&&<a className="button" href="/contact-us"><MessageText catalogue={discoveryMessages} message="event.contactTickets"/></a>}{onlineCheckoutAvailable&&<p className="form-note"><MessageText catalogue={discoveryMessages} message="event.checkoutCheck"/></p>}<a href="/book"><MessageText catalogue={discoveryMessages} message="event.planOwn"/></a></aside></section>
-    {onlineCheckoutAvailable&&<div className="event-ticket-dock"><span>{fromPrice!==null&&<EventAmount value={fromPrice} from/>}</span><a className="button" href={ticketHref}><MessageText catalogue={discoveryMessages} message="event.getTickets"/></a></div>}
+    {onlineCheckoutAvailable
+      // Release 4 ticket panel: steppers on the server tiers, handing off to the
+      // existing /checkout entry. Same tiers as the JSON-LD offers above.
+      ?<TicketPanel eventId={event.id} eventSlug={event.slug} eventName={event.name} tiers={panelTiers(truth.tiers)}
+        dateLine={<><EventDay day={String(event.event_date||'').slice(0,10)} long/>{event.event_time?<> · <span lang="en-KE">{event.event_time}</span></>:null}</>}
+        footer={<a href="/book"><MessageText catalogue={discoveryMessages} message="event.planOwn"/></a>}/>
+      :<aside className="modern-card"><h2><MessageText catalogue={discoveryMessages} message={completed?'details.archive':'event.options'}/></h2>{completed?<p role="status"><MessageText catalogue={discoveryMessages} message="details.ended"/></p>:<>{tiers.length?<dl>{tiers.map(tier=><div key={tier.name}><dt lang="en-KE">{tier.name}</dt><dd><EventAmount value={tier.price}/></dd></div>)}</dl>:<p><MessageText catalogue={discoveryMessages} message="event.noOptions"/></p>}<p role="status"><MessageText catalogue={discoveryMessages} message={soldOut?'status.sold_out':sellable?'status.onlineUnavailable':'event.notOnSale'}/></p></>}{sellable&&<a className="button" href="/contact-us"><MessageText catalogue={discoveryMessages} message="event.contactTickets"/></a>}<a href="/book"><MessageText catalogue={discoveryMessages} message="event.planOwn"/></a></aside>}</section>
   </section>;
 }

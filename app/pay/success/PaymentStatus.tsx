@@ -6,8 +6,9 @@ import {clearPaystackAttempt} from '@/lib/client/paystack-checkout-attempt';
 import {paymentPresentation} from '@/lib/client/payment-presentation';
 import {paymentFeedback,type PaymentDelivery} from '@/lib/client/payment-feedback';
 import PaymentResultScreen from './PaymentResultScreen';
+import type {TicketConfirmation} from './ticket-confirmation';
 
-export default function PaymentStatus({orderId}:{orderId:string}){
+export default function PaymentStatus({orderId,ticket}:{orderId:string;ticket?:TicketConfirmation}){
  const [result,setResult]=useState<{orderId:string;status:string;total?:number;method?:string;refundReview?:boolean}>({orderId,status:'pending'}),[error,setError]=useState(false),[attempt,setAttempt]=useState(0),[stopped,setStopped]=useState(false);
  const [remainingTickets,setRemainingTickets]=useState(false),[delivery,setDelivery]=useState<PaymentDelivery>({tickets:'unknown',email:'unknown'});
  const [offline,setOffline]=useState(false),[checking,setChecking]=useState(false);
@@ -56,5 +57,5 @@ export default function PaymentStatus({orderId}:{orderId:string}){
   return()=>{finished=true;controller.abort();clearTimeout(timer);window.removeEventListener('online',reconnect);window.removeEventListener('offline',disconnect)};
  },[orderId,attempt]);
  const currentOrder=result.orderId===orderId;
- return <PaymentResultScreen key={orderId} orderId={orderId} status={currentOrder?result.status:'pending'} refundReview={currentOrder&&result.refundReview} delivery={currentOrder?delivery:{tickets:'unknown',email:'unknown'}} total={currentOrder?result.total:undefined} method={currentOrder?result.method:undefined} remainingTickets={currentOrder&&remainingTickets} offline={offline} error={error} stopped={stopped} checking={checking} onCheck={()=>setAttempt(n=>n+1)}/>;
+ return <PaymentResultScreen key={orderId} orderId={orderId} status={currentOrder?result.status:'pending'} refundReview={currentOrder&&result.refundReview} delivery={currentOrder?delivery:{tickets:'unknown',email:'unknown'}} total={currentOrder?result.total:undefined} method={currentOrder?result.method:undefined} remainingTickets={currentOrder&&remainingTickets} offline={offline} error={error} stopped={stopped} checking={checking} ticket={ticket} onCheck={()=>setAttempt(n=>n+1)}/>;
 }

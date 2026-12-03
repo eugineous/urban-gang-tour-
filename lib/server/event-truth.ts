@@ -9,7 +9,7 @@
 
 import { q, hasDb } from './db';
 import { isEventSellable, isPubliclyVisible, isEventIndexable } from './event-lifecycle';
-import {ticketCapacity, parseTierInventory } from './ticket-inventory';
+import {ticketCapacity, parseTierInventory, MAX_TICKETS_PER_ORDER, CART_HOLD_TTL_MS } from './ticket-inventory';
 import {paystackTicketsEnabled} from './paystack-ticket-policy';
 
 export type EventTruth = {
@@ -39,6 +39,10 @@ export type EventTruth = {
   }>;
   totalRemaining: number | null;
   minPrice: number | null;
+  /** Cap on tickets per order across tiers (tier per_order_max never exceeds it). */
+  maxPerOrder: number;
+  /** Minutes a selection is held server-side before it lapses (POST /api/checkout/session). */
+  holdMinutes: number;
 };
 
 /**
@@ -79,7 +83,8 @@ export async function resolveEventTruth(slug: string): Promise<EventTruth | null
       saleWindowOpen = (start === null || now >= start) && (end === null || now <= end);
     }
 
-    // Per-tier remaining capacity
+    // Per-tier remaining capacity. `reserved` already includes unexpired cart
+    // holds and drops lapsed ones at read time (lazy release; no sweep needed).
     const tierTruth = await Promise.all(
       tiers.map(async (tier, index) => {
         if (tier.capacity === null) {
@@ -91,7 +96,10 @@ export async function resolveEventTruth(slug: string): Promise<EventTruth | null
           ...tier,
           remaining,
           sold: Number.isSafeInteger(sold) && sold >= 0 ? sold : null,
-          sellable: sellable && (saleWindowOpen === null || saleWindowOpen) && remaining >= tier.per_order_min,
+          // Free (price 0) tiers have no online order path yet (Paystack
+          // refuses a total under KES 1 and no RSVP route exists), so they are
+          // never offered online: panel, checkout and JSON-LD offers agree.
+          sellable: sellable && tier.price >= 1 && (saleWindowOpen === null || saleWindowOpen) && remaining >= tier.per_order_min,
         };
       })
     );
@@ -123,6 +131,8 @@ export async function resolveEventTruth(slug: string): Promise<EventTruth | null
       tiers: tierTruth,
       totalRemaining,
       minPrice,
+      maxPerOrder: MAX_TICKETS_PER_ORDER,
+      holdMinutes: CART_HOLD_TTL_MS / 60_000,
     };
   } catch {
     return null;

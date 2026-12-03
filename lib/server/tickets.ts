@@ -9,7 +9,11 @@
 // bearer model as /receipt/[id]. Marking a ticket used is admin-gated
 // (POST /api/tickets/verify).
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
-import { db } from './db';
+import { db, hasDb, q } from './db';
+import { cached } from './microcache';
+import { isPubliclyVisible } from './event-lifecycle';
+
+const PUBLIC_SITE = 'https://urbangangtour.co.ke';
 import { getTicketedEvents, getTicketTiers } from './catalog';
 import { getMarketplaceEventById } from './marketplace';
 import {marketplacePurchase} from './paystack-marketplace-tickets';
@@ -53,6 +57,39 @@ export async function getEventMeta(
   const ev = events.find((e) => e.id === eventId);
   if (ev) return { date: ev.date, time: ev.time, venue: ev.venue, city: ev.city, accent: ev.accent };
   return undefined;
+}
+
+// Public calendar facts for one event (confirmation page, .ics download,
+// WhatsApp share). Only publicly visible events resolve, so a draft or
+// cancelled event never leaks through /api/calendar. Contains no order or
+// customer data. Read through the microcache: a ticket drop sends many buyers
+// to the confirmation page at once.
+export type TicketEventFacts = {
+  id: string; name: string; isoDate: string | null; time: string;
+  venue: string; city: string; url: string;
+};
+const EVENT_ID_RE = /^[A-Za-z0-9_-]{1,80}$/;
+export async function ticketEventFacts(eventId: string, marketplaceEventId?: string | null): Promise<TicketEventFacts | null> {
+  const id = marketplaceEventId || eventId;
+  if (!EVENT_ID_RE.test(String(id || '')) || !hasDb()) return null;
+  return cached('ticket-event-facts:' + id, 30_000, async () => {
+    if (id.startsWith('mkt-')) {
+      const ev = await getMarketplaceEventById(id);
+      if (!ev || ev.status !== 'published' || ev.organizer_status !== 'approved') return null;
+      return { id: ev.id, name: ev.name, isoDate: ev.event_date ? String(ev.event_date).slice(0, 10) : null, time: '', venue: ev.venue || '', city: ev.city || '', url: `${PUBLIC_SITE}/marketplace/${encodeURIComponent(ev.id)}` };
+    }
+    const rows = await q<{ id: string; slug: string; name: string; status: string; event_date: string | null; event_time: string; venue: string; city: string }>(
+      'SELECT id, slug, name, status, event_date::text AS event_date, event_time, venue, city FROM tour_events WHERE id=$1',
+      [id]
+    );
+    const ev = rows[0];
+    if (!ev || !isPubliclyVisible(ev.status)) return null;
+    return {
+      id: ev.id, name: ev.name, isoDate: ev.event_date ? String(ev.event_date).slice(0, 10) : null, time: ev.event_time || '',
+      venue: ev.venue || '', city: ev.city || '',
+      url: ev.slug ? `${PUBLIC_SITE}/events/${encodeURIComponent(ev.slug)}` : `${PUBLIC_SITE}/events`,
+    };
+  });
 }
 
 export async function getEventName(eventId: string, marketplaceEventId?: string | null): Promise<string> {
