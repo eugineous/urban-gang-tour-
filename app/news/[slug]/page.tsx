@@ -87,7 +87,7 @@ export default async function BlogPost(
     <JsonLd data={articleJsonLd(post)}/><JsonLd data={{'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:SITE.domain+'/'},{'@type':'ListItem',position:2,name:'Urban News',item:SITE.domain+'/news'},{'@type':'ListItem',position:3,name:post.headline,item:SITE.domain+'/news/'+post.slug}]}}/>
     <DiscoveryRegion as="nav" className="detail-breadcrumbs" message="breadcrumb"><a href="/"><MessageText catalogue={discoveryMessages} message="home"/></a><span aria-hidden="true">/</span><a href="/news"><MessageText catalogue={discoveryMessages} message="news.title"/></a><span aria-hidden="true">/</span><span aria-current="page" lang="en-KE">{post.headline}</span></DiscoveryRegion>
     <article className="news-article" data-edition={edition}>
-      <OriginalContent disclose><p className="eyebrow">{post.section}</p><h1>{post.headline}</h1></OriginalContent>
+      <OriginalContent disclose><p className="eyebrow">{post.section}</p><h1 className="serif-headline">{post.headline}</h1></OriginalContent>
       <StoryByline byline={byline} showCompiled={showCompiled}/>
       <div className="article-byline"><PublicationDate value={post.datePublished} long/></div>
       <p className="article-summary" lang="en-KE">{post.description}</p>{post.image&&<img lang="en-KE" className="article-cover" src={post.image} alt={artwork.alt||post.headline} data-editorial-illustration={post.imageIllustration||undefined}/>}

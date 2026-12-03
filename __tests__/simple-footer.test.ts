@@ -18,13 +18,13 @@ describe('premium public footer',()=>{
  it('restores the contact invitation before the genuine discovery and help destinations',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,props()));
   expect(FOOTER_NAVIGATION).toHaveLength(2);
-  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([7,6]);
+  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([7,8]);
   expect(html).toContain('<h2>Let’s talk</h2>');
   expect(html).toContain('Events, hosting &amp; production');
   expect(html.indexOf('<h2>Let’s talk</h2>')).toBeLessThan(html.indexOf('aria-label="Explore"'));
   expect(html).not.toContain('<form');expect(html).not.toContain('<video');
   expect(html).toContain('data-site-footer');
-  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(26);
+  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(28);
   expect(html).toContain('href="/app"');
   expect(html).toContain('href="/apply"');
  });

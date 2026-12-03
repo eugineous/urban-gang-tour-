@@ -1,3 +1,70 @@
 import type {Metadata} from 'next';
-export const metadata:Metadata={title:'Editorial policy — Urban News',description:'How Urban News reviews reporting, attributes sources, uses AI assistance and handles corrections.',alternates:{canonical:'/editorial-policy'}};
-export default function EditorialPolicy(){return <article className="wrap news-article-page" lang="en-KE"><p className="eyebrow">Urban News</p><h1>Editorial policy</h1><p>Urban News covers entertainment, music, screen, style, creators, sport and culture. Our reports are written in English. Interface language choices do not automatically translate reporting.</p><h2>Review and sources</h2><p>A human editor reviews the exact version before publication, including its supporting evidence, attribution and image rights. Discovery metadata and AI output are leads, not verified facts. We link the sources used in each report. A source’s publication time and our publication time do not establish when an event happened.</p><p><strong>Confirmed</strong> means the editor checked the report against the evidence listed. <strong>Attributed</strong> means claims are credited to named sources and independent confirmation may be limited. <strong>Developing</strong> means relevant details remain incomplete and may change. These labels describe our review; they do not guarantee accuracy.</p><h2>AI assistance and images</h2><p>AI may assist with private draft preparation. It cannot approve a report. Each assisted report carries a disclosure, and editors remain responsible for reviewing it. New stories need an owned or expressly licensed photograph of the people, places or events covered. Credits appear with the image. A file photo is labelled when it shows an earlier occasion. Chart pages may use the music service’s own player to display the original artwork.</p><h2>Quotes and links</h2><p>Use a separate block quote for an exact statement and name the speaker and source. Use emphasis for a key fact. Link readers to the original evidence and date the report when it is published.</p><h2>Corrections and withdrawal</h2><p>We review reports of errors and update substantiated mistakes. A material correction carries an explanatory note and an updated timestamp. Editing a private draft does not silently replace the published version. A report may be withdrawn from public access while concerns are reviewed.</p><p>To request a correction, <a href="/contact-us">contact Urban Gang Tour</a> with the article URL, the disputed passage and supporting evidence. Please avoid sending private personal information that is unnecessary to the request. You can also submit a news tip through the contact page; a tip is not a publication commitment.</p><h2>Scope and independence</h2><p>Routine discovery excludes politics. Sensitive allegations, unclear rights and incomplete evidence require additional editorial review. We keep advertorials, affiliate offers, gambling and adult or sexually explicit material out of the newsroom. Editorial coverage of an event depends on its news value. A publisher’s commercial relationship does not carry over to Urban News.</p><p><a href="/news">Read Urban News →</a></p></article>}
+import {SITE} from '@/lib/site';
+import styles from './policy.module.css';
+
+const PATH='/editorial-policy';
+const title='Editorial policy — Urban News';
+const description='How Urban News reports: original multi-source stories, two named host bylines, host review for deaths and sensitive stories, no copying, AI disclosure and corrections.';
+const url=SITE.domain+PATH;
+
+export const metadata:Metadata={
+ title,
+ description,
+ alternates:{canonical:url},
+ openGraph:{type:'website',siteName:SITE.name,title,description,url,images:[{url:SITE.defaultOg,alt:title}],locale:'en_KE'},
+ twitter:{card:'summary_large_image',title,description,images:[SITE.defaultOg]},
+};
+
+// The rules below describe what the newsroom code actually enforces
+// (lib/server/news-engine/policy.ts and lib/shared/urban-news-editing.ts):
+// two or more independent reports (three for a death), a host byline, deaths
+// and sensitive topics held for a host, and the gambling/adult exclusions.
+export default function EditorialPolicy(){return <article className={styles.page} lang="en-KE">
+ <header className={styles.hero}>
+  <p className={styles.kicker}>Urban News</p>
+  <h1 className={styles.title}>How we <span className={styles.mark}>report</span></h1>
+  <p className={styles.lead}>Urban News covers entertainment, music, screen, style, creators, sport and culture for Kenya, East Africa and the wider world. These are the rules every story follows.</p>
+ </header>
+ <div className={styles.grid}>
+  <section className={styles.card} aria-labelledby="ep-sources">
+   <h2 id="ep-sources">Original reporting from more than one source</h2>
+   <p>We write every story in our own words. A story is published only when at least two independent newsrooms report the same event, and at least three when the story is about a death. One report on its own is treated as a lead, not a fact.</p>
+   <p>Each story links the sources it relied on, so you can read the original evidence. A source’s publication time and ours do not establish when an event happened.</p>
+   <p><strong>Confirmed</strong> means the report was checked against the evidence listed. <strong>Attributed</strong> means claims are credited to named sources and independent confirmation may be limited. <strong>Developing</strong> means details are incomplete and may change. These labels describe our review; they do not guarantee accuracy.</p>
+  </section>
+  <section className={styles.card} aria-labelledby="ep-bylines">
+   <h2 id="ep-bylines">Two named hosts, on every byline</h2>
+   <p>Every published story carries the name of one of the two Urban News hosts, who answer for it. We do not publish under an anonymous desk name.</p>
+   <ul className={styles.hosts}>
+    <li><a className={styles.host} href="/author/eugine-micah"><strong>Eugine Micah</strong><span>Host, Urban News</span></a></li>
+    <li><a className={styles.host} href="/author/lucy-ogunde"><strong>Lucy Ogunde</strong><span>Host, Urban News</span></a></li>
+   </ul>
+  </section>
+  <section className={styles.card} aria-labelledby="ep-review">
+   <h2 id="ep-review">Deaths and sensitive stories wait for a host</h2>
+   <p>A false death notice is the worst error a newsroom can make. Stories about a death, about mourning or a funeral, and stories on sensitive subjects are never published automatically. A host reviews them before they go live, however many outlets have already reported them.</p>
+   <p>Stories whose details are still developing, whose subject is unclear, or whose claims are not each backed by a listed source are also held for a host.</p>
+  </section>
+  <section className={styles.card} aria-labelledby="ep-copy">
+   <h2 id="ep-copy">We do not copy other publishers</h2>
+   <p>We do not republish another publisher’s article, headline, photograph or video. We summarise the facts in our own words and link to the original. Exact statements appear as a clearly marked quote with the speaker and source named.</p>
+   <p>Photographs are our own or expressly licensed, with the credit shown alongside. A file photo is labelled when it shows an earlier occasion. When we have no rights-cleared photo, we use a plain Urban News placeholder rather than borrow one. Chart pages may use the music service’s own player to show the original artwork.</p>
+  </section>
+  <section className={styles.card} aria-labelledby="ep-ai">
+   <h2 id="ep-ai">Automation and AI assistance</h2>
+   <p>Some routine updates are compiled from the listed reports with automated help. Those stories carry the line “Compiled by Urban News from the sources listed below.” When AI helped write a story, the story carries a disclosure line. AI output is a draft, not a source, and it cannot approve a story.</p>
+  </section>
+  <section className={styles.card} aria-labelledby="ep-scope">
+   <h2 id="ep-scope">Scope and independence</h2>
+   <p>Urban News covers entertainment, music, culture, style and sport. We keep advertorials, affiliate offers, gambling and betting, and adult or sexually explicit material out of the newsroom. Coverage of an event depends on its news value. A commercial relationship with Urban Gang Tour does not buy coverage in Urban News.</p>
+  </section>
+  <section className={styles.card} aria-labelledby="ep-corrections">
+   <h2 id="ep-corrections">Corrections</h2>
+   <p>We review every report of an error. When a mistake is substantiated, we fix the story and add a note explaining what changed, with an updated time. A story may be withdrawn from public view while serious concerns are reviewed. Editing a private draft never silently replaces the published version.</p>
+   <div className={styles.actions}>
+    <a className={styles.button} href="/corrections">Request a correction</a>
+    <a className={styles.ghost} href="/news">Read Urban News</a>
+   </div>
+  </section>
+ </div>
+</article>}

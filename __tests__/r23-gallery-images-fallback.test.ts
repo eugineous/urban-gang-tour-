@@ -30,7 +30,7 @@ vi.mock('react',async importOriginal=>{
   };
 });
 
-import {FallbackImage} from '@/app/gallery/FallbackImage';
+import {FallbackImage} from '@/app/_components/FallbackImage';
 
 type Props=Record<string,unknown>;
 const tile=createElement('span',{'data-tile':true},'Urban Gang Tour');

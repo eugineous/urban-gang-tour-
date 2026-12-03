@@ -1,5 +1,5 @@
-.card{position:relative;isolation:isolate;display:block;min-width:0;aspect-ratio:3/4;border-radius:var(--event-card-radius,26px);overflow:hidden;background:#211e20;color:#fff;text-decoration:none;box-shadow:0 1px 1px #00000005}
-.poster{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:center;z-index:0;transition:transform .35s ease}
+.card{position:relative;isolation:isolate;display:block;min-width:0;aspect-ratio:3/4;border-radius:var(--event-card-radius,var(--radius-card,20px));overflow:hidden;background:#211e20;color:#fff;text-decoration:none;box-shadow:0 1px 1px #00000005}
+.poster{position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;background:#E5E5E5;object-position:center;z-index:0;transition:transform .35s ease}
 .card::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,#000b 0%,#0003 32%,#0001 48%,#000a 76%,#000f 100%)}
 .content{position:relative;z-index:2;display:flex;flex-direction:column;justify-content:space-between;gap:18px;min-height:100%;padding:var(--event-card-padding,20px)}
 .top{display:flex;align-items:flex-start;gap:10px;min-width:0}
@@ -16,7 +16,7 @@
 .artworkState{max-width:100%;font-size:14px;line-height:1.4;color:#ddd1d8;letter-spacing:-.01em;overflow-wrap:anywhere}
 .card[data-has-artwork=false]{background:#30262d}
 .card[data-has-artwork=false]::after{display:none}
-.card:hover .poster{transform:scale(1.025)}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.card:hover .poster{transform:scale(1.05);transition-duration:var(--motion-slow,500ms)}}
 .card:focus-visible{outline:3px solid #86104f;outline-offset:4px}
 .card[data-featured=true]{--event-card-title:25px;--event-card-venue:20px;--event-card-price:19px}
 @container(max-width:700px){.card[data-featured=true]{--event-card-padding:16px;--event-card-title:20px;--event-card-venue:17px;--event-card-price:16px;--event-card-date:42px;--event-card-day:18px;--event-card-status:11px}.top{gap:8px}.price{margin-top:6px}.dateBadge>strong{font-size:8px}.dateBadge>small{font-size:7px}.artworkState{font-size:12px}}

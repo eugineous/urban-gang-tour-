@@ -8,6 +8,8 @@
   "/clients",
   "/contact-us",
   "/cookie-policy",
+  "/corrections",
+  "/editorial-policy",
   "/events",
   "/experience",
   "/faq",
@@ -37,7 +39,6 @@
   "/portfolio",
   "/proof",
   "/reels",
-  "/the-gang",
   "/tour-stops",
   "/work-with-us"
 ]

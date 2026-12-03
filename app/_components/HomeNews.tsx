@@ -1,22 +1,60 @@
 import Link from 'next/link';
-import {readNewsDesk} from '@/app/_lib/news-desk';
-import {requestTime} from '@/lib/server/request-time';
-import NewsHeadlines from './NewsHeadlines';
-import {StoryTile} from './NewsDeskCard';
-import {storyCategoryLinks} from './UrbanNewsFrontPage';
-import styles from './UrbanNewsFrontPage.module.css';
+import {NEWS_EDITIONS} from '@/lib/shared/news-preferences';
+import {cfImage,cfSrcSet} from '@/lib/img';
+import {homeSectionName,homeStoryDate,type HomeStory} from './HomeFrontData';
+import styles from './HomeFront.module.css';
 
-export default async function HomeNews(){
-  const {visible}=await readNewsDesk({q:'',category:'all',country:'KE',page:1});
-  const cards=visible.slice(0,3);
-  return <section className={`wrap ${styles.homeDesk}`} data-home-news aria-labelledby="home-news-title">
-    <header className={styles.sectionBar}>
-      <h2 id="home-news-title">Urban News<span>.</span></h2>
-      <Link href="/news">All stories <span aria-hidden="true">↗</span></Link>
+const SIZES='(max-width:639px) 92vw, (max-width:1023px) 46vw, 380px';
+
+function StoryCard({story}:{story:HomeStory}){
+  const date=homeStoryDate(story.datePublished);
+  const srcSet=story.imageSrcSet||cfSrcSet(story.image);
+  return <article className={styles.newsCard} data-home-story={story.href}>
+    <Link href={story.href} className={styles.newsCardLink}>
+      <span className={styles.newsMedia}>
+        {story.image?<img src={cfImage(story.image,480)} srcSet={srcSet||undefined} sizes={srcSet?SIZES:undefined} alt={story.imageAlt}
+          width={640} height={360} loading="lazy" decoding="async"/>
+          :<span className={styles.newsTile} aria-hidden="true"><span>Urban</span><span>News</span></span>}
+      </span>
+      <span className={styles.newsScrimTop} aria-hidden="true"/>
+      <span className={styles.newsScrimBottom} aria-hidden="true"/>
+      <span className={styles.newsKicker}>{homeSectionName(story.section)} · {story.edition}</span>
+      <span className={styles.newsText}>
+        <strong className={styles.newsTitle}>{story.headline}</strong>
+        {date&&<time className={styles.newsDate} dateTime={story.datePublished}>{date}</time>}
+      </span>
+    </Link>
+  </article>;
+}
+
+/** Placeholder cards with the same 16:9 footprint while the stories stream in. */
+function NewsLoading(){
+  return <div className={styles.newsStrip} data-home-news-loading role="status">
+    <span className={styles.visuallyHidden}>Loading the latest stories</span>
+    {[0,1,2].map(index=><span key={index} className={`${styles.newsSkeleton} ${styles.skeleton}`} aria-hidden="true"/>)}
+  </div>;
+}
+
+/**
+ * Release 3 home news strip: the three latest full-length stories as 16:9
+ * rounded cards with top and bottom scrims and white type over the image.
+ * Server-rendered; images are below the fold, so all of them load lazily.
+ */
+export default function HomeNews({stories,loading=false}:{stories:HomeStory[];loading?:boolean}){
+  const cards=stories.slice(0,3);
+  return <section className={`wrap ${styles.news}`} data-section="news" aria-labelledby="home-latest-news" aria-busy={loading||undefined}>
+    <header className={styles.sectionHead}>
+      <div><p className={styles.eyebrow}>Urban News</p><h2 id="home-latest-news">Latest stories</h2></div>
+      <nav className={styles.editions} aria-label="News editions">
+        {NEWS_EDITIONS.map(edition=><Link key={edition.id} href={edition.path}>{edition.name}</Link>)}
+      </nav>
     </header>
-    <NewsHeadlines now={requestTime()} posts={cards}/>
-    {storyCategoryLinks({q:'',category:'all',country:'',page:1})}
-    {cards.length?<div className={`${styles.cards} ${styles.homeCards}`}>{cards.map(story=><StoryTile key={story.href} story={story}/>)}</div>
-      :<p className={styles.empty}>Read the latest stories in the newsroom.</p>}
+    {loading?<NewsLoading/>:cards.length?<div className={styles.newsStrip}>
+      {cards.map(story=><StoryCard key={story.href} story={story}/>)}
+    </div>:<div className={styles.empty} data-home-news-empty>
+      <p>New stories from the Kenya, East Africa and Global editions appear here as soon as they are published.</p>
+      <Link className={styles.secondaryAction} href="/news">Open Urban News</Link>
+    </div>}
+    <p className={styles.sectionFoot}><Link href="/news">All news <span aria-hidden="true">→</span></Link></p>
   </section>;
 }

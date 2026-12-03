@@ -11,10 +11,18 @@ export const SITE_MENU_GROUPS=[
  {title:'More',items:SECONDARY_NAVIGATION},
 ];
 export const SITE_UTILITY_NAVIGATION=[['My tickets','/my-tickets']];
+/** Release 3 desktop header call to action: the magenta 'Get Tickets' pill. */
+export const HEADER_CTA={label:'Get Tickets',href:'/events'} as const;
+/**
+ * Routes where the first-visit onboarding never opens: payment, ticket
+ * documents, the gate scanner, the private dashboards and every cart, account,
+ * booking and order-tracking flow (AppShell's transaction routes plus /apply).
+ */
+export const ONBOARDING_EXCLUDED=/^\/(admin|checkout|pay|verify|tickets|t|receipt|organizer|offline|cart|account|my-tickets|book|orders|apply)(\/|$)/;
 /** Footer columns share the same real destinations, rather than a wrapped link wall. */
 export const FOOTER_NAVIGATION=[
  {title:'Explore',items:[['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['About','/about'],['Partners','/partners']]},
- {title:'Help',items:[['My tickets','/my-tickets'],['Book Us','/apply'],['Contact','/contact-us'],['Sell tickets','/organizer/login'],['Get the app','/app'],['Accessibility','/accessibility']]},
+ {title:'Help',items:[['My tickets','/my-tickets'],['Book Us','/apply'],['Contact','/contact-us'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Sell tickets','/organizer/login'],['Get the app','/app'],['Accessibility','/accessibility']]},
 ];
 /**
  * Links taken out of the header, menu and footer in Release 2. Every URL still

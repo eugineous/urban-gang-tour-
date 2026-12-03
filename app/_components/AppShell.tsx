@@ -6,8 +6,9 @@ import {shellMessages,navigationMessageKey,navigationGroupKey} from '@/ui/i18n/c
 import {discoveryMessages} from '@/ui/i18n/catalogues/urban-discovery';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 import NewsPreviewStrip from './NewsPreviewStrip';
-import RouteLoading from './RouteLoading';
-import {Suspense,useEffect,useRef,useState,type CSSProperties} from 'react';
+import {useEffect,useRef,useState} from 'react';
+import {HeaderScroll} from './HeaderScroll';
+import Onboarding from './Onboarding';
 import {ShoppingCart,Ticket,ArrowUpRight,MagnifyingGlass} from '@phosphor-icons/react';
 import {MobileMenuToggle} from './MobileMenuToggle';
 import {MobileAppNavigation} from './MobileAppNavigation';
@@ -15,7 +16,7 @@ import {usePathname} from 'next/navigation';
 import {ContactFooter,FloatingTalk} from '@/ui/components/ContactInterface';
 import CampaignDisplays from './CampaignDisplays';
 import {BookingInvitation} from '@/ui/components/BookingInvitation';
-import {PRIMARY_NAVIGATION as links,SITE_MENU_GROUPS as menuGroups,SITE_UTILITY_NAVIGATION as utilityLinks,isNavigationCurrent} from '@/lib/site-navigation';
+import {PRIMARY_NAVIGATION as links,SITE_MENU_GROUPS as menuGroups,SITE_UTILITY_NAVIGATION as utilityLinks,HEADER_CTA,ONBOARDING_EXCLUDED,isNavigationCurrent} from '@/lib/site-navigation';
 import {FOCUS_VIEW_KEY,setFocusView} from '@/lib/client/display-preferences';
 import {installPageEntryScroll} from '@/lib/client/page-entry-scroll';
 import {EventPlacements} from '@/ui/components/EventPlacements';
@@ -40,35 +41,15 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
  const t=useMessages(shellMessages),discovery=useMessages(discoveryMessages);
  const navLabel=(label:string,href:string)=>{const discoveryKey=({'/watch':'watch','/for-you':'forYou','/news-preferences':'preferences','/search':'search'} as const)[href as '/watch'];if(discoveryKey)return discovery(discoveryKey);const key=navigationMessageKey(href);return key?t(key):label};
  const groupLabel=(group:string)=>{const key=navigationGroupKey(group);return key?t(key):group};
- const [focus,setFocus]=useState(false),[open,setOpen]=useState(false),[elevated,setElevated]=useState(false),[cartCount,setCartCount]=useState(0);
- const [navWidth,setNavWidth]=useState<number>();
+ const [focus,setFocus]=useState(false),[open,setOpen]=useState(false),[cartCount,setCartCount]=useState(0);
  const trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDialogElement>(null),menuOpener=useRef<HTMLButtonElement|null>(null);
- const header=useRef<HTMLElement>(null),navigation=useRef<HTMLElement>(null);
+ const header=useRef<HTMLElement>(null);
  useEffect(()=>{
   const sync=()=>setCartCount(readLiveCart().reduce((count,item)=>count+item.qty,0));
   sync();return subscribeLiveCart(sync);
  },[]);
- useEffect(()=>{
-  let frame=0,active=true;
-  const update=()=>{
-   frame=0;if(!active)return;
-   setElevated(window.scrollY>100);
-  };
-  const schedule=()=>{if(!frame)frame=requestAnimationFrame(update)};
-  const measure=()=>{
-   const nav=navigation.current;if(!nav)return;
-   const style=getComputedStyle(nav),items=Array.from(nav.children);
-   const width=items.reduce((sum,item)=>sum+item.getBoundingClientRect().width,0)+(parseFloat(style.columnGap)||0)*Math.max(0,items.length-1)+(parseFloat(style.paddingLeft)||0)+(parseFloat(style.paddingRight)||0);
-   if(width>0&&active)setNavWidth(Math.ceil(width));
-   schedule();
-  };
-  const observer=new ResizeObserver(measure);
-  if(navigation.current){observer.observe(navigation.current);Array.from(navigation.current.children).forEach(item=>observer.observe(item))}
-  if(header.current)observer.observe(header.current);
-  void document.fonts?.ready.then(()=>{if(active)measure()});
-  measure();update();addEventListener('scroll',schedule,{passive:true});addEventListener('resize',measure);
-  return()=>{active=false;cancelAnimationFrame(frame);observer.disconnect();removeEventListener('scroll',schedule);removeEventListener('resize',measure)};
- },[]);
+ // data-elevated is written by <HeaderScroll> straight onto the header, so
+ // scrolling never re-renders the shell and nothing measures layout.
  useEffect(()=>{
   const sync=()=>setFocus(document.documentElement.dataset.focusView==='true');
   const storage=(event:StorageEvent)=>{if(event.key===FOCUS_VIEW_KEY||event.key===null){let value=false;try{value=JSON.parse(localStorage.getItem(FOCUS_VIEW_KEY)||'false')===true}catch{}setFocusView(value)}};
@@ -96,21 +77,26 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
  },[open]);
  function toggleFocus(){setFocusView(!focus)}
  const operational=path.startsWith('/admin')||path.startsWith('/organizer/dashboard');
- if(operational||/^\/(t|tickets|receipt|verify)(\/|$)/.test(path))return <><InteractionCraft/><main id="main-content" tabIndex={-1}><Suspense fallback={<RouteLoading/>}>{children}</Suspense></main></>;
+ // No Suspense around {children}: a client boundary here let the shell flush a
+ // 200 before a page's notFound() ran, so missing pages answered 200. Pages own
+ // any boundary they need (useSearchParams users already wrap themselves).
+ if(operational||/^\/(t|tickets|receipt|verify)(\/|$)/.test(path))return <><InteractionCraft/><main id="main-content" tabIndex={-1}>{children}</main></>;
  const critical=/^\/(shop|checkout|pay|book|account|my-tickets|organizer|cart|orders|receipt|tickets|t|verify)(\/|$)/.test(path);
  const preview=newsMode&&/^\/(events|shop|author|about|experience|partners|clients|gallery|watch|portfolio|proof|faq|ticketing)(?:\/|$)/.test(path);
  const HomeLink=newsMode&&!critical?ReaderLink:'a';
  return <>
   <InteractionCraft/>
-  <header ref={header} className="site-header" data-news-mode={newsMode||undefined} data-public-surface="navigation" data-elevated={elevated} style={{'--nav-compact-width':navWidth?navWidth+'px':undefined} as CSSProperties}>
+  <header ref={header} className="site-header" data-news-mode={newsMode||undefined} data-public-surface="navigation">
+   <HeaderScroll target={header}/>
    <div className="header-content">
    <HomeLink className="brand" href="/" aria-label={t('brand.home')}><img src="/assets/ugt-logo.png" alt="Urban Gang Tour"/></HomeLink>
-   <nav ref={navigation} className="desktop-nav" aria-label={t('nav.main')}>{links.map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
+   <nav className="desktop-nav" aria-label={t('nav.main')}>{links.map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
    <div className="header-actions">
-    <a className="tickets-link" href="/my-tickets"><Ticket size={18} aria-hidden="true"/><span>{t('nav.tickets')}</span></a>
-    <a className="cart-link" href="/cart" aria-label={t('nav.cartCount',{count:cartCount})} aria-current={isNavigationCurrent(path,'/cart')?'page':undefined}><ShoppingCart size={21} aria-hidden="true"/><span className="cart-count" aria-hidden="true">{cartCount}</span></a>
+    <a className="cart-link" href="/cart" aria-label={t('nav.cartCount',{count:cartCount})} aria-current={isNavigationCurrent(path,'/cart')?'page':undefined}><ShoppingCart size={21} aria-hidden="true"/><span className="cart-count" data-empty={cartCount===0||undefined} aria-hidden="true">{cartCount}</span></a>
+    <a className="tickets-link" href="/my-tickets" aria-current={isNavigationCurrent(path,'/my-tickets')?'page':undefined}><Ticket size={18} aria-hidden="true"/><span>{t('nav.tickets')}</span></a>
     <a className="mobile-search" href={newsMode?"/search":"/events#event-search"} aria-label={discovery('search')}>{<MagnifyingGlass size={23} aria-hidden="true"/>}</a>
-    <a className="start-link" href="/apply"><span className="header-rolling-label"><span>{t('contact.talk')}</span><span aria-hidden="true">{t('contact.talk')}</span></span><ArrowUpRight size={18} aria-hidden="true"/></a>
+    {/* Nixtio 3D label flip: the duplicate label is decorative; navigation.css gates the flip on hover:hover and motion preference. */}
+    <a className="start-link" href={HEADER_CTA.href} data-header-cta><span className="header-rolling-label"><span>{t('nav.getTickets')}</span><span aria-hidden="true">{t('nav.getTickets')}</span></span><ArrowUpRight size={18} aria-hidden="true"/></a>
     <MobileMenuToggle buttonRef={trigger} open={open} onClick={event=>{menuOpener.current=event.currentTarget;setOpen(value=>!value)}}/>
    </div>
    </div>
@@ -129,7 +115,7 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
    <div className="menu-groups">{menuGroups.map(group=><nav key={group.title} aria-label={groupLabel(group.title)}>{group.items.map(([label,href])=><a key={href} href={href} onClick={()=>setOpen(false)} aria-current={isNavigationCurrent(path,href)?'page':undefined}><span className="menu-link-copy"><strong>{navLabel(label,href)}</strong></span><span aria-hidden="true">→</span></a>)}</nav>)}</div>
    <div className="menu-bottom"><nav className="menu-account-links" aria-label={t('nav.accountHelp')}>{utilityLinks.map(([label,href])=><a key={href} href={href} onClick={()=>setOpen(false)} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav></div>
   </dialog>
-  <main id="main-content" data-public-surface={path.startsWith('/organizer')?undefined:critical?'transaction':'editorial'} inert={open} className={`application-content ${/^\/(news|events)\/.+/.test(path)?'detail-offset':''}`} tabIndex={-1}>{preview&&<NewsPreviewStrip/>}<Suspense fallback={<RouteLoading/>}>{children}</Suspense></main>
+  <main id="main-content" data-public-surface={path.startsWith('/organizer')?undefined:critical?'transaction':'editorial'} inert={open} className={`application-content ${/^\/(news|events)\/.+/.test(path)?'detail-offset':''}`} tabIndex={-1}>{preview&&<NewsPreviewStrip/>}{children}</main>
   {!critical&&path!=='/'&&path!=='/reels'&&path!=='/offline'&&path!=='/apply'&&<EventPlacements events={events} initialNow={initialNow} path={path}/>}
   {path!=='/apply'&&<CampaignDisplays path={path} paused={open||focus}/>}
   {!critical&&path!=='/apply'&&<BookingInvitation paused={open||focus}/>}
@@ -137,6 +123,8 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
   {!critical&&path!=='/reels'&&path!=='/apply'&&path!=='/contact-us'&&!path.startsWith('/events')&&!open&&!focus&&<FloatingTalk/>}
   {(!critical||/^\/shop(?:\/|$)/.test(path))&&!open&&<BackToTop/>}
   <Notifications/><AppNotices/><PushPrompt/>
+  {/* Client-only, once per device, after 1.2s idle; renders nothing on the server. */}
+  {!ONBOARDING_EXCLUDED.test(path)&&<Onboarding path={path}/>}
   {path!=='/reels'&&!path.startsWith('/checkout')&&<ContactFooter path={path} onCookies={()=>dispatchEvent(new Event('ugt-open-cookie-settings'))} focusView={focus} onFocus={toggleFocus} form={!critical&&path!=='/apply'&&path!=='/contact-us'&&path!=='/offline'}/>}
  </>;
 }

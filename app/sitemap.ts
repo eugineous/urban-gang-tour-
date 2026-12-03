@@ -42,7 +42,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // 308 to an edition, so only the two other edition URLs are listed, and only
   // when Urban News is live (they 404 otherwise).
   if(urbanNewsEnabled())for(const path of ['/news/east-africa','/news/global'])pages.push({url:SITE.domain+path,changeFrequency:'daily',priority:0.7});
-  pages.push({url:SITE.domain+'/editorial-policy',changeFrequency:'monthly',priority:0.4});
+  // Newsroom trust pages (also listed in data/public-page-routes.json; the
+  // de-duplication below keeps one entry per URL).
+  for(const path of ['/editorial-policy','/corrections'])pages.push({url:SITE.domain+path,changeFrequency:'monthly',priority:0.4});
 
   const posts = (await getPublicNewsList()).map((p) => ({
     url: `${SITE.domain}${p.path}`,
@@ -106,6 +108,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  const newPages = [...publicDesignRoutes.filter(path=>path!=='/the-gang'),'/shop/lookbook','/ticketing','/app',...Object.keys(WELCOME_LANGUAGES).map(code=>'/welcome/'+code)].map(path=>({url:SITE.domain+(path==='/'?'':path),changeFrequency:'monthly' as const,priority:0.6}));
+  const newPages = [...publicDesignRoutes.filter(path=>!['/the-gang','/editorial-policy','/corrections'].includes(path)),'/shop/lookbook','/ticketing','/app',...Object.keys(WELCOME_LANGUAGES).map(code=>'/welcome/'+code)].map(path=>({url:SITE.domain+(path==='/'?'':path),changeFrequency:'monthly' as const,priority:0.6}));
   return [...new Map([...pages,...authors,...posts,...products,...ticketedEvents,...newPages].map(page=>[page.url,page])).values()];
 }

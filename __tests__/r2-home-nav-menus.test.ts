@@ -39,7 +39,13 @@ describe('Release 2 navigation',()=>{
   });
   it('lists Book Us (/apply) for crawlers and keeps every Release 1 public route',()=>{
     expect(publicRoutes).toContain('/apply');
-    for(const href of ['/portfolio','/clients','/the-gang','/proof','/experience','/tour-stops','/work-with-us','/reels','/affiliates'])expect(publicRoutes).toContain(href);
+    for(const href of ['/portfolio','/clients','/proof','/experience','/tour-stops','/work-with-us','/reels','/affiliates'])expect(publicRoutes).toContain(href);
+  });
+  it('lists the newsroom trust pages and no retired alias (Release 3 page audit)',()=>{
+    for(const href of ['/about','/editorial-policy','/corrections','/contact-us']){expect(publicRoutes).toContain(href);expect(existsSync(pageFile(href)),href).toBe(true);}
+    // /the-gang and /shop/available are permanent redirects in next.config.mjs, not pages.
+    for(const href of ['/the-gang','/shop/available']){expect(publicRoutes).not.toContain(href);expect(existsSync(pageFile(href)),href).toBe(false);}
+    for(const href of publicRoutes)if(!href.startsWith('/gallery/'))expect(existsSync(pageFile(href)),href).toBe(true);
   });
   it('renders the footer labels exactly as written, without raw formatting marks',()=>{
     const html=renderToStaticMarkup(createElement(ContactFooter,{onCookies:()=>{},focusView:false,onFocus:()=>{}}));

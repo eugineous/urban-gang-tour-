@@ -1,0 +1,10 @@
+Cabinet Grotesk
+Designed by Indian Type Foundry, distributed by Fontshare (https://www.fontshare.com/fonts/cabinet-grotesk).
+
+Licensed under the ITF Free Font License (FFL), which permits free personal and
+commercial use, including web embedding via @font-face. Full terms:
+https://www.fontshare.com/licenses/itf-ffl
+
+Files: cabinet-grotesk-500-v1.woff2 (Medium), cabinet-grotesk-700-v1.woff2 (Bold),
+downloaded unmodified from the Fontshare CDN on 2026-12-03. Fontshare does not
+publish a 600 (SemiBold) cut; CSS requests for 600 resolve to the 700 file.

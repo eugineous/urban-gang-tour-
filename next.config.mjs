@@ -26,9 +26,12 @@ const nextConfig = {
       { source: '/tickets', destination: '/events', permanent: true },
       { source: '/contact', destination: '/contact-us', permanent: true },
       { source: '/tour', destination: '/experience', permanent: true },
-      { source: '/gang', destination: '/the-gang', permanent: true },
+      // /the-gang was a second copy of About; its page file was removed in
+      // Release 3. Both legacy aliases go straight to /about (no redirect chain).
+      { source: '/gang', destination: '/about', permanent: true },
       { source: '/the-gang', destination: '/about', permanent: true },
       { source: '/merch', destination: '/shop', permanent: true },
+      // The /shop/available page file (a redirect-only shim) was removed in Release 3.
       { source: '/shop/available', destination: '/shop', permanent: true },
       { source: '/v25-template', destination: '/', permanent: true },
       { source: '/v25-template.html', destination: '/', permanent: true },

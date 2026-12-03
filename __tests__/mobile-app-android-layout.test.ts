@@ -13,7 +13,7 @@ beforeAll(async()=>{
  const result=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from 'react';import{createRoot}from'react-dom/client';import{LanguageProvider}from'./ui/i18n/LanguageProvider';import{MobileAppHero}from'./ui/components/MobileAppHero';import{MobileAppNavigation}from'./app/_components/MobileAppNavigation';createRoot(document.getElementById('app')).render(<LanguageProvider><main id="main-content"><MobileAppHero events={window.fixtureEvents||[]} now={1794214800000}/></main><MobileAppNavigation path="/"/></LanguageProvider>);`},bundle:true,write:false,outfile:'/tmp/ugt-android-fixture.js',jsx:'automatic',define:{'process.env':'{}','process.env.NODE_ENV':'"production"'}});
  js=result.outputFiles.find(file=>file.path.endsWith('.js'))!.text;
  css='';
- for(const name of ['globals','design','modern','refinements','mobile-experience','reconstruction','android-mobile','concise-media','interaction-foundations','international','responsive-continuation','premium-implementation','navigation','brand-palette','mobile-app'])css+=await readFile(`app/${name}.css`,'utf8');
+ for(const name of ['tokens','globals','design','modern','refinements','mobile-experience','reconstruction','android-mobile','concise-media','interaction-foundations','international','responsive-continuation','premium-implementation','navigation','brand-palette','mobile-app'])css+=await readFile(`app/${name}.css`,'utf8');
  css+=result.outputFiles.find(file=>file.path.endsWith('.css'))!.text;
  browser=await chromium.launch({executablePath,args:['--no-sandbox']});
 },30000);

@@ -10,7 +10,8 @@ import {FeedAd} from './Ads';
 import NewsDisclosure from './NewsDisclosure';
 import NewsHeadlines from './NewsHeadlines';
 import NewsContinuation from './NewsContinuation';
-import {StoryCredit,StoryImage,StoryTile,calendar,categoryName,topicName,type NewsDeskStory} from './NewsDeskCard';
+import {StoryCredit,StoryImage,StoryMedia,StoryTile,calendar,categoryName,topicName,type NewsDeskStory} from './NewsDeskCard';
+import Reveal from './Reveal';
 import styles from './UrbanNewsFrontPage.module.css';
 
 export function storyCategoryLinks(query:NewsArchiveQuery){
@@ -31,6 +32,30 @@ export function EditionSwitcher({query}:{query:NewsArchiveQuery}){
 
 const X_SEARCH={ke:'Kenya entertainment music',ea:'East Africa entertainment music',global:'entertainment news'} as const;
 
+/** 16:9 rounded image with a bottom scrim; the story credit sits on the scrim in white. */
+function TileMedia({story,lead=false}:{story:NewsDeskStory;lead?:boolean}){
+  // The lead uses the shared 16:9 MediaCard frame (resized-image retry, fade-in); 2:1 was dropped so
+  // every news frame keeps one ratio. Edition tiles keep the plain image.
+  return <div className={styles.media}>{lead?<StoryMedia story={story} lead className={styles.leadImage}/>:<StoryImage story={story}/>}<div className={styles.overlay}><StoryCredit story={story}/></div></div>;
+}
+
+/** One white bento tile. The lead is the wide first row; the rest are edition tiles. */
+function BentoTile({story,lead=false}:{story:NewsDeskStory;lead?:boolean}){
+  const media=Boolean(story.image);
+  const summary=cleanNewsText(story.summary),headline=cleanNewsText(story.headline);
+  return <article className={`${styles.tile}${lead?' '+styles.lead:''}`} data-news-story={story.href} data-media={media||undefined}>
+    <Link href={story.href}>
+      {media&&<TileMedia story={story} lead={lead}/>}
+      <div className={styles.tileCopy}>
+        {!media&&<StoryCredit story={story}/>}
+        <h3>{headline}</h3>
+        {summary&&summary!==headline&&<p className={styles.excerpt}>{summary}</p>}
+        {lead&&<span className={styles.readMore}>Read story <Icons.ArrowUpRight size={17} aria-hidden="true"/></span>}
+      </div>
+    </Link>
+  </article>;
+}
+
 export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLinks}:{stories:NewsDeskStory[];trending:NewsDeskStory[];query:NewsArchiveQuery;now:number;pages:number;xLinks:{url:string;user:string;date:string}[]}){
   const editionId=queryEdition(query),edition=newsEdition(editionId),marketName=edition.name;
   const editionQuery={...query,edition:editionId,country:undefined};
@@ -38,7 +63,8 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
   const [lead,...supporting]=top;
   const latestTitle=query.q?'Search results':query.category==='all'?'Latest News':categoryName(query.category);
   const searchTerms=X_SEARCH[editionId];
-  return <section className={`wrap ${styles.page}`} data-edition={editionId}>
+  return <section className={`wrap ${styles.page}`} data-edition={editionId} data-reveal-scope="urban-news">
+    <Reveal key={newsArchiveHref(editionQuery)} scope="urban-news" selector="[data-reveal-item],article[data-news-story]"/>
     <header className={styles.masthead}>
       <div><h1>Urban News<span>.</span></h1><p>{marketName} edition · Entertainment, sport and culture</p></div>
       <div className={styles.tools}>
@@ -59,36 +85,31 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
       <header className={styles.sectionBar}><h2 id="top-stories-heading">Top Stories</h2>
         <div className={styles.topLinks}>{latest.length>0&&<a href="#latest-news">Latest News</a>}{trending.length>0&&<a href="#trending">Trending <Icons.ArrowDown size={14} aria-hidden="true"/></a>}</div>
       </header>
-      <div className={styles.featureGrid} data-supporting={supporting.length>0||undefined}>
-        <article className={styles.lead} data-news-story={lead.href}>
-          <Link href={lead.href}>
-            {lead.image&&<div className={styles.leadImage}><StoryImage story={lead} lead/></div>}
-            <div className={styles.leadCopy}><StoryCredit story={lead}/><h3>{cleanNewsText(lead.headline)}</h3><p>{cleanNewsText(lead.summary)}</p><span>Read story <Icons.ArrowUpRight size={17} aria-hidden="true"/></span></div>
-          </Link>
-        </article>
-        {supporting.length>0&&<div className={styles.supporting}>{supporting.map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>}
+      <div className={styles.bento} data-count={top.length}>
+        <BentoTile story={lead} lead/>
+        {supporting.map(story=><BentoTile key={story.href} story={story}/>)}
       </div>
     </section>}
     <div className={styles.layout}>
       <section id="latest-news" className={styles.latest} aria-labelledby="latest-heading">
         <div className={styles.sectionBar}><h2 id="latest-heading">{latestTitle}</h2>{query.category==='music'&&editionId==='ke'?<Link href="/music/kenya-chart">Kenya music chart ↗</Link>:<Link href="/editorial-policy">Editorial policy</Link>}</div>
         {latest.length?<div className={styles.cards}>{latest.slice(0,4).map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>:<p className={styles.empty}>{query.q?'No stories match this search.':lead?'You’re caught up in this edition.':`No ${query.category==='all'?'stories':topicName(query.category).toLowerCase()+' stories'} have been published in the ${marketName} edition yet.`}</p>}
-        {!query.q&&latest.length>4&&<FeedAd/>}
+        {!query.q&&latest.length>4&&<div className={styles.adTile}><FeedAd/></div>}
         {latest.length>4&&<div className={styles.cards}>{latest.slice(4).map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>}
         {pages>1&&<NewsContinuation key={newsArchiveHref(editionQuery)} query={editionQuery} pages={pages} initialLinks={stories.map(story=>story.href)}/>}
       </section>
       <aside className={styles.rail} aria-label="News side panels">
-        <section id="trending" className={styles.latest} aria-labelledby="trending-heading">
+        <section id="trending" className={styles.latest} aria-labelledby="trending-heading" data-reveal-item>
           <h2 id="trending-heading"><Icons.TrendUp size={21} aria-hidden="true"/> Trending</h2>
           {trending.length?<ol>{trending.map(story=><li key={story.href}><Link href={story.href}>{cleanNewsText(story.headline)}</Link><StoryCredit story={story}/></li>)}</ol>:<p>No recent stories meet the trending threshold in this edition.</p>}
           <details className={styles.method}><summary>How stories are ranked</summary><p>Stories reported within the past week qualify. Recent reports and those backed by independent sources rank higher.</p></details>
         </section>
-        <section className={styles.advertise} aria-labelledby="advertise-heading">
+        <section className={styles.advertise} aria-labelledby="advertise-heading" data-reveal-item>
           <h2 id="advertise-heading"><Icons.Megaphone size={21} aria-hidden="true"/> Advertise with Urban News</h2>
           <p>Ask about display placements for your event, release or brand.</p>
           <a href={`mailto:${SITE.email}?subject=Urban%20News%20advertising%20enquiry`}>Get advertising information <Icons.ArrowUpRight size={16} aria-hidden="true"/></a>
         </section>
-        <section aria-labelledby="x-heading"><h2 id="x-heading">On X</h2>
+        <section aria-labelledby="x-heading" data-reveal-item><h2 id="x-heading">On X</h2>
           {xLinks.length>0&&<ul>{xLinks.map(post=><li key={post.url}>
             <a href={post.url} rel="external noopener noreferrer">@{post.user} · <time dateTime={post.date}>{calendar.format(new Date(post.date))}</time> ↗</a>
           </li>)}</ul>}

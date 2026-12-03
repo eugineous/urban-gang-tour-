@@ -65,7 +65,8 @@ describe('Mookh-shaped directory preserves Urban Gang event truth',()=>{
   });
   it('renders the original artwork with meaningful text, canonical links and a safe missing-artwork state',()=>{
     const html=renderToStaticMarkup(createElement(EventPosterCard,{event,now}));
-    expect(html).toContain('src="/uploads/event.jpg"');expect(html).toContain('Event image: A real campus event');expect(html).toContain('href="/events/test-event"');
+    // Release 3: the poster is requested resized; FallbackImage retries the original on error.
+    expect(html).toContain('src="/cdn-cgi/image/width=480,quality=76,format=auto,fit=scale-down/uploads/event.jpg"');expect(html).toContain('Event image: A real campus event');expect(html).toContain('href="/events/test-event"');
     const missing=renderToStaticMarkup(createElement(EventPosterCard,{event:{...event,image:'javascript:alert(1)'},now}));
     expect(missing).not.toContain('<img');expect(missing).toContain('Artwork unavailable');
   });
