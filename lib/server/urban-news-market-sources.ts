@@ -342,7 +342,27 @@ export async function readPublisherHeadlines(country?:string):Promise<PressHeadl
  * The Citizen (TZ), The New Times (RW), Pulse Kenya/Uganda, Mpasho, Citizen Digital,
  * The Star (KE) and AP Entertainment.
  */
-export type EngineFeed={id:string;url:string;name:string;owner:string;country:string;language?:string;hosts?:string[];mixed?:boolean;desk?:'sport'};
+export type EngineFeed={id:string;url:string;name:string;owner:string;country:string;language?:string;hosts?:string[];mixed?:boolean;desk?:'sport';
+ /** 'news-sitemap': the outlet has no RSS; its Google News sitemap (titles, links, times only) is read instead. */
+ format?:'news-sitemap'};
+/**
+ * Turns a Google News sitemap into the minimal RSS the feed parser already
+ * reads: title, link and publication time per story, nothing else. The first
+ * 60 entries (newest first in practice) are kept.
+ */
+export function newsSitemapToRss(xml:string):string{
+ const items:string[]=[];
+ for(const match of xml.matchAll(/<url>([\s\S]*?)<\/url>/g)){
+  const block=match[1];
+  const loc=/<loc>\s*([^<\s]+)\s*<\/loc>/.exec(block)?.[1];
+  const title=/<news:title>([\s\S]*?)<\/news:title>/.exec(block)?.[1]?.trim();
+  const date=/<news:publication_date>\s*([^<\s]+)\s*<\/news:publication_date>/.exec(block)?.[1];
+  if(!loc||!title||!date||!Number.isFinite(Date.parse(date)))continue;
+  items.push('<item><title>'+title+'</title><link>'+loc+'</link><pubDate>'+new Date(date).toUTCString()+'</pubDate></item>');
+  if(items.length>=60)break;
+ }
+ return '<?xml version="1.0"?><rss version="2.0"><channel>'+items.join('')+'</channel></rss>';
+}
 export const ENGINE_FEEDS:readonly EngineFeed[]=[
  {id:'standard-entertainment',url:'https://www.standardmedia.co.ke/rss/entertainment.php',name:'The Standard',owner:'standard-group',country:'KE',hosts:['www.standardmedia.co.ke','www.tnx.africa'],mixed:true},
  {id:'standard-sport',url:'https://www.standardmedia.co.ke/rss/sports.php',name:'The Standard',owner:'standard-group',country:'KE',desk:'sport'},
@@ -384,6 +404,24 @@ export const ENGINE_FEEDS:readonly EngineFeed[]=[
  {id:'pitchfork',url:'https://pitchfork.com/feed/feed-news/rss',name:'Pitchfork',owner:'conde-nast',country:'US'},
  {id:'notjustok',url:'https://notjustok.com/feed/',name:'NotJustOk',owner:'notjustok',country:'NG'},
  {id:'native-mag',url:'https://thenativemag.com/feed/',name:'The NATIVE',owner:'native',country:'NG'},
+ // Wider Kenyan and East African intake (owner decision, 3 Dec 2026): gossip, lifestyle, sport and general desks. Appended so feed positions stay stable.
+ {id:'nairobi-wire',url:'https://nairobiwire.com/feed',name:'Nairobi Wire',owner:'nairobi-wire',country:'KE',hosts:['nairobiwire.com','www.nairobiwire.com'],mixed:true},
+ {id:'tuko-celebrities',url:'https://www.tuko.co.ke/rss/celebrities.rss',name:'Tuko',owner:'tuko',country:'KE',hosts:['www.tuko.co.ke','tuko.co.ke']},
+ {id:'tuko-people',url:'https://www.tuko.co.ke/rss/people.rss',name:'Tuko',owner:'tuko',country:'KE',hosts:['www.tuko.co.ke','tuko.co.ke'],mixed:true},
+ {id:'capitalfm-lifestyle',url:'https://www.capitalfm.co.ke/lifestyle/feed/',name:'Capital FM',owner:'capital-group',country:'KE',hosts:['www.capitalfm.co.ke','capitalfm.co.ke']},
+ {id:'capitalfm-sport',url:'https://www.capitalfm.co.ke/sports/feed/',name:'Capital FM',owner:'capital-group',country:'KE',hosts:['www.capitalfm.co.ke','capitalfm.co.ke'],desk:'sport'},
+ {id:'standard-evewoman',url:'https://www.standardmedia.co.ke/rss/evewoman.php',name:'The Standard',owner:'standard-group',country:'KE',hosts:['www.standardmedia.co.ke','standardmedia.co.ke'],mixed:true},
+ {id:'kbc-kenya',url:'https://www.kbc.co.ke/feed/',name:'KBC',owner:'kbc',country:'KE',hosts:['www.kbc.co.ke','kbc.co.ke'],mixed:true},
+ {id:'ntv-kenya',url:'https://ntvkenya.co.ke/feed/',name:'NTV Kenya',owner:'nation-media',country:'KE',hosts:['ntvkenya.co.ke','www.ntvkenya.co.ke'],mixed:true},
+ {id:'kahawa-tungu',url:'https://kahawatungu.com/feed/',name:'Kahawa Tungu',owner:'kahawa-tungu',country:'KE',hosts:['kahawatungu.com','www.kahawatungu.com'],mixed:true},
+ {id:'mwakilishi',url:'https://www.mwakilishi.com/rss.xml',name:'Mwakilishi',owner:'mwakilishi',country:'KE',hosts:['www.mwakilishi.com','mwakilishi.com'],mixed:true},
+ {id:'nairobi-leo',url:'https://nairobileo.co.ke/feed',name:'Nairobi Leo',owner:'nairobi-leo',country:'KE',hosts:['nairobileo.co.ke','www.nairobileo.co.ke'],mixed:true},
+ {id:'hapa-kenya',url:'https://hapakenya.com/feed/',name:'HapaKenya',owner:'hapa-kenya',country:'KE',hosts:['hapakenya.com','www.hapakenya.com'],mixed:true},
+ {id:'mbu-ug',url:'https://www.mbu.ug/feed/',name:'MBU',owner:'mbu',country:'UG',hosts:['mbu.ug','www.mbu.ug']},
+ {id:'sqoop-ug',url:'https://www.sqoop.co.ug/feed',name:'Sqoop',owner:'nation-media',country:'UG',hosts:['www.sqoop.co.ug','sqoop.co.ug']},
+ {id:'thecitizen-tz',url:'https://www.thecitizen.co.tz/tanzania/rss.xml',name:'The Citizen',owner:'nation-media',country:'TZ',hosts:['www.thecitizen.co.tz','thecitizen.co.tz'],mixed:true},
+ {id:'pulse-kenya',url:'https://www.pulse.co.ke/sitemap-news.xml',name:'Pulse Kenya',owner:'pulse',country:'KE',hosts:['www.pulse.co.ke','pulse.co.ke'],mixed:true,format:'news-sitemap'},
+ {id:'citizen-digital',url:'https://citizen.digital/sitemap-news.xml',name:'Citizen Digital',owner:'royal-media',country:'KE',hosts:['citizen.digital','www.citizen.digital'],mixed:true,format:'news-sitemap'},
 ];
 
 /** The engine's own exclusion: the reader-feed filter minus death/funeral terms, which the engine publishes only with three independent outlets. */
@@ -397,7 +435,7 @@ type TaggedHeadline=EngineHeadline&{sensitive?:boolean};
 /** Rows for the engine. Sensitive titles come back tagged `sensitive` (never as story material) so their subjects can be held. */
 function taggedEngineRows(xml:string,feed:EngineFeed,maxAge:number):TaggedHeadline[]{
  const publisher:Publisher={url:feed.url,name:feed.name,language:feed.language,hosts:feed.hosts,mixed:feed.mixed};
- return rssRows(xml,publisher,feed.country,false,NEVER,maxAge).flatMap(row=>{
+ return rssRows(feed.format==='news-sitemap'?newsSitemapToRss(xml):xml,publisher,feed.country,false,NEVER,maxAge).flatMap(row=>{
   const title=cleanReaderText(row.title);
   const sensitive=ENGINE_SENSITIVE.test(title);
   if(!row.publishedAt||!sensitive&&(!clean(title,300)||ENGINE_BLOCKED.test(title)||ENGINE_BLOCKED.test(row.url)))return [];

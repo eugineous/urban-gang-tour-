@@ -7,7 +7,7 @@ import { NEWSORG } from './jsonld';
 import { nairobiIso, storyImageCrops } from './seo';
 import {getNewsListSelect,getPublicPostSelect,getPublicPostSummarySelect} from '@/lib/server/editorial-publication';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
-import {NEWS_STORY_TYPES,type NewsStoryContext,type PublicNewsSource,type NewsVerification} from '@/lib/shared/urban-news';
+import {NEWS_STORY_TYPES,validSourceImage,type NewsStoryContext,type PublicNewsSource,type NewsVerification} from '@/lib/shared/urban-news';
 
 export type BlogPost = {
   slug: string;
@@ -92,6 +92,7 @@ export function publicStoryContext(raw:unknown):NewsStoryContext|undefined{
   }).slice(0,8):[];
   if(facts.length)out.quickFacts=facts;
   const known=textList(value.whatWeKnow),open=textList(value.whatWeDontKnow);
+  if(validSourceImage(value.sourceImage))out.sourceImage={url:value.sourceImage.url,credit:cleanNewsText(value.sourceImage.credit).slice(0,80),sourceUrl:value.sourceImage.sourceUrl};
   if(known.length)out.whatWeKnow=known;
   if(open.length)out.whatWeDontKnow=open;
   const chart=value.chart&&typeof value.chart==='object'?value.chart as Record<string,unknown>:null;

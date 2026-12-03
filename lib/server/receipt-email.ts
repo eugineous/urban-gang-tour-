@@ -75,7 +75,7 @@ export async function renderReceiptEmailPayload(order: OrderRow): Promise<string
     const receipt = String(order.mpesa_receipt || order.paystack_ref || order.stripe_payment_intent || '');
     const when = eatDateTime(new Date());
     const link = `${SITE}/receipt/${encodeURIComponent(order.id)}`;
-    const trackingLink=Array.isArray(items)&&items.some((item:any)=>typeof item?.id==='string'&&!item.id.startsWith('ticket:'))
+    const trackingLink=Array.isArray(items)&&items.some((item:any)=>typeof item?.id==='string'&&!item.id.startsWith('ticket:')&&!item.id.startsWith('digital:'))
       ? `${SITE}/orders/track?ref=${encodeURIComponent(order.id)}`:null;
     const phone = maskPhone(String(order.phone || ''));
 

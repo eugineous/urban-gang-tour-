@@ -12,6 +12,8 @@ function paidLines(raw: unknown): StockLine[] | null {
   const quantities = new Map<string, StockLine>();
   for (const line of raw as OrderLine[]) {
     if (typeof line?.id === "string" && line.id.startsWith("ticket:")) continue;
+    // Digital products (the monthly magazine PDF) hold no stock and are never shipped.
+    if (typeof line?.id === "string" && line.id.startsWith("digital:")) continue;
     const productId = typeof line?.id === "string" ? line.id : "";
     const qty = Number(line?.qty);
     const hasVariant = line?.variant !== undefined;

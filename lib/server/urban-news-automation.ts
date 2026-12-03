@@ -1,3 +1,4 @@
+import {findSourceImage} from './news-engine/source-image';
 import {budgetAllows,chainModel,CLASSIFICATION_RESERVE_CENTS,PROVIDER_CHAINS,providerDailyCap,reserveNewsDraftCents,type ProviderJob} from './urban-news-budget';
 import {type NewsConfigState,type NewsDraftAuthorization,type NewsJobResult,type UrbanNewsBudget,type UrbanNewsConfig,type UrbanNewsDraft,type UrbanNewsItem} from '@/lib/shared/urban-news';
 import {getUrbanNewsItem,saveUrbanNewsDraft,holdUrbanNews,ingestUrbanNewsCandidates,releaseApprovedUrbanNews,publishScheduledChartBrief} from './urban-news-store';
@@ -266,6 +267,7 @@ async function leasedAutomationPass(lease:string):Promise<NewsJobResult>{
     generateDraft:generateUrbanNewsDraft,
     hasProviderKey:async provider=>!!await getUrbanNewsProviderKey(provider),
     heartbeat:()=>heartbeatUrbanNewsLease(lease),
+    findSourceImage,
     classifyBreaking:headlines=>classifyBreakingWithChain(headlines,config),
     breakingOpinionCache:{get:cachedBreakingOpinion,set:rememberBreakingOpinion},
     onPublished:published,

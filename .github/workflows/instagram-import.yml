@@ -42,6 +42,12 @@ jobs:
       IG_IMPORT_RIGHTS_CONFIRMED: ${{ inputs.confirm_rights && 'true' || 'false' }}
       IG_IMPORT_PUBLISH_GENERAL: ${{ inputs.publish_general && 'true' || 'false' }}
       IG_IMPORT_AUTO_SYNC: ${{ inputs.auto_sync && 'true' || 'false' }}
+      # Optional owner secret: a long-lived "Instagram API with Instagram Login"
+      # user token for urban_newsgang with the instagram_business_basic
+      # permission. With it the job lists the account's own media through the
+      # official API; without it the job tries the signed-out public page, which
+      # Instagram now usually hides.
+      INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -55,26 +61,31 @@ jobs:
           node-version: '24'
           cache: npm
       - uses: actions/setup-python@v5
-        if: steps.readiness.outputs.enabled == 'true'
+        if: steps.readiness.outputs.enabled == 'true' && env.INSTAGRAM_ACCESS_TOKEN == ''
         with:
           python-version: '3.12'
-      - name: Install pinned public-media extractor and browser
+      - name: Install media tools (and the public-page browser when no API token is set)
         if: steps.readiness.outputs.enabled == 'true'
         run: |
           npm ci
-          python -m pip install --disable-pip-version-check -r scripts/requirements-instagram.txt
-          npx playwright install --with-deps chromium
+          if [ -z "$INSTAGRAM_ACCESS_TOKEN" ]; then
+            python -m pip install --disable-pip-version-check -r scripts/requirements-instagram.txt
+            npx playwright install --with-deps chromium
+          fi
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg
       - name: Verify account, parser and archive boundaries
         if: steps.readiness.outputs.enabled == 'true'
-        run: npx vitest run __tests__/instagram-public-import.test.ts
+        run: npx vitest run __tests__/instagram-public-import.test.ts __tests__/instagram-graph-import.test.ts
       - name: Archive new public posts and update the public index
         if: steps.readiness.outputs.enabled == 'true'
-        # Instagram now shows the profile to signed-out visitors without its media
-        # list. The importer never logs in or bypasses that wall, so on a scheduled
-        # check that outcome is a skip with a warning, not a red run every 30 minutes.
-        # A manual run still fails loudly so the owner sees it.
+        # The importer never logs in or bypasses Instagram's sign-in wall. When
+        # Instagram hides urban_newsgang's media from a signed-out visitor, rate
+        # limits us, or the optional API token is missing or expired, nothing can
+        # be imported and nothing on the website breaks, so a scheduled run ends
+        # with a notice and a step summary naming the fix instead of turning red
+        # every 30 minutes. A manual run prints the same fix and still fails so
+        # the owner who started it sees it. Any other error fails the run.
         run: |
           log="$RUNNER_TEMP/instagram-import.err"
           set +e
@@ -82,10 +93,19 @@ jobs:
           code=$?
           set -e
           cat "$log" >&2
-          if [ "$code" -ne 0 ] && [ "$GITHUB_EVENT_NAME" = schedule ] && grep -q -E 'no_owned_public_media_exposed_no_login_bypass|instagram_rate_limited_no_bypass' "$log"; then
-            reason=$(grep -o -E 'no_owned_public_media_exposed_no_login_bypass|instagram_rate_limited_no_bypass' "$log" | head -1)
-            echo "::warning::Instagram did not show urban_newsgang's posts to a signed-out visitor ($reason). Nothing was imported; the importer never logs in. Use a manual run or the official Instagram API to import."
-            printf '## Instagram import\n\nSkipped: %s. Instagram hid the public media list from signed-out visitors.\n' "$reason" >> "$GITHUB_STEP_SUMMARY"
-            exit 0
+          blocked='no_owned_public_media_exposed_no_login_bypass|instagram_rate_limited_no_bypass|instagram_page_unavailable|instagram_access_token_missing|instagram_access_token_invalid_or_expired'
+          if [ "$code" -ne 0 ] && grep -q -E "$blocked" "$log"; then
+            reason=$(grep -o -E "$blocked" "$log" | head -1)
+            if [ -z "$INSTAGRAM_ACCESS_TOKEN" ]; then
+              fix="Owner action: add the repository secret INSTAGRAM_ACCESS_TOKEN (Settings > Secrets and variables > Actions), a long-lived Instagram API with Instagram Login user token for urban_newsgang with the instagram_business_basic permission. The job then uses the official API instead of the public page."
+            else
+              fix="Owner action: the INSTAGRAM_ACCESS_TOKEN secret was rejected or rate limited. Long-lived tokens expire after 60 days; generate a new one for urban_newsgang and replace the secret."
+            fi
+            printf '## Instagram import skipped\n\nReason: `%s`. Nothing was imported and the website is unchanged.\n\n%s\n' "$reason" "$fix" >> "$GITHUB_STEP_SUMMARY"
+            if [ "$GITHUB_EVENT_NAME" = schedule ]; then
+              echo "::notice title=Instagram import skipped::Nothing was imported ($reason). $fix"
+              exit 0
+            fi
+            echo "::error title=Instagram import blocked::Nothing was imported ($reason). $fix"
           fi
           exit "$code"

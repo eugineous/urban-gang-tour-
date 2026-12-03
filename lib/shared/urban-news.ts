@@ -33,10 +33,21 @@ export type NewsStoryContext={
  whatWeDontKnow?:string[];
  /** Slug of the story that replaced this one; the story page answers 301 to it. */
  supersededBy?:string;
+ /** A cited report's own share photo, shown unaltered with a visible credit linking to that report (owner decision, 3 Dec 2026). */
+ sourceImage?:NewsSourceImage;
 };
+export type NewsSourceImage={url:string;credit:string;sourceUrl:string};
+const httpsUrl=(value:unknown,max:number)=>{if(typeof value!=='string'||value.length>max)return false;try{const url=new URL(value);return url.protocol==='https:'&&!url.username&&!url.password}catch{return false}};
+/** https image and report URLs, and a short plain credit. */
+export function validSourceImage(value:unknown):value is NewsSourceImage{
+ if(!value||typeof value!=='object'||Array.isArray(value))return false;
+ const v=value as Record<string,unknown>;
+ return Object.keys(v).every(key=>['url','credit','sourceUrl'].includes(key))&&httpsUrl(v.url,1000)&&httpsUrl(v.sourceUrl,1000)
+  &&typeof v.credit==='string'&&v.credit.trim().length>0&&v.credit.length<=80&&!/[<>\u0000-\u001f]/.test(v.credit);
+}
 export type UrbanNewsDraft={headline:string;dek:string;body:string[];category:NewsCategory;country:string;verification:NewsVerification;subjectKind:'public_figure'|'organization'|'unknown';risk:'routine'|'sensitive'|'unknown';evidence:NewsEvidence[];claims:{text:string;evidenceIds:string[]}[];image:string;imageAlt:string;imageRights:'none'|'owned'|'licensed';author:string;disclosure:string}&NewsStoryContext;
 /** The C3 keys, in one place for validators and public snapshots. */
-export const NEWS_STORY_CONTEXT_KEYS=['eventKey','whyItMatters','quickFacts','relatedSlugs','kenyaAngle','storyType','chart','whatWeKnow','whatWeDontKnow','supersededBy'] as const satisfies readonly (keyof NewsStoryContext)[];
+export const NEWS_STORY_CONTEXT_KEYS=['eventKey','whyItMatters','quickFacts','relatedSlugs','kenyaAngle','storyType','chart','whatWeKnow','whatWeDontKnow','supersededBy','sourceImage'] as const satisfies readonly (keyof NewsStoryContext)[];
 /** Copy only the C3 fields that are present (for `urban_news_public`). */
 export function storyContextOf(draft:NewsStoryContext):NewsStoryContext{
  const out:Record<string,unknown>={};

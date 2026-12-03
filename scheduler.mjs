@@ -19,7 +19,7 @@
 // cron (offset or not).
 
 export const NEWS_JOB = 'urban-news';
-export const SITE_JOBS = ['payment-reconcile', 'ticket-sweeper', 'editorial', 'email-delivery', 'content-announcements'];
+export const SITE_JOBS = ['payment-reconcile', 'ticket-sweeper', 'editorial', 'email-delivery', 'content-announcements', 'magazine'];
 export const SLOT_TOLERANCE_MINUTES = 5;
 export const GITHUB_DISPATCH_URL = 'https://api.github.com/repos/eugineous/urban-gang-tour-/actions/workflows/news-source-refresh.yml/dispatches';
 const SELF_ORIGIN = 'https://urbangangtour.co.ke';

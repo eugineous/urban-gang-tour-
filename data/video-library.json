@@ -1,0 +1,802 @@
+{
+ "version": 1,
+ "generatedAt": "2026-12-03",
+ "videos": [
+  {
+   "id": "yt-P7a9iFNE33g",
+   "title": "We walked into Loreto Kiambu Girls High | Urban Gang Tour Ep. 002",
+   "date": "2026-06-28",
+   "source": {
+    "type": "youtube",
+    "id": "P7a9iFNE33g"
+   },
+   "poster": "https://i.ytimg.com/vi/P7a9iFNE33g/hqdefault.jpg",
+   "width": 1280,
+   "height": 720,
+   "duration": 1872,
+   "category": "Tour episodes",
+   "origin": "youtube:@urbannewsgang",
+   "featured": true
+  },
+  {
+   "id": "yt-JSMflLGKaAw",
+   "title": "We showed up at Senior Chief Koinange Girls High School | Urban Gang Tour",
+   "date": "2026-06-27",
+   "source": {
+    "type": "youtube",
+    "id": "JSMflLGKaAw"
+   },
+   "poster": "https://i.ytimg.com/vi/JSMflLGKaAw/hqdefault.jpg",
+   "width": 1280,
+   "height": 720,
+   "duration": 1741,
+   "category": "Tour episodes",
+   "origin": "youtube:@urbannewsgang"
+  },
+  {
+   "id": "archive-eugine",
+   "title": "Eugine Micah",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/eugine.mp4"
+   },
+   "poster": "/media-library/archive/eugine-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 25.83,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/eugine.mp4"
+  },
+  {
+   "id": "archive-eugine-2",
+   "title": "Eugine Micah (clip 2)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/eugine-2.mp4"
+   },
+   "poster": "/media-library/archive/eugine-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 21.2,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/eugine_2.mp4"
+  },
+  {
+   "id": "archive-eugine-3",
+   "title": "Eugine Micah (clip 3)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/eugine-3.mp4"
+   },
+   "poster": "/media-library/archive/eugine-3-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 46.4,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/eugine_3.mp4"
+  },
+  {
+   "id": "archive-dropjunior",
+   "title": "Drop Junior",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/dropjunior.mp4"
+   },
+   "poster": "/media-library/archive/dropjunior-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 55.83,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/dropjunior.mp4"
+  },
+  {
+   "id": "archive-experiencehub",
+   "title": "Experience Hub",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/experiencehub.mp4"
+   },
+   "poster": "/media-library/archive/experiencehub-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 23.93,
+   "category": "Event films",
+   "origin": "git-history:assets/video/experiencehub.mp4"
+  },
+  {
+   "id": "archive-fred",
+   "title": "Fred",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/fred.mp4"
+   },
+   "poster": "/media-library/archive/fred-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 44.1,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/fred.mp4"
+  },
+  {
+   "id": "archive-hypeola",
+   "title": "Hype Ola",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/hypeola.mp4"
+   },
+   "poster": "/media-library/archive/hypeola-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 24.29,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/hypeola.mp4"
+  },
+  {
+   "id": "archive-hypeola-2",
+   "title": "Hype Ola (clip 2)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/hypeola-2.mp4"
+   },
+   "poster": "/media-library/archive/hypeola-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 30.6,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/hypeola_2.mp4"
+  },
+  {
+   "id": "archive-jeff-2",
+   "title": "Jeff (clip 2)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/jeff-2.mp4"
+   },
+   "poster": "/media-library/archive/jeff-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 29.19,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/jeff_2.mp4"
+  },
+  {
+   "id": "archive-jeff",
+   "title": "Jeff",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/jeff.mp4"
+   },
+   "poster": "/media-library/archive/jeff-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 32.6,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/jeff.mp4"
+  },
+  {
+   "id": "archive-karembo",
+   "title": "Karembo",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/karembo.mp4"
+   },
+   "poster": "/media-library/archive/karembo-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 46.7,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/karembo.mp4"
+  },
+  {
+   "id": "archive-larryraj",
+   "title": "Larry Raj",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/larryraj.mp4"
+   },
+   "poster": "/media-library/archive/larryraj-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 42.2,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/larryraj.mp4"
+  },
+  {
+   "id": "archive-kingibra",
+   "title": "King Ibra",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/kingibra.mp4"
+   },
+   "poster": "/media-library/archive/kingibra-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 47.49,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/kingibra.mp4"
+  },
+  {
+   "id": "archive-muga",
+   "title": "Muga",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/muga.mp4"
+   },
+   "poster": "/media-library/archive/muga-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 9.67,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/muga.mp4"
+  },
+  {
+   "id": "archive-lucy",
+   "title": "Lucy Ogunde",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/lucy.mp4"
+   },
+   "poster": "/media-library/archive/lucy-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 49.1,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/lucy.mp4"
+  },
+  {
+   "id": "archive-mercie",
+   "title": "Mercie",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/mercie.mp4"
+   },
+   "poster": "/media-library/archive/mercie-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 21.13,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/mercie.mp4"
+  },
+  {
+   "id": "archive-nyarangi",
+   "title": "Nyarangi",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/nyarangi.mp4"
+   },
+   "poster": "/media-library/archive/nyarangi-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 11.41,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/nyarangi.mp4"
+  },
+  {
+   "id": "archive-lucy-2",
+   "title": "Lucy Ogunde (clip 2)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/lucy-2.mp4"
+   },
+   "poster": "/media-library/archive/lucy-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 36.63,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/lucy_2.mp4"
+  },
+  {
+   "id": "archive-paps",
+   "title": "MC Paps",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/paps.mp4"
+   },
+   "poster": "/media-library/archive/paps-poster.webp",
+   "width": 720,
+   "height": 960,
+   "duration": 7.7,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/paps.mp4"
+  },
+  {
+   "id": "archive-olemojo",
+   "title": "Ole Mojo",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/olemojo.mp4"
+   },
+   "poster": "/media-library/archive/olemojo-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 54.5,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/olemojo.mp4"
+  },
+  {
+   "id": "archive-paps-3",
+   "title": "MC Paps (clip 3)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/paps-3.mp4"
+   },
+   "poster": "/media-library/archive/paps-3-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 45.8,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/paps_3.mp4"
+  },
+  {
+   "id": "archive-recap-2",
+   "title": "Tour recap 2",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/recap-2.mp4"
+   },
+   "poster": "/media-library/archive/recap-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 14.19,
+   "category": "Event films",
+   "origin": "git-history:assets/video/recap_2.mp4"
+  },
+  {
+   "id": "archive-olemojo-2",
+   "title": "Ole Mojo (clip 2)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/olemojo-2.mp4"
+   },
+   "poster": "/media-library/archive/olemojo-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 62.73,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/olemojo_2.mp4"
+  },
+  {
+   "id": "archive-recap-1",
+   "title": "Tour recap 1",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/recap-1.mp4"
+   },
+   "poster": "/media-library/archive/recap-1-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 72.73,
+   "category": "Event films",
+   "origin": "git-history:assets/video/recap_1.mp4"
+  },
+  {
+   "id": "archive-staricon-2",
+   "title": "Star Icon (clip 2)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/staricon-2.mp4"
+   },
+   "poster": "/media-library/archive/staricon-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 32.07,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/staricon_2.mp4"
+  },
+  {
+   "id": "archive-synapse",
+   "title": "Synapse",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/synapse.mp4"
+   },
+   "poster": "/media-library/archive/synapse-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 19.13,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/synapse.mp4"
+  },
+  {
+   "id": "archive-synapse-2",
+   "title": "Synapse (clip 2)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/synapse-2.mp4"
+   },
+   "poster": "/media-library/archive/synapse-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 28.63,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/synapse_2.mp4"
+  },
+  {
+   "id": "archive-staricon",
+   "title": "Star Icon",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/staricon.mp4"
+   },
+   "poster": "/media-library/archive/staricon-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 41.33,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/staricon.mp4"
+  },
+  {
+   "id": "archive-ung-1",
+   "title": "Urban Gang Tour reel 1",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/ung-1.mp4"
+   },
+   "poster": "/media-library/archive/ung-1-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 19.7,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/ung_1.mp4"
+  },
+  {
+   "id": "archive-synapse-3",
+   "title": "Synapse (clip 3)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/synapse-3.mp4"
+   },
+   "poster": "/media-library/archive/synapse-3-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 28.43,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/synapse_3.mp4"
+  },
+  {
+   "id": "archive-ung-2",
+   "title": "Urban Gang Tour reel 2",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/ung-2.mp4"
+   },
+   "poster": "/media-library/archive/ung-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 31.83,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/ung_2.mp4"
+  },
+  {
+   "id": "archive-ung-3",
+   "title": "Urban Gang Tour reel 3",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/ung-3.mp4"
+   },
+   "poster": "/media-library/archive/ung-3-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 24.53,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/ung_3.mp4"
+  },
+  {
+   "id": "archive-ung-4",
+   "title": "Urban Gang Tour reel 4",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/ung-4.mp4"
+   },
+   "poster": "/media-library/archive/ung-4-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 33.37,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/ung_4.mp4"
+  },
+  {
+   "id": "archive-ung-5",
+   "title": "Urban Gang Tour reel 5",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/ung-5.mp4"
+   },
+   "poster": "/media-library/archive/ung-5-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 46.3,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/ung_5.mp4"
+  },
+  {
+   "id": "archive-ung-6",
+   "title": "Urban Gang Tour reel 6",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/ung-6.mp4"
+   },
+   "poster": "/media-library/archive/ung-6-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 25.37,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/ung_6.mp4"
+  },
+  {
+   "id": "archive-ung-8",
+   "title": "Urban Gang Tour reel 8",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/ung-8.mp4"
+   },
+   "poster": "/media-library/archive/ung-8-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 24.97,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/ung_8.mp4"
+  },
+  {
+   "id": "archive-ung-7",
+   "title": "Urban Gang Tour reel 7",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/ung-7.mp4"
+   },
+   "poster": "/media-library/archive/ung-7-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 61,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/ung_7.mp4"
+  },
+  {
+   "id": "archive-vibes-3",
+   "title": "Tour vibes 3",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/vibes-3.mp4"
+   },
+   "poster": "/media-library/archive/vibes-3-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 42.51,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/vibes_3.mp4"
+  },
+  {
+   "id": "archive-vibes",
+   "title": "Tour vibes 1",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/vibes.mp4"
+   },
+   "poster": "/media-library/archive/vibes-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 50.76,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/vibes.mp4"
+  },
+  {
+   "id": "archive-wambui-2",
+   "title": "Wambui Gakunju (clip 2)",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/wambui-2.mp4"
+   },
+   "poster": "/media-library/archive/wambui-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 28.13,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/wambui_2.mp4"
+  },
+  {
+   "id": "archive-vibes-2",
+   "title": "Tour vibes 2",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/vibes-2.mp4"
+   },
+   "poster": "/media-library/archive/vibes-2-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 102.84,
+   "category": "Tour reels",
+   "origin": "git-history:assets/video/vibes_2.mp4"
+  },
+  {
+   "id": "archive-wambui",
+   "title": "Wambui Gakunju",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/wambui.mp4"
+   },
+   "poster": "/media-library/archive/wambui-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 31.83,
+   "category": "Crew & hosts",
+   "origin": "git-history:assets/video/wambui.mp4"
+  },
+  {
+   "id": "archive-xphub-3",
+   "title": "Experience Hub 3",
+   "date": "2026-06-18",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/xphub-3.mp4"
+   },
+   "poster": "/media-library/archive/xphub-3-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 21.57,
+   "category": "Event films",
+   "origin": "git-history:assets/video/xphub_3.mp4"
+  },
+  {
+   "id": "archive-koinange-baba-harshna",
+   "title": "Baba Harshna at Koinange Girls",
+   "date": "2026-05-13",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/koinange-baba-harshna.mp4"
+   },
+   "poster": "/media-library/archive/koinange-baba-harshna-poster.webp",
+   "width": 480,
+   "height": 864,
+   "duration": 22.53,
+   "category": "Event films",
+   "origin": "git-history:assets/videos/koinange/baba-harshna.mp4"
+  },
+  {
+   "id": "archive-koinange-showreel",
+   "title": "Koinange Girls showreel",
+   "date": "2026-05-13",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/koinange-showreel.mp4"
+   },
+   "poster": "/media-library/archive/koinange-showreel-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 23.4,
+   "category": "Event films",
+   "origin": "git-history:assets/videos/koinange-showreel.mp4"
+  },
+  {
+   "id": "archive-koinange-jeff-dancer",
+   "title": "Jeff at Koinange Girls",
+   "date": "2026-05-13",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/koinange-jeff-dancer.mp4"
+   },
+   "poster": "/media-library/archive/koinange-jeff-dancer-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 16.77,
+   "category": "Event films",
+   "origin": "git-history:assets/videos/koinange/jeff-dancer.mp4"
+  },
+  {
+   "id": "archive-koinange-hype-ola",
+   "title": "Hype Ola at Koinange Girls",
+   "date": "2026-05-13",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/koinange-hype-ola.mp4"
+   },
+   "poster": "/media-library/archive/koinange-hype-ola-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 35.4,
+   "category": "Event films",
+   "origin": "git-history:assets/videos/koinange/hype-ola.mp4"
+  },
+  {
+   "id": "archive-koinange-eugine-micah",
+   "title": "Eugine Micah at Koinange Girls",
+   "date": "2026-05-13",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/koinange-eugine-micah.mp4"
+   },
+   "poster": "/media-library/archive/koinange-eugine-micah-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 35.33,
+   "category": "Event films",
+   "origin": "git-history:assets/videos/koinange/eugine-micah.mp4"
+  },
+  {
+   "id": "archive-koinange-lucy-ogunde",
+   "title": "Lucy Ogunde at Koinange Girls",
+   "date": "2026-05-13",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/koinange-lucy-ogunde.mp4"
+   },
+   "poster": "/media-library/archive/koinange-lucy-ogunde-poster.webp",
+   "width": 1280,
+   "height": 720,
+   "duration": 40.36,
+   "category": "Event films",
+   "origin": "git-history:assets/videos/koinange/lucy-ogunde.mp4"
+  },
+  {
+   "id": "archive-koinange-mc-paps",
+   "title": "MC Paps at Koinange Girls",
+   "date": "2026-05-13",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/koinange-mc-paps.mp4"
+   },
+   "poster": "/media-library/archive/koinange-mc-paps-poster.webp",
+   "width": 720,
+   "height": 1280,
+   "duration": 25.53,
+   "category": "Event films",
+   "origin": "git-history:assets/videos/koinange/mc-paps.mp4"
+  },
+  {
+   "id": "archive-v25-hero-main",
+   "title": "Urban Gang Tour hero film",
+   "date": "2026-07-08",
+   "source": {
+    "type": "file",
+    "src": "/media-library/archive/v25-hero-main.mp4"
+   },
+   "poster": "/media-library/archive/v25-hero-main-poster.webp",
+   "width": 854,
+   "height": 480,
+   "duration": 52.36,
+   "category": "Tour reels",
+   "origin": "git-history:v25-assets/video/hero-main.mp4"
+  }
+ ]
+}

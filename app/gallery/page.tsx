@@ -1,38 +1,219 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { metadataForPathDynamic } from '@/app/_lib/seo';
 import { structuredDataForPath } from '@/app/_lib/jsonld';
 import { JsonLd } from '@/app/_components/JsonLd';
 import { SITE } from '@/lib/site';
 import PublishedGallery from '@/app/_components/PublishedGallery';
-import { GALLERY_COLLECTIONS } from '@/data/gallery-collections';
-import { GalleryIndex } from '@/ui/components/GalleryCollections';
-import { instagramCollections } from './instagram-collections';
+import ManagedFilms from '@/app/_components/ManagedFilms';
+import { publishedGallery } from '@/lib/server/published-gallery';
+import { GALLERY_COLLECTIONS, galleryCollectionsByCategory, type GalleryCollection } from '@/data/gallery-collections';
+import { GalleryCollectionCard, type ExtraCollection } from '@/ui/components/GalleryCollections';
+import { GalleryThumb } from '@/ui/components/GalleryLightbox';
+import {
+  byNewest, featuredVideo, galleryType, isReel, libraryVideos, videoObjectJsonLd,
+  VIDEO_CATEGORIES, type GalleryType, type LibraryVideo,
+} from '@/lib/shared/video-library';
+import { instagramGallery } from './instagram-collections';
+import { VideoCard } from './VideoCard';
+import styles from './gallery.module.css';
 
 const PATH = '/gallery';
+const EVENT_CATEGORIES = new Set(['High schools', 'Campus', 'Live events', 'Brand activation']);
+type Props = { searchParams: Promise<{ type?: string | string[] }> };
 
 export const revalidate = 0;
 
-export async function generateMetadata(): Promise<Metadata> {
-  return metadataForPathDynamic(PATH);
+const VIEW_META: Record<Exclude<GalleryType, 'all'>, { title: string; description: string; label: string }> = {
+  videos: {
+    label: 'Videos',
+    title: 'Videos: tour episodes, event films and reels | Urban Gang Tour',
+    description: 'Every Urban Gang Tour film in one place: school tour episodes, Urban News with Eugine Micah and Lucy Ogunde, campus and event films, crew reels and archive footage.',
+  },
+  photos: {
+    label: 'Photos',
+    title: 'Photos: school tours, campus events and hosts | Urban Gang Tour',
+    description: 'Photo collections from Urban Gang Tour school stops, campus nights, live events, brand activations and our hosts Eugine Micah and Lucy Ogunde.',
+  },
+  events: {
+    label: 'Events',
+    title: 'Event galleries: schools, campuses and live shows | Urban Gang Tour',
+    description: 'Photos and films from each Urban Gang Tour stop: high schools, campus tours, live events and brand activations.',
+  },
+};
+
+function viewOf(value: string | string[] | undefined): GalleryType {
+  return galleryType(Array.isArray(value) ? value[0] : value);
 }
 
-export default async function Page() {
-  const extra = await instagramCollections();
+export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
+  const base = await metadataForPathDynamic(PATH);
+  const type = viewOf((await searchParams).type);
+  if (type === 'all') return base;
+  const view = VIEW_META[type], url = `${SITE.domain}${PATH}?type=${type}`;
+  return {
+    ...base, title: view.title, description: view.description,
+    alternates: { ...base.alternates, canonical: url },
+    openGraph: { ...base.openGraph, title: view.title, description: view.description, url },
+    twitter: { ...base.twitter, title: view.title, description: view.description },
+  };
+}
+
+function SectionHead({ id, title, note, more }: { id: string; title: string; note?: string; more?: { href: string; label: string } }) {
+  return <div className={styles.sectionHead}>
+    <div><h2 id={id} lang="en-KE">{title}</h2>{note && <p lang="en-KE">{note}</p>}</div>
+    {more && <Link className={styles.more} href={more.href}>{more.label} →</Link>}
+  </div>;
+}
+
+function VideoGrid({ videos, reels = false }: { videos: readonly LibraryVideo[]; reels?: boolean }) {
+  return <ul className={`${styles.grid} ${reels ? styles.reels : ''}`}>
+    {videos.map(video => <li key={video.id}><VideoCard video={video}/></li>)}
+  </ul>;
+}
+
+function CollectionGrid({ collections, extra = [] }: { collections: readonly GalleryCollection[]; extra?: readonly ExtraCollection[] }) {
+  return <div className="ugt-gallery-collections" style={{ display: 'grid', gap: 24, gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%,280px),1fr))' }}>
+    {collections.map(collection => <GalleryCollectionCard key={collection.slug} collection={collection}/>)}
+    {extra.map(collection => <Link key={collection.slug} href={`/gallery/${collection.slug}`} style={{ display: 'grid', gap: 10, color: 'inherit', textDecoration: 'none', minWidth: 0 }}>
+      <span className={styles.frame}><GalleryThumb image={collection.cover}/></span>
+      <span className={styles.title} lang="en-KE">{collection.title}</span>
+      <span className={styles.meta} lang="en-KE">{collection.category} · {collection.films ? `${collection.films} film${collection.films === 1 ? '' : 's'}` : `${collection.photos} photo${collection.photos === 1 ? '' : 's'}`}</span>
+    </Link>)}
+  </div>;
+}
+
+export default async function Page({ searchParams }: Props) {
+  const type = viewOf((await searchParams).type);
+  const [instagram, published] = await Promise.all([
+    instagramGallery(),
+    type === 'videos' ? publishedGallery().catch(() => []) : Promise.resolve([]),
+  ]);
+  const managed = published.filter(row => row.mediaType === 'video' || row.mediaType === 'youtube');
+
+  // Instagram reels that repeat a YouTube upload (same caption) are shown once.
+  const library = libraryVideos();
+  const titles = new Set(library.map(video => video.title.toLowerCase().slice(0, 40)));
+  const videos = byNewest([...library, ...instagram.videos.filter(video => !titles.has(video.title.toLowerCase().slice(0, 40)))]);
+  const featured = featuredVideo(library);
+  const rest = videos.filter(video => video.id !== featured?.id);
+  const films = rest.filter(video => !isReel(video)), reels = rest.filter(isReel);
+
+  const groups = galleryCollectionsByCategory();
+  const eventGroups = groups.filter(group => EVENT_CATEGORIES.has(group.category));
+  const eventCollections = eventGroups.flatMap(group => group.collections);
+  const photoCount = GALLERY_COLLECTIONS.reduce((sum, c) => sum + c.images.length + c.posters.length, 0);
+
+  const chips: Array<{ type: GalleryType; label: string; count?: number }> = [
+    { type: 'all', label: 'All' },
+    { type: 'videos', label: 'Videos', count: videos.length + managed.length },
+    { type: 'photos', label: 'Photos', count: photoCount },
+    { type: 'events', label: 'Events', count: eventCollections.length },
+  ];
+
+  const shownVideos = type === 'videos' ? videos : type === 'all' ? [featured, ...films.slice(0, 6), ...reels.slice(0, 6)].filter((v): v is LibraryVideo => !!v) : [];
+  const videoLd = shownVideos.map(video => videoObjectJsonLd(video, SITE.domain)).filter(Boolean);
+  const heading = type === 'all' ? 'Gallery' : VIEW_META[type].label;
+
   return (
     <>
       <JsonLd data={[
         ...structuredDataForPath(PATH),
         {
-          '@context': 'https://schema.org', '@type': 'CollectionPage', name: 'Urban Gang Tour gallery', url: `${SITE.domain}${PATH}`,
-          hasPart: GALLERY_COLLECTIONS.map(collection => ({
-            '@type': 'ImageGallery', name: collection.title, url: `${SITE.domain}/gallery/${collection.slug}`,
-            image: `${SITE.domain}${collection.cover.src}`,
-          })),
+          '@context': 'https://schema.org', '@type': 'CollectionPage', name: `Urban Gang Tour ${heading.toLowerCase()}`,
+          url: `${SITE.domain}${PATH}${type === 'all' ? '' : `?type=${type}`}`,
+          ...(type === 'all' || type === 'photos' || type === 'events' ? {
+            hasPart: (type === 'events' ? eventCollections : GALLERY_COLLECTIONS).map(collection => ({
+              '@type': 'ImageGallery', name: collection.title, url: `${SITE.domain}/gallery/${collection.slug}`,
+              image: `${SITE.domain}${collection.cover.src}`,
+            })),
+          } : {}),
         },
+        ...(videoLd.length ? [{ '@context': 'https://schema.org', '@type': 'ItemList', name: 'Urban Gang Tour videos', itemListElement: videoLd.map((item, index) => ({ '@type': 'ListItem', position: index + 1, item })) }] : []),
       ]} />
-      <div className="public-page">
-        <GalleryIndex extra={extra} />
-        <PublishedGallery />
+      <div className={`public-page ${styles.page}`}>
+        <nav className={`wrap ${styles.crumbs}`} aria-label="Breadcrumb">
+          <Link href="/">Home</Link><span aria-hidden="true">/</span>
+          {type === 'all' ? <span aria-current="page">Gallery</span> : <><Link href={PATH}>Gallery</Link><span aria-hidden="true">/</span><span aria-current="page">{heading}</span></>}
+        </nav>
+        <header className={`wrap ${styles.intro}`}>
+          <p className="eyebrow">Photos &amp; films</p>
+          <h1>{heading}</h1>
+          <p lang="en-KE">{type === 'all'
+            ? 'Every film and photograph from the Urban Gang Tour: school tour episodes, campus nights, live events and the hosts behind them.'
+            : VIEW_META[type].description}</p>
+          <ul className={styles.chips} aria-label="Gallery views">
+            {chips.map(chip => <li key={chip.type}>
+              <Link className={styles.chip} href={chip.type === 'all' ? PATH : `${PATH}?type=${chip.type}`} aria-current={chip.type === type ? 'page' : undefined} prefetch={false}>
+                {chip.label}{typeof chip.count === 'number' && <small>{chip.count}</small>}
+              </Link>
+            </li>)}
+          </ul>
+        </header>
+
+        {(type === 'all' || type === 'videos') && featured && <section className="wrap" aria-label="Featured film"><VideoCard video={featured} featured eager/></section>}
+
+        {type === 'all' && <>
+          <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-films">
+            <SectionHead id="gallery-latest-films" title="Latest films" more={{ href: `${PATH}?type=videos`, label: `All ${videos.length + managed.length} videos` }}/>
+            <VideoGrid videos={films.slice(0, 6)}/>
+          </section>
+          {reels.length > 0 && <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-reels">
+            <SectionHead id="gallery-latest-reels" title="Reels" more={{ href: `${PATH}?type=videos#gallery-reels`, label: 'More reels' }}/>
+            <VideoGrid videos={reels.slice(0, 6)} reels/>
+          </section>}
+          <section className={`wrap ${styles.section}`} aria-labelledby="gallery-events-preview">
+            <SectionHead id="gallery-events-preview" title="Events" more={{ href: `${PATH}?type=events`, label: 'All event galleries' }}/>
+            <CollectionGrid collections={eventCollections.slice(0, 6)}/>
+          </section>
+          <section className={`wrap ${styles.section}`} aria-labelledby="gallery-photos-preview">
+            <SectionHead id="gallery-photos-preview" title="Photos" more={{ href: `${PATH}?type=photos`, label: `All ${photoCount} photos` }}/>
+            <CollectionGrid collections={GALLERY_COLLECTIONS.filter(c => !EVENT_CATEGORIES.has(c.category)).slice(0, 6)} extra={instagram.collections.slice(0, 3)}/>
+          </section>
+        </>}
+
+        {type === 'videos' && <>
+          {VIDEO_CATEGORIES.map(category => {
+            const rows = films.filter(video => video.category === category);
+            if (!rows.length) return null;
+            const id = 'gallery-films-' + category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            return <section key={category} className={`wrap ${styles.section}`} aria-labelledby={id}>
+              <SectionHead id={id} title={category} note={`${rows.length} film${rows.length === 1 ? '' : 's'}`}/>
+              <VideoGrid videos={rows}/>
+            </section>;
+          })}
+          {reels.length > 0 && <section id="gallery-reels" className={`wrap ${styles.section}`} aria-labelledby="gallery-reels-title">
+            <SectionHead id="gallery-reels-title" title="Reels" note={`${reels.length} vertical films`}/>
+            <VideoGrid videos={reels} reels/>
+          </section>}
+          {managed.length > 0 && <ManagedFilms films={managed}/>}
+        </>}
+
+        {type === 'photos' && <>
+          {groups.map(group => {
+            const id = 'gallery-photos-' + group.category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            return <section key={group.category} className={`wrap ${styles.section}`} aria-labelledby={id}>
+              <SectionHead id={id} title={group.category}/>
+              <CollectionGrid collections={group.collections}/>
+            </section>;
+          })}
+          {instagram.collections.length > 0 && <section className={`wrap ${styles.section}`} aria-labelledby="gallery-photos-instagram">
+            <SectionHead id="gallery-photos-instagram" title="Instagram"/>
+            <CollectionGrid collections={[]} extra={instagram.collections}/>
+          </section>}
+          <PublishedGallery only="photos"/>
+        </>}
+
+        {type === 'events' && <>
+          {eventGroups.map(group => {
+            const id = 'gallery-events-' + group.category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+            return <section key={group.category} className={`wrap ${styles.section}`} aria-labelledby={id}>
+              <SectionHead id={id} title={group.category} note={`${group.collections.length} event${group.collections.length === 1 ? '' : 's'}`}/>
+              <CollectionGrid collections={group.collections}/>
+            </section>;
+          })}
+          <p className={`wrap ${styles.section}`}><Link className={styles.more} href="/events">Upcoming events and tickets →</Link></p>
+        </>}
       </div>
     </>
   );
