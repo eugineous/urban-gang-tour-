@@ -12,7 +12,7 @@ const origin = new URL(SITE.domain).origin;
 const privateOrRetired = new Set(['/admin', '/account', '/the-gang', '/shop/available']);
 const publicPaths = new Set([
   ...ROUTES.map(route => route.path), ...publicRoutes,
-  '/ticketing', '/marketplace', '/shop/lookbook',
+  '/ticketing', '/marketplace', '/shop/lookbook', '/ownership', '/news/east-africa', '/news/global',
   '/sitemap.xml', '/news-sitemap.xml', '/image-sitemap.xml', '/feed.xml',
 ].filter(path => !privateOrRetired.has(path)));
 
@@ -53,9 +53,30 @@ export async function pingIndexNow(paths: string[]): Promise<void> {
       redirect: 'manual',
     });
     // Fetch resolves on rejected HTTP statuses too. Record only the bounded
-    // status, never provider bodies, submitted URLs or exception contents.
+    // status and URL count, never provider bodies, submitted URLs or
+    // exception contents. 200 and 202 are both acceptance (IndexNow spec).
     if (!response.ok) console.warn('[indexnow] delivery rejected (non-fatal)', { status: response.status });
+    else console.info('[indexnow] delivered', { status: response.status, urls: urlList.length });
   } catch {
     console.warn('[indexnow] delivery failed (non-fatal)', { code: controller.signal.aborted ? 'timeout' : 'transport_error' });
   } finally { clearTimeout(timeout); }
+}
+
+/**
+ * The URLs a published, updated or corrected Urban News story changes: the
+ * story itself, the edition fronts, the news sitemap and the RSS feed. Pass
+ * only slugs that are publicly live now (a future-scheduled story is pinged
+ * when the release job makes it live). Invalid slugs are dropped by
+ * canonicalPublicUrl.
+ */
+export function newsStoryIndexPaths(slugs: readonly (string | null | undefined)[]): string[] {
+  const stories = slugs.filter((slug): slug is string => typeof slug === 'string' && !!slug).map(slug => '/news/' + slug);
+  if (!stories.length) return [];
+  return [...stories, '/news', '/news/east-africa', '/news/global', '/news-sitemap.xml', '/feed.xml'];
+}
+
+/** IndexNow for published or updated stories. Never throws; call it inside after(). */
+export async function pingNewsStories(slugs: readonly (string | null | undefined)[]): Promise<void> {
+  const paths = newsStoryIndexPaths(slugs);
+  if (paths.length) await pingIndexNow(paths);
 }

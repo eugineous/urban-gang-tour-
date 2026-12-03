@@ -1,9 +1,10 @@
-import {blockedNewsMaterial,cleanNewsParagraph,cleanNewsText,newsByline,realNewsImage} from '@/lib/shared/urban-news-editing';
+import {blockedNewsMaterial,cleanNewsParagraph,cleanNewsText,newsByline,realNewsImage,type NewsAuthorSlug} from '@/lib/shared/urban-news-editing';
 import { SITE } from '@/lib/site';
 import {publicImageUrl} from '@/lib/public-image-url';
 import { cached } from '@/lib/server/microcache';
 import { q, hasDb } from '@/lib/server/db';
 import { NEWSORG } from './jsonld';
+import { nairobiIso, newsImageCrops } from './seo';
 import {getPublicPostSelect,getPublicPostSummarySelect} from '@/lib/server/editorial-publication';
 import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import type {PublicNewsSource,NewsVerification} from '@/lib/shared/urban-news';
@@ -101,26 +102,43 @@ export function newsPublisher(): Record<string, unknown> {
   return org;
 }
 
+/**
+ * Public profiles for the two Urban News hosts, used as Person.sameAs on
+ * article authors. Empty until the owner supplies each host's own verified
+ * profile URLs: the brand's social accounts are the organisation's, not the
+ * person's, and are never substituted here.
+ */
+export const NEWS_AUTHOR_SAME_AS: Record<NewsAuthorSlug, readonly string[]> = {
+  'eugine-micah': [],
+  'lucy-ogunde': [],
+};
+
 /** schema.org Person for a story's byline (name only, never "By …"), linking to the host's author page. */
 export function newsAuthorJsonLd(story: Parameters<typeof newsByline>[0]) {
   const byline = newsByline(story);
-  return [{ '@type': 'Person', name: byline.name, url: SITE.domain + byline.href }];
+  const sameAs = NEWS_AUTHOR_SAME_AS[byline.slug] ?? [];
+  return [{ '@type': 'Person', name: byline.name, url: SITE.domain + byline.href, ...(sameAs.length ? { sameAs } : {}) }];
 }
 
 export function articleJsonLd(post: BlogPost) {
   const url = `${SITE.domain}/news/${post.slug}`;
+  const images = newsImageCrops(post.image).map(crop => crop.url);
   return {
     '@context': 'https://schema.org',
     '@type': post.schemaType||'NewsArticle',
+    // Exactly the page's H1 (app/news/[slug]/page.tsx renders post.headline).
     headline: post.headline,
-    datePublished: post.datePublished,
-    dateModified: post.dateModified,
+    datePublished: nairobiIso(post.datePublished),
+    dateModified: nairobiIso(post.dateModified),
     articleSection: post.section,
-    // Documentary image metadata stays truthful: the site card is never claimed as the story's photo.
-    ...(post.image?{image:[publicImageUrl(post.image)]}:{}),
+    // Documentary image metadata stays truthful: the site card is never
+    // claimed as the story's photo. Three crops (16:9, 4:3, 1:1) of the
+    // story's own hero when the edge resizer can crop it.
+    ...(images.length?{image:images}:{}),
     description: post.description,
     articleBody: post.body.join('\n\n'),
-    mainEntityOfPage: url,
+    isAccessibleForFree: true,
+    mainEntityOfPage: { '@type': 'WebPage', '@id': url },
     url,
     // Only the two Urban News hosts are ever named as authors (owner rule). A
     // compiled story carries the deterministic host byline from newsByline().

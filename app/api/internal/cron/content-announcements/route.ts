@@ -11,6 +11,8 @@ function sameSecret(given: string, expected: string): boolean {
 
 // Internal-only endpoint called by the Worker scheduled handler. It is not a
 // public publishing API and stays inert until a Cloudflare secret is present.
+// It never sends a web push: a scheduler is not a host, and a public alert
+// (breaking or event drop) needs one-tap host approval via lib/server/push.ts.
 export async function POST(req: Request) {
   const secret = process.env.UGT_CRON_SECRET || '';
   if (!secret) return NextResponse.json({ error: 'automation_not_configured' }, { status: 503 });

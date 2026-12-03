@@ -124,3 +124,112 @@ while a previously dispatched external request may still finish. Known-unsent
 prepared work can resume with fresh consent on the same budget day. An uncertain
 or already-dispatched request is never reclaimed or automatically replaced.
 Changing the credential destination clears the password field.
+
+## Web push (Release 6)
+
+Opt-in Breaking News and event-drop alerts use the Web Push protocol directly
+(VAPID JWT plus aes128gcm payload encryption, WebCrypto only, no dependency) in
+`lib/server/push.ts`. Push is dormant until the owner installs keys:
+`GET /api/push/config` answers `{ enabled: false, reason: 'push_not_configured' }`,
+the opt-in prompt never renders, `/api/push/subscribe` answers
+`503 { error: 'push_unavailable', reason: 'push_not_configured' }` and every send
+returns `push_unavailable` without a network call. Nothing crashes.
+
+### Who can send
+
+- No public route sends. `/api/push/subscribe` and `/api/push/unsubscribe` only
+  store or delete a browser subscription (public, rate-limited per device with a
+  network backstop, strict schema that rejects unknown fields, same-origin).
+- A breaking alert goes out only when a host taps Approve on the Urban News desk
+  (`app/api/admin/urban-news/route.ts`, action `breaking.approve`). The approver is
+  resolved from the signed-in session email through `URBAN_NEWS_HOST_EMAILS`
+  (`lib/server/news-hosts.ts`), never from a request body, and must be Eugine
+  Micah or Lucy Ogunde (`isPushApprover`). The urban-news cron only resumes a send
+  a host already approved (`lib/server/news-engine/push-resume.ts`).
+- An event drop uses `sendEventDropPush` with the same host rule and goes only to
+  readers who chose the Events topic. No admin action calls it yet; until one is
+  wired, no event-drop alert can go out.
+- The content-announcements cron (`/api/internal/cron/content-announcements`)
+  posts social announcements only and never sends a push.
+
+### Limits and records
+
+- Topics: `ke`, `ea`, `global` (editions) and `events`.
+- At most 3 breaking alerts per topic per Nairobi day (`daily_cap`), and at most
+  3 event drops per day on `events`. A repeat of the same item returns
+  `already_sent`. Gambling, betting and adult terms are refused (`blocked_content`).
+- Subscription endpoints must be https on a real push service (FCM, Mozilla
+  autopush, Apple web push, Windows WNS), so the sender cannot be pointed at any
+  other host.
+- `push_subscriptions`: endpoint (stored with a SHA-256 key), p256dh/auth keys,
+  topics, `created_at`, `last_success_at`, `last_status`, `failures`. A 404 or 410
+  from the push service deletes the subscription at once; five consecutive other
+  failures retire it.
+- `push_sends`: one row per (item, topic) with kind (`breaking` or `event`), the
+  approving host, cursor, per-status totals and `finished_at`.
+- `push_receipts`: one row per delivery attempt with the push service's HTTP
+  status (201 means accepted; 0 means a network error). Kept for 30 days.
+
+To check a test delivery in Neon:
+
+```sql
+SELECT r.status, r.created_at, s.kind, s.approved_by
+FROM push_receipts r JOIN push_sends s ON s.id = r.send_id
+ORDER BY r.created_at DESC LIMIT 20;
+```
+
+### Owner setup
+
+0. The privacy policy (`/privacy-policy`, "Breaking News alerts (web push)")
+   now describes what push stores, the browser push services that deliver it,
+   the 30-day receipts and how to turn alerts off. Review and approve that
+   wording before installing the keys below.
+1. Generate a VAPID key pair once, on your own machine (Node 18 or later):
+
+   ```sh
+   node -e "const c=require('crypto');const k=c.generateKeyPairSync('ec',{namedCurve:'prime256v1'}).privateKey.export({format:'jwk'});const b=s=>Buffer.from(s,'base64url');console.log('UGT_VAPID_PUBLIC_KEY='+Buffer.concat([Buffer.from([4]),b(k.x),b(k.y)]).toString('base64url'));console.log('UGT_VAPID_PRIVATE_KEY='+k.d)"
+   ```
+
+2. Store both as Worker secrets (`wrangler secret put UGT_VAPID_PUBLIC_KEY`, then
+   `UGT_VAPID_PRIVATE_KEY`). Optionally set `UGT_VAPID_SUBJECT` to a `mailto:` or
+   `https://` contact the push services can use; otherwise the site URL is sent.
+   Never commit the private key. Rotating the pair invalidates every existing
+   subscription, so readers must opt in again.
+3. Set `URBAN_NEWS_HOST_EMAILS` (for example
+   `eugine-micah=<email>,lucy-ogunde=<email>`) so each host's admin sign-in can approve.
+4. Verify: open the site in Chrome, turn on alerts, then in DevTools >
+   Application > Service Workers use Push with
+   `{"title":"Test","body":"Hello","url":"/news","tag":"story-test"}`. A
+   notification appears; clicking it focuses an open `/news` tab or opens one.
+
+### Service worker and manifest
+
+- `public/sw.js` shows the title, body, the 192px icon, the monochrome badge
+  `/icon-badge-96.png`, tag = story or event id (a correction replaces the older
+  alert) and a same-origin `data.url`. A click focuses a tab already on that URL,
+  reuses a tab already reading `/news`, and otherwise opens a new window. It never
+  navigates a checkout, payment, cart or account tab away.
+- The cache name (`CACHE`) is the release identity the page reads; bump it with
+  every service worker change.
+- `public/manifest.json` has an `id`, shortcuts (Breaking news to `/news`, Events
+  to `/events`, My Tickets to `/my-tickets`), a separate maskable 512 icon and
+  monochrome icons generated from the existing brand icon. Screenshots are not
+  included yet: they need real app captures (wide 1280x720 and narrow 750x1334).
+- `/sw.js`, `/manifest.json` and `/release-client.js` are served `no-store` by
+  `worker-runtime.mjs` and `next.config.mjs`.
+
+## Advertising (Release 6)
+
+- Paid or not: in Control Room > Campaigns, tick "Paid campaign" only when an
+  advertiser paid. Paid campaigns are labelled "Sponsored" on the banner, the
+  pop-up, ad slots and the Sponsor tile on `/news` and `/events`. Unticked
+  campaigns are the team's own: "From Urban Gang Tour" in ad slots, no label on
+  the banner or pop-up, never in the Sponsor tile. Every campaign saved before
+  Release 6 starts unticked.
+- AdSense (once `NEXT_PUBLIC_ADSENSE_CLIENT` is set): in AdSense > Ads > Auto ads
+  > Excluded pages, exclude `/checkout*`, `/pay*`, `/tickets*`, `/my-tickets*`,
+  `/organizer*` and `/admin*`. The site already keeps its own slots off those
+  routes and removes auto-placed units when a reader moves onto them in the app,
+  but the exclusion stops Google placing them in the first place.
+- `/news-sitemap.xml` is edge-cached for 5 minutes by the Worker. A new story can
+  take up to 5 minutes to appear there; IndexNow is pinged at publish time.

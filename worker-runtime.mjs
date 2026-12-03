@@ -1,11 +1,11 @@
-import { canCachePublicPage, mustNotStoreResponse } from './public-cache-policy.mjs';
+import { canCachePublicPage, mustNotStoreResponse, publicFeedCacheSeconds } from './public-cache-policy.mjs';
 import { sharedRateGuard } from './shared-rate-limit.mjs';
 import { legacyCountryEdition, newsArchive, newsArchiveQuery } from './lib/shared/news-archive.ts';
 import { newsEdition, parseNewsEdition } from './lib/shared/news-preferences.ts';
 
 import {storePublicNewsSnapshot} from './news-snapshot.mjs';
 
-const release = 'urban-live-news-v11';
+const release = 'urban-live-news-v12';
 const welcomeLanguages = ['en','sw','fr','zh-Hans','ru','es'];
 const storyNotFound='<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Story not available — Urban News</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}h1{line-height:1.2}a{color:inherit;display:inline-flex;align-items:center;min-height:44px;margin-right:24px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This story isn’t available.</h1><p>It may be unpublished, moved or removed.</p><nav aria-label="Next steps"><a href="/news">Read Urban News</a><a href="/">Home</a></nav></main></body></html>';
 const languageNotFound = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Language not available — Urban Gang Tour</title><link rel="icon" href="/favicon.ico"><style>body{margin:0;background:#f4f4f4;color:#151515;font:18px/1.6 Arial,sans-serif}main{max-width:680px;margin:auto;padding:48px 24px}img{object-fit:contain}h1{line-height:1.2}nav{display:flex;flex-wrap:wrap;gap:12px 24px}a{color:inherit;display:inline-flex;align-items:center;min-height:44px}a:focus-visible{outline:3px solid currentColor;outline-offset:4px}</style></head><body><main id="main-content"><a href="/" aria-label="Urban Gang Tour home"><img src="/assets/ugt-logo.png" width="96" height="72" alt="Urban Gang Tour"></a><h1>This language page isn’t available.</h1><p>Choose an available welcome page. Booking, checkout and legal pages are currently in English.</p><nav aria-label="Available languages"><a href="/welcome/en" lang="en">English</a><a href="/welcome/sw" lang="sw">Kiswahili</a><a href="/welcome/fr" lang="fr">Français</a><a href="/welcome/zh-Hans" lang="zh-Hans">简体中文</a><a href="/welcome/ru" lang="ru">Русский</a><a href="/welcome/es" lang="es">Español</a></nav><p><a href="/contact-us">Contact the team</a></p></main></body></html>`;
@@ -157,7 +157,11 @@ export function createWorker(app) {
       if (url.pathname.startsWith('/welcome/') && !welcomeLanguages.includes(url.pathname.slice(9).replace(/\/$/,''))) return new Response(languageNotFound,{status:404,headers:{'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','Cloudflare-CDN-Cache-Control':'no-store','X-UGT-Release':release,'X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'"}});
       if (/^\/(?:_design-pages|_design\/_next|fonts\/v25-)(?:\/|$)/.test(url.pathname) || url.pathname.startsWith('/fonts/v25-')) return new Response('Not found', {status:404,headers:{'X-Robots-Tag':'noindex'}});
       if (url.pathname === '/v25-template' || url.pathname === '/v25-template.html') return Response.redirect(new URL('/',url).href,301);
-      const cacheable = canCachePublicPage(request);
+      // Public HTML pages (60s) and public XML feeds such as /news-sitemap.xml
+      // (publicFeedCacheSeconds, 300s) are served from caches.default. The
+      // release label is part of the key, so a deploy starts a fresh cache.
+      const feedSeconds = publicFeedCacheSeconds(request);
+      const cacheable = canCachePublicPage(request) || feedSeconds > 0;
       const cacheUrl = new URL(url);
       cacheUrl.searchParams.set('__ugt_release', release);
       const cacheKey = new Request(cacheUrl.toString(), {method:'GET'});
@@ -174,11 +178,13 @@ export function createWorker(app) {
         headers.set('Cloudflare-CDN-Cache-Control','no-store');
       }
       headers.set('X-UGT-Release',release);
-      const safeToStore = cacheable && status === 200 &&
-        (headers.get('content-type') || '').includes('text/html') && !headers.has('Set-Cookie');
+      const contentType = headers.get('content-type') || '';
+      const safeToStore = cacheable && status === 200 && !headers.has('Set-Cookie') &&
+        (feedSeconds > 0 ? /^application\/xml\b/.test(contentType) : contentType.includes('text/html'));
       if (safeToStore) {
-        headers.set('Cache-Control','public, max-age=0, s-maxage=60, must-revalidate');
-        headers.set('Cloudflare-CDN-Cache-Control','public, max-age=60');
+        const seconds = feedSeconds > 0 ? feedSeconds : 60;
+        headers.set('Cache-Control',`public, max-age=0, s-maxage=${seconds}, must-revalidate`);
+        headers.set('Cloudflare-CDN-Cache-Control',`public, max-age=${seconds}`);
       }
       const result = new Response(response.body,{status,statusText:status===response.status?response.statusText:undefined,headers});
       if (safeToStore) {

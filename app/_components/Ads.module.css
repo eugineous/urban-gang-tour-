@@ -1,0 +1,144 @@
+/* Release 6 ad slots. Every reserved slot holds its full height before load,
+   so nothing below it moves when an ad, a promotion or nothing arrives.
+   Labels are 12px at ink/40 on #f3f3f3. No motion beyond a hover colour. */
+
+.slot{
+ box-sizing:border-box;
+ width:100%;
+ max-width:640px;
+ margin:28px auto;
+ background:#f3f3f3;
+ border-radius:var(--radius-card,20px);
+ overflow:hidden;
+ font-family:var(--font-body,Inter,'Inter Fallback',system-ui,sans-serif);
+ color:var(--ink,#0a0a0a);
+}
+/* In a news or event list the slot sits between slabs at full column width. */
+.slot[data-ad-format="feed"]{max-width:none;margin:4px 0;border-radius:var(--radius-bento,25px)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:36px auto}
+.slot[data-reserved][data-ad-format="inArticle"],
+.slot[data-reserved][data-ad-format="feed"]{min-height:calc(250px + 36px)}
+.slot[data-reserved][data-ad-format="inArticle"] .stage,
+.slot[data-reserved][data-ad-format="feed"] .stage{grid-template-rows:36px 250px}
+
+.label{
+ grid-area:1/1;
+ box-sizing:border-box;
+ display:flex;align-items:center;justify-content:center;
+ height:36px;margin:0;padding:0 12px;
+ background:#f3f3f3;
+ font-size:12px;line-height:1;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+ color:var(--ink-3,rgba(10,10,10,.4));
+}
+.unit{grid-area:2/1;justify-self:center;align-self:start;max-width:100%}
+.fill{grid-area:2/1;box-sizing:border-box;min-width:0;overflow:hidden;padding:0 12px 12px;background:#f3f3f3}
+/* AdSense marks a unit filled: the house promotion steps aside in place. */
+.unit[data-ad-status="filled"]~.label,
+.unit[data-ad-status="filled"]~.fill{visibility:hidden}
+
+/* A real house promotion or Sponsored campaign: one link, a 44px pill CTA. */
+.card{
+ box-sizing:border-box;
+ display:grid;gap:12px;align-content:start;
+ height:100%;min-width:0;
+ padding:16px 20px 18px;
+ background:var(--surface,#fff);
+ border-radius:var(--radius-tile,16px);
+ color:var(--ink,#0a0a0a);
+ text-decoration:none;
+}
+.card:focus-visible{outline:3px solid var(--primary,#c60073);outline-offset:3px}
+.image{display:block;width:100%;height:auto;aspect-ratio:16/9;object-fit:cover;border-radius:12px;background:#e5e5e5}
+.slot[data-reserved] .image{max-height:96px}
+.copy{display:grid;gap:6px;min-width:0}
+.headline{
+ font-family:var(--font-display,'Cabinet Grotesk','Cabinet Grotesk Fallback',Inter,Arial,sans-serif);
+ font-weight:700;font-size:clamp(18px,1rem + .5vw,22px);line-height:1.12;letter-spacing:-.02em;
+ overflow-wrap:anywhere;
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;
+}
+.description{
+ font-size:14px;line-height:1.45;color:var(--ink-2,rgba(10,10,10,.6));
+ display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;
+}
+.cta{
+ justify-self:start;
+ display:inline-flex;align-items:center;
+ min-height:44px;margin-top:4px;padding:0 18px;
+ border-radius:var(--radius-pill,999px);
+ background:var(--primary,#c60073);color:var(--primary-ink,#fff);
+ font-size:15px;font-weight:700;
+}
+
+/* Leaderboard 728x90 and sidebar 300x600: desktop only. */
+.slot[data-ad-format="leaderboard"],.slot[data-ad-format="sidebar"]{display:none}
+@media(min-width:1024px){
+ .slot[data-ad-format="leaderboard"]{display:block;max-width:760px;min-height:calc(90px + 36px)}
+ .slot[data-ad-format="leaderboard"] .stage{grid-template-rows:36px 90px}
+ .slot[data-ad-format="leaderboard"] .card{grid-template-columns:minmax(0,1fr);padding:8px 16px}
+ .slot[data-ad-format="leaderboard"] .copy{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:16px}
+ .slot[data-ad-format="leaderboard"] .description,.slot[data-ad-format="leaderboard"] .image{display:none}
+ .slot[data-ad-format="leaderboard"] .cta{margin:0;grid-row:1 / span 2;grid-column:2}
+ .slot[data-ad-format="sidebar"]{display:block;position:sticky;top:144px;width:324px;max-width:100%;margin:0;min-height:calc(600px + 36px)}
+ .slot[data-ad-format="sidebar"] .stage{grid-template-rows:36px 600px}
+}
+
+/* Mobile anchor: fixed, 60px tall, dismissible, phones only. */
+.anchor{
+ position:fixed;left:0;right:0;bottom:0;z-index:40;
+ box-sizing:border-box;
+ height:60px;max-height:60px;
+ display:flex;align-items:center;justify-content:center;
+ padding:5px 60px 5px 8px;
+ background:#f3f3f3;
+ border-top:1px solid var(--line,rgba(10,10,10,.1));
+}
+.anchorLabel{
+ position:absolute;left:8px;bottom:100%;
+ margin:0;padding:4px 10px;
+ background:#f3f3f3;border-radius:10px 10px 0 0;
+ font-size:12px;line-height:1;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+ color:var(--ink-3,rgba(10,10,10,.4));
+}
+.anchorClose{
+ position:absolute;right:8px;top:50%;transform:translateY(-50%);
+ width:44px;height:44px;
+ border:0;border-radius:var(--radius-pill,999px);
+ background:var(--surface,#fff);color:var(--ink,#0a0a0a);
+ font-size:24px;line-height:1;cursor:pointer;
+}
+.anchorClose:focus-visible{outline:3px solid var(--primary,#c60073);outline-offset:2px}
+@media(min-width:768px){.anchor{display:none}}
+
+/* Legacy AdSlot label (FeedAd/ArticleAd), now on the shared label spec. */
+.legacyLabel{
+ display:inline-block;margin-bottom:4px;padding:4px 10px;
+ border-radius:var(--radius-pill,999px);background:#f3f3f3;
+ font-size:12px;letter-spacing:.06em;text-transform:uppercase;
+ color:var(--ink-3,rgba(10,10,10,.4));
+}
+
+/* First-party Sponsor tile (news bento, events band): direct-sold campaigns only. */
+.sponsorTile{
+ box-sizing:border-box;
+ margin:4px 0 0;padding:4px;
+ background:var(--news-slab,#ececec);
+ border-radius:calc(var(--radius-bento,25px) + 4px);
+}
+.sponsorInner{background:var(--surface,#fff);border-radius:var(--radius-bento,25px);padding:5px;min-width:0}
+.sponsorLabel{
+ display:inline-flex;align-items:center;
+ height:28px;margin:10px 0 0 15px;padding:0 12px;
+ border-radius:var(--radius-pill,999px);background:#f3f3f3;
+ font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;
+ color:var(--ink-3,rgba(10,10,10,.4));
+}
+.sponsorTile .card{background:transparent;padding:12px 15px 15px}
+@media(min-width:640px){
+ .sponsorTile .card[data-has-image]{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center}
+}
+
+@media(hover:hover) and (prefers-reduced-motion:no-preference){
+ .cta{transition:background-color var(--dur-fast,150ms) ease}
+ .card:hover .cta{background:#a30060}
+}

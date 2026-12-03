@@ -4,9 +4,10 @@ import {NEWS_CATEGORIES} from '@/lib/shared/urban-news';
 import {newsArchiveHref,queryEdition,type NewsArchiveQuery} from '@/lib/shared/news-archive';
 import {selectNewsFront} from '@/lib/shared/news-ranking';
 import {cleanNewsText} from '@/lib/shared/urban-news-editing';
-import {SITE} from '@/lib/site';
 import * as Icons from '@phosphor-icons/react/dist/ssr';
-import {FeedAd} from './Ads';
+import type {AdFill} from '@/lib/shared/ad-placement';
+import {InFeedAd} from './Ads';
+import {SponsorTile} from './CampaignDisplays';
 import NewsDisclosure from './NewsDisclosure';
 import NewsHeadlines from './NewsHeadlines';
 import NewsContinuation from './NewsContinuation';
@@ -56,7 +57,11 @@ function BentoTile({story,lead=false}:{story:NewsDeskStory;lead?:boolean}){
   </article>;
 }
 
-export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLinks}:{stories:NewsDeskStory[];trending:NewsDeskStory[];query:NewsArchiveQuery;now:number;pages:number;xLinks:{url:string;user:string;date:string}[]}){
+/**
+ * `sponsor` is the server-decided Sponsor tile (loadSponsorTile from
+ * lib/server/ad-inventory): a real live campaign, or null/absent for no tile.
+ */
+export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLinks,sponsor}:{stories:NewsDeskStory[];trending:NewsDeskStory[];query:NewsArchiveQuery;now:number;pages:number;xLinks:{url:string;user:string;date:string}[];sponsor?:AdFill|null}){
   const editionId=queryEdition(query),edition=newsEdition(editionId),marketName=edition.name;
   const editionQuery={...query,edition:editionId,country:undefined};
   const {top,latest}=selectNewsFront(stories,!query.q&&query.category==='all'&&query.page===1);
@@ -89,12 +94,13 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
         <BentoTile story={lead} lead/>
         {supporting.map(story=><BentoTile key={story.href} story={story}/>)}
       </div>
+      {!query.q&&<SponsorTile sponsor={sponsor} id="news-sponsor-label"/>}
     </section>}
     <div className={styles.layout}>
       <section id="latest-news" className={styles.latest} aria-labelledby="latest-heading">
         <div className={styles.sectionBar}><h2 id="latest-heading">{latestTitle}</h2>{query.category==='music'&&editionId==='ke'?<Link href="/music/kenya-chart">Kenya music chart ↗</Link>:<Link href="/editorial-policy">Editorial policy</Link>}</div>
         {latest.length?<div className={styles.cards}>{latest.slice(0,4).map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>:<p className={styles.empty}>{query.q?'No stories match this search.':lead?'You’re caught up in this edition.':`No ${query.category==='all'?'stories':topicName(query.category).toLowerCase()+' stories'} have been published in the ${marketName} edition yet.`}</p>}
-        {!query.q&&latest.length>4&&<div className={styles.adTile}><FeedAd/></div>}
+        {!query.q&&latest.length>4&&<InFeedAd slotIndex={0}/>}
         {latest.length>4&&<div className={styles.cards}>{latest.slice(4).map(story=><StoryTile key={story.href} story={story} excerpt/>)}</div>}
         {pages>1&&<NewsContinuation key={newsArchiveHref(editionQuery)} query={editionQuery} pages={pages} initialLinks={stories.map(story=>story.href)}/>}
       </section>
@@ -106,8 +112,8 @@ export default function UrbanNewsFrontPage({stories,trending,query,now,pages,xLi
         </section>
         <section className={styles.advertise} aria-labelledby="advertise-heading" data-reveal-item>
           <h2 id="advertise-heading"><Icons.Megaphone size={21} aria-hidden="true"/> Advertise with Urban News</h2>
-          <p>Ask about display placements for your event, release or brand.</p>
-          <a href={`mailto:${SITE.email}?subject=Urban%20News%20advertising%20enquiry`}>Get advertising information <Icons.ArrowUpRight size={16} aria-hidden="true"/></a>
+          <p>Display placements and Sponsored tiles for your event, release or brand, clearly labelled and kept out of checkout.</p>
+          <Link href="/advertise">See formats and ask for our rate card <Icons.ArrowUpRight size={16} aria-hidden="true"/></Link>
         </section>
         <section aria-labelledby="x-heading" data-reveal-item><h2 id="x-heading">On X</h2>
           {xLinks.length>0&&<ul>{xLinks.map(post=><li key={post.url}>

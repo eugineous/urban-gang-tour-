@@ -19,13 +19,28 @@ export function mustNotStoreResponse(request, response) {
     response.headers.has('Set-Cookie');
 }
 
-// Never cache customer, sale, authentication, payment or RSC responses. The
-// allowlist contains only public content, and authenticated requests bypass it.
-export function canCachePublicPage(request) {
+// Release 6: public, non-personalised XML feeds the Worker keeps in the edge
+// cache for five minutes (the route sends s-maxage=300). The Google News
+// sitemap is read by crawlers in bursts; this makes a burst one render.
+export const EDGE_CACHED_FEEDS = new Map([['/news-sitemap.xml', 300]]);
+
+function cacheableRequest(request, allowed) {
   const url = new URL(request.url);
   const path = url.pathname.replace(/\/$/, '') || '/';
-  return request.method === 'GET' && publicPages.has(path) && !url.search &&
+  return request.method === 'GET' && allowed(path) && !url.search &&
     request.headers.get('RSC') !== '1' && !request.headers.has('Authorization') &&
     !/(?:^|;\s*)ugt_(?:admin|user|organizer|org)=/.test(request.headers.get('cookie') || '') &&
     !/no-cache|no-store/.test(request.headers.get('cache-control') || '');
+}
+
+// Never cache customer, sale, authentication, payment or RSC responses. The
+// allowlist contains only public content, and authenticated requests bypass it.
+export function canCachePublicPage(request) {
+  return cacheableRequest(request, path => publicPages.has(path));
+}
+
+/** Edge-cache lifetime in seconds for a cacheable public feed request, or 0. */
+export function publicFeedCacheSeconds(request) {
+  const path = new URL(request.url).pathname;
+  return cacheableRequest(request, () => EDGE_CACHED_FEEDS.has(path)) ? EDGE_CACHED_FEEDS.get(path) : 0;
 }

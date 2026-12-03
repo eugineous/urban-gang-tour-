@@ -57,7 +57,7 @@ export default function Corrections(){return <article className={styles.page} la
   </section>
   <section className={styles.card} aria-labelledby="c-other">
    <h2 id="c-other">Other requests</h2>
-   <p>A news tip is welcome through the same contact page, but it is not a promise to publish. Questions about personal data we hold go under our <a href="/privacy-policy">privacy policy</a>. For how we choose, source and review stories, read the <a href="/editorial-policy">editorial policy</a>.</p>
+   <p>A news tip is welcome through the same contact page, but it is not a promise to publish. Questions about personal data we hold go under our <a href="/privacy-policy">privacy policy</a>. For how we choose, source and review stories, read the <a href="/editorial-policy">editorial policy</a>. To see who founded and runs Urban News, read <a href="/ownership">ownership</a>.</p>
   </section>
  </div>
 </article>}

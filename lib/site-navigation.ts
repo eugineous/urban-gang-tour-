@@ -19,11 +19,21 @@ export const HEADER_CTA={label:'Get Tickets',href:'/events'} as const;
  * booking and order-tracking flow (AppShell's transaction routes plus /apply).
  */
 export const ONBOARDING_EXCLUDED=/^\/(admin|checkout|pay|verify|tickets|t|receipt|organizer|offline|cart|account|my-tickets|book|orders|apply)(\/|$)/;
-/** Footer columns share the same real destinations, rather than a wrapped link wall. */
+/**
+ * Footer columns share the same real destinations, rather than a wrapped link wall.
+ * Release 6: the newsroom trust pages Google News looks for (About, Contact,
+ * Editorial policy, Corrections, Ownership) are all one click from every page.
+ * Advertise (/advertise) and Notifications (/settings/notifications, the push
+ * alert settings) are here too: the header bell is hidden on phones, so the
+ * footer is a phone reader's lasting route to change topics or turn alerts
+ * off. /settings/notifications is noindex and stays out of the sitemap.
+ */
 export const FOOTER_NAVIGATION=[
- {title:'Explore',items:[['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['About','/about'],['Partners','/partners']]},
- {title:'Help',items:[['My tickets','/my-tickets'],['Book Us','/apply'],['Contact','/contact-us'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Sell tickets','/organizer/login'],['Get the app','/app'],['Accessibility','/accessibility']]},
+ {title:'Explore',items:[['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['About','/about'],['Partners','/partners'],['Advertise','/advertise']]},
+ {title:'Help',items:[['My tickets','/my-tickets'],['Book Us','/apply'],['Contact','/contact-us'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Notifications','/settings/notifications'],['Sell tickets','/organizer/login'],['Get the app','/app'],['Accessibility','/accessibility']]},
 ];
+/** The newsroom trust pages, in footer order (each must stay in FOOTER_NAVIGATION). */
+export const NEWSROOM_TRUST_PAGES=['/about','/contact-us','/editorial-policy','/corrections','/ownership'] as const;
 /**
  * Links taken out of the header, menu and footer in Release 2. Every URL still
  * resolves; each is reachable from the page named in `reachableFrom`.

@@ -27,6 +27,8 @@ export type EngineDependencies={
   * while its outlet count is unchanged, instead of being re-billed each tick.
   */
  breakingOpinionCache?:{get:(clusterKey:string,outlets:number)=>Promise<BreakingModelOpinion|null>;set:(clusterKey:string,outlets:number,opinion:BreakingModelOpinion)=>Promise<void>};
+ /** Called with each story slug the engine publishes live (Release 6: the run pings IndexNow for them). */
+ onPublished?:(slug:string)=>void;
 };
 /**
  * Default proposal path: store it privately, then send the urgent admin alert.
@@ -170,6 +172,7 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
   if(!slug){await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}
   await claimClusterSources(cluster.key,urls,item.id,'published');
   result.published++;
+  try{deps.onPublished?.(slug)}catch{/* a listener never fails the run */}
   recent.push(entityKey(cluster.entities[0]));
   if(method==='fact_brief')result.factBriefs++;
   await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));

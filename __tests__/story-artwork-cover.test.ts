@@ -4,7 +4,7 @@ const state=vi.hoisted(()=>({illustration:true,caption:'AI-generated editorial i
 vi.mock('@/app/_lib/blog',()=>({getBlogPosts:async()=>[{slug:'fixture-cover',headline:'Fictional cover',datePublished:'2026-10-25',dateModified:'2026-10-25',section:'Analysis',image:'/fixture.webp',imageAlt:state.alt,imageCaption:state.caption,imageIllustration:state.illustration,description:'Fixture only',body:[]}],articleJsonLd:()=>({'@type':'BlogPosting'})}));
 vi.mock('@/app/_components/PartnerEventPortfolio',()=>({default:()=>null}));
 vi.mock('@/app/_components/ShareBar',()=>({ShareBar:()=>null}));
-vi.mock('@/app/_components/Ads',()=>({ArticleAd:()=>null}));
+vi.mock('@/app/_components/Ads',()=>({ArticleAd:()=>null,InArticleAd:()=>null,AdInventoryProvider:({children}:{children:unknown})=>children}));
 import BlogPost from '@/app/news/[slug]/page';
 it('identifies approved illustrations for uncropped cover rendering without changing the image or alt text',async()=>{
  state.illustration=true;const html=renderToStaticMarkup(await BlogPost({params:Promise.resolve({slug:'fixture-cover'})}));

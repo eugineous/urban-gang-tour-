@@ -23,7 +23,9 @@ it('keeps pictured Kenya stories in distinct top and latest sections with an adv
  const [top,latest]=html.split('id="latest-news"');
  expect([...top.matchAll(/data-news-story="/g)]).toHaveLength(4);
  expect([...latest.matchAll(/data-news-story="/g)]).toHaveLength(8);
- expect(html).toContain('mailto:admin@urbangangtour.co.ke?subject=Urban%20News%20advertising%20enquiry');
+ // Release 6: the advertising mailto box is replaced by the /advertise page.
+ expect(html).toContain('href="/advertise"');
+ expect(html).not.toContain('advertising%20enquiry');
  expect(html).not.toContain('embed.music.apple.com');
 });
 it('fails closed for current out-of-range filters and shows outages without false404',async()=>{

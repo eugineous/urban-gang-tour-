@@ -23,7 +23,8 @@ it('#12 an article without a photo still has og/twitter images, site name and lo
  expect(meta.openGraph).toMatchObject({siteName:SITE.name,locale:'en_KE',images:[expect.objectContaining({url:SITE.defaultOg})]});
  expect(meta.twitter).toMatchObject({card:'summary_large_image',images:[SITE.defaultOg]});
  state.post={...chart,image:'/news/photos/test.webp'};
- expect((await storyMetadata({params:Promise.resolve({slug:chart.slug})})).openGraph).toMatchObject({images:[expect.objectContaining({url:'https://urbangangtour.co.ke/news/photos/test.webp'})]});
+ // Release 6: og:image is the 16:9 crop of the story's own photo.
+ expect((await storyMetadata({params:Promise.resolve({slug:chart.slug})})).openGraph).toMatchObject({images:[expect.objectContaining({url:'https://urbangangtour.co.ke/cdn-cgi/image/width=1200,height=675,fit=cover,gravity=auto,quality=82,format=jpeg/news/photos/test.webp',width:1200,height:675})]});
 });
 
 it('#12 brief pages restate site name and locale and always carry an image',async()=>{

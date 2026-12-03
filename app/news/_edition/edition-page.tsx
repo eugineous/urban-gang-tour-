@@ -11,6 +11,9 @@ import {legacyCountryEdition,newsArchiveHref,newsArchiveQuery,type NewsArchivePa
 import {newsEdition,type NewsEditionId} from '@/lib/shared/news-preferences';
 import {requestTime} from '@/lib/server/request-time';
 import {SITE} from '@/lib/site';
+import {loadAdInventory} from '@/lib/server/ad-inventory';
+import {EMPTY_AD_INVENTORY,pickSponsorTile} from '@/lib/shared/ad-placement';
+import {AdInventoryProvider} from '@/app/_components/Ads';
 
 export type EditionProps={searchParams?:Promise<NewsArchiveParams>};
 
@@ -50,12 +53,18 @@ export async function editionMetadata(edition:NewsEditionId,{searchParams}:Editi
 export async function EditionFront({edition,params}:{edition:NewsEditionId;params:NewsArchiveParams|undefined}){
   legacyEditionRedirect(params,edition);
   const query=newsArchiveQuery(params,{newsMode:true,edition});
-  const [{visible,pageCount,current,matches},xLinks]=await Promise.all([readNewsDesk(query),edition==='ke'?getKenyaXLinks():[]]);
+  // Ad inventory for this edition front: the Sponsor tile shows the top paid
+  // campaign targeting the path (or nothing), and the feed slot draws from the
+  // same live campaigns and upcoming events. loadAdInventory never throws and
+  // never invents an advertiser.
+  const path=newsEdition(edition).path;
+  const [{visible,pageCount,current,matches},xLinks,inventory]=await Promise.all([readNewsDesk(query),edition==='ke'?getKenyaXLinks():[],loadAdInventory(path).catch(()=>EMPTY_AD_INVENTORY)]);
+  const sponsor=pickSponsorTile(inventory,path);
   if(query.page>pageCount){
     if(current)notFound();
     return <section className="wrap"><h1>Urban News</h1><p role="status">Stories are temporarily unavailable.</p></section>;
   }
   const now=requestTime();
   const trending=rankTrending(matches,now);
-  return <><JsonLd data={[...structuredDataForPath('/news'),newsIndexJsonLd(visible,SITE.domain+newsArchiveHref(query))]}/><UrbanNewsFrontPage stories={visible} trending={trending} query={query} now={now} pages={pageCount} xLinks={xLinks}/></>;
+  return <><JsonLd data={[...structuredDataForPath('/news'),newsIndexJsonLd(visible,SITE.domain+newsArchiveHref(query))]}/><AdInventoryProvider inventory={inventory}><UrbanNewsFrontPage stories={visible} trending={trending} query={query} now={now} pages={pageCount} xLinks={xLinks} sponsor={sponsor}/></AdInventoryProvider></>;
 }

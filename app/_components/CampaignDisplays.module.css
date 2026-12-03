@@ -5,6 +5,7 @@
 .copy{min-width:0;padding:14px;overflow-wrap:anywhere}
 .copy h2{font-size:22px;line-height:1.2;margin:0 0 8px}
 .copy p{font-size:14px;line-height:1.5;margin:0 0 10px}
+.copy .sponsored{display:inline-flex;align-items:center;min-height:24px;margin:0 0 8px;padding:0 10px;border-radius:999px;background:#f3f3f3;color:#5c5257;font-size:12px;font-weight:600;line-height:1.2;letter-spacing:.06em;text-transform:uppercase}
 .cta{display:inline-flex;align-items:center;justify-content:center;min-height:44px;max-width:100%;padding:8px 12px;background:#941358;color:#fff;border-radius:8px;text-decoration:none;font-size:14px;font-weight:600;line-height:1.4;white-space:normal;text-align:center;box-sizing:border-box}
 .close{position:absolute;right:4px;top:4px;width:44px;height:44px;border:0;border-radius:50%;background:#fff;color:#21141e;font-size:24px;cursor:pointer;z-index:2}
 .dialog{padding:0;border:1px solid #ded3da;border-radius:14px;width:min(440px,calc(100vw - 24px));max-width:calc(100vw - 24px);max-height:min(560px,calc(100svh - 24px));overflow:auto;overscroll-behavior:contain;color:#21141e;background:#fff;box-sizing:border-box}

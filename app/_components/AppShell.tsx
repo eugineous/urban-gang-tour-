@@ -24,7 +24,7 @@ import type {OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import {readLiveCart,subscribeLiveCart} from '@/lib/client/live-cart';
 import Notifications from './Notify/Notifications';
 import AppNotices from './Notify/AppNotices';
-import PushPrompt from './PushPrompt';
+import PushPrompt,{PushBell} from './PushPrompt';
 
 export function AppShell({children,events=[],initialNow=0,newsMode=false,breaking=null}:{children:React.ReactNode;events?:OwnedEvent[];initialNow?:number;newsMode?:boolean;breaking?:React.ReactNode}){
  const path=usePathname();
@@ -92,6 +92,8 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
    <HomeLink className="brand" href="/" aria-label={t('brand.home')}><img src="/assets/ugt-logo.png" alt="Urban Gang Tour"/></HomeLink>
    <nav className="desktop-nav" aria-label={t('nav.main')}>{links.map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
    <div className="header-actions">
+    {/* Breaking News alerts bell: client-only, renders nothing until push is configured. */}
+    <PushBell path={path}/>
     <a className="cart-link" href="/cart" aria-label={t('nav.cartCount',{count:cartCount})} aria-current={isNavigationCurrent(path,'/cart')?'page':undefined}><ShoppingCart size={21} aria-hidden="true"/><span className="cart-count" data-empty={cartCount===0||undefined} aria-hidden="true">{cartCount}</span></a>
     <a className="tickets-link" href="/my-tickets" aria-current={isNavigationCurrent(path,'/my-tickets')?'page':undefined}><Ticket size={18} aria-hidden="true"/><span>{t('nav.tickets')}</span></a>
     <a className="mobile-search" href={newsMode?"/search":"/events#event-search"} aria-label={discovery('search')}>{<MagnifyingGlass size={23} aria-hidden="true"/>}</a>

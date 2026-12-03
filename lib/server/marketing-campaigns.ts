@@ -15,7 +15,8 @@ export function ensureCampaigns() {
     starts_at TIMESTAMPTZ, ends_at TIMESTAMPTZ, targets JSONB NOT NULL,
     priority INT NOT NULL DEFAULT 0, cooldown_hours INT NOT NULL DEFAULT 24, delay_seconds INT NOT NULL DEFAULT 12,
     promo_id INT, created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
-  ); CREATE INDEX IF NOT EXISTS marketing_campaigns_live ON marketing_campaigns(priority DESC,starts_at) WHERE status IN ('live','scheduled');`)
+  ); CREATE INDEX IF NOT EXISTS marketing_campaigns_live ON marketing_campaigns(priority DESC,starts_at) WHERE status IN ('live','scheduled');
+  ALTER TABLE marketing_campaigns ADD COLUMN IF NOT EXISTS sponsored BOOLEAN NOT NULL DEFAULT false;`)
     .then(() => undefined).catch(error => { ready = undefined; throw error; });
   return ready;
 }
@@ -28,6 +29,7 @@ function dto(row: Record<string, unknown>): Campaign {
     endsAt: row.ends_at ? new Date(row.ends_at as string).toISOString() : null,
     targets: typeof row.targets === 'string' ? JSON.parse(row.targets) : row.targets,
     priority: Number(row.priority), cooldownHours: Number(row.cooldown_hours), delaySeconds: Number(row.delay_seconds), promoId: row.promo_id == null ? null : Number(row.promo_id),
+    sponsored: row.sponsored === true,
   } as Campaign;
 }
 export async function listCampaigns() { await ensureCampaigns(); return (await q('SELECT * FROM marketing_campaigns ORDER BY updated_at DESC LIMIT 100')).map(dto); }
@@ -39,12 +41,12 @@ export async function saveCampaign(input: CampaignInput, actor: string) {
     if (!promos.length) throw new Error('deal_promo_unavailable');
   }
   const id = input.id || 'CAM-' + Date.now().toString(36).toUpperCase() + '-' + randomBytes(6).toString('hex').toUpperCase();
-  const args = [id,input.name,input.headline,input.description,input.format,input.kind,input.status,input.image,input.href,input.ctaLabel,input.startsAt,input.endsAt,JSON.stringify(input.targets),input.priority,input.cooldownHours,input.delaySeconds,input.promoId];
-  const fields = 'id,name,headline,description,format,kind,status,image,href,cta_label,starts_at,ends_at,targets,priority,cooldown_hours,delay_seconds,promo_id';
-  const update = input.id ? `UPDATE marketing_campaigns SET name=$2,headline=$3,description=$4,format=$5,kind=$6,status=$7,image=$8,href=$9,cta_label=$10,starts_at=$11,ends_at=$12,targets=$13::jsonb,priority=$14,cooldown_hours=$15,delay_seconds=$16,promo_id=$17,version=version+1,updated_at=now() WHERE id=$1 AND version=$18 RETURNING *`
+  const args = [id,input.name,input.headline,input.description,input.format,input.kind,input.status,input.image,input.href,input.ctaLabel,input.startsAt,input.endsAt,JSON.stringify(input.targets),input.priority,input.cooldownHours,input.delaySeconds,input.promoId,input.sponsored===true];
+  const fields = 'id,name,headline,description,format,kind,status,image,href,cta_label,starts_at,ends_at,targets,priority,cooldown_hours,delay_seconds,promo_id,sponsored';
+  const update = input.id ? `UPDATE marketing_campaigns SET name=$2,headline=$3,description=$4,format=$5,kind=$6,status=$7,image=$8,href=$9,cta_label=$10,starts_at=$11,ends_at=$12,targets=$13::jsonb,priority=$14,cooldown_hours=$15,delay_seconds=$16,promo_id=$17,sponsored=$18,version=version+1,updated_at=now() WHERE id=$1 AND version=$19 RETURNING *`
     : `INSERT INTO marketing_campaigns(${fields}) VALUES(${args.map((_,i)=>'$'+(i+1)+(i===12?'::jsonb':'')).join(',')}) RETURNING *`;
   if (input.id) args.push(input.version as number);
-  const actorIndex = args.push(actor), detailIndex = args.push(JSON.stringify({ id, status: input.status }));
+  const actorIndex = args.push(actor), detailIndex = args.push(JSON.stringify({ id, status: input.status, sponsored: input.sponsored===true }));
   const rows = await q(`WITH saved AS (${update}), audit AS (INSERT INTO audit_log(actor,action,detail) SELECT $${actorIndex},'campaign.save',$${detailIndex}::jsonb FROM saved) SELECT * FROM saved`, args);
   if (!rows.length) throw new Error('campaign_conflict');
   invalidate('public-campaigns');

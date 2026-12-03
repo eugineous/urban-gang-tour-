@@ -8,6 +8,7 @@ import {cachedBreakingOpinion,rememberBreakingOpinion,type BreakingModelOpinion}
 import {chooseDiscoveryCountry,listReadyMarketDrafts} from '@/lib/server/urban-news-market-queue';
 import {discoverMarketSources,fetchKenyaChartBackup,eligibleGlobalNewsLead} from '@/lib/server/urban-news-market-sources';
 import {hasDb} from './db';
+import {pingNewsStories} from './indexnow';
 import {runNewsEngine,type EngineRunResult} from './news-engine/run';
 import {providerEnabled} from './urban-news-budget';
 import {ENGINE_DRAFT_MODELS,type EngineProvider} from './news-engine/provider-catalog';
@@ -222,16 +223,21 @@ export async function runUrbanNewsAutomation():Promise<NewsJobResult>{
  if(process.env.URBAN_NEWS_ENABLED!=='true')return blocked('news_mode_disabled');
  const lease=await claimUrbanNewsLease();
  if(!lease)return {ok:false,state:'processing',code:'news_job_busy'};
+ // Every story this run makes live (scheduled releases, chart briefs, engine
+ // stories) is sent to IndexNow once, after the lease is released.
+ const liveSlugs:string[]=[];
+ const published=(slug:string)=>{if(slug)liveSlugs.push(slug)};
  try{
   const snapshot=await chartEditionConfig(),config=snapshot.config;
   if(!await heartbeatUrbanNewsLease(lease))return blocked('news_lease_lost');
-  const {released}=await releaseApprovedUrbanNews(5);
+  const {released,slugs:releasedSlugs}=await releaseApprovedUrbanNews(5);
+  for(const slug of releasedSlugs??[])published(slug);
   const window=Math.floor(Date.now()/900_000);
   let discovered:NewsJobResult={ok:true,state:'complete'};
   if(config.discoveryEnabled)discovered=await discoverUrbanNews('scheduled-discovery-'+window,'scheduler');
   let automaticPublished=0,chartFailure:NewsJobResult|null=null;
   if(config.automaticChartBriefs){
-   try{automaticPublished=await publishScheduledChartBrief(snapshot.revision,lease,window)}
+   try{automaticPublished=await publishScheduledChartBrief(snapshot.revision,lease,window,published)}
    catch(error){chartFailure=failure(error)}
   }
   // Release 2 news engine: corroborated multi-source stories all day. Its own
@@ -245,6 +251,7 @@ export async function runUrbanNewsAutomation():Promise<NewsJobResult>{
     heartbeat:()=>heartbeatUrbanNewsLease(lease),
     classifyBreaking:headlines=>classifyBreakingWithChain(headlines,config),
     breakingOpinionCache:{get:cachedBreakingOpinion,set:rememberBreakingOpinion},
+    onPublished:published,
    }).catch(error=>({ok:false as const,code:safeNewsError(error)}));
   }
   const withEngine=(result:NewsJobResult):NewsJobResult=>engine?{...result,engine} as NewsJobResult:result;
@@ -254,5 +261,9 @@ export async function runUrbanNewsAutomation():Promise<NewsJobResult>{
    if(generated)return withEngine({...(generated.ok&&chartFailure?chartFailure:generated),drafted:generated.drafted,added:discovered.added,duplicates:discovered.duplicates,released,automaticPublished});
   }
   return withEngine({...discovered,...(chartFailure??{}),released,automaticPublished});
- }catch(error){return failure(error)}finally{await releaseUrbanNewsLease(lease).catch(()=>{})}
+ }catch(error){return failure(error)}finally{
+  await releaseUrbanNewsLease(lease).catch(()=>{});
+  // pingNewsStories never throws; the 4s timeout bounds it.
+  if(liveSlugs.length)await Promise.resolve().then(()=>pingNewsStories([...new Set(liveSlugs)])).catch(()=>{});
+ }
 }

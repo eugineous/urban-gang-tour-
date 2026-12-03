@@ -10,8 +10,11 @@ import {useUrlFilters} from './useUrlFilters';
 import {EventPosterCard} from './EventPosterCard';
 import {filterOwnedEvents, ownedEventPresentation, ownedEventSignature, publicEventCategories, publicOwnedEvents, type OwnedEvent} from '../lib/owned-event-presentation';
 import styles from './EventDiscovery.module.css';
+import {SponsorTile} from '@/app/_components/CampaignDisplays';
+import type {AdFill} from '@/lib/shared/ad-placement';
 
-type Props = {events:OwnedEvent[]; initialNow?:number; initialCurrent?:boolean; initialFilters?:Record<string,string>};
+// sponsor: the server-decided Sponsor tile for /events (loadSponsorTile in lib/server/ad-inventory), or none.
+type Props = {events:OwnedEvent[]; initialNow?:number; initialCurrent?:boolean; initialFilters?:Record<string,string>; sponsor?:AdFill|null};
 export const EVENT_FILTER_DEFAULTS:Record<string,string> = {q:'', period:'upcoming', kind:'all', eventCategory:'all', layout:'grid'};
 const EVENT_FILTER_ALLOWED = {period:['upcoming','past','all'], kind:['all','ticketed','partner','school','past'], layout:['grid','list']} as const;
 
@@ -27,7 +30,7 @@ export function sortEventDirectory(events:OwnedEvent[], now:number) {
 }
 
 /** Only the public, administrator-published catalogue belongs in this directory. */
-export function EventDiscovery({events, initialNow=0, initialCurrent=true, initialFilters}:Props) {const t=useMessages(discoveryMessages);
+export function EventDiscovery({events, initialNow=0, initialCurrent=true, initialFilters, sponsor}:Props) {const t=useMessages(discoveryMessages);
   const [catalogue, setCatalogue] = useState(events);
   const [now, setNow] = useState(initialNow);
   const [refreshState, setRefreshState] = useState<'current'|'stale'>(initialCurrent ? 'current' : 'stale');
@@ -121,6 +124,7 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true, initi
           {featured.map(event => <EventPosterCard key={String(event.id)} event={event} now={now} availabilityCurrent={refreshState==='current'} featured/>)}
         </div>
       </section>}
+      {!filters.q && <SponsorTile sponsor={sponsor} id="events-sponsor-label"/>}
 
       <section className={styles.directory} aria-labelledby="explore-events-title">
         <div className={styles.sectionHeading}>

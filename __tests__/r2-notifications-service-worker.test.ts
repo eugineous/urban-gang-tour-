@@ -48,9 +48,25 @@ describe('service worker Breaking alerts', () => {
     expect(options.body).toBe("Read 'more'");
     expect(options.tag).toBe('story-abc123');
     expect(options.icon).toBe('/icon-192.png');
-    expect(options.badge).toBe('/icon-96.png');
+    // Release 6: a dedicated white-on-transparent badge (Android draws badges from alpha only).
+    expect(options.badge).toBe('/icon-badge-96.png');
     expect(options.data.url).toBe('https://urbangangtour.co.ke/news/bien-aaron');
     expect(options.image).toBeUndefined();
+  });
+
+  it('tags an event drop by event and opens the same-origin event page in a new window', async () => {
+    const sw = worker([{ url: 'https://urbangangtour.co.ke/checkout' }]);
+    await sw.run('push', pushEvent({ title: 'New event: Campus Rave', body: 'Saturday', url: '/events/campus-rave?utm_source=push&utm_medium=web_push', tag: 'event-0123456789abcdef01234567' }));
+    expect(sw.shown[0].options.tag).toBe('event-0123456789abcdef01234567');
+    expect(sw.shown[0].options.renotify).toBe(false);
+    await sw.run('notificationclick', { notification: { close: () => {}, data: sw.shown[0].options.data } });
+    expect(sw.opened).toEqual(['https://urbangangtour.co.ke/events/campus-rave?utm_source=push&utm_medium=web_push']);
+  });
+
+  it('precaches the badge and keeps notification icons on this site', () => {
+    const source = readFileSync('public/sw.js', 'utf8');
+    expect(source).toMatch(/const PRECACHE = \[[^\]]*'\/icon-badge-96\.png'/);
+    expect(source).toMatch(/const PUSH_ICON = '\/icon-192\.png'/);
   });
 
   it('falls back safely for empty, malformed or off-site payloads', async () => {
