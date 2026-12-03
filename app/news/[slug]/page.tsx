@@ -14,8 +14,9 @@ import { AdInventoryProvider, InArticleAd } from '@/app/_components/Ads';
 import { planStoryAds } from '@/lib/shared/ad-placement';
 import { loadAdInventory } from '@/lib/server/ad-inventory';
 import { SITE } from '@/lib/site';
-import {storyOgImage} from '@/app/_lib/seo';
+import {nairobiIso,newsCardAlt,newsCardKind,storyOgImage,storyOwnImage} from '@/app/_lib/seo';
 import styles from './story.module.css';
+import StoryCard from './StoryCard';
 import PartnerEventPortfolio from '@/app/_components/PartnerEventPortfolio';
 import ArticleText from '@/app/_components/ArticleText';
 import {NewsSourcePanel} from '@/app/_components/UrbanNews';
@@ -44,16 +45,20 @@ export async function generateMetadata(
   const url = `${SITE.domain}/news/${post.slug}`;
   // og:image is the 16:9 crop of the story's own hero (the same crop as the
   // first NewsArticle image); without a croppable hero it is the stored card,
-  // else the site card. Next replaces (not merges) the layout's openGraph, so
-  // site name and locale are restated here.
+  // else the story's Urban News card (16:9), never the portrait event poster.
+  // Next replaces (not merges) the layout's openGraph, so site name and
+  // locale are restated here.
   const og = storyOgImage(post);
+  // The alt describes the picture og:image actually names: the story's own
+  // alt only when its own image (or stored card) survives, else the card's.
+  const ogAlt = storyOwnImage(post.image) || storyOwnImage(post.ogImage) ? post.imageAlt || post.headline : newsCardAlt(newsCardKind(post));
   return {
     title: `${post.headline} — Urban News`,
     description: post.description,
     alternates: { canonical: url, types: { 'application/rss+xml': `${SITE.domain}/feed.xml` } },
     openGraph: {
       type: 'article', siteName: SITE.name, locale: 'en_KE', title: post.headline, description: post.description, url,
-      images: [{ ...og, alt: post.imageAlt || post.headline }], publishedTime: post.datePublished, modifiedTime: post.dateModified,
+      images: [{ ...og, alt: ogAlt }], publishedTime: nairobiIso(post.datePublished), modifiedTime: nairobiIso(post.dateModified),
     },
     twitter: { card: 'summary_large_image', title: post.headline, description: post.description, images: [og.url] },
   };
@@ -82,6 +87,9 @@ export default async function BlogPost(
   const track=post.newsSources?.find(source=>source.id==='chart-track'&&source.publisher==='Apple Music');
   const player=track&&/^https:\/\/music\.apple\.com\/[a-z]{2}\/album\/[^/?#]+\/\d+\/?\?i=\d+$/.test(track.url)?track.url.replace('https://music.apple.com','https://embed.music.apple.com'):null;
   const artwork=storyArtworkPresentation(post.imageAlt,post.imageCaption,post.imageIllustration===true);
+  // The event poster and placeholders are never a story's image; without a
+  // photo the story shows the same Urban News card its NewsArticle names.
+  const ownImage=storyOwnImage(post.image);
   const byline=newsByline(post);
   // "Compiled by Urban News…" appears exactly once: under the byline when the
   // story lists its sources, and then not again in the source panel.
@@ -105,8 +113,8 @@ export default async function BlogPost(
       <OriginalContent disclose><p className="eyebrow">{post.section}</p><h1 className="serif-headline">{post.headline}</h1></OriginalContent>
       <StoryByline byline={byline} showCompiled={showCompiled}/>
       <div className="article-byline"><PublicationDate value={post.datePublished} long/></div>
-      <p className="article-summary" lang="en-KE">{post.description}</p>{post.image&&<img lang="en-KE" className="article-cover" src={post.image} alt={artwork.alt||post.headline} data-editorial-illustration={post.imageIllustration||undefined}/>}
-      {artwork.caption&&<p className="article-caption" lang="en-KE">{artwork.caption}</p>}<ShareBar url={`${SITE.domain}/news/${post.slug}`} title={post.headline}/>
+      <p className="article-summary" lang="en-KE">{post.description}</p>{ownImage?<img lang="en-KE" className="article-cover" src={ownImage} alt={artwork.alt||post.headline} data-editorial-illustration={post.imageIllustration||undefined}/>:<StoryCard kind={newsCardKind(post)}/>}
+      {ownImage&&artwork.caption&&<p className="article-caption" lang="en-KE">{artwork.caption}</p>}<ShareBar url={`${SITE.domain}/news/${post.slug}`} title={post.headline}/>
       {player&&<iframe src={player} title="Listen on Apple Music" width="100%" height="175" style={{border:0}} loading="lazy" referrerPolicy="no-referrer" allow="encrypted-media"/>}
       <AdInventoryProvider inventory={adInventory}><div className="article-body">{post.body.map((para,i)=><div key={i}><ArticleText paragraph={para}/>{adAfter.has(i)&&<InArticleAd slotIndex={adAfter.get(i)!}/>}</div>)}</div></AdInventoryProvider>
       {post.newsSources&&<NewsSourcePanel sources={post.newsSources} verification={post.newsVerification} correction={post.newsCorrection} disclosure={panelDisclosure} published={post.datePublished} modified={post.dateModified}/>}

@@ -1,0 +1,28 @@
+/* Urban News card on a story without its own photo: a modest cover, smaller
+   than a photo hero so it reads as a section graphic, not as the story's art.
+   The doubled class (0,2,0) outranks host figure rules such as the brief
+   route's `.report figure` (0,1,1), whose padding and border would otherwise
+   draw a second frame around the card's own bordered image. */
+.card.card{
+ margin:var(--space-5,24px) 0;
+ padding:0;
+ border:0;
+ border-radius:0;
+ max-width:min(100%,560px);
+}
+.card img{
+ display:block;
+ width:100%;
+ height:auto;
+ aspect-ratio:16/9;
+ object-fit:cover;
+ border-radius:var(--radius-card,16px);
+ background:var(--inset,#F4F3F0);
+ border:1px solid var(--line,rgba(10,10,10,.1));
+}
+.card.card figcaption{
+ margin-top:8px;
+ font-size:var(--text-13,13px);
+ line-height:1.4;
+ color:var(--ink-2,rgba(10,10,10,.6));
+}

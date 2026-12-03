@@ -4,6 +4,19 @@
 
 Public `GET /api/site-data/news-desk` supports the same country, category, search and page parameters as `/blog`. It returns `pageCount` for page validation. With `include=cards`, it also returns that page’s public headlines, excerpts, display metadata and image URLs. An edition or search page holds 12 cards and a topic page holds 10. Unknown card pages return 404 when the feed is current or 503 when it is unavailable. Reads use the public device and network rate limits.
 
+## Story cards in public feeds (Release 6.1, 3 December 2026)
+
+- `/feed.xml`: every item now carries one `<media:content medium="image">`: the
+  story's own image, else its Urban News card's 16:9 crop
+  (`/news-cards/<kind>-v1-16x9.jpg`, 1600x900), the same file its NewsArticle
+  JSON-LD names first. The event poster and placeholders are never emitted.
+- `/image-sitemap.xml`: each `/news/<slug>` entry lists the story's own image and
+  stored og image when they are real (poster and placeholders dropped), else
+  the same 16:9 card URL.
+- `/news-cards/*` static files are cached `public, max-age=31536000, immutable`
+  (`public/_headers`); the card version is in the filename. The
+  `<kind>-v1-16x9-800.jpg` variants are on-page srcset candidates only.
+
 ## Public feed and language handoff (19 October 2026)
 
 - `/feed.xml`: RSS dates preserve precise ISO instants when available. Legacy

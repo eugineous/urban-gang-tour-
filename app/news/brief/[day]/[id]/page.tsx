@@ -15,8 +15,12 @@ import {newsAuthorJsonLd,newsPublisher} from '@/app/_lib/blog';
 import {cleanNewsText,newsByline} from '@/lib/shared/urban-news-editing';
 import StoryByline from '@/app/news/_byline/StoryByline';
 import styles from '@/app/music/kenya-chart/report.module.css';
+import {nairobiIso,newsCardAlt,newsCardCrops,newsCardKind} from '@/app/_lib/seo';
+import StoryCard from '@/app/news/[slug]/StoryCard';
 
 type Props={params:Promise<{day:string;id:string}>};
+/** A brief route's card: the chart card for a chart story, else the daily brief card. */
+const briefCardKind=(brief:{id:string},headline:string)=>newsCardKind({slug:brief.id,headline,brief:true});
 const timestamp=new Intl.DateTimeFormat('en-KE',{dateStyle:'long',timeStyle:'short',timeZone:'Africa/Nairobi'});
 const sourceDay=new Intl.DateTimeFormat('en-KE',{dateStyle:'long',timeZone:'Africa/Nairobi'});
 
@@ -26,13 +30,16 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
  if(!brief)return {title:'Story unavailable | Urban News',robots:{index:false,follow:true}};
  const path=publisherBriefHref(brief);
  const photo=briefPhoto(brief);
- // Next replaces (not merges) the layout's openGraph, so restate site name, locale and a fallback image.
- const images=[photo?SITE.domain+photo.path:SITE.defaultOg];
  const headline=cleanNewsText(brief.headline),summary=cleanNewsText(brief.body);
+ // Next replaces (not merges) the layout's openGraph, so restate site name and
+ // locale. The image is the story's own photo, else its Urban News card's
+ // 16:9 crop with its size: never the portrait event poster.
+ const cardKind=briefCardKind(brief,headline),card=newsCardCrops(cardKind)[0];
+ const images=[photo?{url:SITE.domain+photo.path,alt:photo.alt}:{url:card.url,width:card.width,height:card.height,alt:newsCardAlt(cardKind)}];
  return {title:headline+' | Urban News',description:summary,alternates:{canonical:SITE.domain+path},
    robots:{index:isFullNewsReport(brief),follow:true,googleBot:{'max-image-preview':'large'}},
-   openGraph:{type:'article',siteName:SITE.name,locale:'en_KE',title:headline,description:summary,url:SITE.domain+path,images,publishedTime:brief.publishedAt,modifiedTime:briefModifiedAt(brief)},
-   twitter:{card:'summary_large_image',title:headline,description:summary,images}};
+   openGraph:{type:'article',siteName:SITE.name,locale:'en_KE',title:headline,description:summary,url:SITE.domain+path,images,publishedTime:nairobiIso(brief.publishedAt),modifiedTime:nairobiIso(briefModifiedAt(brief))},
+   twitter:{card:'summary_large_image',title:headline,description:summary,images:images.map(image=>image.url)}};
 }
 
 export default async function PublisherBriefPage({params}:Props){
@@ -44,6 +51,7 @@ export default async function PublisherBriefPage({params}:Props){
  const byline=newsByline({section:brief.topic,categories:brief.categories,newsCountry:brief.country});
  const path=publisherBriefHref(brief);
  const modifiedAt=briefModifiedAt(brief),revised=modifiedAt!==brief.publishedAt;
+ const cardKind=briefCardKind(brief,headline);
  const references=[{url:brief.url,label:brief.publisher},...(brief.references??[])];
  const datedSource=/^\d{4}-\d{2}-\d{2}$/.test(brief.sourceDate);
  const paragraphs=(brief.paragraphs??[]).flatMap(block=>block.split(/\n\s*\n/)).filter(Boolean);
@@ -51,7 +59,9 @@ export default async function PublisherBriefPage({params}:Props){
  return <article className={styles.report} lang="en-KE">
    <JsonLd data={{'@context':'https://schema.org','@type':'NewsArticle',mainEntityOfPage:SITE.domain+path,
      headline,description:summary,articleSection:topic,articleBody:[summary,...paragraphs.map(cleanNewsText)].join(' '),
-     inLanguage:'en-KE',datePublished:brief.publishedAt,dateModified:modifiedAt,...(photo?{image:[SITE.domain+photo.path]}:{}),
+     inLanguage:'en-KE',datePublished:nairobiIso(brief.publishedAt),dateModified:nairobiIso(modifiedAt),
+     // The story's own photo, else its Urban News card in 16:9, 4:3 and 1:1 (shown on the page below).
+     image:photo?[SITE.domain+photo.path]:newsCardCrops(cardKind).map(crop=>crop.url),
      author:newsAuthorJsonLd({section:brief.topic,categories:brief.categories,newsCountry:brief.country}),
      publisher:newsPublisher(),
      citation:references.map(source=>({'@type':'CreativeWork',name:source.label,url:source.url}))}}/>
@@ -66,7 +76,7 @@ export default async function PublisherBriefPage({params}:Props){
    {photo?<figure className={styles.credit}>
      <img className={styles.cover} src={photo.path} srcSet={photo.srcSet} sizes="(max-width:760px) 94vw, 720px" width={960} height={630} fetchPriority="high" decoding="async" alt={photo.alt}/>
      <figcaption>{photo.alt}</figcaption>
-   </figure>:null}
+   </figure>:<StoryCard kind={cardKind}/>}
    <div className={styles.articleCopy}>
      {!isFullNewsReport(brief)&&<p className={styles.archiveNote}>From the newsroom archive.</p>}
      {paragraphs.map((paragraph,index)=><ArticleText key={index} paragraph={paragraph}/>)}
