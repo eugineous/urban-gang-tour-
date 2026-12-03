@@ -36,10 +36,12 @@ function buildSources(posts:readonly BlogPost[],briefs:readonly Brief[]){
     ...posts.filter(post=>!post.context?.supersededBy).map(post=>{
       const urls=post.newsSources?.map(source=>source.url)??[];
       const own=realNewsImage(post.image),chart=isChartStory(post);
-      const card=own?null:storyCard(newsCardKind(post));
+      // A cited report's own photo, credited on the story page (owner decision, 3 Dec 2026).
+      const sourcePhoto=own?undefined:post.context?.sourceImage?.url;
+      const card=own||sourcePhoto?null:storyCard(newsCardKind(post));
       return {
         slug:post.slug,href:'/news/'+encodeURIComponent(post.slug),headline:post.headline,summary:post.description,description:post.description,
-        image:own||card!.image,imageAlt:own?post.imageAlt:card!.imageAlt,imageSrcSet:own?undefined:card!.imageSrcSet,...(card?{imageCard:true as const}:{}),
+        image:own||sourcePhoto||card!.image,imageAlt:own?post.imageAlt:sourcePhoto?post.headline:card!.imageAlt,imageSrcSet:card?.imageSrcSet,...(card?{imageCard:true as const}:{}),
         section:post.section,datePublished:post.datePublished,newsCountry:post.newsCountry,
         newsVerification:post.newsVerification,sourceCount:sourceCount(urls),sourceDate:post.datePublished,
         // A story with no cited source has no evidence to compare, so it is never collapsed with another (urls undefined).

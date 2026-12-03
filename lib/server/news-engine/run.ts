@@ -8,6 +8,7 @@ import {bylineFor,COMPILED_LINE,isHostByline} from './editions';
 import {clusterClaimKeys,clusterLookupKeys,normalizeNewsUrl} from './event-keys';
 import {buildFactBrief,clusterEvidence,corroboratingReports,evidenceDraft} from './facts';
 import {libraryImageFor} from './images';
+import type {findSourceImage} from './source-image';
 import {autoPublishDecision,breakingDecision,type PublishDecision} from './policy';
 import {alertBreakingProposal,BREAKING_ALERTS_PER_HOUR,breakingProposalsInLastHour,breakingHeadlines,breakingHeuristic,createBreakingProposal,needsModelOpinion,scoreBreaking,type BreakingModelOpinion,type BreakingScore,type NewBreakingProposal} from './breaking';
 import {editionFor} from './editions';
@@ -24,6 +25,8 @@ export type EngineDependencies={
  classifyBreaking?:(headlines:BreakingHeadline[])=>Promise<BreakingModelOpinion|null>;
  /** Files a breaking proposal and alerts the hosts. Returns the new proposal id, or null when one already exists. */
  proposeBreaking?:(proposal:NewBreakingProposal)=>Promise<string|null>;
+ /** Finds a cited report's share photo for a story with no library image (tests stub it; unset = no source photos). */
+ findSourceImage?:typeof findSourceImage;
  /**
   * Optional memory of a paid model opinion per cluster. A cluster held below the
   * threshold comes back every tick; with this it is classified once per hour
@@ -295,7 +298,10 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
   const saved=await saveUrbanNewsDraft(item.id,item.revision,draft,ACTOR);
   // Only the story's own subject may lead the story: a co-star, a mourned
   // relative or the other side of a dispute never does. No match = placeholder.
-  const slug=await publishEngineStory({item:saved,clusterKey:cluster.key,eventKey:cluster.eventKey,subject,method,provider:method==='ai_draft'?draftedBy??config.provider:null,image:libraryImageFor([subject]),
+  const libraryImage=libraryImageFor([subject]);
+  // No photo of our own: show a cited report's photo, unaltered and credited (owner decision, 3 Dec 2026). A miss keeps the Urban News card.
+  const sourceImage=libraryImage?null:await deps.findSourceImage?.(saved.draft.evidence).catch(()=>null)??null;
+  const slug=await publishEngineStory({item:saved,clusterKey:cluster.key,eventKey:cluster.eventKey,subject,method,provider:method==='ai_draft'?draftedBy??config.provider:null,image:libraryImage,sourceImage,
    // No automatic breaking state: a host approval sets it (approveBreakingProposal).
    breaking:null,lease,dailyLimit:settings.dailyStoryLimit});
   if(!slug){await claimClusterSources(cluster.key,urls,item.id,'review');result.review++;await own(cluster,candidateRef(item.id));await propose(cluster,item.id,proposalHeadline(cluster,brief?.draft.headline));continue}

@@ -3,7 +3,7 @@ import {invalidate} from '@/lib/server/microcache';
 import {URBAN_NEWS_PUBLIC_PREDICATE} from '@/lib/server/editorial-publication';
 import {canonicalNewsUrl} from '@/lib/server/urban-news-policy';
 import {ensureUrbanNewsSchema} from '@/lib/server/urban-news-store';
-import {storyContextOf,type UrbanNewsItem} from '@/lib/shared/urban-news';
+import {storyContextOf,validSourceImage,type NewsSourceImage,type UrbanNewsItem} from '@/lib/shared/urban-news';
 import {BYLINES,editionFor} from './editions';
 import {normalizeNewsUrl,sourceEventKeys} from './event-keys';
 import type {EngineImage} from './images';
@@ -115,7 +115,7 @@ export async function recentEngineSubjects(hours=24):Promise<string[]>{
  return (await q<{subject:string}>("SELECT subject FROM urban_news_engine_publications WHERE subject IS NOT NULL AND created_at>now()-make_interval(hours=>$1)",[hours])).map(row=>row.subject);
 }
 
-export type EnginePublication={item:UrbanNewsItem;clusterKey:string;eventKey?:string;subject?:string;method:'fact_brief'|'ai_draft';provider?:string|null;image:EngineImage|null;breaking:{expiresAt:string;reason:string}|null;lease:string;dailyLimit:number};
+export type EnginePublication={item:UrbanNewsItem;clusterKey:string;eventKey?:string;subject?:string;method:'fact_brief'|'ai_draft';provider?:string|null;image:EngineImage|null;/** Used only when there is no library image. */sourceImage?:NewsSourceImage|null;breaking:{expiresAt:string;reason:string}|null;lease:string;dailyLimit:number};
 
 /** The public snapshot (`urban_news_public`) of an engine story revision, including the C3 context. */
 function engineSnapshot(item:UrbanNewsItem,image:EngineImage|null,byline:{name:string;href:string}){
@@ -139,7 +139,7 @@ export async function publishEngineStory(input:EnginePublication):Promise<string
  const edition=editionFor(draft.country);
  const byline=Object.values(BYLINES).find(value=>value.name===draft.author);
  if(!byline)return null;
- const snapshot={...engineSnapshot(item,image,byline),
+ const snapshot={...engineSnapshot(item,image,byline),...(!image&&input.sourceImage&&validSourceImage(input.sourceImage)?{sourceImage:input.sourceImage}:{}),
   publicationMethod:'automatic_cluster',...(input.breaking?{breaking:{active:true,expiresAt:input.breaking.expiresAt,reason:input.breaking.reason}}:{})};
  const rows=await q<{slug:string}>(`WITH allowance AS MATERIALIZED (
   SELECT clock.day FROM (${clock}) clock JOIN urban_news_provider_lease lease ON lease.id AND lease.token=$1 AND lease.expires_at>clock_timestamp()
