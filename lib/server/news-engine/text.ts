@@ -129,6 +129,8 @@ export const EVENT_PATTERNS:readonly [HeadlineKind,RegExp][]=[
 ];
 /** Speculation never counts as an outcome ("set to win", "could win", "who will win?"). */
 const SPECULATIVE=/\b(?:to|could|will|would|may|might|can|cannot|can't|not|never|fails? to|bid to|hopes? to|eyes?|eyeing|chasing)\s+$/i;
+/** Future or teased work is not yet out ("set to drop", "new album in March", "dropping Friday?"). */
+export const FUTURE=/\b(?:set to|to (?:release|drop|unveil|premiere|share|cancel|postpone)|will|plans? to|upcoming|coming soon|teases?|teased|teasing|next (?:week|month|year)|this (?:friday|saturday|sunday|weekend|month)|in (?:january|february|march|april|may|june|july|august|september|october|november|december)|dropping (?:on )?\w+day|pre-?save|countdown|could|may be|might)\b|\?\s*$/i;
 const NOMINATION_NEGATIVE=/\b(?:snub\w*|miss(?:es|ed)? out|left out|overlooked|denied|without)\b/i;
 
 /** The kinds a single headline signals, for clustering (no subject needed). */
@@ -137,6 +139,7 @@ export function headlineKinds(title:string):Set<HeadlineKind>{
  const kinds=new Set<HeadlineKind>();
  for(const [kind,pattern] of EVENT_PATTERNS){
   if(kind==='win'&&(/\bnomin(?:at\w*|ees?)\b/i.test(text)||!outcomeVerb(text,pattern)))continue;
+  if((kind==='release'||kind==='cancel')&&FUTURE.test(text))continue;
   if(pattern.test(text))kinds.add(kind);
  }
  return kinds;
@@ -163,16 +166,24 @@ export function subjectSpan(title:string,subject:string):{text:string;start:numb
  return best?{text,...best}:null;
 }
 
+/** Text right after a death verb that makes it figurative, fictional or a role ("dies laughing", "dies in Netflix finale"). */
+const NOT_A_REAL_DEATH=/^\s*(?:laughing|inside|of (?:embarrassment|shame|laughter|boredom)|on (?:screen|stage|set|camera)|in (?:the |a |new |latest )?(?:[\p{L}\p{N}'’-]+\s+){0,3}(?:film|movie|series|show|episode|finale|season|drama|trailer|scene|soap|telenovela|sitcom|role|video)|as (?:a |the )?\p{L}+|again)(?![\p{L}\p{N}])/iu;
 const SUBJECT_DIES=/^(?:\s*,[^,]{1,60},|\s*\(\d{1,3}\))?\s+(?:has\s+|is\s+|reportedly\s+|has\s+reportedly\s+)?(?:dies|died|passes away|passed away|dead)\b/i;
 /** True only when the death verb applies to the subject itself: "<subject>[, 47,] dies". */
 export function subjectDies(title:string,subject:string):boolean{
  const span=subjectSpan(title,subject);
  if(!span)return false;
- return SUBJECT_DIES.test(span.text.slice(span.end));
+ // A question, a quoted claim or a teaser is never a confirmed death.
+ if(/\?|["“”]/.test(span.text))return false;
+ const rest=span.text.slice(span.end),match=SUBJECT_DIES.exec(rest);
+ if(!match)return false;
+ return !NOT_A_REAL_DEATH.test(rest.slice(match[0].length));
 }
 /** Headlines that make any death report unsafe to publish automatically. */
-export const DEATH_BLOCKERS=/\b(?:mum|mom|mother|father|dad|wife|husband|son|daughter|grandmother|grandfather|grandma|grandpa|granny|grandson|granddaughter|brother|sister|sibling|child|children|kid|baby|uncle|aunt|cousin|niece|nephew|parent|parents|fianc[eé]e?|girlfriend|boyfriend|fan|fans|friend|bodyguard|dancer|hoax|fake|rumou?rs?|alive|false|debunk\w*|denies|denied|not dead)\b|[’']s\b[^.:;]{0,40}\b(?:dies|died|death|dead|passes away|passed away|funeral|burial|laid to rest)\b/i;
+export const DEATH_BLOCKERS=/\b(?:mum|mom|mother|father|dad|wife|husband|son|daughter|grandmother|grandfather|grandma|grandpa|granny|grandson|granddaughter|brother|sister|sibling|child|children|kid|baby|uncle|aunt|cousin|niece|nephew|parent|parents|fianc[eé]e?|girlfriend|boyfriend|fan|fans|friend|bodyguard|dancer|hoax|fake|rumou?rs?|alive|false|debunk\w*|denies|denied|not dead|viral|truth|claims?|claimed|speculat\w*|reportedly|allegedly|episode|finale|season|character|scene|series|film|movie|netflix|showmax|laughing|role)\b|\?|[’']s\b[^.:;]{0,40}\b(?:dies|died|death|dead|passes away|passed away|funeral|burial|laid to rest)\b/i;
 
+const WIN_LOSS=/\b(?:loses?|lost|losing|loss|misses? out|missed out|beaten|snubb?\w*|runner-?up|second place|falls? short|edged out|pipped)\b|\bas\s+\p{Lu}[\p{L}'’.-]+(?:\s+\p{Lu}[\p{L}'’.-]+){0,3}\s+(?:wins?|won|scoops?|bags?|takes? home|clinch\w*)\b/u;
+const SUBJECT_WINS=/^(?:\s*,[^,]{1,60},|\s*\(\d{1,3}\))?\s+(?:has\s+|have\s+|reportedly\s+|has\s+reportedly\s+|finally\s+)?(?:wins?|won|crowned|(?:scoops?|scooped|bags?|bagged|clinch(?:es|ed)?|takes? home|took home)\b[^.:;!?]{0,30}\b(?:awards?|title|trophy|prize|gong|plaque|medal|crown|honou?rs?|category|accolade))\b/i;
 /** An outcome verb ("wins", "nominated") that follows the subject in the same headline. */
 export function subjectOutcome(title:string,subject:string,kind:'win'|'nomination'):boolean{
  const span=subjectSpan(title,subject);
@@ -183,6 +194,10 @@ export function subjectOutcome(title:string,subject:string,kind:'win'|'nominatio
   return /\bnomin(?:at\w*|ees?)\b/i.test(after);
  }
  if(/\bnomin(?:at\w*|ees?)\b/i.test(span.text))return false;
+ // Someone else's win in the same headline ("X loses as Y wins", "Y beats X") is never X's win.
+ if(WIN_LOSS.test(span.text))return false;
+ // The win verb must belong to the subject: "<subject>[, appositive,] (has|reportedly) wins/won …".
+ if(!SUBJECT_WINS.test(after))return false;
  const pattern=EVENT_PATTERNS.find(row=>row[0]==='win')![1];
  return outcomeVerb(after,pattern)&&!/\?\s*$/.test(span.text);
 }

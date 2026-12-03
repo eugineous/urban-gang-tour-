@@ -124,6 +124,8 @@
     layout (data-phone-viewport=wide) keeps the sticky phone header, so it
     keeps the stacked phone hero with no extra top space. */
  :global(html:not([data-phone-viewport=wide])) .hero{padding-top:128px}
+ /* The BREAKING bar rides inside the fixed header (navigation.css --breaking-h). */
+ :global(html:not([data-phone-viewport=wide])) .hero{padding-top:calc(128px + var(--breaking-h,0px))}
  :global(html:not([data-phone-viewport=wide])) .heroGrid{grid-template-columns:minmax(0,1.35fr) minmax(320px,1fr);align-items:start;gap:48px}
  :global(html:not([data-phone-viewport=wide])) .heroEventLink{grid-template-columns:1fr;padding:14px}
  :global(html:not([data-phone-viewport=wide])) .heroPoster{aspect-ratio:4/3}

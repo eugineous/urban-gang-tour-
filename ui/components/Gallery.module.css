@@ -1,7 +1,7 @@
 /* Owned-media gallery: 16:9 cards with a 20px radius, lazy images, lightbox. */
 .page{padding-bottom:64px;color:var(--ink,#151515)}
 .crumbs{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:14px;color:var(--muted,#686868)}
-.crumbs a{color:inherit;text-decoration:underline;text-underline-offset:3px}
+.crumbs a{display:inline-flex;align-items:center;min-height:44px;color:inherit;text-decoration:underline;text-underline-offset:3px}
 .intro{padding-block:24px 8px;max-width:980px}
 .intro h1{font-size:clamp(36px,6vw,72px);line-height:1.04;letter-spacing:-.05em;margin:12px 0 16px}
 .intro p{font-size:18px;line-height:1.6;max-width:68ch;margin:0 0 12px}

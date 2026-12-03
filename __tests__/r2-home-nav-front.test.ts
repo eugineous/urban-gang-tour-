@@ -12,6 +12,7 @@ vi.mock('@/app/_lib/blog',()=>({getBlogPostSummaries:vi.fn(async()=>[])}));
 vi.mock('@/lib/server/request-time',()=>({requestTime:()=>Date.parse('2026-12-03T12:00:00+03:00')}));
 
 import {readPublicEvents} from '@/lib/server/public-events';
+import {cfImage} from '@/lib/img';
 import {readPublicProducts} from '@/lib/server/public-products';
 import {readNewsDesk} from '@/app/_lib/news-desk';
 import HomeFront,{HomeNewsSection} from '@/app/_components/HomeFront';
@@ -116,7 +117,8 @@ describe('home sections',()=>{
     for(const host of HOME_PRESENTERS){
       expect(host.image).toMatch(/^\/assets\/team\/(?:eugine|lucy)\.jpg$/);
       expect(existsSync('public'+host.image)).toBe(true);
-      const tag=html.match(/<img[^>]*>/g)!.find(img=>img.includes('src="'+host.image+'"'))!;
+      // Served through the resizer (about 14KB instead of the ~60KB original).
+      const tag=html.match(/<img[^>]*>/g)!.find(img=>img.includes('src="'+cfImage(host.image,120)+'"'))!;
       expect(tag).toContain('loading="lazy"');expect(tag).toContain('object-position:'+host.objectPosition);
     }
     for(const href of ['/events','/news','/apply'])expect(html).toContain('href="'+href+'"');

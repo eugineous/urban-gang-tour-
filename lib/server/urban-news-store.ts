@@ -42,6 +42,7 @@ export const URBAN_NEWS_SCHEMA=`
   id BIGSERIAL PRIMARY KEY,candidate_id UUID NOT NULL,actor TEXT NOT NULL,action TEXT NOT NULL,revision INTEGER NOT NULL,
   detail JSONB NOT NULL DEFAULT '{}'::jsonb,created_at TIMESTAMPTZ NOT NULL DEFAULT now()
  );
+ CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY,value JSONB NOT NULL,updated_at TIMESTAMPTZ DEFAULT now());
 `;
 let ready:Promise<void>|null=null;
 export async function ensureUrbanNewsSchema():Promise<void>{
@@ -49,12 +50,15 @@ export async function ensureUrbanNewsSchema():Promise<void>{
  if(!ready)ready=(async()=>{await ensureEditorialSchema();await qSchema(URBAN_NEWS_SCHEMA)})().catch(error=>{ready=null;throw error});
  return ready;
 }
-type Row={id:string;revision:number|string;live_revision:number|string|null;stage:NewsStage;draft:UrbanNewsDraft;draft_hash:string;slug:string|null;published_at:string|null;correction_note:string|null;created_at:string;updated_at:string};
+type Row={id:string;revision:number|string;live_revision:number|string|null;stage:NewsStage;draft:UrbanNewsDraft;draft_hash:string;slug:string|null;published_at:string|null;correction_note:string|null;created_at:string;updated_at:string;breaking_cleared?:boolean};
 const fields='id,revision,live_revision,stage,draft,draft_hash,slug,published_at,correction_note,created_at,updated_at';
 const item=(row:Row):UrbanNewsItem=>({id:row.id,revision:Number(row.revision),liveRevision:row.live_revision===null?null:Number(row.live_revision),stage:row.stage,draft:row.draft,draftHash:row.draft_hash,slug:row.slug,publishedAt:row.published_at?new Date(row.published_at).toISOString():null,correctionNote:row.correction_note,createdAt:new Date(row.created_at).toISOString(),updatedAt:new Date(row.updated_at).toISOString()});
 const isId=(value:unknown):value is string=>typeof value==='string'&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(value);
 function identity(id:string,revision?:number){if(!isId(id)||revision!==undefined&&(!Number.isSafeInteger(revision)||revision<1||revision>1000000000))throw Error('invalid_news_revision')}
 function actorId(actor:string){if(typeof actor!=='string'||!actor.trim()||actor.length>300)throw Error('invalid_news_actor')}
+/** The settings key of the one site-wide breaking flag (see app/api/site-data/breaking/flag.ts). */
+const BREAKING_KEY='urban-news:breaking';
+function refreshBreaking(){invalidate(BREAKING_KEY);invalidate(BREAKING_KEY+':render')}
 function refreshPublic(){for(const key of ['blog-published-posts','blog-published-post-summaries','blog-published-posts:urban-news','blog-published-post-summaries:urban-news','site-posts'])invalidate(key)}
 async function resultOrConflict(rows:Row[],id:string):Promise<UrbanNewsItem>{if(rows[0])return item(rows[0]);if(!await getUrbanNewsItem(id))throw Error('news_not_found');throw Error('news_conflict')}
 
@@ -252,7 +256,10 @@ async function withdraw(id:string,expectedRevision:number,reason:string,actor:st
   FROM eligible WHERE candidate.id=eligible.id RETURNING candidate.*
  ), projection AS (
   UPDATE posts SET published=false,social_automation_enabled=false,urban_news_public=jsonb_set(urban_news_public,'{live}','false'::jsonb),updated_at=now()
-  WHERE urban_news_id IN(SELECT id FROM saved WHERE live_revision IS NULL) RETURNING urban_news_id
+  WHERE urban_news_id IN(SELECT id FROM saved WHERE live_revision IS NULL) RETURNING urban_news_id,slug
+ ), flag AS (
+  UPDATE settings SET value=jsonb_set(value,'{active}','false'::jsonb),updated_at=now()
+  WHERE key='${BREAKING_KEY}' AND value->>'url' IN(SELECT '/news/'||slug FROM projection) RETURNING key
  ), history AS (
   INSERT INTO urban_news_revisions(candidate_id,revision,draft,draft_hash,actor) SELECT id,revision,draft,draft_hash,$4 FROM saved RETURNING candidate_id
  ), evidence AS (
@@ -261,8 +268,17 @@ async function withdraw(id:string,expectedRevision:number,reason:string,actor:st
   WHERE saved.id IN(SELECT candidate_id FROM history) RETURNING candidate_id
  ), audit AS (
   INSERT INTO urban_news_audit(candidate_id,actor,action,revision,detail) SELECT id,$4,$5,revision,jsonb_build_object('reason',$3::text) FROM saved RETURNING candidate_id
- ) SELECT ${fields} FROM saved`,[id,expectedRevision,reason.trim(),actor,stage]);
- const result=await resultOrConflict(rows,id);refreshPublic();return result;
+ ) SELECT ${fields},EXISTS(SELECT 1 FROM flag) AS breaking_cleared FROM saved`,[id,expectedRevision,reason.trim(),actor,stage]);
+ const result=await resultOrConflict(rows,id);refreshPublic();if(rows[0]?.breaking_cleared)refreshBreaking();return result;
+}
+/** Owner control: take the site-wide breaking banner down, whoever raised it. */
+export async function clearUrbanNewsBreaking(actor:string):Promise<{cleared:boolean}>{
+ actorId(actor);if(!hasDb())throw Error('db_not_configured');
+ const rows=await q<{id:number}>(`WITH cleared AS (
+  UPDATE settings SET value=jsonb_set(value,'{active}','false'::jsonb),updated_at=now()
+  WHERE key='${BREAKING_KEY}' AND value->>'active' IS DISTINCT FROM 'false' RETURNING value
+ ) INSERT INTO audit_log(actor,action,detail) SELECT $1,'urbanNews.breaking.clear',jsonb_build_object('id',value->>'id','url',value->>'url','source',value->>'source') FROM cleared RETURNING id`,[actor]);
+ refreshBreaking();return {cleared:rows.length>0};
 }
 export const holdUrbanNews=(id:string,expectedRevision:number,reason:string,actor:string)=>withdraw(id,expectedRevision,reason,actor,'held');
 export const retractUrbanNews=(id:string,expectedRevision:number,reason:string,actor:string)=>withdraw(id,expectedRevision,reason,actor,'retracted');
