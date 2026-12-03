@@ -144,7 +144,7 @@ test('activates the two configured writers and the chart policy in one revision-
  expect((await secrets.getUrbanNewsProviderStatus()).budget).toMatchObject({monthlyLimitCents:budget.monthlyLimitCents,enabledProviders:{qwen:true,nvidia:true},revision:budget.revision+1});
 },30000);
 
-test('revalidates chart facts, leaves edits private and atomically records just one paced publication across retries',async()=>{
+test('records the chart on first sight without publishing, then atomically publishes one story when the No. 1 changes',async()=>{
  const store=await import('@/lib/server/urban-news-store');
  await fixture.schema('CREATE TABLE IF NOT EXISTS posts(slug TEXT PRIMARY KEY,headline TEXT NOT NULL,section TEXT,image TEXT,dek TEXT,body JSONB,published BOOLEAN NOT NULL DEFAULT false,date DATE NOT NULL DEFAULT CURRENT_DATE,updated_at TIMESTAMPTZ NOT NULL DEFAULT now()); CREATE TABLE IF NOT EXISTS audit_log(id BIGSERIAL PRIMARY KEY,actor TEXT,action TEXT,detail JSONB)');
  const tick=Math.floor(Date.now()/900000),countries=store.AUTOMATIC_CHART_MARKETS;
@@ -164,19 +164,28 @@ test('revalidates chart facts, leaves edits private and atomically records just 
  expect(fetch).not.toHaveBeenCalled();
  const active=await secrets.saveUrbanNewsConfig({...prior.config,automaticChartBriefs:true,termsConfirmed:true,dailyPublicationLimit:1},'owner',prior.revision);
  expect(await store.publishScheduledChartBrief(active.revision,'old-lease',tick)).toBe(0);
+ // First sight of a chart is a snapshot, not news: nothing is published.
+ expect(await Promise.all([store.publishScheduledChartBrief(active.revision,lease,tick),store.publishScheduledChartBrief(active.revision,lease,tick)])).toEqual([0,0]);
+ expect(fetch).toHaveBeenCalled();
+ expect(Number((await fixture.query('SELECT count(*) AS n FROM urban_news_chart_stories'))[0].n)).toBe(0);
+ // An hour later the market has a new No. 1: that change is the story.
+ await fixture.query("UPDATE urban_news_chart_snapshots SET fetched_at=fetched_at-interval '2 hours'");
+ payload.feed.updated=new Date(Date.now()+1000).toISOString();
+ payload.feed.results=[track('1004','New leader'),...tracks];
  const results=await Promise.all([store.publishScheduledChartBrief(active.revision,lease,tick),store.publishScheduledChartBrief(active.revision,lease,tick)]);
  expect(results.sort()).toEqual([0,1]);
+ // The owner's private draft about another song is never touched.
  expect((await store.getUrbanNewsItem(first.id))?.liveRevision).toBeNull();
- const record=(await fixture.query("SELECT c.stage,c.revision,c.approval,p.headline,p.urban_news_public,a.action,a.actor,a.detail FROM urban_news_chart_publications ledger JOIN urban_news_candidates c ON c.id=ledger.candidate_id JOIN posts p ON p.urban_news_id=c.id JOIN urban_news_audit a ON a.candidate_id=c.id WHERE a.action='automatic_chart_publication'"))[0];
- expect(record).toMatchObject({stage:'live',revision:'2',actor:'scheduler',headline:expect.stringContaining('ranks No. 2')});
+ const record=(await fixture.query("SELECT c.stage,c.approval,p.headline,p.urban_news_public,a.actor,a.detail FROM urban_news_chart_stories story JOIN urban_news_candidates c ON c.id=story.candidate_id JOIN posts p ON p.urban_news_id=c.id JOIN urban_news_audit a ON a.candidate_id=c.id WHERE a.action='automatic_chart_publication'"))[0];
+ expect(record).toMatchObject({stage:'live',actor:'scheduler',headline:expect.stringContaining('New leader')});
  expect(JSON.parse(record.approval)).toMatchObject({method:'automatic_chart',configRevision:active.revision});
- expect(JSON.parse(record.approval)).not.toHaveProperty('checks');
- expect(JSON.parse(record.urban_news_public)).toMatchObject({publicationMethod:'automatic_chart',sources:[expect.objectContaining({id:'chart-track',url:tracks[1].url})]});
+ expect(JSON.parse(record.urban_news_public)).toMatchObject({publicationMethod:'automatic_chart',sources:expect.arrayContaining([expect.objectContaining({id:'chart-track',url:payload.feed.results[0].url})])});
  expect(record.urban_news_public).not.toContain(feed);
- expect(JSON.parse(record.detail)).toMatchObject({marketTrack:country+':1002',observedAt});
+ expect(JSON.parse(record.detail)).toMatchObject({marketTrack:country+':1004'});
+ // The same chart again, even after the fetch interval, changes nothing.
+ await fixture.query("UPDATE urban_news_chart_snapshots SET fetched_at=fetched_at-interval '2 hours'");
  expect(await store.publishScheduledChartBrief(active.revision,lease,tick)).toBe(0);
- await fixture.query('UPDATE urban_news_chart_publications SET tick=tick-1');
- expect(await store.publishScheduledChartBrief(active.revision,lease,tick)).toBe(0);
+ expect(Number((await fixture.query("SELECT count(*) AS n FROM urban_news_chart_stories WHERE kind='story'"))[0].n)).toBe(1);
 },30000);
 
 test('commissions free charts once and honours an explicit pause on later ticks',async()=>{
