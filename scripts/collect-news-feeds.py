@@ -67,6 +67,23 @@ ENGINE_FEEDS = {
     'pitchfork': 'https://pitchfork.com/feed/feed-news/rss',
     'notjustok': 'https://notjustok.com/feed/',
     'native-mag': 'https://thenativemag.com/feed/',
+    'nairobi-wire': 'https://nairobiwire.com/feed',
+    'tuko-celebrities': 'https://www.tuko.co.ke/rss/celebrities.rss',
+    'tuko-people': 'https://www.tuko.co.ke/rss/people.rss',
+    'capitalfm-lifestyle': 'https://www.capitalfm.co.ke/lifestyle/feed/',
+    'capitalfm-sport': 'https://www.capitalfm.co.ke/sports/feed/',
+    'standard-evewoman': 'https://www.standardmedia.co.ke/rss/evewoman.php',
+    'kbc-kenya': 'https://www.kbc.co.ke/feed/',
+    'ntv-kenya': 'https://ntvkenya.co.ke/feed/',
+    'kahawa-tungu': 'https://kahawatungu.com/feed/',
+    'mwakilishi': 'https://www.mwakilishi.com/rss.xml',
+    'nairobi-leo': 'https://nairobileo.co.ke/feed',
+    'hapa-kenya': 'https://hapakenya.com/feed/',
+    'mbu-ug': 'https://www.mbu.ug/feed/',
+    'sqoop-ug': 'https://www.sqoop.co.ug/feed',
+    'thecitizen-tz': 'https://www.thecitizen.co.tz/tanzania/rss.xml',
+    'pulse-kenya': 'https://www.pulse.co.ke/sitemap-news.xml',
+    'citizen-digital': 'https://citizen.digital/sitemap-news.xml',
 }
 FIELDS = ('id', 'artistName', 'name', 'kind', 'url')
 
