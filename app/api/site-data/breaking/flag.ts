@@ -71,7 +71,9 @@ export async function readLiveBreaking(now=Date.now()):Promise<PublicBreaking|nu
   try{
     const {cached}=await import('@/lib/server/microcache');
     const stored=await Promise.race([
-      cached('urban-news:breaking',15_000,readBreakingSetting,false),
+      // Its own key: a render that gives up at the budget ends its request and
+      // Workers cancels the read, so the API must never coalesce onto it.
+      cached('urban-news:breaking:render',15_000,readBreakingSetting,false),
       new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),SERVER_READ_BUDGET_MS)}),
     ]);
     return publicBreaking(stored,now);

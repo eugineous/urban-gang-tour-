@@ -19,10 +19,15 @@ export async function GET(req:Request){
     return Response.json({error:'too_many_requests'},{status:429,headers:{'Cache-Control':'no-store','Retry-After':'30'}});
   }
   if(!urbanNewsEnabled())return Response.json(null,{headers:SHORT_CACHE});
+  let timer:ReturnType<typeof setTimeout>|undefined;
   try{
-    const stored=await cached('urban-news:breaking',15_000,readBreakingSetting,false);
+    // Never hold a polling browser open: a slow or stuck read becomes a 503 the bar ignores.
+    const stored=await Promise.race([
+      cached('urban-news:breaking',15_000,readBreakingSetting,false),
+      new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('breaking_timeout')),5_000)}),
+    ]);
     return Response.json(publicBreaking(stored),{headers:SHORT_CACHE});
   }catch{
     return Response.json({error:'breaking_unavailable'},{status:503,headers:{'Cache-Control':'no-store','Retry-After':'15'}});
-  }
+  }finally{if(timer)clearTimeout(timer)}
 }

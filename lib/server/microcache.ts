@@ -27,6 +27,10 @@ interface Entry<T> {
   pending: boolean;
   // When this entry stops being served fresh.
   expires: number;
+  // When the query started. A Workers request cancels its outbound I/O when it
+  // ends, so a query whose starter gave up early (a render-time budget race) can
+  // stay pending forever; coalescing onto it would hang every later caller.
+  started: number;
   // Last successful result, kept to serve stale if a later refresh fails.
   last?: T;
 }
@@ -36,12 +40,15 @@ const store = new Map<string, Entry<unknown>>();
 // search and filter variants) and some values are large (the news archive is up
 // to ~1.25 MB), so expiry alone let a crawl push an isolate past its memory limit.
 export const MAX_ENTRIES = 120;
+// A query still pending after this long is treated as abandoned and replaced.
+export const ABANDONED_MS = 20_000;
+const abandoned = (entry: Entry<unknown>, now: number) => entry.pending && now - entry.started > ABANDONED_MS;
 
 function trim(now: number) {
   if (store.size <= MAX_ENTRIES) return;
   for (const [k, v] of store) {
     if (store.size <= MAX_ENTRIES) return;
-    if (!v.pending && now >= v.expires) store.delete(k);
+    if ((!v.pending && now >= v.expires) || abandoned(v, now)) store.delete(k);
   }
   // Still over: drop the least recently refreshed settled entries. In-flight
   // queries are kept so concurrent callers keep sharing one database round trip.
@@ -64,10 +71,11 @@ export function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>, serv
   const now = Date.now();
   const hit = store.get(key) as Entry<T> | undefined;
 
-  if (hit && (hit.pending || now < hit.expires)) return hit.value;
+  if (hit && !abandoned(hit as Entry<unknown>, now) && (hit.pending || now < hit.expires)) return hit.value;
 
   const entry: Entry<T> = {
     expires: now + ttlMs,
+    started: now,
     pending: true,
     last: hit?.last,
     value: undefined as unknown as Promise<T>,

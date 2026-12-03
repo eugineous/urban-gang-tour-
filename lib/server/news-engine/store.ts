@@ -82,7 +82,7 @@ export async function remainingEngineAllowance(limit:number):Promise<number>{
 function slugFor(headline:string,id:string){
  return headline.toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,100).replace(/-$/,'')+'-'+id.slice(0,8);
 }
-function refreshPublic(){for(const key of ['blog-published-posts','blog-published-post-summaries','blog-published-posts:urban-news','blog-published-post-summaries:urban-news','site-posts','urban-news:breaking'])invalidate(key)}
+function refreshPublic(){for(const key of ['blog-published-posts','blog-published-post-summaries','blog-published-posts:urban-news','blog-published-post-summaries:urban-news','site-posts','urban-news:breaking','urban-news:breaking:render'])invalidate(key)}
 
 /** Subjects the engine published recently, so one event is not republished from a later cluster. */
 export async function recentEngineSubjects(hours=24):Promise<string[]>{
@@ -147,7 +147,7 @@ export async function raiseEngineBreakingFlag(input:{candidateId:string;headline
  const rows=await q(`INSERT INTO settings(key,value,updated_at) VALUES($1,$2::jsonb,now()) ON CONFLICT(key) DO UPDATE SET value=excluded.value,updated_at=now()
   WHERE settings.value->>'source'='news-engine' OR settings.value->>'active'='false' OR NOT (settings.value ? 'expiresAt')
   OR CASE WHEN settings.value->>'expiresAt' ~ '^\\d{4}-\\d{2}-\\d{2}T' THEN (settings.value->>'expiresAt')::timestamptz<=now() ELSE true END RETURNING key`,[BREAKING_SETTING_KEY,JSON.stringify(value)]);
- if(rows.length)invalidate('urban-news:breaking');
+ if(rows.length){invalidate('urban-news:breaking');invalidate('urban-news:breaking:render')}
  return rows.length>0;
 }
 

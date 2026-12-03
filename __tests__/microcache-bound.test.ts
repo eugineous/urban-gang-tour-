@@ -20,3 +20,18 @@ it('keeps coalescing in-flight work while trimming',async()=>{
   release('done');
   expect(await slow).toBe('done');expect(await again).toBe('done');expect(second).toBe(0);
 });
+
+it('replaces an in-flight query abandoned past ABANDONED_MS instead of hanging every later caller',async()=>{
+  const {ABANDONED_MS}=await import('../lib/server/microcache');
+  const realNow=Date.now;let now=realNow();Date.now=()=>now;
+  try{
+    // A render that gave up early leaves a query that never settles (Workers cancelled its I/O).
+    void cached('bound:abandoned',15_000,()=>new Promise<string>(()=>{}));
+    let calls=0;
+    const coalesced=cached('bound:abandoned',15_000,async()=>{calls++;return 'early'});
+    expect(calls).toBe(0);void coalesced;
+    now+=ABANDONED_MS+1;
+    expect(await cached('bound:abandoned',15_000,async()=>{calls++;return 'fresh'})).toBe('fresh');
+    expect(calls).toBe(1);
+  }finally{Date.now=realNow;invalidate('bound:abandoned')}
+});
