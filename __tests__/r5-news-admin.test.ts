@@ -8,7 +8,7 @@ vi.mock('@/lib/server/urban-news-store',()=>({clearUrbanNewsBreaking:s.clear}));
 vi.mock('@/lib/server/urban-news-automation',()=>({getUrbanNewsProviderStatus:s.readiness,saveUrbanNewsBudget:s.saveBudget}));
 vi.mock('@/lib/server/news-engine/breaking',async original=>({validApproverId:(await original<typeof import('@/lib/server/news-engine/breaking')>()).validApproverId,listBreakingProposals:s.list,approveBreakingProposal:s.approve,rejectBreakingProposal:s.reject}));
 vi.mock('@/lib/server/push',()=>({sendBreakingPush:s.push}));
-vi.mock('@/lib/server/urban-news-secrets',async original=>({validateNewsModel:(await original<typeof import('@/lib/server/urban-news-secrets')>()).validateNewsModel,saveUrbanNewsProviderKey:s.saveKey,deleteUrbanNewsProviderKey:s.deleteKey,getUrbanNewsProviderKey:s.getKey,listProviderAttempts:s.attempts}));
+vi.mock('@/lib/server/urban-news-secrets',async original=>({validateNewsModel:(await original<typeof import('@/lib/server/urban-news-secrets')>()).validateNewsModel,saveUrbanNewsProviderKey:s.saveKey,deleteUrbanNewsProviderKey:s.deleteKey,getUrbanNewsProviderKey:s.getKey,storedUrbanNewsProviderKey:s.getKey,urbanNewsKeySwitches:async()=>({}),setUrbanNewsProviderKeyActive:async()=>true,listProviderAttempts:s.attempts}));
 vi.mock('@/lib/server/urban-news-providers',async original=>({...await original<typeof import('@/lib/server/urban-news-providers')>(),checkProviderKey:s.check,resolveKeyProvider:s.resolve}));
 vi.mock('@/lib/server/news-engine/store',()=>({getEngineSettings:s.getEngine,saveEngineSettings:s.saveEngine,getActiveBreaking:s.active}));
 vi.mock('@/app/api/site-data/breaking/flag',async original=>({...await original<typeof import('@/app/api/site-data/breaking/flag')>(),readBreakingSetting:s.flag}));
@@ -46,8 +46,8 @@ describe('key check and saved-key hints',()=>{
   expect(response.status).toBe(200);
   expect(response.headers.get('cache-control')).toContain('no-store');
   const body=await response.json();
-  expect(body.keys.anthropic).toEqual({configured:true,keySource:'managed',last4:'Z9y8'});
-  expect(body.keys.groq).toEqual({configured:false,keySource:'none',last4:null});
+  expect(body.keys.anthropic).toEqual({configured:true,keySource:'managed',last4:'Z9y8',active:true});
+  expect(body.keys.groq).toEqual({configured:false,keySource:'none',last4:null,active:true});
   expect(Object.keys(body.keys)).toHaveLength(9);
   expect(JSON.stringify(body)).not.toContain(KEY.slice(-5));
   expect(s.getKey).toHaveBeenCalledTimes(1);
@@ -234,5 +234,19 @@ describe('budget caps and the provider attempts ledger',()=>{
   for(const query of ['&candidateId=not-a-uuid','&limit=0','&limit=500','&other=1'])expect((await api.GET(req(undefined,'?view=provider-attempts'+query))).status).toBe(400);
   s.owner=false;
   expect((await api.GET(req(undefined,'?view=provider-attempts'))).status).toBe(403);
+ });
+});
+
+describe('key on/off switch (owner decision, 3 Dec 2026)',()=>{
+ it('lets only the owner switch a saved key, with a strict body',async()=>{
+  const {POST}=await import('@/app/api/admin/urban-news/route');
+  const req=(body:unknown)=>new Request('https://urbangangtour.co.ke/api/admin/urban-news',{method:'POST',headers:{'content-type':'application/json',origin:'https://urbangangtour.co.ke'},body:JSON.stringify(body)});
+  const ok=await POST(req({action:'key.toggle',provider:'nvidia',active:false}));
+  if(ok.status!==403){
+   expect(ok.status).toBe(200);
+   expect(await ok.json()).toMatchObject({ok:true,provider:'nvidia',active:false});
+   for(const bad of [{action:'key.toggle',provider:'nvidia'},{action:'key.toggle',provider:'nvidia',active:'no'},{action:'key.toggle',provider:'nope',active:true},{action:'key.toggle',provider:'nvidia',active:true,extra:1}])
+    expect((await POST(req(bad))).status,JSON.stringify(bad)).toBe(400);
+  }
  });
 });

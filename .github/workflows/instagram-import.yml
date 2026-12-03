@@ -42,12 +42,11 @@ jobs:
       IG_IMPORT_RIGHTS_CONFIRMED: ${{ inputs.confirm_rights && 'true' || 'false' }}
       IG_IMPORT_PUBLISH_GENERAL: ${{ inputs.publish_general && 'true' || 'false' }}
       IG_IMPORT_AUTO_SYNC: ${{ inputs.auto_sync && 'true' || 'false' }}
-      # Optional owner secret: a long-lived "Instagram API with Instagram Login"
-      # user token for urban_newsgang with the instagram_business_basic
-      # permission. With it the job lists the account's own media through the
-      # official API; without it the job tries the signed-out public page, which
+      # Owner secret (3 Dec 2026, no Instagram API): an Apify API token. With it the
+      # job lists urban_newsgang's newest public posts through Apify's Instagram
+      # scraper; without it the job tries the signed-out public page, which
       # Instagram now usually hides.
-      INSTAGRAM_ACCESS_TOKEN: ${{ secrets.INSTAGRAM_ACCESS_TOKEN }}
+      APIFY_TOKEN: ${{ secrets.APIFY_TOKEN }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -61,14 +60,14 @@ jobs:
           node-version: '24'
           cache: npm
       - uses: actions/setup-python@v5
-        if: steps.readiness.outputs.enabled == 'true' && env.INSTAGRAM_ACCESS_TOKEN == ''
+        if: steps.readiness.outputs.enabled == 'true' && env.APIFY_TOKEN == ''
         with:
           python-version: '3.12'
       - name: Install media tools (and the public-page browser when no API token is set)
         if: steps.readiness.outputs.enabled == 'true'
         run: |
           npm ci
-          if [ -z "$INSTAGRAM_ACCESS_TOKEN" ]; then
+          if [ -z "$APIFY_TOKEN" ]; then
             python -m pip install --disable-pip-version-check -r scripts/requirements-instagram.txt
             npx playwright install --with-deps chromium
           fi
@@ -76,7 +75,13 @@ jobs:
           sudo apt-get install -y -qq ffmpeg
       - name: Verify account, parser and archive boundaries
         if: steps.readiness.outputs.enabled == 'true'
-        run: npx vitest run __tests__/instagram-public-import.test.ts __tests__/instagram-graph-import.test.ts
+        run: npx vitest run __tests__/instagram-public-import.test.ts __tests__/instagram-apify-import.test.ts __tests__/instagram-export-import.test.ts
+      - name: Import the owner's Instagram data export (if one is uploaded)
+        if: steps.readiness.outputs.enabled == 'true'
+        # The owner uploads the ZIP from Instagram's "Download your information" (JSON format)
+        # to the GitHub release named instagram-export. Each run imports up to 40 posts not yet
+        # archived and continues on the next run. Without an upload this step does nothing.
+        run: node scripts/instagram-export-import.mjs
       - name: Archive new public posts and update the public index
         if: steps.readiness.outputs.enabled == 'true'
         # The importer never logs in or bypasses Instagram's sign-in wall. When
@@ -93,13 +98,13 @@ jobs:
           code=$?
           set -e
           cat "$log" >&2
-          blocked='no_owned_public_media_exposed_no_login_bypass|instagram_rate_limited_no_bypass|instagram_page_unavailable|instagram_access_token_missing|instagram_access_token_invalid_or_expired'
+          blocked='no_owned_public_media_exposed_no_login_bypass|instagram_rate_limited_no_bypass|instagram_page_unavailable|apify_token_missing|apify_token_invalid|apify_credits_exhausted|apify_unavailable'
           if [ "$code" -ne 0 ] && grep -q -E "$blocked" "$log"; then
             reason=$(grep -o -E "$blocked" "$log" | head -1)
-            if [ -z "$INSTAGRAM_ACCESS_TOKEN" ]; then
-              fix="Owner action: add the repository secret INSTAGRAM_ACCESS_TOKEN (Settings > Secrets and variables > Actions), a long-lived Instagram API with Instagram Login user token for urban_newsgang with the instagram_business_basic permission. The job then uses the official API instead of the public page."
+            if [ -z "$APIFY_TOKEN" ]; then
+              fix="Owner action: add the repository secret APIFY_TOKEN (Settings > Secrets and variables > Actions): the API token from your Apify account (Settings > API & Integrations). The free plan covers a few runs a day."
             else
-              fix="Owner action: the INSTAGRAM_ACCESS_TOKEN secret was rejected or rate limited. Long-lived tokens expire after 60 days; generate a new one for urban_newsgang and replace the secret."
+              fix="Owner action: Apify refused the APIFY_TOKEN secret or the account is out of free credits. Check the token and the usage page in your Apify account."
             fi
             printf '## Instagram import skipped\n\nReason: `%s`. Nothing was imported and the website is unchanged.\n\n%s\n' "$reason" "$fix" >> "$GITHUB_STEP_SUMMARY"
             if [ "$GITHUB_EVENT_NAME" = schedule ]; then

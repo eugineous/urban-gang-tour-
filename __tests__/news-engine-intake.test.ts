@@ -58,9 +58,11 @@ describe('engine intake without feeds.json',()=>{
   expect(s.position).toHaveBeenCalledWith(8,ENGINE_FEEDS.length);
   expect(requested.filter(url=>!url.includes('raw.githubusercontent.com'))).toEqual(ENGINE_FEEDS.slice(8,16).map(feed=>feed.url));
   expect(ENGINE_FEEDS[8].id).toBe('matooke-entertainment');
-  expect(rows.map(row=>row.url).sort()).toEqual(['https://www.ghafla.co.ke/stored/','https://www.matookerepublic.com/x/']);
+  // Sensitive titles are story material now (owner decision, 3 Dec 2026); the publication policy decides.
+  expect(rows.map(row=>row.url).sort()).toEqual(['https://www.ghafla.co.ke/s/','https://www.ghafla.co.ke/stored/','https://www.matookerepublic.com/x/']);
   expect(s.remember).toHaveBeenCalledWith([expect.objectContaining({url:'https://www.matookerepublic.com/x/',feedId:'matooke-entertainment'})]);
-  expect(tainted).toEqual(['Singer arrested after Nairobi show']);
+  expect(tainted).toEqual([]);
+  expect(rows.find(row=>row.url==='https://www.ghafla.co.ke/s/')).not.toHaveProperty('sensitive');
  });
  it('uses a fresh mirror (generatedAt under 45 minutes) as an extra source',async()=>{
   const {readEngineHeadlines}=await import('@/lib/server/urban-news-market-sources');
