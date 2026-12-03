@@ -85,7 +85,9 @@ export default async function BlogPost(
   const newsMode = urbanNewsEnabled();
   const related = newsMode ? [] : relatedPosts(posts, post);
   const track=post.newsSources?.find(source=>source.id==='chart-track'&&source.publisher==='Apple Music');
-  const player=track&&/^https:\/\/music\.apple\.com\/[a-z]{2}\/album\/[^/?#]+\/\d+\/?\?i=\d+$/.test(track.url)?track.url.replace('https://music.apple.com','https://embed.music.apple.com'):null;
+  // Owner rule: no third-party artwork or logos on our pages, so chart stories
+  // link out to the song as text instead of embedding Apple's player.
+  const listenUrl=track&&/^https:\/\/music\.apple\.com\/[a-z]{2}\/album\/[^/?#]+\/\d+\/?\?i=\d+$/.test(track.url)?track.url:null;
   const artwork=storyArtworkPresentation(post.imageAlt,post.imageCaption,post.imageIllustration===true);
   // The event poster and placeholders are never a story's image; without a
   // photo the story shows the same Urban News card its NewsArticle names.
@@ -115,7 +117,7 @@ export default async function BlogPost(
       <div className="article-byline"><PublicationDate value={post.datePublished} long/></div>
       <p className="article-summary" lang="en-KE">{post.description}</p>{ownImage?<img lang="en-KE" className="article-cover" src={ownImage} alt={artwork.alt||post.headline} data-editorial-illustration={post.imageIllustration||undefined}/>:<StoryCard kind={newsCardKind(post)}/>}
       {ownImage&&artwork.caption&&<p className="article-caption" lang="en-KE">{artwork.caption}</p>}<ShareBar url={`${SITE.domain}/news/${post.slug}`} title={post.headline}/>
-      {player&&<iframe src={player} title="Listen on Apple Music" width="100%" height="175" style={{border:0}} loading="lazy" referrerPolicy="no-referrer" allow="encrypted-media"/>}
+      {listenUrl&&<p className="article-listen" lang="en-KE"><a href={listenUrl} rel="noopener noreferrer" target="_blank">Listen on Apple Music <span aria-hidden="true">↗</span><span className="sr-only"> (opens in a new tab)</span></a></p>}
       <AdInventoryProvider inventory={adInventory}><div className="article-body">{post.body.map((para,i)=><div key={i}><ArticleText paragraph={para}/>{adAfter.has(i)&&<InArticleAd slotIndex={adAfter.get(i)!}/>}</div>)}</div></AdInventoryProvider>
       {post.newsSources&&<NewsSourcePanel sources={post.newsSources} verification={post.newsVerification} correction={post.newsCorrection} disclosure={panelDisclosure} published={post.datePublished} modified={post.dateModified}/>}
       {newsMode&&<PushOptInCard edition={edition}/>}
