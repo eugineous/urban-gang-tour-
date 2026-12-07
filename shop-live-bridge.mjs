@@ -28,12 +28,19 @@ async function applyStagedCutover(env) {
   await env.UGT_MEDIA.put(statusKey, JSON.stringify({id: enabled.id, ...result}));
 }
 
-export function wrapLiveWorker(live) {
+export function wrapLiveWorker(live, homepageChunk) {
   return {
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
       const path = url.pathname;
       const read = request.method === 'GET' || request.method === 'HEAD';
+      if (read && url.origin === 'https://urbangangtour.co.ke' && homepageChunk?.path === path) {
+        return new Response(request.method === 'HEAD' ? null : homepageChunk.code, {headers: {
+          'Content-Type': 'application/javascript; charset=utf-8',
+          'Cache-Control': 'public, max-age=31536000, immutable',
+          'X-Content-Type-Options': 'nosniff',
+        }});
+      }
       const shop = path === '/shop' || path.startsWith('/shop/') || path === '/cart' ||
         (path === '/checkout' && !url.searchParams.has('event')) ||
         path.startsWith('/merch/official/') || path.startsWith('/__ugt_shop/_next/static/');
