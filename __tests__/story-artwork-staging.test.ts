@@ -23,10 +23,12 @@ it('stores queued inspection metadata only in private KV and strips every batch 
  const response=await applyStagedStoryArtwork();expect(JSON.stringify(response)).not.toContain('private-story');expect(JSON.stringify(response)).not.toContain('Private scheduled headline');expect(response).toMatchObject({staged:true,queued:true,batches:[{request_id:'fictional-batch',inspection:true,conflicts:0}]});
  expect(JSON.parse(state.put.mock.calls[0][1])).toMatchObject(result);
 });
-it('routes only the separately scoped collection activation key and invalidates product truth after activation',async()=>{
- expect(await applyStagedColorBlastActivation()).toEqual({staged:false});expect(state.get).toHaveBeenCalledWith('catalogue-activation/pending-v1');
- state.get.mockResolvedValue('{"fixture":true}');state.activation.mockResolvedValue({request_id:'fictional',manifest_hash:'a'.repeat(64),eligible:24,activated:24,already:0,conflicts:0,expired:false});
- expect(await applyStagedColorBlastActivation()).toMatchObject({staged:true,activated:24});expect(state.put.mock.calls[0][0]).toBe('catalogue-activation/status-v1');expect(state.bump).toHaveBeenCalledOnce();
- state.bump.mockReset();state.activation.mockResolvedValue({activated:0,already:0,conflicts:24,expired:false});await applyStagedColorBlastActivation();expect(state.bump).not.toHaveBeenCalled();
- state.get.mockResolvedValue(' '.repeat(100001));await expect(applyStagedColorBlastActivation()).rejects.toThrow('colour_blast_activation_too_large');
+it('does not execute a pending activation for the retired merchandise range',async()=>{
+ expect(await applyStagedColorBlastActivation()).toEqual({staged:false});
+ expect(state.get).toHaveBeenCalledWith('catalogue-activation/pending-v1');
+ state.get.mockResolvedValue('{"fixture":true}');
+ expect(await applyStagedColorBlastActivation()).toEqual({staged:true,retired:true});
+ expect(state.activation).not.toHaveBeenCalled();
+ expect(state.put).not.toHaveBeenCalled();
+ expect(state.bump).not.toHaveBeenCalled();
 });

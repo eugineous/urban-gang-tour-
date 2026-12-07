@@ -1,5 +1,6 @@
 import { SITE } from '@/lib/site';
 import { hasDb, q } from '@/lib/server/db';
+import {retiredColorBlastIds} from '@/data/official-merch';
 import mediaLibrary from '@/ui/data/media-library.json';
 import publicRoutes from '@/data/public-page-routes.json';
 import {getBlogPosts} from '@/app/_lib/blog';
@@ -58,7 +59,8 @@ export async function GET() {
       const rows = await q<{ id: string; name: string; image_url: string; photos?: unknown }>(
         `SELECT id, name, COALESCE(NULLIF(to_jsonb(products)->>'image',''),to_jsonb(products)->>'image_url','') AS image_url,
                 to_jsonb(products)->'photos' AS photos
-         FROM products WHERE active ORDER BY id`
+         FROM products WHERE active AND NOT (id = ANY($1::text[])) ORDER BY id`,
+        [retiredColorBlastIds],
       );
       for (const r of rows) {
         const photos = Array.isArray(r.photos) ? r.photos.filter((image): image is string => typeof image === 'string') : [];

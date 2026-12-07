@@ -9,8 +9,8 @@ import {ProductGallery} from '@/app/_components/ProductGallery';
 import {LiveCommerce} from '@/app/_components/LiveCommerce';
 import ShopCatalogueView from '@/app/_components/ShopCatalogueView';
 import BuyBox from '@/app/marketplace/[eventId]/BuyBox';
-import ColorBlastShop from '@/app/_components/merch/ColorBlastShop';
-import {merchProducts} from '@/data/color-blast';
+import OfficialMerchShop from '@/app/_components/merch/OfficialMerchShop';
+import {officialMerchProducts as merchProducts} from '@/data/official-merch';
 import {addCartItem} from '@/lib/client/live-cart';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
@@ -281,7 +281,7 @@ it.each(INTERFACE_LOCALES)('keeps marketplace tier values and design identity un
  selected.locale=locale;
  const html=renderToStaticMarkup(createElement(BuyBox,{eventId:'original-event',tiers:[{name:'Original Tier',price:125.5,capacity:20}],sellable:true}));
  expect(html).toContain('value="0"');expect(html).toContain('Original Tier');expect(html).toContain(formatKes(125.5,locale));
- const design=renderToStaticMarkup(createElement(ColorBlastShop,{product:merchProducts[0]}));
+ const design=renderToStaticMarkup(createElement(OfficialMerchShop,{product:merchProducts[0]}));
  expect(design).toContain(merchProducts[0].name);expect(design).toContain(merchProducts[0].description);
  if(locale!=='en'){expect(html).not.toContain('>Pay with card<');expect(design).not.toContain('>Save design <');}
  expect(design).not.toContain('/api/');

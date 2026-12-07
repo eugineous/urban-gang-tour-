@@ -6,6 +6,7 @@ import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import { hasDb, q } from '@/lib/server/db';
 import { PUBLIC_EVENT_STATUSES } from '@/lib/server/event-lifecycle';
 import {publicPartnerDetails} from '@/lib/partner-events';
+import {retiredColorBlastIds} from '@/data/official-merch';
 import {WELCOME_LANGUAGES} from '@/lib/welcome-languages';
 
 // Product and ticket URLs are owner-managed database records. The sitemap
@@ -69,7 +70,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     try {
       const rows = await q<{ id: string; updated_at: string }>(
         `SELECT id, updated_at::text AS updated_at FROM products
-         WHERE active ORDER BY id`
+         WHERE active AND NOT (id = ANY($1::text[])) ORDER BY id`,
+        [retiredColorBlastIds],
       );
       products = rows.map((product) => ({
         url: `${SITE.domain}/shop/${encodeURIComponent(product.id)}`,

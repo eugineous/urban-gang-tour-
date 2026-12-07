@@ -3,25 +3,19 @@ import {getOfficialMerchImage} from '@/data/official-merch';
 import {MessageText} from '@/ui/i18n/MessageText';
 import {commerceMessages} from '@/ui/i18n/catalogues/commerce';
 import OfficialMerchGallery from './OfficialMerchGallery';
-import styles from './ColorBlastShop.module.css';
+import styles from './OfficialMerchShop.module.css';
 
-export function FanMerchShelf({activeIds = [], featured = false}: {activeIds?: readonly string[]; featured?: boolean}) {
-  const previews = eventMerch.filter(item => !activeIds.includes(item.id));
-  const displayed = featured
-    ? previews.filter(item => /(?:-hoodie|-handheld-flag)$/.test(item.id)
-      || item.id === 'i-love-lucy-ogunde-banner')
-    : previews;
-  if (!displayed.length) return null;
+export function FanMerchShelf() {
   return <section className={`wrap ${styles.related}`} aria-labelledby="fan-merch-title" id="fan-merch">
     <div className={styles.sectionHeading}>
       <div>
         <h2 id="fan-merch-title"><MessageText catalogue={commerceMessages} message="fan.title"/></h2>
         <p><MessageText catalogue={commerceMessages} message="fan.intro"/></p>
       </div>
-      <a href={featured ? "/shop/lookbook#fan-merch" : "/events"}><MessageText catalogue={commerceMessages} message={featured ? "fan.all" : "fan.events"}/></a>
+      <a href="/events"><MessageText catalogue={commerceMessages} message="fan.events"/></a>
     </div>
     <div className={styles.grid}>
-      {displayed.map(item => {
+      {eventMerch.map(item => {
         const image = getOfficialMerchImage(item.id, item.colours[2]);
         return <article className={styles.card} key={item.id}>
           <a href={'/shop/'+item.id} className={styles.cardImage} aria-label={item.name}>

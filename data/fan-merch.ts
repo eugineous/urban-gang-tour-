@@ -1,4 +1,4 @@
-export type FanMerch = {id: string; name: string; description: string; colours: readonly string[]};
+export type FanMerch = {id: string; name: string; category: 'Apparel' | 'Accessories'; description: string; colours: readonly string[]};
 
 const hosts = [
   {name: 'Eugine Micah', slug: 'eugine-micah', colour: 'Royal blue'},
@@ -12,13 +12,13 @@ const items = [
 ] as const;
 
 // These IDs match the slugs created by the existing Products admin.
-const fanMerch = hosts.flatMap(host => items.map(item => ({
+const fanMerch = hosts.flatMap(host => items.map((item): FanMerch => ({
   id: `i-love-${host.slug}-${item.slug}`,
   name: `I Love ${host.name} ${item.name}`,
+  category: item.slug === 'banner' ? 'Accessories' : 'Apparel',
   description: item.description,
   colours: ['Black', 'Cream', host.colour],
 })));
-
 
 const flagFormats = [
   {name: 'Handheld Flag', description: 'A 10 × 15 cm polyester flag on a handheld stick, designed for cheering in the crowd.'},
@@ -31,11 +31,12 @@ const flagTeams = [
   ...hosts.map(host => ({prefix: `I Love ${host.name}`, colour: host.colour})),
 ];
 
-const flags = flagTeams.flatMap(team => flagFormats.map(format => {
+const flags = flagTeams.flatMap(team => flagFormats.map((format): FanMerch => {
   const name = `${team.prefix} ${format.name}`;
   return {
     id: name.toLowerCase().replaceAll(' ', '-'),
     name,
+    category: 'Accessories',
     description: format.description,
     colours: ['Black', 'Cream', team.colour],
   };

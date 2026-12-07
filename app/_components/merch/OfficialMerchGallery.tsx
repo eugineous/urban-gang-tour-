@@ -6,7 +6,7 @@ import {useMessages} from '@/ui/i18n/LanguageProvider';
 import {commerceMessages} from '@/ui/i18n/catalogues/commerce';
 import GeneratedProductImage from './GeneratedProductImage';
 import MerchZoom from './MerchZoom';
-import styles from './ColorBlastShop.module.css';
+import styles from './OfficialMerchShop.module.css';
 
 const OrderVariantContext = createContext<{variant: string; setVariant: (variant: string) => void} | null>(null);
 

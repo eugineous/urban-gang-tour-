@@ -1,13 +1,12 @@
 import {q, hasDb} from './db';
 import {ensureOpsSchema} from './ops';
 import {cached} from './microcache';
-import {SALE_HELD_MERCH_IDS} from '../../data/color-blast';
 import {SITE} from '../site';
-import {getOfficialMerchCover,getOfficialMerchDesign} from '../../data/official-merch';
+import {getOfficialMerchCover,getOfficialMerchDesign,isRetiredColorBlastProduct,retiredColorBlastIds} from '../../data/official-merch';
 
 /** Link-preview image for a product or category. Same-origin raster images go
  * through the edge resizer as a 1200px JPEG: crawlers often skip multi-MB
- * originals (the Color Blast artwork PNG is ~3 MB). */
+ * originals. */
 export function productShareImageUrl(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || !raw.trim()) return undefined;
   let url: URL;
@@ -65,7 +64,7 @@ export async function readPublicProducts(): Promise<PublicProduct[]> {
        WHERE p.active AND NOT (p.id = ANY($1::text[]))
        GROUP BY p.id, p.name, p.price, p.image, p.category, p.description, p.inventory_tracked
        ORDER BY p.id`,
-      [[...SALE_HELD_MERCH_IDS]],
+      [retiredColorBlastIds],
     );
     let rows: ProductRow[];
     try { rows = await read(); }
@@ -75,7 +74,7 @@ export async function readPublicProducts(): Promise<PublicProduct[]> {
       await ensureOpsSchema();
       rows = await read();
     }
-    return rows.map((row) => {
+    return rows.filter(row => !isRetiredColorBlastProduct(row.id)).map((row) => {
       const product: PublicProduct = {
         id: row.id,
         name: row.name,

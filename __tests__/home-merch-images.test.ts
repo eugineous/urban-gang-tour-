@@ -5,11 +5,11 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {HomeMerch} from '@/ui/components/HomeDiscovery';
 import ProductImage from '@/app/_components/merch/ProductImage';
 import {eventMerch} from '@/data/fan-merch';
-import {merchProducts} from '@/data/color-blast';
+import {officialMerchProducts as merchProducts} from '@/data/official-merch';
 import {getOfficialMerchDesign,getOfficialMerchImage} from '@/data/official-merch';
 it('shows the actual merchandise preview instead of the catalogue artwork placeholder',()=>{
- const html=renderToStaticMarkup(createElement(HomeMerch,{products:[{id:'cb-oversized-tee',name:'Color Blast tee',price:1800,made_to_order:true,image:'/assets/color-blast/original-artwork.png',variants:[]}]}));
- expect(html).toContain('data-studio-product="cb-oversized-tee"');
+ const html=renderToStaticMarkup(createElement(HomeMerch,{products:[{id:'ugt-oversized-tee',name:'UGT tee',price:1800,made_to_order:true,image:'/assets/color-blast/original-artwork.png',variants:[]}]}));
+ expect(html).toContain('data-studio-product="ugt-oversized-tee"');
  expect(html).toContain('/merch/official/oversized-tee/black.webp');
  expect(html).not.toContain('src="/assets/color-blast/original-artwork.png"');
 });
@@ -18,7 +18,7 @@ it.each(merchProducts)('renders a product-specific preview for $id',product=>{
  expect(html).toContain('data-studio-product="'+product.id+'"');
 });
 it('uses the selected colour when a matching view exists',()=>{
- const html=renderToStaticMarkup(createElement(ProductImage,{product:{...merchProducts.find(p=>p.id==='cb-oversized-tee')!,made_to_order:true},variant:'White / M'}));
+ const html=renderToStaticMarkup(createElement(ProductImage,{product:{...merchProducts.find(p=>p.id==='ugt-oversized-tee')!,made_to_order:true},variant:'White / M'}));
  expect(html).toContain('data-example-colour="White"');
  expect(html).toContain('/merch/official/oversized-tee/white.webp');
 });
