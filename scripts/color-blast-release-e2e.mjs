@@ -10,9 +10,10 @@ try{for(const width of [320,390,820,1440]){
  await context.addInitScript(()=>{localStorage.setItem('ugt-consent','no');localStorage.setItem('ugt-booking-invitation-seen-v1','tested')});
  const response=await page.goto(base+'/shop/lookbook',{waitUntil:'networkidle'});assert.equal(response.status(),200);
  assert.equal(await page.locator('[data-studio-product]').count(),25);
+ assert.equal(await page.locator('#fan-merch article').count(),15);
  const urls=await page.locator('#collection article h2 a').evaluateAll(nodes=>nodes.map(a=>a.getAttribute('href')));assert.equal(urls.length,24);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'shop overflow '+width);
- if(width<800)assert.equal(await page.locator('.mobile-shop-link').isVisible(),true);
+ if(width<800)assert.equal(await page.locator('[data-mobile-app-navigation] a[href="/shop"]').isVisible(),true);
  await page.screenshot({path:out+'/shop-'+width+'.png',fullPage:false});
  await page.goto(base+'/shop/cb-oversized-tee',{waitUntil:'networkidle'});
  const gallery=page.getByRole('region',{name:'Product images'});
@@ -20,7 +21,7 @@ try{for(const width of [320,390,820,1440]){
  assert.equal(await gallery.locator('img[data-studio-product]').getAttribute('src'),'/merch/official/oversized-tee/hot-pink.webp');
  await page.getByRole('button',{name:'Choose Hot pink',exact:true}).click();assert.equal(await page.locator('fieldset').first().textContent().then(x=>x.includes('Hot pink')),true);
  await page.getByRole('button',{name:/Enlarge/}).click();await page.locator('dialog[open]').waitFor();await page.getByRole('button',{name:'Zoom in',exact:true}).click();assert.equal(await page.locator('[data-zoom-scale]').getAttribute('data-zoom-scale'),'1.50');await page.keyboard.press('Escape');assert.equal(await page.locator('dialog[open]').count(),0);
- await page.getByRole('button',{name:/Save to design bag/}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ugt-live-cart-v1')),null);
+ await page.getByRole('button',{name:/Save design/}).click();assert.equal(await page.evaluate(()=>localStorage.getItem('ugt-live-cart-v1')),null);
  await page.goto(base+'/shop/design-bag',{waitUntil:'networkidle'});await page.getByRole('heading',{name:'Color Blast Oversized Tee',exact:true}).waitFor();assert.equal(await page.getByRole('button',{name:/checkout|pay|order/i}).count(),0);assert.match(await page.locator('body').textContent(),/Proposed total/);
  await page.goto(base+'/shop/cb-hoodie',{waitUntil:'networkidle'});await page.getByRole('button',{name:'Choose Cream',exact:true}).click();assert.equal(await gallery.locator('img[data-studio-product]').getAttribute('data-example-colour'),'Cream');await page.screenshot({path:out+'/hoodie-cream-'+width+'.png'});
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false,'detail overflow '+width);
