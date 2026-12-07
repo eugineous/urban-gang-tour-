@@ -9,6 +9,7 @@ import {useEffect,useRef,useState} from 'react';
 import {readLiveCart,addCartItem,LIVE_CART_KEY} from '@/lib/client/live-cart';
 import {normalizePrintableName,PRINTABLE_NAME_MAX_LENGTH} from '@/lib/shared/merch-personalization';
 import styles from './Commerce.module.css';
+import {useMerchOrderVariant} from './merch/OfficialMerchGallery';
 import purchaseStyles from './ProductPurchase.module.css';
 
 type Variant={label:string;priceAdjustment:number;stock?:number|null};
@@ -29,6 +30,7 @@ function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,ma
   window.addEventListener('pageshow',resume);
   return()=>window.removeEventListener('pageshow',resume);
  },[]);
+ const merchOrder=useMerchOrderVariant();
  const option=variants.find(value=>value.label===variant);
  const unit=price+(option?.priceAdjustment||0);
  const total=unit*qty;
@@ -62,7 +64,7 @@ function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,ma
  }
  return <form className={`product-purchase ${styles.purchase}`} onSubmit={add} aria-busy={checkingOut}>
   <p className={styles.purchaseTotal}>{money(unit)} <span className={styles.availability}>{qty>1?t('each'):''}</span></p>
-  <div className={styles.optionRow}>{!!variants.length&&<label>{t('product.chooseOptions')}<select aria-label={t('product.optionsLabel')} required value={variant} onChange={event=>{setVariant(event.target.value);resetNotice()}}>{variants.length>1&&<option value="" disabled>{t('product.chooseOptions')}</option>}{variants.map(value=><option key={value.label} value={value.label} disabled={value.stock===0}>{value.label}{value.stock===0?' · '+t('stock.out'):''}{value.priceAdjustment?' · '+(value.priceAdjustment>0?'+':'')+money(value.priceAdjustment):''}</option>)}</select></label>}<label>{t('quantity')}<input aria-label={t('quantity.product')} type="number" min={1} max={Math.max(1,Math.min(20,stock??20,option?.stock??20))} value={qty} onChange={event=>{setQty(Math.max(1,Math.min(20,Number(event.target.value)||1)));resetNotice()}}/></label></div>
+  <div className={styles.optionRow}>{!!variants.length&&<label>{t('product.chooseOptions')}<select aria-label={t('product.optionsLabel')} required value={variant} onChange={event=>{setVariant(event.target.value);merchOrder?.setVariant(event.target.value);resetNotice()}}>{variants.length>1&&<option value="" disabled>{t('product.chooseOptions')}</option>}{variants.map(value=><option key={value.label} value={value.label} disabled={value.stock===0}>{value.label}{value.stock===0?' · '+t('stock.out'):''}{value.priceAdjustment?' · '+(value.priceAdjustment>0?'+':'')+money(value.priceAdjustment):''}</option>)}</select></label>}<label>{t('quantity')}<input aria-label={t('quantity.product')} type="number" min={1} max={Math.max(1,Math.min(20,stock??20,option?.stock??20))} value={qty} onChange={event=>{setQty(Math.max(1,Math.min(20,Number(event.target.value)||1)));resetNotice()}}/></label></div>
   {nameOnBackEnabled&&<div className={styles.personalization}><label htmlFor={'printed-name-'+id}>{t('personalization.printFree')}<input id={'printed-name-'+id} aria-describedby={'printed-name-help-'+id} maxLength={PRINTABLE_NAME_MAX_LENGTH} autoComplete="off" placeholder={t('personalization.placeholder')} value={printedName} onChange={event=>{setPrintedName(event.target.value);resetNotice()}}/></label><p id={'printed-name-help-'+id} className={styles.purchaseNote}>{t('personalization.help')}</p>{printedName.trim()&&<div className={styles.namePreview} aria-label={t('personalization.preview')}><span>{t('personalization.label')}</span><strong lang="">{printedName.trim()}</strong><small>{t('personalization.spelling')}</small></div>}</div>}
   <p className={styles.availability} data-unavailable={unavailable}>{madeToOrder?t('stock.madeToOrder'):unavailable?t('stock.optionOut'):typeof stock==='number'?t('stock.available',{count:stock}):t('stock.check')}</p>
   {madeToOrder&&<p className={styles.purchaseNote}>{t('purchase.madeToOrder')}</p>}

@@ -10,6 +10,8 @@ import {merchProducts} from '@/data/color-blast';
 import {PRINTABLE_NAME_MAX_LENGTH} from '@/lib/shared/merch-personalization';
 import {ArrowDownRight, ArrowUpRight, Plus} from '@phosphor-icons/react';
 import GeneratedProductImage from './merch/GeneratedProductImage';
+import ProductImage from './merch/ProductImage';
+import {getOfficialMerchDesign} from '@/data/official-merch';
 import Link from '@/ui/components/DocumentLink';
 import styles from './ShopCatalogue.module.css';
 
@@ -32,11 +34,12 @@ export function ShopIntro({cartCount = 0, selected = '', featuredProduct}: {
       <nav className={styles.heroActions} aria-label={t('shop.navigation')}>
         <a className={styles.primaryLink} href="#merchandise-catalogue">{t('shop.shopAll')} <span aria-hidden="true"><ArrowDownRight size={16} weight="bold" /></span></a>
         <a className={styles.cartLink} href="/cart">{t('cart.viewCount',{count:cartCount})}</a>
+        <a className={styles.cartLink} href="/shop/lookbook#fan-merch">{t('fan.title')}</a>
         {selected && <a className={styles.cartLink} href="/shop">{t('shop.viewAll')}</a>}
       </nav>
     </div>
     <Link className={styles.heroImage} href={featured?productHref(featured.id):'/shop/lookbook'} aria-label={featured?t('product.view',{name:featured.name}):t('design.exploreLabel')}>
-      <div className={styles.heroArtwork}><GeneratedProductImage id={featured?.id||'cb-oversized-tee'} colour="Black" /></div>
+      <div className={styles.heroArtwork}><GeneratedProductImage id={featured?.id||'cb-oversized-tee'} colour="Black" priority/></div>
       <span>{featured?t('stock.madeToOrder'):t('design.preview')} <span aria-hidden="true"><ArrowUpRight size={14} weight="bold" /></span></span>
     </Link>
   </header>;
@@ -74,7 +77,7 @@ export function ShopLiveProductCard({product, variation, full, printableName = '
   const hasOptions = !!product.variants.length || product.name_on_back_enabled;
   return <article className={styles.productCard} data-shop-product={product.id}>
     <a className={styles.productImage} href={href} aria-label={t('product.view',{name:product.name})}>
-      {product.made_to_order&&product.id.startsWith('cb-')?<GeneratedProductImage id={product.id} colour={variation?.split(' / ')[0]} fit="cover"/>:product.image ? <img src={product.image} alt={product.name} width={400} height={500} loading="lazy" decoding="async" /> : <span className={styles.imageEmpty}>{t('product.photoSoon')}</span>}
+      {product.image || getOfficialMerchDesign(product.id) || (product.made_to_order && product.id.startsWith('cb-')) ? <ProductImage product={product} variant={variation} fit="cover"/> : <span className={styles.imageEmpty}>{t('product.photoSoon')}</span>}
       {soldOut && <span className={styles.imageStatus}>{t('stock.out')}</span>}
     </a>
     <div className={styles.productInfo}>

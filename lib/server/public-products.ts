@@ -3,6 +3,7 @@ import {ensureOpsSchema} from './ops';
 import {cached} from './microcache';
 import {SALE_HELD_MERCH_IDS} from '../../data/color-blast';
 import {SITE} from '../site';
+import {getOfficialMerchCover,getOfficialMerchDesign} from '../../data/official-merch';
 
 /** Link-preview image for a product or category. Same-origin raster images go
  * through the edge resizer as a 1200px JPEG: crawlers often skip multi-MB
@@ -74,23 +75,31 @@ export async function readPublicProducts(): Promise<PublicProduct[]> {
       await ensureOpsSchema();
       rows = await read();
     }
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      price: Number(row.price),
-      stock: row.made_to_order || row.stock === null || row.stock === undefined ? null : Math.max(0, Number(row.stock)),
-      image: row.image || '',
-      category: row.category || '',
-      description: row.description || '',
-      name_on_back_enabled: row.name_on_back_enabled === true,
-      made_to_order: row.made_to_order === true,
-      variants: Array.isArray(row.variants) ? row.variants.map((variant: VariantRow) => ({
-        label: String(variant.label || ''),
-        priceAdjustment: Number(variant.priceAdjustment || 0),
-        sku: String(variant.sku || ''),
-        stock: row.made_to_order || variant.stock === null || variant.stock === undefined ? null : Math.max(0, Number(variant.stock)),
-      })).filter((variant) => variant.label) : [],
-    }));
+    return rows.map((row) => {
+      const product: PublicProduct = {
+        id: row.id,
+        name: row.name,
+        price: Number(row.price),
+        stock: row.made_to_order || row.stock === null || row.stock === undefined ? null : Math.max(0, Number(row.stock)),
+        image: row.image || '',
+        category: row.category || '',
+        description: row.description || '',
+        name_on_back_enabled: row.name_on_back_enabled === true,
+        made_to_order: row.made_to_order === true,
+        variants: Array.isArray(row.variants) ? row.variants.map((variant: VariantRow) => ({
+          label: String(variant.label || ''),
+          priceAdjustment: Number(variant.priceAdjustment || 0),
+          sku: String(variant.sku || ''),
+          stock: row.made_to_order || variant.stock === null || variant.stock === undefined ? null : Math.max(0, Number(variant.stock)),
+        })).filter((variant) => variant.label) : [],
+      };
+      const design = getOfficialMerchDesign(row.id);
+      if (design) {
+        product.image = getOfficialMerchCover(row.id, product.variants.map(option => option.label))?.src || product.image;
+        product.description = design.description;
+      }
+      return product;
+    });
   }, false);
 }
 

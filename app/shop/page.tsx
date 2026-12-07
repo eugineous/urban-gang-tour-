@@ -5,6 +5,8 @@ import { JsonLd } from '@/app/_components/JsonLd';
 import { LiveCommerce } from '@/app/_components/LiveCommerce';
 import {readPublicProducts} from '@/lib/server/public-products';
 
+import {FanMerchShelf} from '@/app/_components/merch/FanMerch';
+
 const PATH = '/shop';
 
 // The catalogue and its active product set are owner-managed in the database.
@@ -22,6 +24,7 @@ export default async function Page() {
     <>
       <JsonLd data={breadcrumbFor(PATH)} />
       <LiveCommerce initialProducts={products} />
+      <FanMerchShelf featured activeIds={products?.map(product => product.id)} />
     </>
   );
 }

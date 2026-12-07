@@ -5,10 +5,19 @@ import {useState,useEffect} from 'react';
 import {ARTWORK,type MerchProduct} from '@/data/color-blast';
 import {getGalleryKinds,getGalleryTile,type GalleryKind} from '@/data/merch-gallery';
 import GeneratedProductImage from './GeneratedProductImage';
+import {getOfficialMerchDesign} from '@/data/official-merch';
+import OfficialMerchGallery from './OfficialMerchGallery';
 import MerchZoom from './MerchZoom';
 import styles from './ColorBlastShop.module.css';
 type View=GalleryKind|'art'|'reference'|'original';
-export default function MerchProductGallery({product:p,colour,onSelectColour}:{product:MerchProduct;colour:string;onSelectColour:(colour:string)=>void}){
+type GalleryProps={product:MerchProduct;colour:string;onSelectColour:(colour:string)=>void};
+export default function MerchProductGallery(props: GalleryProps){
+ const design=getOfficialMerchDesign(props.product.id);
+ return design
+  ? <OfficialMerchGallery id={props.product.id} name={props.product.name} colour={props.colour} colours={design.colours}/>
+  : <LegacyMerchGallery {...props}/>;
+}
+function LegacyMerchGallery({product:p,colour,onSelectColour}:GalleryProps){
  const t=useMessages(commerceMessages);
  const [view,setView]=useState<View>('product'),[zoom,setZoom]=useState(false);
  const kinds=getGalleryKinds(p.id),active=kinds.includes(view as GalleryKind)?view as GalleryKind:'product',tile=getGalleryTile(p.id,colour,active);
