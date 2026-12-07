@@ -6,6 +6,7 @@ if(process.env.NODE_ENV==='development')initOpenNextCloudflareForDev();
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  ...(process.env.UGT_SHOP_RENDERER === 'true' ? {assetPrefix: '/__ugt_shop'} : {}),
   allowedDevOrigins: ['127.0.0.1', 'localhost'],
   poweredByHeader: false,
   // Send complete metadata and page HTML in the initial document to every

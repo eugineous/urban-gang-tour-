@@ -1,3 +1,4 @@
+import {getCloudflareContext} from '@opennextjs/cloudflare';
 import {q, hasDb} from './db';
 import {ensureOpsSchema} from './ops';
 import {cached} from './microcache';
@@ -45,6 +46,14 @@ type VariantRow = {label?: unknown; priceAdjustment?: unknown; sku?: unknown; st
 
 /** Shared public catalogue only. Retired products remain private to historical receipts. */
 export async function readPublicProducts(): Promise<PublicProduct[]> {
+  if (!hasDb() && process.env.UGT_SHOP_RENDERER === 'true') {
+    const {LIVE_CATALOGUE} = getCloudflareContext().env as unknown as {LIVE_CATALOGUE: {fetch(request: Request): Promise<Response>}};
+    const response = await LIVE_CATALOGUE.fetch(new Request(SITE.domain+'/api/site-data/products'));
+    if (!response.ok) throw new Error('catalog_unavailable');
+    const body = await response.json() as {products?: PublicProduct[]};
+    if (!Array.isArray(body.products)) throw new Error('catalog_unavailable');
+    return body.products.filter(product => !isRetiredColorBlastProduct(product.id));
+  }
   if (!hasDb()) throw new Error('catalog_unavailable');
   return cached('site-products', 60_000, async () => {
     // Read the existing catalogue first. A normal public request must not run

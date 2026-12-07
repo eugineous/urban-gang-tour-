@@ -12,7 +12,7 @@ import { ProductGallery } from '@/app/_components/ProductGallery';
 import styles from '@/app/_components/Commerce.module.css';
 import detailStyles from './ProductDetail.module.css';
 import { hasDb, q } from '@/lib/server/db';
-import {productShareImageUrl} from '@/lib/server/public-products';
+import {productShareImageUrl,readPublicProducts} from '@/lib/server/public-products';
 import OfficialMerchShop from '@/app/_components/merch/OfficialMerchShop';
 import {getOfficialMerchDesign,getOfficialMerchCover,getOfficialMerchProduct,isRetiredColorBlastProduct} from '@/data/official-merch';
 import {OfficialMerchOrderGallery,MerchOrderVariantProvider} from '@/app/_components/merch/OfficialMerchGallery';
@@ -43,7 +43,11 @@ type Product = {
 
 const productForPage = cache(async (id: string): Promise<Product | null> => {
   // A sale-held design is never a purchasable product; it renders as its preview.
-  if (!/^[a-z0-9-]{1,80}$/.test(id) || isRetiredColorBlastProduct(id) || !hasDb()) return null;
+  if (!/^[a-z0-9-]{1,80}$/.test(id) || isRetiredColorBlastProduct(id)) return null;
+  if (!hasDb()) {
+    if (process.env.UGT_SHOP_RENDERER !== 'true') return null;
+    return (await readPublicProducts()).find(product => product.id === id) || null;
+  }
   await ensureOpsSchema();
   const rows = await q<Product>(
     `SELECT p.id, p.name, p.price, p.image, p.category, p.description,
