@@ -1,8 +1,9 @@
 import type { Metadata } from 'next';
-import ColorBlastShop from '@/app/_components/merch/ColorBlastShop';
+import OfficialMerchShop from '@/app/_components/merch/OfficialMerchShop';
+import {FanMerchShelf} from '@/app/_components/merch/FanMerch';
 export const metadata: Metadata = {
-  title: 'Color Blast Lookbook | Urban Gang Tour',
-  description: 'Explore the Color Blast collection designs and original artwork.',
+  title: 'Official UGT Lookbook | Urban Gang Tour',
+  description: 'Explore official UGT and event fan merchandise.',
   alternates: { canonical: '/shop/lookbook' },
 };
-export default function LookbookPage() { return <ColorBlastShop />; }
+export default function LookbookPage() { return <><OfficialMerchShop /><FanMerchShelf /></>; }

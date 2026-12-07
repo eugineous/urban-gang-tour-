@@ -1,12 +1,13 @@
+import {getCloudflareContext} from '@opennextjs/cloudflare';
 import {q, hasDb} from './db';
 import {ensureOpsSchema} from './ops';
 import {cached} from './microcache';
-import {SALE_HELD_MERCH_IDS} from '../../data/color-blast';
 import {SITE} from '../site';
+import {getOfficialMerchCover,getOfficialMerchDesign,isRetiredColorBlastProduct,retiredColorBlastIds} from '../../data/official-merch';
 
 /** Link-preview image for a product or category. Same-origin raster images go
  * through the edge resizer as a 1200px JPEG: crawlers often skip multi-MB
- * originals (the Color Blast artwork PNG is ~3 MB). */
+ * originals. */
 export function productShareImageUrl(raw: unknown): string | undefined {
   if (typeof raw !== 'string' || !raw.trim()) return undefined;
   let url: URL;
@@ -45,6 +46,14 @@ type VariantRow = {label?: unknown; priceAdjustment?: unknown; sku?: unknown; st
 
 /** Shared public catalogue only. Retired products remain private to historical receipts. */
 export async function readPublicProducts(): Promise<PublicProduct[]> {
+  if (!hasDb() && process.env.UGT_SHOP_RENDERER === 'true') {
+    const {LIVE_CATALOGUE} = getCloudflareContext().env as unknown as {LIVE_CATALOGUE: {fetch(request: Request): Promise<Response>}};
+    const response = await LIVE_CATALOGUE.fetch(new Request(SITE.domain+'/api/site-data/products'));
+    if (!response.ok) throw new Error('catalog_unavailable');
+    const body = await response.json() as {products?: PublicProduct[]};
+    if (!Array.isArray(body.products)) throw new Error('catalog_unavailable');
+    return body.products.filter(product => !isRetiredColorBlastProduct(product.id));
+  }
   if (!hasDb()) throw new Error('catalog_unavailable');
   return cached('site-products', 60_000, async () => {
     // Read the existing catalogue first. A normal public request must not run
@@ -64,7 +73,7 @@ export async function readPublicProducts(): Promise<PublicProduct[]> {
        WHERE p.active AND NOT (p.id = ANY($1::text[]))
        GROUP BY p.id, p.name, p.price, p.image, p.category, p.description, p.inventory_tracked
        ORDER BY p.id`,
-      [[...SALE_HELD_MERCH_IDS]],
+      [retiredColorBlastIds],
     );
     let rows: ProductRow[];
     try { rows = await read(); }
@@ -74,23 +83,31 @@ export async function readPublicProducts(): Promise<PublicProduct[]> {
       await ensureOpsSchema();
       rows = await read();
     }
-    return rows.map((row) => ({
-      id: row.id,
-      name: row.name,
-      price: Number(row.price),
-      stock: row.made_to_order || row.stock === null || row.stock === undefined ? null : Math.max(0, Number(row.stock)),
-      image: row.image || '',
-      category: row.category || '',
-      description: row.description || '',
-      name_on_back_enabled: row.name_on_back_enabled === true,
-      made_to_order: row.made_to_order === true,
-      variants: Array.isArray(row.variants) ? row.variants.map((variant: VariantRow) => ({
-        label: String(variant.label || ''),
-        priceAdjustment: Number(variant.priceAdjustment || 0),
-        sku: String(variant.sku || ''),
-        stock: row.made_to_order || variant.stock === null || variant.stock === undefined ? null : Math.max(0, Number(variant.stock)),
-      })).filter((variant) => variant.label) : [],
-    }));
+    return rows.filter(row => !isRetiredColorBlastProduct(row.id)).map((row) => {
+      const product: PublicProduct = {
+        id: row.id,
+        name: row.name,
+        price: Number(row.price),
+        stock: row.made_to_order || row.stock === null || row.stock === undefined ? null : Math.max(0, Number(row.stock)),
+        image: row.image || '',
+        category: row.category || '',
+        description: row.description || '',
+        name_on_back_enabled: row.name_on_back_enabled === true,
+        made_to_order: row.made_to_order === true,
+        variants: Array.isArray(row.variants) ? row.variants.map((variant: VariantRow) => ({
+          label: String(variant.label || ''),
+          priceAdjustment: Number(variant.priceAdjustment || 0),
+          sku: String(variant.sku || ''),
+          stock: row.made_to_order || variant.stock === null || variant.stock === undefined ? null : Math.max(0, Number(variant.stock)),
+        })).filter((variant) => variant.label) : [],
+      };
+      const design = getOfficialMerchDesign(row.id);
+      if (design) {
+        product.image = getOfficialMerchCover(row.id, product.variants.map(option => option.label))?.src || product.image;
+        product.description = design.description;
+      }
+      return product;
+    });
   }, false);
 }
 

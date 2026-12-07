@@ -4,7 +4,7 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {describe,expect,it,vi} from 'vitest';
 import ShopCatalogueView,{ShopDesignCard,ShopIntro,ShopLiveProductCard,ShopNoProductsNotice} from '@/app/_components/ShopCatalogueView';
 import {buildShopCatalogue,filterShopCatalogue,type LiveShopProduct} from '@/lib/shop-discovery';
-import {merchProducts} from '@/data/color-blast';
+import {officialMerchProducts as merchProducts} from '@/data/official-merch';
 import {formatMessage,type Catalogue,type MessageValues} from '@/lib/i18n/messages';
 
 // These callback-contract tests inspect function output directly. Keep their
@@ -38,7 +38,7 @@ function catalogueProps(products=buildShopCatalogue([product])){
 
 describe('current collection shop presentation',()=>{
  it('clears the complete parent discovery state before following the Shop all catalogue anchor',()=>{
-  const state={selected:'cb-hoodie',search:'hoodie',category:'Apparel',availability:'designs',sort:'low'};
+  const state={selected:'ugt-hoodie',search:'hoodie',category:'Apparel',availability:'designs',sort:'low'};
   const props={...catalogueProps(),...state,onResetDiscovery:()=>Object.assign(state,{selected:'',search:'',category:'',availability:'all',sort:'featured'})};
   const link=elements(ShopCatalogueView(props)).find(node=>node.type==='a'&&node.props.href==='#shop-product-grid');
   expect(link).toBeDefined();expect(link!.props.onClick).toBeTypeOf('function');
@@ -64,7 +64,7 @@ describe('current collection shop presentation',()=>{
   expect(clear.some(node=>node.type==='button'&&node.props.children==='Reset filters')).toBe(false);
  });
  it('opens a real category URL independently of a previous product selection and search',()=>{
-  const state={selected:'cb-snapback',search:'cap',category:'Headwear',availability:'designs',sort:'low'};
+  const state={selected:'ugt-snapback',search:'cap',category:'Headwear',availability:'designs',sort:'low'};
   const props={...catalogueProps(),...state,
    onResetDiscovery:()=>Object.assign(state,{selected:'',search:'',category:'',availability:'all',sort:'featured'}),
    onCategory:(value:string)=>{state.category=value},
@@ -88,37 +88,37 @@ describe('current collection shop presentation',()=>{
   expect(apparel!.props.href).toBe('/shop/category/apparel');expect(headwear!.props.href).toBe('/shop/category/headwear');
   const html=renderToStaticMarkup(apparel!);
   expect(html).toContain('/uploads/original-tee.jpg');
-  expect(renderToStaticMarkup(headwear!)).toContain('data-studio-product="cb-snapback"');
+  expect(renderToStaticMarkup(headwear!)).toContain('data-studio-product="ugt-snapback"');
   expect(nodes.some(node=>node.type==='a'&&node.props.href==='/shop/category/headwear'&&node.props.children==='Headwear')).toBe(true);
  });
  it('keeps collection image filters available when the current results are empty',()=>{
   const props=catalogueProps([]);
   const html=renderToStaticMarkup(createElement(ShopCatalogueView,props));
   expect(html).toContain('data-shop-collection="Apparel"');expect(html).toContain('data-shop-collection="Headwear"');
-  expect(html).toContain('data-studio-product="cb-oversized-tee"');expect(html).toContain('data-studio-product="cb-snapback"');
+  expect(html).toContain('data-studio-product="ugt-oversized-tee"');expect(html).toContain('data-studio-product="ugt-snapback"');
   expect(html).not.toContain('data-shop-product=');expect(html).not.toContain('data-shop-design=');
  });
- it('links an activated Color Blast hero to its real made-to-order product instead of claiming it is not on sale',()=>{
-  const featuredProduct={...product,id:'cb-oversized-tee',name:'Color Blast Oversized Tee',made_to_order:true,stock:null};
+ it('links an activated UGT hero to its real made-to-order product instead of claiming it is not on sale',()=>{
+  const featuredProduct={...product,id:'ugt-oversized-tee',name:'UGT Oversized Tee',made_to_order:true,stock:null};
   const html=renderToStaticMarkup(createElement(ShopIntro,{featuredProduct}));
-  expect(html).toContain('href="/shop/cb-oversized-tee"');
+  expect(html).toContain('href="/shop/ugt-oversized-tee"');
   expect(html).toContain('Made to order');expect(html).not.toContain('not on sale');
  });
  it('labels an approved made-to-order product and offers purchase without asserting ready stock',()=>{
-  const html=renderToStaticMarkup(createElement(ShopLiveProductCard,{...productProps(),product:{...product,id:'cb-hoodie',made_to_order:true,stock:null,variants:[{label:'Black / M',priceAdjustment:0,stock:null}]},variation:'Black / M'}));
+  const html=renderToStaticMarkup(createElement(ShopLiveProductCard,{...productProps(),product:{...product,id:'ugt-hoodie',made_to_order:true,stock:null,variants:[{label:'Black / M',priceAdjustment:0,stock:null}]},variation:'Black / M'}));
   expect(html).toContain('Made to order');expect(html).toContain('Add to cart');expect(html).not.toContain('8 available');expect(html).not.toContain('Out of stock');
-  expect(html).toContain('data-studio-product="cb-hoodie"');
+  expect(html).toContain('data-studio-product="ugt-hoodie"');
  });
  it('keeps legacy p1 artwork in its live product card rather than the featured hero',()=>{
   const legacy={...product,id:'p1',name:'Magenta Oversized Tee',image:'/assets/merch/magenta-tee.png',price:900,stock:null,variants:[]};
   const hero=renderToStaticMarkup(createElement(ShopIntro));
-  expect(hero).toContain('data-studio-product="cb-oversized-tee"');
+  expect(hero).toContain('data-studio-product="ugt-oversized-tee"');
   expect(hero).not.toContain('/shop/p1');expect(hero).not.toContain('/assets/merch/magenta-tee.png');
   const card=renderToStaticMarkup(createElement(ShopLiveProductCard,{...productProps(),product:legacy}));
   expect(card).toContain('href="/shop/p1"');expect(card).toContain('src="/assets/merch/magenta-tee.png"');
   expect(card).toContain('KES 900');expect(card).not.toContain('8 available');
  });
- it('explains when no products are on sale while preserving all 24 design previews',()=>{
+ it('explains when no products are on sale while preserving all 38 design previews',()=>{
   const notice=renderToStaticMarkup(createElement(ShopNoProductsNotice));
   expect(notice).toContain('No products currently on sale.');
   expect(notice).toContain('href="/shop/lookbook"');
@@ -126,8 +126,8 @@ describe('current collection shop presentation',()=>{
   expect(notice).not.toContain('The next drop is being prepared.');
   expect(notice).not.toContain('Add to cart');expect(notice).not.toContain('/checkout');
   const catalogue=renderToStaticMarkup(createElement(ShopCatalogueView,catalogueProps(buildShopCatalogue([]))));
-  expect(catalogue.match(/data-shop-design=/g)).toHaveLength(24);
-  expect(catalogue).toContain('24 items');
+  expect(catalogue.match(/data-shop-design=/g)).toHaveLength(38);
+  expect(catalogue).toContain('38 items');
   expect(catalogue).not.toContain('data-shop-product=');
  });
  it('renders one shop heading, catalogue anchor and real cart/lookbook destinations',()=>{
@@ -136,14 +136,14 @@ describe('current collection shop presentation',()=>{
   expect(html).toContain('<h1>Shop.</h1>');expect(html).toContain('href="#merchandise-catalogue"');
   expect(html).toContain('href="/cart"');expect(html).toContain('View cart (3)');
   expect(html).toContain('href="/shop"');expect(html).toContain('href="/shop/lookbook"');
-  expect(html).toContain('data-studio-product="cb-oversized-tee"');
-  expect(html).toContain('Color Blast · design preview · not on sale');
+  expect(html).toContain('data-studio-product="ugt-oversized-tee"');
+  expect(html).toContain('UGT · design preview · not on sale');
   expect(html).not.toContain('/uploads/original-tee.jpg');expect(html).not.toContain('KES');
  });
  it('shows the existing studio preview before live products load without purchase claims',()=>{
   const html=renderToStaticMarkup(createElement(ShopIntro));
-  expect(html).toContain('data-studio-product="cb-oversized-tee"');
-  expect(html).toContain('/assets/color-blast/mannequins/oversized-tee-black.webp');
+  expect(html).toContain('data-studio-product="ugt-oversized-tee"');
+  expect(html).toContain('/merch/official/oversized-tee/black.webp');
   expect(html).toContain('not on sale');expect(html).not.toContain('View all merchandise');
   expect(html).toContain('View cart (0)');expect(html).not.toContain('/checkout');
   expect(html).not.toContain('Add to cart');expect(html).not.toContain('In stock');
@@ -190,13 +190,14 @@ describe('current collection shop presentation',()=>{
   const live=Array.from({length:14},(_,i)=>({...product,id:'live-'+i,name:'Live product '+i}));
   const products=buildShopCatalogue(live);const props=catalogueProps(products);
   const html=renderToStaticMarkup(createElement(ShopCatalogueView,props));
-  expect(products).toHaveLength(14+merchProducts.length);
-  expect(html.match(/data-shop-product=/g)).toHaveLength(14);expect(html.match(/data-shop-design=/g)).toHaveLength(24);
+  expect(products).toHaveLength(14+merchProducts.length+15);
+  expect(html.match(/data-shop-product=/g)).toHaveLength(14);expect(html.match(/data-shop-design=/g)).toHaveLength(38);
   expect(html.match(/data-design-collection-note/g)).toHaveLength(1);
   expect(html.match(/href="\/shop\/design-bag"/g)).toHaveLength(1);
   expect(html).toContain('Designs are not on sale. Samples, final prices and stock are unconfirmed.');
-  expect(html.match(/Design · not on sale/g)).toHaveLength(24);expect(html.match(/Proposed KES/g)).toHaveLength(24);
-  expect(html).toContain('id="merchandise-catalogue"');expect(html).toContain('38 items');
+  expect(html.match(/Design · not on sale/g)).toHaveLength(38);expect(html.match(/Proposed KES/g)).toHaveLength(23);
+  expect(html.match(/Price to be confirmed/g)).toHaveLength(15);
+  expect(html).toContain('id="merchandise-catalogue"');expect(html).toContain('52 items');
   expect(html).toContain('Merchandise categories');expect(html).toContain('All merchandise &amp; designs');
   expect(html).toContain('Price: low to high');expect(html).toContain('Price: high to low');
   expect(props.onAdd).not.toHaveBeenCalled();
@@ -215,7 +216,7 @@ describe('current collection shop presentation',()=>{
  it('renders filtered or empty data truthfully without inventing replacement products',()=>{
   const filtered=filterShopCatalogue(buildShopCatalogue([product]),{query:'hoodie'});
   const html=renderToStaticMarkup(createElement(ShopCatalogueView,catalogueProps(filtered)));
-  expect(html).toContain('1 item');expect(html.match(/data-shop-design=/g)).toHaveLength(1);expect(html).not.toContain('data-shop-product=');
+  expect(html).toContain('3 items');expect(html.match(/data-shop-design=/g)).toHaveLength(3);expect(html).not.toContain('data-shop-product=');
   const empty=renderToStaticMarkup(createElement(ShopCatalogueView,catalogueProps([])));
   expect(empty).toContain('0 items');expect(empty).not.toContain('data-shop-product=');expect(empty).not.toContain('data-shop-design=');
  });

@@ -4,12 +4,13 @@ import {createElement} from 'react';
 const state=vi.hoisted(()=>({q:vi.fn()}));
 vi.mock('@/lib/server/ops',()=>({ensureOpsSchema:vi.fn(async()=>{})}));
 vi.mock('@/lib/server/db',()=>({hasDb:()=>true,q:state.q}));
-vi.mock('next/navigation',()=>({notFound:()=>{throw Error('not-found')}}));
+vi.mock('next/navigation',()=>({notFound:()=>{throw Error('not-found')},permanentRedirect:(url:string)=>{throw Error('redirect:'+url)}}));
 import ProductPage,{generateMetadata} from '@/app/shop/[id]/page';
 import {ProductPurchase} from '@/app/_components/ProductPurchase';
 import {readPublicProducts,productShareImageUrl} from '@/lib/server/public-products';
 import {invalidate} from '@/lib/server/microcache';
 import {ARTWORK,SALE_HELD_MERCH_IDS,getMerchProduct,isMerchSaleHeld} from '@/data/color-blast';
+import {retiredColorBlastIds} from '@/data/official-merch';
 import {COLOR_BLAST_COLLECTION_HASH,approvedColorBlastProducts} from '@/lib/server/color-blast-activation';
 
 beforeEach(()=>{state.q.mockReset().mockResolvedValue([]);invalidate('site-products')});
@@ -26,8 +27,8 @@ describe('share images (#11)',()=>{
   expect(productShareImageUrl('')).toBeUndefined();expect(productShareImageUrl('javascript:alert(1)')).toBeUndefined();
  });
  it('uses the resized image in the product page social cards',async()=>{
-  state.q.mockResolvedValue([{id:'cb-oversized-tee',name:'Color Blast Oversized Tee',price:1800,image:ARTWORK,variants:[]}]);
-  const metadata=await generateMetadata({params:Promise.resolve({id:'cb-oversized-tee'})});
+  state.q.mockResolvedValue([{id:'ugt-oversized-tee',name:'UGT Oversized Tee',price:1800,image:ARTWORK,variants:[]}]);
+  const metadata=await generateMetadata({params:Promise.resolve({id:'ugt-oversized-tee'})});
   expect(JSON.stringify(metadata.openGraph)).toContain('/cdn-cgi/image/width=1200');
   expect(JSON.stringify(metadata.twitter)).toContain('/cdn-cgi/image/width=1200');
  });
@@ -40,17 +41,15 @@ describe('sale-held transfer sheet (#17)',()=>{
   expect(approvedColorBlastProducts.some(product=>product.id==='cb-tattoo-sheet')).toBe(true);
   expect(COLOR_BLAST_COLLECTION_HASH).toMatch(/^[a-f0-9]{64}$/);
  });
- it('renders only the non-paying design preview even when an active product row exists',async()=>{
-  state.q.mockResolvedValue([{id:'cb-tattoo-sheet',name:'Color Blast Transfer Sheet',price:350,image:ARTWORK,variants:[{label:'Original artwork / A6 sheet',priceAdjustment:0}],made_to_order:true}]);
-  const html=renderToStaticMarkup(await ProductPage({params:Promise.resolve({id:'cb-tattoo-sheet'})}));
-  expect(html).not.toContain('Add to cart');expect(html).not.toContain('"@type":"Offer"');expect(html).not.toContain('Buy now');
+ it('redirects archived items before reading products or rendering checkout',async()=>{
+  await expect(ProductPage({params:Promise.resolve({id:'cb-tattoo-sheet'})})).rejects.toThrow('redirect:/shop');
+  await expect(generateMetadata({params:Promise.resolve({id:'cb-oversized-tee'})})).rejects.toThrow('redirect:/shop/ugt-oversized-tee');
   expect(state.q).not.toHaveBeenCalled();
-  expect((await generateMetadata({params:Promise.resolve({id:'cb-tattoo-sheet'})})).title).toContain('Design Preview');
  });
- it('excludes it from the public catalogue query',async()=>{
+ it('excludes archived IDs from the public catalogue query',async()=>{
   await readPublicProducts();
   const [sql,params]=state.q.mock.calls[0];
-  expect(sql).toContain('NOT (p.id = ANY($1::text[]))');expect(params).toEqual([['cb-tattoo-sheet']]);
+  expect(sql).toContain('NOT (p.id = ANY($1::text[]))');expect(params).toEqual([retiredColorBlastIds]);
  });
 });
 

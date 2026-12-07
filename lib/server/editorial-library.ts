@@ -5,7 +5,6 @@ import {applyOwnerEditorialApproval} from './owner-editorial-release';
 import {applyEditorialCompletion} from './editorial-completion';
 import {applyStoryArtwork,applyStoryArtworkQueue} from './story-artwork';
 import {applyLegacyMerchRetirement} from './legacy-merch-retirement';
-import {applyColorBlastActivation} from './color-blast-activation';
 import {bumpProductPublicTruth} from './public-cache';
 type LibraryStore={get(key:string):Promise<string|null>;put(key:string,value:string):Promise<void>};
 function libraryStore():LibraryStore|undefined{
@@ -71,13 +70,9 @@ export async function applyStagedLegacyMerchRetirement(){
  return {staged:true,...result};
 }
 
-/** Exact owner-approved Color Blast import only; no generic catalogue write. */
+/** Keep the compatibility status without relaunching an archived collection. */
 export async function applyStagedColorBlastActivation(){
  const store=libraryStore();if(!store)return {staged:false};
- const raw=await store.get('catalogue-activation/pending-v1');if(!raw)return {staged:false};
- if(Buffer.byteLength(raw)>100000)throw Error('colour_blast_activation_too_large');
- const value=JSON.parse(raw),result=await applyColorBlastActivation(value);
- if(result.activated>0||result.already>0)bumpProductPublicTruth(Array.isArray(value.targets)?value.targets.map((target:{id?:unknown})=>typeof target.id==='string'?target.id:''):[]);
- await store.put('catalogue-activation/status-v1',JSON.stringify({checked_at:new Date().toISOString(),...result}));
- return {staged:true,...result};
+ const raw=await store.get('catalogue-activation/pending-v1');
+ return raw ? {staged:true,retired:true} : {staged:false};
 }

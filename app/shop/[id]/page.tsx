@@ -5,17 +5,19 @@ import {ensureOpsSchema} from '@/lib/server/ops';
 import {ProductPurchase} from '@/app/_components/ProductPurchase';
 import type { Metadata } from 'next';
 import { cache } from 'react';
-import { notFound } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { JsonLd } from '@/app/_components/JsonLd';
 import { SITE } from '@/lib/site';
 import { ProductGallery } from '@/app/_components/ProductGallery';
 import styles from '@/app/_components/Commerce.module.css';
 import detailStyles from './ProductDetail.module.css';
 import { hasDb, q } from '@/lib/server/db';
-import {getMerchProduct,isMerchSaleHeld,ARTWORK} from '@/data/color-blast';
-import {productShareImageUrl} from '@/lib/server/public-products';
-import ColorBlastShop from '@/app/_components/merch/ColorBlastShop';
-import ColorBlastPurchaseGallery from '@/app/_components/merch/ColorBlastPurchaseGallery';
+import {productShareImageUrl,readPublicProducts} from '@/lib/server/public-products';
+import OfficialMerchShop from '@/app/_components/merch/OfficialMerchShop';
+import {getOfficialMerchDesign,getOfficialMerchCover,getOfficialMerchProduct,isRetiredColorBlastProduct} from '@/data/official-merch';
+import {OfficialMerchOrderGallery,MerchOrderVariantProvider} from '@/app/_components/merch/OfficialMerchGallery';
+import {findFanMerch} from '@/data/fan-merch';
+import {FanMerchPreview} from '@/app/_components/merch/FanMerch';
 import {ShareActions} from '@/ui/components/ShareActions';
 
 // A design can become a real, owner-approved product. Never bake the build's
@@ -41,7 +43,11 @@ type Product = {
 
 const productForPage = cache(async (id: string): Promise<Product | null> => {
   // A sale-held design is never a purchasable product; it renders as its preview.
-  if (!/^[a-z0-9-]{1,80}$/.test(id) || isMerchSaleHeld(id) || !hasDb()) return null;
+  if (!/^[a-z0-9-]{1,80}$/.test(id) || isRetiredColorBlastProduct(id)) return null;
+  if (!hasDb()) {
+    if (process.env.UGT_SHOP_RENDERER !== 'true') return null;
+    return (await readPublicProducts()).find(product => product.id === id) || null;
+  }
   await ensureOpsSchema();
   const rows = await q<Product>(
     `SELECT p.id, p.name, p.price, p.image, p.category, p.description,
@@ -85,13 +91,29 @@ function imageUrl(value: string) {
 
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
-  const preview=getMerchProduct(id);
-  const product = await productForPage(id).catch(error=>{if(preview)return null;throw error});
+  if (isRetiredColorBlastProduct(id)) {
+    const replacement = getOfficialMerchProduct(id.replace(/^cb-/, 'ugt-'));
+    permanentRedirect(replacement ? '/shop/'+replacement.id : '/shop');
+  }
+  const preview=getOfficialMerchProduct(id);
+  const fanPreview=findFanMerch(id);
+  const product = await productForPage(id).catch(error=>{if(preview||fanPreview)return null;throw error});
+  if (!product && fanPreview) {
+    const title = `${fanPreview.name} | Urban Gang Tour`;
+    const description = fanPreview.description;
+    const url = `${SITE.domain}/shop/${id}`;
+    const image = productShareImageUrl(getOfficialMerchCover(id, [fanPreview.colours[2]])?.src) || SITE.defaultOg;
+    return {
+      title, description, alternates: {canonical: url},
+      openGraph: {type: 'website', siteName: SITE.name, title, description, url, images: [{url: image, alt: fanPreview.name}]},
+      twitter: {card: 'summary_large_image', title, description, images: [image]},
+    };
+  }
   if (!product && preview) {
-    const title = preview.name + ' | Color Blast Design Preview';
-    const description = preview.description + ' Proposed design; samples and stock unconfirmed.';
+    const title = preview.name + ' | Official UGT Design Preview';
+    const description = (getOfficialMerchDesign(id)?.description || preview.description) + ' Proposed design; samples and stock unconfirmed.';
     const url = `${SITE.domain}/shop/${encodeURIComponent(id)}`;
-    const image = productShareImageUrl(ARTWORK) || SITE.defaultOg;
+    const image = productShareImageUrl(getOfficialMerchCover(id, preview.variants.map(option => option.label))?.src || preview.image) || SITE.defaultOg;
     return {
       title, description, alternates: {canonical: url},
       openGraph: {type: 'website', siteName: SITE.name, title, description, url, images: [{url: image, alt: preview.name}]},
@@ -103,9 +125,10 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   // boundaries wrap the page this is still a streamed 200 (soft 404).
   if (!product) notFound();
   const path = `/shop/${product.id}`;
-  const description = product.description || `Official Urban Gang Tour ${product.name}.`;
+  const description = getOfficialMerchDesign(product.id)?.description || product.description || `Official Urban Gang Tour ${product.name}.`;
   const title = `${product.name} | Urban Gang Merch`;
-  const image = productShareImageUrl(product.image) || SITE.defaultOg;
+  const officialCover = getOfficialMerchCover(product.id, safeVariants(product.variants).map(option => option.label));
+  const image = productShareImageUrl(officialCover?.src || product.image) || SITE.defaultOg;
   return {
     title,
     description,
@@ -123,11 +146,20 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 export default async function ProductPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  const preview=getMerchProduct(id);
-  const product = await productForPage(id).catch(error=>{if(preview)return null;throw error});
-  if(!product&&preview)return <ColorBlastShop product={preview}/>;
+  if (isRetiredColorBlastProduct(id)) {
+    const replacement = getOfficialMerchProduct(id.replace(/^cb-/, 'ugt-'));
+    permanentRedirect(replacement ? '/shop/'+replacement.id : '/shop');
+  }
+  const preview=getOfficialMerchProduct(id);
+  const fanPreview=findFanMerch(id);
+  const product = await productForPage(id).catch(error=>{if(preview||fanPreview)return null;throw error});
+  if(!product&&fanPreview)return <FanMerchPreview product={fanPreview}/>;
+  if(!product&&preview)return <OfficialMerchShop product={preview}/>;
   if (!product) notFound();
   const variants = safeVariants(product.variants);
+  const officialDesign=getOfficialMerchDesign(product.id);
+  const cover=getOfficialMerchCover(product.id, variants.map(option => option.label))?.src||product.image;
+  const description=officialDesign?.description||product.description;
   const extra=Array.isArray(product.photos)?product.photos.filter((x):x is string=>typeof x==='string'&&(/^(https?:\/\/|\/(?!\/))/.test(x))):[];
   const photos=[...new Set([product.image,...extra].filter(Boolean))].map((url,i)=>({id:product.id+'-'+i,url,kind:'productPhotograph' as const,ordinal:i+1}));
   const path = `/shop/${product.id}`;
@@ -155,8 +187,8 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     name: product.name,
     sku: product.id,
     url: `${SITE.domain}${path}`,
-    image: product.image ? [imageUrl(product.image)] : undefined,
-    description: product.description || undefined,
+    image: cover ? [imageUrl(cover)] : undefined,
+    description: description || undefined,
     category: product.category || undefined,
     brand: { '@id': `${SITE.domain}/#org` },
     offers: {
@@ -190,10 +222,12 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   return <section className={`product-page ${styles.productPage} ${detailStyles.detail}`}>
     <JsonLd data={productJsonLd} />
     <div className={`wrap breadcrumbs ${detailStyles.crumbs}`}><a href="/shop"><MessageText catalogue={commerceMessages} message="shop"/></a><span aria-hidden="true">/</span><span lang="en-KE">{product.name}</span></div>
+    <MerchOrderVariantProvider>
     <section className={`product-detail wrap ${styles.productDetail}`}>
-      {preview&&product.made_to_order&&!extra.length?<ColorBlastPurchaseGallery id={product.id}/>:<ProductGallery photos={photos} name={product.name}/>}
-      <div className={`product-info ${styles.productInformation} ${detailStyles.info}`}><p className="eyebrow">{product.category?<span lang="en-KE">{product.category}</span>:<MessageText catalogue={commerceMessages} message="shop.official"/>}</p><h1 lang="en-KE">{product.name}</h1><ProductPurchase id={product.id} price={Number(product.price)} variants={variants} stock={product.stock} madeToOrder={product.made_to_order} nameOnBackEnabled={product.name_on_back_enabled===true||product.name_on_back_enabled==='true'}/>{product.description&&<p className={`${styles.description} ${detailStyles.about}`} lang="en-KE">{product.description}</p>}{product.size_guide&&<details><summary><MessageText catalogue={commerceMessages} message="sizeGuide"/></summary><p lang="en-KE">{product.size_guide}</p></details>}<ShareActions title={product.name} path={'/shop/'+product.id}/></div>
+      {officialDesign ? <OfficialMerchOrderGallery id={product.id} name={product.name} variants={variants}/> : <ProductGallery photos={photos} name={product.name}/>}
+      <div className={`product-info ${styles.productInformation} ${detailStyles.info}`}><p className="eyebrow">{product.category?<span lang="en-KE">{product.category}</span>:<MessageText catalogue={commerceMessages} message="shop.official"/>}</p><h1 lang="en-KE">{product.name}</h1><ProductPurchase id={product.id} price={Number(product.price)} variants={variants} stock={product.stock} madeToOrder={product.made_to_order} nameOnBackEnabled={product.name_on_back_enabled===true||product.name_on_back_enabled==='true'}/>{description&&<p className={`${styles.description} ${detailStyles.about}`} lang="en-KE">{description}</p>}{product.size_guide&&<details><summary><MessageText catalogue={commerceMessages} message="sizeGuide"/></summary><p lang="en-KE">{product.size_guide}</p></details>}<ShareActions title={product.name} path={'/shop/'+product.id}/></div>
     </section>
+    </MerchOrderVariantProvider>
     {reviews.length>0&&<section className={`wrap product-reviews ${styles.reviewSection}`}><p className="eyebrow"><MessageText catalogue={commerceMessages} message="review.community"/></p><h2><MessageText catalogue={commerceMessages} message="review.heading"/></h2><div className={styles.reviewGrid}>{reviews.map((review,i)=><article key={i}><h3 lang="">{review.author}</h3><p className={styles.rating}>{review.rating} / 5</p><p lang="">{review.body}</p></article>)}</div></section>}
     <section className={`wrap product-reviews ${styles.reviewSection}`}><ProductReviewForm productId={product.id}/></section>
   </section>;

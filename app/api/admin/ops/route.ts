@@ -1,3 +1,4 @@
+import {isRetiredColorBlastProduct} from '@/data/official-merch';
 import {ensureProductPresentationSchema,productPresentation,isProductImageUrl} from '@/lib/server/product-presentation';
 import {ensureCheckoutFulfillmentSchema} from '@/lib/server/checkout-fulfillment';
 import {validateMerchFulfillment,isCompletedMerchFulfillment} from '@/lib/shared/merch-fulfillment';
@@ -1561,6 +1562,7 @@ export async function POST(req: Request) {
         } else if (d.partnerDetails != null) return bad('unexpected_partner_details');
         const priority = intOrNull(d.priority) ?? 0;
         let id = s(d.id, 60);
+        if(d.active!==false&&isRetiredColorBlastProduct(id))return bad('product_collection_retired',409);
         const isNew = !id;
         const updatedAt=d.updatedAt===undefined||d.updatedAt===''?null:d.updatedAt;
         if(updatedAt!==null&&(typeof updatedAt!=='string'||updatedAt.length>50||!Number.isFinite(Date.parse(updatedAt))))return bad('invalid_event_version');

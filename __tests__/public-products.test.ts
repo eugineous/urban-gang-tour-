@@ -17,7 +17,7 @@ beforeEach(() => {
 
 describe('shared public merchandise source', () => {
   it('publishes made-to-order mode without a ready-stock count even when historical movements exist',async()=>{
-    state.q.mockResolvedValue([{id:'cb-hoodie',name:'Color Blast Pullover Hoodie',price:3500,made_to_order:true,stock:-2,variants:[{label:'Black / M',priceAdjustment:0,sku:'UGT-CB-HOODIE-1-3',stock:-2}]}]);
+    state.q.mockResolvedValue([{id:'ugt-hoodie',name:'UGT Pullover Hoodie',price:3500,made_to_order:true,stock:-2,variants:[{label:'Black / M',priceAdjustment:0,sku:'UGT-LOGO-HOODIE-3',stock:-2}]}]);
     const [product]=await readPublicProducts();
     expect(product).toMatchObject({made_to_order:true,stock:null,variants:[{label:'Black / M',stock:null}]});
   });

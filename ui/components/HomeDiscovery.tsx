@@ -10,7 +10,8 @@ import {OriginalContent} from '@/ui/i18n/OriginalContent';
 import type {FC} from 'react';
 import {ArrowUpRight, CalendarBlank} from '@phosphor-icons/react';
 import type {LiveShopProduct} from '@/lib/shop-discovery';
-import {merchProducts, type MerchProduct} from '@/data/color-blast';
+import type {MerchProduct} from '@/data/color-blast';
+import {isRetiredColorBlastProduct,officialMerchProducts} from '@/data/official-merch';
 import GeneratedProductImage from '@/app/_components/merch/GeneratedProductImage';
 import ProductImage from '@/app/_components/merch/ProductImage';
 import {homepageUpcomingEvents,homepageProducts,homepageProductPrice,homepageProductSoldOut} from '../lib/home-discovery';
@@ -34,7 +35,7 @@ export function HomeEvents({events, now, current=true}:{events:OwnedEvent[];now:
   </section>;
 }
 
-const featuredDesigns=merchProducts.filter(design=>['cb-oversized-tee','cb-hoodie','cb-bucket-hat','cb-tote'].includes(design.id));
+const featuredDesigns=officialMerchProducts.filter(design=>['ugt-oversized-tee','ugt-hoodie','ugt-bucket-hat','ugt-tote'].includes(design.id));
 
 function HomeDesign({design}:{design:MerchProduct}) {const t=useMessages(marketingMessages);
   return <Link href={'/shop/'+encodeURIComponent(design.id)} className={styles.product} data-home-design={design.id} data-home-reveal>
@@ -45,9 +46,9 @@ function HomeDesign({design}:{design:MerchProduct}) {const t=useMessages(marketi
 
 // The homepage previews a small public selection; the full shop owns purchase UI.
 export const HomeMerch:FC<{products:LiveShopProduct[];current?:boolean}>=({products,current=true})=>{const t=useMessages(marketingMessages),c=useMessages(commerceMessages),{locale}=useInterfaceLanguage();
-  const live=current?homepageProducts(products.filter(product=>!/^p(?:[1-9]|1[0-4])$/.test(product.id)),4):[];
+  const live=current?homepageProducts(products.filter(product=>!isRetiredColorBlastProduct(product.id)&&!/^p(?:[1-9]|1[0-4])$/.test(product.id)),4):[];
   return <section className={styles.shop} id="home-shop" aria-labelledby="home-shop-title"><div className="wrap">
-    <div className={styles.heading} data-home-reveal><div><p className={styles.eyebrow}>{live.length?c('shop.merchandise'):t('design.warning')}</p><h2 id="home-shop-title" lang="en-KE">Color Blast.</h2></div><Link className={styles.allLink} href={live.length?'/shop':'/shop/lookbook'}>{live.length?c('shop.viewAll'):t('design.explore')} <ArrowUpRight size={18} aria-hidden="true"/></Link></div>
+    <div className={styles.heading} data-home-reveal><div><p className={styles.eyebrow}>{live.length?c('shop.merchandise'):t('design.warning')}</p><h2 id="home-shop-title" lang="en-KE">Official UGT.</h2></div><Link className={styles.allLink} href={live.length?'/shop':'/shop/lookbook'}>{live.length?c('shop.viewAll'):t('design.explore')} <ArrowUpRight size={18} aria-hidden="true"/></Link></div>
     {!current?<p role="status">{c('catalogue.loadFailed')}</p>:<div className={styles.products}>{live.length?live.map(product=><Link key={product.id} href={'/shop/'+encodeURIComponent(product.id)} className={styles.product} data-home-product={product.id} data-home-reveal>
       <div className={styles.productImage}><ProductImage product={product}/><span className={styles.productArrow}><ArrowUpRight size={20} aria-hidden="true"/></span></div>
       <div className={styles.productInfo}><p><OriginalContent inline>{product.category}</OriginalContent></p><h3><OriginalContent inline>{product.name}</OriginalContent></h3><strong>{homepageProductPrice(product,amount=>formatKes(amount,locale)||'',amount=>c('marketplace.from',{amount}))}</strong>{homepageProductSoldOut(product)?<p>{c('stock.out')}</p>:product.made_to_order&&<p>{c('stock.madeToOrder')}</p>}</div>
