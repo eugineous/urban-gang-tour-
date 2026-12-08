@@ -16,10 +16,10 @@ export function MobileAppNavigation({path,newsMode=false,menuOpen=false,onMore}:
  if(DOCK_EXCLUDED.test(path))return null;
  const within=(route:string)=>path===route||path.startsWith(route+'/');
  const entries=[
-  newsMode?{href:'/news',label:t('nav.dockNews'),Icon:Newspaper,active:within('/news')}:{href:'/gallery',label:t('nav.gallery'),Icon:Images,active:within('/gallery')||within('/watch')},
-  {href:'/events',label:t('nav.dockEvents'),Icon:CalendarBlank,active:within('/events')},
+  newsMode?{href:'/news',label:t('nav.dockNews'),Icon:Newspaper,active:within('/news')||within('/for-you')||within('/news-preferences')}:{href:'/gallery',label:t('nav.gallery'),Icon:Images,active:within('/gallery')||within('/watch')||within('/portfolio')},
+  {href:'/events',label:t('nav.dockEvents'),Icon:CalendarBlank,active:within('/events')||within('/tour-stops')||within('/ticketing')},
   {href:'/my-tickets',label:t('nav.ticketsShort'),Icon:Ticket,active:within('/my-tickets')||within('/account')},
-  {href:'/shop',label:t('nav.shop'),Icon:Storefront,active:within('/shop')||within('/cart')},
+  {href:'/shop',label:t('nav.shop'),Icon:Storefront,active:within('/shop')||within('/cart')||within('/orders/track')},
  ];
  return <nav className={styles.dock} data-mobile-app-navigation aria-label={t('nav.main')}>
   {entries.map(({href,label,Icon,active})=><a key={href} href={href} aria-current={active?'page':undefined}><Icon size={24} weight={active?'fill':'regular'} aria-hidden="true"/><span>{label}</span></a>)}

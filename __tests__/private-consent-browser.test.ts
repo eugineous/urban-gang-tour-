@@ -15,6 +15,7 @@ beforeAll(async()=>{
  import {CookieConsent,PrivacyPreferencesButton} from './app/_components/CookieConsent';
  import {AdSenseLoader} from './app/_components/Ads';import {GoogleAnalytics} from './app/_components/GoogleAnalytics';
  import {eventShare} from './lib/analytics';
+ import './app/mobile-app.css';
  window.navigate=path=>flushSync(()=>{history.pushState({},'',path);dispatchEvent(new PopStateEvent('popstate'))});
  window.reportEvent=()=>eventShare('public-event','whatsapp');
  function Fixture(){const path=usePathname();useLayoutEffect(()=>{window.routePanels.push([path,!!document.querySelector('[data-privacy-preferences]')])},[path]);useEffect(()=>{document.body.dataset.ready=path},[path]);return <LanguageProvider><AppShell newsMode={window.newsFixture===true}><p>Private workflow fixture</p>{path==='/cookie-policy'&&<PrivacyPreferencesButton/>}</AppShell><CookieConsent/><AdSenseLoader/><GoogleAnalytics/></LanguageProvider>}

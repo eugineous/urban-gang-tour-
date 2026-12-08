@@ -27,10 +27,10 @@
 .heroSummary{margin:16px 0 0;max-width:52ch;font-size:17px;line-height:1.5;color:var(--home-muted)}
 
 /* Search trigger: a real GET form to /search with a CSS-only cycling suggestion */
-.search{position:relative;display:flex;align-items:center;gap:8px;margin-top:22px;height:52px;padding:0 4px 0 46px;border-radius:20px;border:1px solid var(--home-line);background:var(--home-surface);max-width:640px}
+.search{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;margin-top:22px;height:52px;padding:0 4px 0 46px;border-radius:20px;border:1px solid var(--home-line);background:var(--home-surface);max-width:640px}
 .search:focus-within{border-color:var(--home-ink)}
 .searchIcon{position:absolute;left:16px;top:50%;transform:translateY(-50%);color:var(--home-faint);pointer-events:none}
-.searchInput{flex:1 1 auto;min-width:0;height:100%;border:0;background:transparent;font:400 16px/1.2 Inter,Arial,sans-serif;color:var(--home-ink);outline:none;-webkit-appearance:none;appearance:none}
+.search .searchInput{width:100%;min-width:0;height:100%;margin:0;padding:0;border:0;background:transparent;font:400 16px/1.2 Inter,Arial,sans-serif;color:var(--home-ink);outline:none;-webkit-appearance:none;appearance:none}
 .front .searchInput:focus-visible{outline:none}
 .searchInput::placeholder{color:transparent}
 .searchCycle{position:absolute;left:46px;right:96px;top:0;bottom:0;pointer-events:none;overflow:hidden;color:var(--home-faint);font-size:16px}
@@ -40,7 +40,7 @@
 .searchCycle>span:nth-child(4){animation-delay:9s}
 .searchInput:not(:placeholder-shown)~.searchCycle{display:none}
 @keyframes homeSearchCycle{0%{opacity:0;transform:translateY(40%)}3%,22%{opacity:1;transform:none}25%,100%{opacity:0;transform:translateY(-40%)}}
-.searchButton{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:16px;background:var(--home-ink);color:#fff;font:600 15px/1 Inter,Arial,sans-serif;cursor:pointer;transition:transform .15s}
+.searchButton{min-height:44px;padding:0 18px;border:0;border-radius:16px;background:var(--home-ink);color:#fff;font:600 15px/1 Inter,Arial,sans-serif;cursor:pointer;transition:transform .15s}
 
 /* Chip row: real links, scrolls inside the panel, never the page */
 .chips{margin-top:16px;min-width:0}

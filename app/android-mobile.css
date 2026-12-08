@@ -9,8 +9,7 @@
   #main-content h1 { max-width:100%; font-size:40px; line-height:1.1; overflow-wrap:anywhere; }
   #main-content :is(h2,h3,p,fieldset) { min-width:0; }
   #main-content :is(h2,h3) { overflow-wrap:break-word; }
-  .detail-offset { padding-top:24px!important; }
-  .current-reading,.state-page { padding-top:32px!important; }
+  .state-page { padding-top:var(--phone-content-start)!important; }
   .modern-hero,.page-hero,.portfolio-hero,.blog-hero { padding-top:28px!important; }
   .portfolio-cinematic { padding-top:32px!important; }
   .hero { height:auto!important; min-height:0!important; container-type:normal!important; }
@@ -28,7 +27,7 @@
   .hero-subtitle { font-size:16px; max-width:36ch; }
   .hero-pause { top:20px!important; right:16px!important; min-width:44px; min-height:44px; }
   .news-hero h1,.portfolio-hero h1 { font-size:40px!important; max-width:100%; }
-  .page-intro { padding-top:32px!important; }
+  .page-intro { padding-top:var(--phone-content-start); }
   .page-intro,.section-title,.service-grid,.booking2,.contact-page-grid,.contact-footer-grid,.contact-next,.news-grid,.collection-grid,.founders { grid-template-columns:minmax(0,1fr)!important; }
   .breadcrumbs { padding-top:24px!important; }
   .live-catalogue-back { padding-top:24px; }

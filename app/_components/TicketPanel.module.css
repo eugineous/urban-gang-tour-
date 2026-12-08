@@ -92,10 +92,11 @@
   display:flex;align-items:center;justify-content:space-between;gap:12px;
   padding:12px max(16px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));
   background:var(--surface);color:var(--ink);border-top:1px solid var(--line);box-shadow:0 -4px 16px rgba(0,0,0,.08)}
- /* Above the app navigation dock (MobileAppNavigation, ~86px tall incl. gap). */
- :global(body):has(.bar):has([data-mobile-app-navigation]){padding-bottom:calc(110px + 84px)}
- :global(body):has([data-mobile-app-navigation]) .bar{left:16px;right:16px;bottom:calc(98px + env(safe-area-inset-bottom,0px));height:72px;
+ /* Keep the purchase action above the app navigation. */
+ :global(body):has(.bar):has([data-mobile-app-navigation]){padding-bottom:calc(var(--phone-dock-reserve) + 84px)}
+ :global(body):has([data-mobile-app-navigation]) .bar{left:max(16px,var(--phone-safe-left));right:max(16px,var(--phone-safe-right));bottom:var(--phone-overlay-bottom);height:72px;
   padding:12px 12px 12px 16px;border:1px solid var(--line);border-radius:22px}
+ :global(html[data-virtual-keyboard]) .bar{visibility:hidden}
  .barPrice{margin:0;min-width:0;display:flex;flex-direction:column;font-size:var(--text-14);line-height:var(--leading-14);color:var(--ink-2)}
  .barPrice strong{font-size:var(--text-16);line-height:var(--leading-16);font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
  .barPrice span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

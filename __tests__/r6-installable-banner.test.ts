@@ -70,7 +70,9 @@ describe('install banner', () => {
   it('keeps 44px buttons, sits above the dock on phones and respects reduced motion', () => {
     const css = readFileSync('app/_components/InstallableApp.module.css', 'utf8');
     expect(css).toMatch(/\.primary,\.ghost\{[^}]*min-height:44px/);
-    expect(css).toContain('bottom:calc(96px + env(safe-area-inset-bottom))');
+    expect(css).toContain('bottom:var(--phone-overlay-bottom)');
+    const layout = readFileSync('app/mobile-app.css', 'utf8');
+    expect(layout).toContain('--phone-overlay-bottom:var(--phone-dock-reserve)');
     expect(css).toContain('prefers-reduced-motion:reduce');
   });
 });

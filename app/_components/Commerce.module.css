@@ -140,4 +140,4 @@
 @media(max-width:280px), (max-device-width:280px) and (pointer:coarse){.page.page{padding:108px 12px 40px}.intro h1{font-size:34px}.productCard .cardActions{grid-template-columns:1fr}.productCard.productCard h2{font-size:20px}.cartLine{grid-template-columns:1fr}.cartImage{width:80px}.purchase .optionRow{grid-template-columns:1fr}.productInformation.productInformation h1{font-size:30px}.summary,.checkoutForm.checkoutForm{padding:16px}}
 @media(prefers-reduced-motion:reduce){.productImage img{transition:none}.productImage:hover img{transform:none}}
 /* The phone header now occupies document flow: don't reserve a second header. */
-@media(max-width:700px), (max-device-width:600px) and (pointer:coarse){.page.page,.productPage{padding-top:32px}}
+@media(max-width:700px), (max-device-width:600px) and (pointer:coarse){.page.page,.productPage{padding-top:var(--phone-content-start)}.productPage :global(.breadcrumbs){padding-bottom:20px}.cartPage .cartIntro{flex-wrap:wrap;gap:4px 16px}}
