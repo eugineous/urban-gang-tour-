@@ -52,3 +52,17 @@ it('sends urban-news the publisher body on an off-slot tick and skips the 15-min
  expect(await request.text()).toBe('{"job":"publisher"}');
  expect(put).not.toHaveBeenCalled();
 });
+it('can hand HTTP job ownership to Node without turning off the public snapshot',async()=>{
+ vi.spyOn(console,'log').mockImplementation(()=>{});
+ const dispatch=vi.fn(async(url:string)=>url.includes('/dispatches') ? new Response(null,{status:204}) : Response.json([]));
+ vi.stubGlobal('fetch',dispatch);
+ const self=vi.fn(async()=>new Response('{}'));
+ const put=vi.fn();
+ await worker.scheduled({scheduledTime:Date.UTC(2026,11,3,9,30)}, {
+   UGT_JOB_RUNNER:'local-node',UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch:self},
+   GH_DISPATCH_TOKEN:'fixture-token',URBAN_NEWS_ENABLED:'true',UGT_MEDIA:{put},
+ },ctx());
+ expect(self).not.toHaveBeenCalled();
+ expect(put).toHaveBeenCalled();
+ expect(dispatch.mock.calls.some(call=>String(call[0]).includes('/dispatches'))).toBe(true);
+});

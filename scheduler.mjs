@@ -1,5 +1,5 @@
-// The site's one clock: the Cloudflare cron trigger (set in the dashboard,
-// never in wrangler.toml [triggers]) calls scheduled(controller, env, ctx).
+// The Worker cron and the loopback Node scheduler share the same job list.
+// UGT_JOB_RUNNER=local-node assigns HTTP job execution to the Node host.
 // Everything is decided from controller.scheduledTime, the minute the cron
 // was due, so a late or repeated invocation of the same tick makes the same
 // choices.
@@ -125,10 +125,10 @@ function keepAlive(ctx, promise) {
  * 'scheduled_job_failed' only after everything has finished, and only when a
  * job really failed.
  */
-export async function runScheduledTick(controller, env, ctx, { mirror = () => Promise.resolve() } = {}) {
+export async function runScheduledTick(controller, env, ctx, { mirror = () => Promise.resolve(), runJobs = true } = {}) {
   const slot = scheduleSlot(controller?.scheduledTime);
   const outcomes = [];
-  const configured = Boolean(env.UGT_CRON_SECRET && env.WORKER_SELF_REFERENCE);
+  const configured = runJobs && Boolean(env.UGT_CRON_SECRET && env.WORKER_SELF_REFERENCE);
   const queue = configured ? [...(slot.news ? [NEWS_JOB] : []), ...(slot.every15 ? SITE_JOBS : [])] : [];
   const lanes = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) outcomes.push(await keepAlive(ctx, selfJob(job, env)));

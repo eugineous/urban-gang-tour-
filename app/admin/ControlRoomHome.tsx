@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { fetchWithTimeout } from '@/lib/client/fetch-with-timeout';
+import type { ScheduledJobHealth } from '@/lib/server/scheduled-job-health';
 
 // Control Room home. Every figure here comes from an existing admin endpoint
 // the signed-in account is already allowed to read; a card whose source is
@@ -13,6 +14,7 @@ import { fetchWithTimeout } from '@/lib/client/fetch-with-timeout';
 //   /api/admin/urban-news?stage=review       'content' perm
 //   /api/admin/urban-news?view=engine        'content' perm
 //   /api/admin/email-delivery                super_admin
+//   /api/admin/scheduled-jobs                super_admin
 
 type Scope = 'super_admin' | 'crew_admin';
 type Props = { stats: any; scope?: Scope; perms: string[]; onOpen: (tab: string) => void };
@@ -22,6 +24,13 @@ type QueueSource = { key: string; label: string; state: 'ready' | 'unavailable' 
 type Queue = { period: string; generatedAt: string; items: QueueItem[]; sources: QueueSource[] };
 
 type Load<T> = { state: 'off' | 'loading' | 'ready' | 'error'; data?: T };
+const JOB_STATES = new Set(['ok', 'attention', 'unavailable', 'running', 'off']);
+export function parseScheduledHealth(data: unknown): ScheduledJobHealth[] | null {
+  if (!object(data) || data.ok !== true || !Array.isArray(data.jobs) || !data.jobs.length) return null;
+  return data.jobs.every((job) => object(job) && typeof job.key === 'string' && typeof job.label === 'string'
+    && typeof job.detail === 'string' && typeof job.state === 'string' && JOB_STATES.has(job.state))
+    ? data.jobs as ScheduledJobHealth[] : null;
+}
 
 export const EAT = 'Africa/Nairobi';
 const ORDER_WINDOW = 500;
@@ -206,6 +215,7 @@ export default function ControlRoomHome({ stats, scope, perms, onOpen }: Props) 
   const [news, setNews] = useState<Load<NewsDesk>>({ state: canContent ? 'loading' : 'off' });
   const [breaking, setBreaking] = useState<Load<BreakingState>>({ state: canContent ? 'loading' : 'off' });
   const [health, setHealth] = useState<Load<unknown>>({ state: owner ? 'loading' : 'off' });
+  const [scheduledHealth, setScheduledHealth] = useState<Load<ScheduledJobHealth[]>>({ state: owner ? 'loading' : 'off' });
   const [refresh, setRefresh] = useState(0);
   const [now, setNow] = useState(() => new Date());
   const has = (key: string) => Object.prototype.hasOwnProperty.call(stats || {}, key);
@@ -220,6 +230,7 @@ export default function ControlRoomHome({ stats, scope, perms, onOpen }: Props) 
 
   useEffect(() => {
     let live = true;
+    let jobStatusTimer: ReturnType<typeof setInterval> | undefined;
     setNow(new Date());
     setQueue(null);
     setQueueError('');
@@ -262,19 +273,37 @@ export default function ControlRoomHome({ stats, scope, perms, onOpen }: Props) 
       getJson('/api/admin/email-delivery')
         .then(({ status, data }) => { if (!live) return; setHealth((status === 200 || status === 503) && object(data) && Array.isArray(data.jobs) ? { state: 'ready', data } : { state: 'error' }); })
         .catch(() => live && setHealth({ state: 'error' }));
-    } else setHealth({ state: 'off' });
-    return () => { live = false; };
+      setScheduledHealth({ state: 'loading' });
+      const refreshScheduledJobs = () => getJson('/api/admin/scheduled-jobs')
+        .then(({ status, data }) => {
+          if (!live) return;
+          const jobs = status === 200 ? parseScheduledHealth(data) : null;
+          setScheduledHealth(jobs ? { state: 'ready', data: jobs } : { state: 'error' });
+        })
+        .catch(() => live && setScheduledHealth({ state: 'error' }));
+      void refreshScheduledJobs();
+      jobStatusTimer = setInterval(() => {
+        if (document.visibilityState === 'visible') void refreshScheduledJobs();
+      }, 60_000);
+    } else {
+      setHealth({ state: 'off' });
+      setScheduledHealth({ state: 'off' });
+    }
+    return () => { live = false; clearInterval(jobStatusTimer); };
   }, [scope, permKey, canOrders, canContent, owner, refresh]);
 
   const attention = (queue?.items || []).filter((item) => item.count > 0);
   const readySources = (queue?.sources || []).filter((source) => source.state === 'ready');
   const unavailableSources = (queue?.sources || []).filter((source) => source.state === 'unavailable');
   const dateLabel = new Intl.DateTimeFormat('en-KE', { timeZone: EAT, weekday: 'long', day: 'numeric', month: 'long' }).format(now);
-  const loading = [sales, news, breaking, health].some((item) => item.state === 'loading') || (!queue && !queueError);
+  const loading = [sales, news, breaking, health, scheduledHealth].some((item) => item.state === 'loading') || (!queue && !queueError);
   // The engine row appears only once the news desk answered; a failed desk
   // check is already reported on its own card.
   const healthRows = health.state === 'ready' ? summariseHealth(health.data, news.state === 'ready' ? news.data!.lastRun : undefined) : [];
-  const healthAttention = healthRows.filter((row) => row.state !== 'ok').length;
+  const jobRows = scheduledHealth.data ?? [];
+  const healthAttention = [...healthRows, ...jobRows].filter((row) => row.state !== 'ok').length;
+  const healthLoaded = health.state === 'ready' && scheduledHealth.state === 'ready';
+  const healthUnavailable = health.state === 'error' || scheduledHealth.state === 'error';
 
   return <div className="cr-home">
     <section className="cr-home-hero" aria-labelledby="cr-home-title">
@@ -323,11 +352,11 @@ export default function ControlRoomHome({ stats, scope, perms, onOpen }: Props) 
             : <p className="cr-figure-label">No stories are waiting for review.</p>}
           {news.data.headlines.length > 0 && <ul className="cr-headlines">{news.data.headlines.map((item) => <li key={item.id}>{item.headline}</li>)}</ul>}
           <ul className="cr-mini-stats">
-            <li><b>{n(news.data.held)}</b> held for a host</li>
+            <li><b>{n(news.data.held)}</b> newsroom candidates on hold</li>
             <li><b>{n(news.data.approved)}</b> approved, not live</li>
           </ul>
         </>}
-        <p className="cr-card-foot">Nothing publishes without a host&apos;s approval.</p>
+        <p className="cr-card-foot">Open Urban News for the reason a candidate is on hold.</p>
         <div className="cr-card-actions"><button type="button" className="cr-pill" onClick={() => onOpen('Urban News')}>Open news desk</button></div>
       </section>}
 
@@ -349,12 +378,19 @@ export default function ControlRoomHome({ stats, scope, perms, onOpen }: Props) 
       </section>}
 
       {owner && <section className="cr-card" aria-labelledby="cr-home-health">
-        <header className="cr-card-head"><h2 id="cr-home-health">System health</h2>{health.state === 'ready' && <span className={healthAttention ? 'cr-chip cr-chip-warn' : 'cr-chip cr-chip-ok'}>{healthAttention ? `${healthAttention} to check` : 'All clear'}</span>}</header>
-        {health.state === 'loading' && <Status>Checking jobs and deliveries…</Status>}
-        {health.state === 'error' && <Failure>Job status could not be loaded. This does not mean a job failed.</Failure>}
+        <header className="cr-card-head"><h2 id="cr-home-health">System health</h2>{(healthLoaded || healthUnavailable) && <span className={healthAttention || healthUnavailable ? 'cr-chip cr-chip-warn' : 'cr-chip cr-chip-ok'}>{healthUnavailable ? 'Checks incomplete' : healthAttention ? `${healthAttention} to check` : 'All clear'}</span>}</header>
+        {(health.state === 'loading' || scheduledHealth.state === 'loading') && <Status>Checking jobs and deliveries…</Status>}
+        {health.state === 'error' && <Failure>Delivery status could not be loaded.</Failure>}
         {health.state === 'ready' && <ul className="cr-health">
           {healthRows.map((row) => <li key={row.key} data-state={row.state}><i aria-hidden="true" /><span><b>{row.label}</b>{row.detail}</span></li>)}
         </ul>}
+        {scheduledHealth.state === 'error' && <Failure>Scheduled job status could not be verified.</Failure>}
+        {scheduledHealth.state === 'ready' && <details open={jobRows.some((row) => row.state === 'attention') || undefined}>
+          <summary>Scheduled jobs</summary>
+          <ul className="cr-health">
+            {jobRows.map((row) => <li key={row.key} data-state={row.state}><i aria-hidden="true" /><span><b>{row.label}</b>{row.detail}</span></li>)}
+          </ul>
+        </details>}
         <div className="cr-card-actions"><a className="cr-pill" href="/admin/email-delivery">Delivery status</a><button type="button" className="cr-pill" onClick={() => onOpen('System')}>System</button></div>
       </section>}
 

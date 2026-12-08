@@ -107,7 +107,8 @@
 .cr-health li:last-child{border-bottom:0}
 .cr-health i{flex:0 0 10px;height:10px;margin-top:6px;border-radius:50%;background:var(--ok,#40a53c)}
 .cr-health li[data-state=attention] i{background:#d97706}
-.cr-health li[data-state=unavailable] i{background:#9a9598}
+.cr-health li:is([data-state=unavailable],[data-state=off]) i{background:#9a9598}
+.cr-health li[data-state=running] i{background:#2763a9}
 .cr-health span{min-width:0;font-size:13.5px;line-height:1.5;color:var(--cr-muted)}
 .cr-health b{display:block;font-size:14px;color:var(--ink,#0a0a0a)}
 .cr-stat-list{display:grid}

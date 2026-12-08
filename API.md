@@ -717,6 +717,8 @@ States include `queued`, `processing`, `blocked`, `accepted` and `failed`.
 `accepted` means the email provider accepted the request; it does not establish
 inbox delivery, opening or reading. Unconfigured/unavailable delivery returns 503.
 
+`GET /api/admin/scheduled-jobs` is restricted to verified super-admins, at 60 reads per minute per device. It returns `{ok, jobs}` with a label, status and short detail for each configured job, using the latest run record. Its response is private and uncached. A missing run ledger returns 503.
+
 `POST /api/admin/email-delivery`: same super-admin role, trusted Origin,
 10 attempts/minute/device. Body: `{id: "receipt-<40 lowercase hexadecimal>"}`
 only. Retains the original payload and safe idempotency window. A job requiring
@@ -1726,7 +1728,7 @@ The engine only proposes. The public banner, and the push alert, need a host's a
 
 ### Control Room (client only, no route change)
 - Sessions is an owner-only tab; System is hidden from crew admins (the server already refused them).
-- The home reads `/api/admin/data?view=stats|worklist|today`, `/api/admin/urban-news?stage=review` and `?view=engine`, and (owner only) `/api/admin/email-delivery`.
+- The home reads `/api/admin/data?view=stats|worklist|today`, `/api/admin/urban-news?stage=review` and `?view=engine`, and (owner only) `/api/admin/email-delivery` and `/api/admin/scheduled-jobs`.
 
 ### New tables and columns (created on first use)
 - `urban_news_provider_attempts` (provider attempts ledger) and `urban_news_provider_budget.daily_caps`.

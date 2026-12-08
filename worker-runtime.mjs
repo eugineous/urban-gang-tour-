@@ -196,14 +196,12 @@ export function createWorker(app) {
       return result;
     },
     async scheduled(controller,env,ctx) {
-      // The Cloudflare cron is the site's only clock. scheduler.mjs decides
-      // from controller.scheduledTime: urban-news every tick, the five site
-      // jobs and this KV copy every 15-minute slot, and the GitHub source
-      // refresh every 30-minute slot when GH_DISPATCH_TOKEN is set.
+      // A Node host can own job execution without moving the public site
+      // or disabling the existing snapshot and GitHub refresh triggers.
       const mirror=()=>env.URBAN_NEWS_ENABLED==='true'&&env.UGT_MEDIA
         ? storePublicNewsSnapshot(env.UGT_MEDIA).catch(error=>console.warn('[scheduled-job] public-news-snapshot unavailable',error instanceof Error?error.message:String(error)))
         : Promise.resolve();
-      return runScheduledTick(controller,env,ctx,{mirror});
+      return runScheduledTick(controller,env,ctx,{mirror,runJobs:env.UGT_JOB_RUNNER!=='local-node'});
     },
   };
 }

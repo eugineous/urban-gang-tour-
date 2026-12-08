@@ -115,7 +115,7 @@ async function currentQueue(req: Request): Promise<{ period: string; generatedAt
   const jobs: Promise<void>[] = [];
   if (hasPerm(req, 'bookings')) jobs.push(add('bookings', 'New booking enquiries', 'Bookings', `SELECT COUNT(*) AS count FROM bookings WHERE status='new'`));
   if (hasPerm(req, 'orders')) jobs.push(add('orders', 'Paid order records to review', 'Orders', `SELECT COUNT(*) AS count FROM orders WHERE status='paid'`));
-  if (hasPerm(req, 'content')) jobs.push(add('content', 'Unpublished stories', 'Content', `SELECT COUNT(*) AS count FROM posts WHERE NOT published`));
+  if (hasPerm(req, 'content')) jobs.push(add('content', 'Unpublished editorial posts', 'Content', `SELECT COUNT(*) AS count FROM posts WHERE NOT published`));
   if (hasPerm(req, 'newsroom')) jobs.push(add('newsroom', 'New story pitches', 'Newsroom', `SELECT COUNT(*) AS count FROM submissions WHERE status='new'`));
   if (hasPerm(req, 'gallery')) jobs.push(add('gallery', 'Gallery drafts awaiting review', 'Gallery', `SELECT COUNT(*) AS count FROM gallery_photos WHERE NOT published`));
   if (hasPerm(req, 'events')) jobs.push(add('events', 'Active event records', 'Event Operations', `SELECT COUNT(*) AS count FROM ops_events WHERE status IN ('planned','confirmed','in_progress')`));

@@ -1,6 +1,6 @@
 # Self-hosting on an Oracle Cloud Always Free server
 
-The site runs as a normal Node.js server (`next start`) behind Caddy, which serves automatic HTTPS. It has its own cron. Nothing here needs Cloudflare. The repository is public, so the GitHub Actions schedule (`.github/workflows/site-cron.yml`) is also free and acts as a backup scheduler.
+The site runs as a normal Node.js server (`next start`) behind Caddy, which serves automatic HTTPS. It has its own cron. Nothing here needs Cloudflare. The GitHub workflow in `.github/workflows/site-cron.yml` is a manually dispatched fallback.
 
 | Piece | Where |
 | --- | --- |
@@ -26,6 +26,14 @@ The site runs as a normal Node.js server (`next start`) behind Caddy, which serv
 ## Every release after that
 
 `ssh -i ~/.ssh/ugt_oracle ubuntu@<ip> 'sudo ugt-deploy'`. To deploy a specific commit or branch: `sudo ugt-deploy <ref>`.
+
+## Use an existing Node host for scheduled jobs
+
+The public Worker can keep serving the site while a Node server runs scheduled jobs against its loopback app. Stage a matching copy of the current source on the host. Confirm that the job routes use the same production database, payment configuration, and media storage as the public Worker. The local filesystem is suitable for full self-hosting and won't share media with an active public Worker.
+
+For a split deployment, keep the host's `ugt-jobs` entry disabled until cutover. Set `UGT_JOB_RUNNER=local-node` on the public Worker to stop its job dispatch, wait for in-flight Worker jobs to finish, then enable the existing `ugt-jobs` entry on the Node host. The Worker still runs its public news snapshot and GitHub source refresh. The Node runner submits each job once per tick and records outcomes in the service log. It does not replay a job after a timeout.
+
+Wait for the next scheduled run and check the Control Room for payment reconciliation, ticket expiry and email delivery. To return job ownership to Cloudflare, stop the host's scheduled jobs first and clear the Worker setting.
 
 ## Notes
 
