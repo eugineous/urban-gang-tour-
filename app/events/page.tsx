@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { metadataForPathDynamic } from '@/app/_lib/seo';
-import { eventsFromDb, breadcrumbFor } from '@/app/_lib/jsonld';
+import { eventsFromDb, eventsCatalogJsonLd, breadcrumbFor } from '@/app/_lib/jsonld';
 import { JsonLd } from '@/app/_components/JsonLd';
 import { redirect } from 'next/navigation';
 import {EventDiscovery} from '@/ui/components/EventDiscovery';
@@ -58,9 +58,9 @@ export default async function EventsPage({searchParams}:{searchParams:Promise<Qu
   // EventDiscovery validates each value against its allowed lists.
   const initialFilters=Object.fromEntries(['q','period','kind','eventCategory','layout'].flatMap(key=>{const value=first(query[key]);return value===undefined?[]:[[key,value.slice(0,200)]]}));
   // The Sponsor tile shows the top paid campaign targeting /events, or nothing.
-  const [events, catalogue, sponsor] = await Promise.all([eventsFromDb(), readPublicEvents().catch(() => null), loadSponsorTile('/events').catch(() => null)]);
+  const [events, catalogue, sponsor, catalogLd] = await Promise.all([eventsFromDb(), readPublicEvents().catch(() => null), loadSponsorTile('/events').catch(() => null), eventsCatalogJsonLd()]);
   return <>
-    <JsonLd data={[events, breadcrumbFor('/events')].filter(Boolean)} />
+    <JsonLd data={[events, catalogLd, breadcrumbFor('/events')].filter(Boolean)} />
     <div className="public-page"><EventDiscovery events={catalogue ?? []} initialCurrent={catalogue !== null} initialNow={requestTime()} initialFilters={initialFilters} sponsor={sponsor}/></div>
   </>;
 }

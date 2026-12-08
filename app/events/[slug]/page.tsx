@@ -147,14 +147,30 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
   };
 }
 
+/** Event entity for any event page (no offers): name, date, place, organiser and every image we hold for it. */
+function eventEntityJsonLd(event:{name:string;slug:string;description?:string|null;image?:string|null;venue?:string|null;city?:string|null;status?:string|null;gallery?:unknown},path:string,startDate:string|null|undefined):Record<string,unknown>|null{
+  if(!event.name||!startDate)return null;
+  const images=[event.image,...(Array.isArray(event.gallery)?event.gallery:[])].map(value=>discoveryImageUrl(value)).filter((value,index,all):value is string=>!!value&&all.indexOf(value)===index).slice(0,12);
+  return {'@context':'https://schema.org','@type':'Event','@id':`${SITE.domain}${path}#event`,name:event.name,description:event.description||undefined,url:`${SITE.domain}${path}`,startDate,
+    eventStatus:event.status==='cancelled'?'https://schema.org/EventCancelled':event.status==='postponed'?'https://schema.org/EventPostponed':'https://schema.org/EventScheduled',
+    eventAttendanceMode:'https://schema.org/OfflineEventAttendanceMode',
+    ...(event.venue?{location:{'@type':'Place',name:event.venue,address:{'@type':'PostalAddress',addressLocality:event.city||undefined,addressCountry:'KE'}}}:{}),
+    ...(images.length?{image:images}:{}),organizer:{'@id':`${SITE.domain}/#org`},
+    performer:{'@type':'PerformingGroup',name:'Urban Gang Tour',url:SITE.domain}};
+}
+
 export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const resolved = await eventForPage(slug);
   if (!resolved) notFound();
   if (!resolved.canonical) permanentRedirect(`/events/${resolved.event.slug}`);
   const event = resolved.event;
-  if(event.kind==='partner')return <PartnerEventDetails event={event}/>;
-  if(event.kind==='school'||event.kind==='past')return <InformationalEventDetails event={event}/>;
+  // Every event page, past, school and partner ones included, describes itself as an Event so
+  // search engines can connect it to the event's name (owner request, 3 Dec 2026). Ticket
+  // offers are added only on the bookable page below, where the public can actually buy.
+  const archiveLd = eventEntityJsonLd(event, `/events/${event.slug}`, dateTime(event));
+  if(event.kind==='partner')return <>{archiveLd&&<JsonLd data={archiveLd}/>}<PartnerEventDetails event={event}/></>;
+  if(event.kind==='school'||event.kind==='past')return <>{archiveLd&&<JsonLd data={archiveLd}/>}<InformationalEventDetails event={event}/></>;
   const truth = await resolveEventTruth(event.slug);
   // A page may render public event information when availability lookup is
   // unavailable, but it must never claim tickets can be bought in that case.
@@ -198,7 +214,7 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const shareUrl = encodeURIComponent(`${SITE.domain}${path}`);
 
   return <section className="event-detail-page wrap"><MobileEventDate date={event.status==='postponed'?null:event.event_date}/>
-    {eventJsonLd&&<JsonLd data={eventJsonLd}/>}
+    {eventJsonLd?<JsonLd data={eventJsonLd}/>:archiveLd&&<JsonLd data={archiveLd}/>}
     <EventsAnalytics eventSlug={event.slug} eventNames={[{slug:event.slug,name:event.name}]}/>
     <div className="detail-breadcrumbs"><a href="/events"><MessageText catalogue={discoveryMessages} message="events.all"/></a><span>/</span><span lang="en-KE">{event.name}</span></div>
     <section className="event-detail-hero"><div><p className="eyebrow"><MessageText catalogue={discoveryMessages} message="event.presents"/></p><h1 lang="en-KE">{event.name}</h1><p>{event.description?<OriginalContent inline disclose>{event.description}</OriginalContent>:<MessageText catalogue={discoveryMessages} message="event.moreDetails"/>}</p><p><EventDay day={String(event.event_date||'').slice(0,10)} long/> · {event.venue?<span lang="en-KE">{event.venue}</span>:<MessageText catalogue={discoveryMessages} message="card.venue"/>}</p></div><EventBannerImage name={event.name} image={event.image} style={{order:2}} fallback={<EventArtwork name={event.name}/>}/></section>

@@ -17,13 +17,17 @@ const scheduled:NewsDraftAuthorization={configRevision:1,provider:'openai',model
 const item:UrbanNewsItem={id:'a1111111-1111-4111-8111-111111111111',revision:2,liveRevision:null,draftHash:'h',stage:'discovered',createdAt:'2026-12-03T08:00:00Z',updatedAt:'2026-12-03T08:00:00Z',slug:null,publishedAt:null,correctionNote:null,
  draft:{headline:'Album news',dek:'',body:[],category:'music',country:'KE',verification:'attributed',subjectKind:'public_figure',risk:'routine',evidence:[{id:'primary',url:'https://artist.example/announcement',publisher:'Artist',title:'Album',observedAt:'2026-12-03T08:00:00Z',publishedAt:null,excerpt:'The artist has announced a new album in this fixture evidence.',rights:'public_facts',role:'primary',independenceKey:'artist',checked:true}],claims:[],image:'',imageAlt:'',imageRights:'none',author:'Eugine Micah',disclosure:''}};
 const written={...item.draft,body:['Written.'],claims:[{text:'Announced.',evidenceIds:['primary']}]};
-const budget=(enabled:Record<string,boolean>)=>({storageAvailable:true,budget:{monthlyLimitCents:500,reservedCents:0,revision:1,enabledProviders:{qwen:false,gemini:false,openai:true,...enabled}}});
+// Since 3 Dec 2026 a provider is switched on by its saved key's own switch, not a budget flag:
+// the fixture mirrors the old "enabled" set onto which keys are on.
+let keysOn:Record<string,boolean>={};
+const budget=(enabled:Record<string,boolean>)=>(keysOn={qwen:false,gemini:false,openai:true,...enabled},{storageAvailable:true,budget:{monthlyLimitCents:500,reservedCents:0,revision:1,enabledProviders:{qwen:false,gemini:false,openai:true,...enabled}}});
+
 const automation=()=>import('@/lib/server/urban-news-automation');
 
 beforeEach(()=>{
  for(const fn of Object.values(state))fn.mockReset();
  state.configState.mockResolvedValue({config,revision:1});
- state.key.mockImplementation(async(provider:string)=>'fixture-'+provider+'-key');
+ state.key.mockImplementation(async(provider:string)=>keysOn[provider]?'fixture-'+provider+'-key':null);
  state.read.mockResolvedValue(null);
  state.reserve.mockResolvedValue({ok:true,state:'prepared',id:'run-1'});
  state.dispatchDraft.mockResolvedValue({ok:true});
@@ -128,9 +132,8 @@ describe('breaking check classification chain',()=>{
   expect(state.classify.mock.calls.map(call=>[call[0],call[1]])).toEqual([['groq','llama-3.3-70b-versatile'],['mistral','mistral-small-latest']]);
   expect(state.start.mock.calls.map(call=>call[0])).toEqual([expect.objectContaining({job:'classification',provider:'groq',reservedCents:1}),expect.objectContaining({job:'classification',provider:'mistral'})]);
  });
- it('gives no opinion (heuristic only) without consent, without enabled providers, or when all fail',async()=>{
+ it('gives no opinion (heuristic only) without a switched-on key, or when all fail',async()=>{
   const api=await automation();
-  expect(await api.classifyBreakingWithChain(headlines,{termsConfirmed:false})).toBeNull();
   state.readiness.mockResolvedValue(budget({}));
   expect(await api.classifyBreakingWithChain(headlines,{termsConfirmed:true})).toBeNull();
   expect(state.classify).not.toHaveBeenCalled();

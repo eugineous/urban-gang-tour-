@@ -5,8 +5,9 @@ import {KEY_CHECK_MODELS,KEY_PROVIDERS,KEY_PROVIDER_NAMES as names,classifyProvi
 import styles from './UrbanNewsDesk.module.css';
 
 export type KeyCheck={provider:KeyProvider;valid:boolean;modelListed:boolean;latencyMs:number;code?:string};
-type KeyHint={configured:boolean;keySource:'managed'|'environment'|'none';last4:string|null};
+type KeyHint={configured:boolean;keySource:'managed'|'environment'|'none';last4:string|null;active?:boolean};
 type AccessResult={
+ ok?:boolean;active?:boolean;
  access?:'public_catalogue'|'authenticated_public_catalogue'|'private_catalogue';
  providers?:NewsProviderReadiness;
  config?:UrbanNewsConfig;
@@ -91,7 +92,16 @@ export default function NewsProviderAccess({busy,config,providers,send,onProvide
  }
  async function remove(){
   const result=await send({action:'key.delete',provider});
-  if(result?.providers){onProviderState(result);setCheck(null);setHints(old=>old?{...old,[provider]:{configured:false,keySource:'none',last4:null}}:old);void refreshHints();setStatus('Managed key removed. Automatic drafting was paused.')}
+  if(result?.providers){onProviderState(result);setCheck(null);setHints(old=>old?{...old,[provider]:{configured:false,keySource:'none',last4:null}}:old);void refreshHints();setStatus('Key removed.')}
+ }
+ /** Owner switch: an off key stays saved but is never used for writing (on by default). */
+ async function toggle(target:KeyProvider,active:boolean){
+  setHints(old=>old?{...old,[target]:{...old[target],active}}:old);
+  let problem='';
+  const result=await send({action:'key.toggle',provider:target,active},failure=>{problem=failure.message});
+  if(!result?.ok){setHints(old=>old?{...old,[target]:{...old[target],active:!active}}:old);setStatus(problem||'The switch was not saved. Try again.');return}
+  if(result.providers)onProviderState(result);
+  setStatus(names[target]+(active?' is on and writes stories automatically.':' is off. Its key stays saved; turn it back on any time.'));
  }
  function select(next:KeyProvider|''){
   if(destination&&next!==destination)clearPaste();
@@ -113,9 +123,14 @@ export default function NewsProviderAccess({busy,config,providers,send,onProvide
  const note=message(),ambiguous=!pending&&detection.state==='ambiguous'&&!selected;
  const keyLine=stored?.keySource==='managed'?(stored.configured?'Encrypted key saved':'Saved key cannot be read. Replace it'):stored?.keySource==='environment'?'Server key configured':'No key saved';
  const checkOk=!!check&&check.valid&&check.modelListed;
+ const saved=(KEY_PROVIDERS as readonly KeyProvider[]).flatMap(p=>{const h=hints?.[p];return h&&h.keySource==='managed'&&(h.configured||h.active===false)?[[p,h] as const]:[]});
  return <section>
   <h3>Provider access</h3>
-  <p>Paste a full key. The provider is identified on this device from the key’s prefix. Saving encrypts the key and checks access without generating a draft. Automatic drafting stays paused.</p>
+  <p>Paste a full key. The provider is identified on this device from the key’s prefix. Saving encrypts the key, switches it on and checks access. Every key that is on writes stories automatically; with several on, they share the work and cover for each other.</p>
+  {saved.length>0&&<ul className={styles.keySwitches} aria-label="Saved keys">{saved.map(([p,h])=>{const on=h.active!==false;return <li key={p}>
+   <span><strong>{names[p]}</strong>{h.last4?<> · <span className={styles.keyTail}>••••{h.last4}</span></>:null}</span>
+   <label className={styles.keySwitch}><input type="checkbox" role="switch" aria-checked={on} checked={on} disabled={busy} onChange={e=>void toggle(p,e.target.checked)}/><span aria-hidden="true"/>{on?'On':'Off'}</label>
+  </li>})}</ul>}
   <label>API key<input type={visible?'text':'password'} spellCheck={false} autoCapitalize="none" autoComplete="off" value={paste} disabled={busy} maxLength={4096} aria-describedby="news-key-note" onChange={e=>{setPaste(e.target.value);setStatus('');setCheck(null)}}/></label>
   <label>Credential provider<select aria-label="Credential provider" className={ambiguous?styles.attention:undefined} value={selected||detected||''} disabled={busy} onChange={e=>select(e.target.value as KeyProvider|'')}>
    <option value="">Identify from key</option>

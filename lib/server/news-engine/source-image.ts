@@ -58,6 +58,56 @@ async function readHead(url:string,fetcher:typeof fetch):Promise<string>{
  return html;
 }
 
+const TAGS=/<[^>]+>/g;
+const ENTITIES:Record<string,string>={amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' ',rsquo:'’',lsquo:'‘',ldquo:'“',rdquo:'”',ndash:'–',mdash:'—',hellip:'…'};
+const plain=(html:string)=>html.replace(TAGS,' ').replace(/&(#\d+|#x[\da-f]+|[a-z]+);/gi,(m,code:string)=>code[0]==='#'?String.fromCodePoint(code[1]==='x'||code[1]==='X'?parseInt(code.slice(2),16):Number(code.slice(1))):ENTITIES[code.toLowerCase()]??m).replace(/\s+/g,' ').trim();
+
+/**
+ * The facts a report states, for the writer: its own summary (og:description)
+ * and its opening paragraphs, as plain text, at most `max` characters. Script,
+ * style, navigation and very short lines are skipped. Pure: used by the tests.
+ */
+export function articleFactsFromHtml(html:string,max=1500):string{
+ const page=html.slice(0,MAX_BYTES*2).replace(/<(script|style|noscript|nav|header|footer|aside|form)\b[\s\S]*?<\/\1>/gi,' ');
+ const summary=plain(meta(page,['og:description','description','twitter:description']));
+ const paragraphs:string[]=[];
+ for(const match of page.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)){
+  const text=plain(match[1]);
+  if(text.length<60||/^(?:read also|related|advertisement|subscribe|follow us|share this|click here)/i.test(text))continue;
+  if(summary&&summary.startsWith(text.slice(0,50)))continue;
+  paragraphs.push(text);
+  if(paragraphs.join(' ').length>=max)break;
+ }
+ return [summary,...paragraphs].filter(Boolean).join(' ').slice(0,max).trim();
+}
+
+async function readPage(url:string,fetcher:typeof fetch):Promise<string>{
+ const response=await fetcher(url,{redirect:'follow',signal:AbortSignal.timeout(6000),headers:{Accept:'text/html','User-Agent':'Mozilla/5.0 (compatible; UrbanNewsBot/1.0; +https://urbangangtour.co.ke/editorial-policy)'}});
+ if(!response.ok||!/text\/html/i.test(response.headers.get('content-type')||'')||!response.body){await response.body?.cancel().catch(()=>{});return ''}
+ const reader=response.body.getReader(),decoder=new TextDecoder();
+ let html='';
+ try{while(html.length<MAX_BYTES*2){const {value,done}=await reader.read();if(done)break;html+=decoder.decode(value,{stream:true})}}
+ finally{await reader.cancel().catch(()=>{})}
+ return html;
+}
+
+/**
+ * Adds each report's own summary and opening paragraphs to its evidence
+ * excerpt (first `limit` reports), so the writer works from the facts the
+ * report states instead of its headline alone. The provider's overlap check
+ * still refuses any draft that copies a report's wording. Never throws; a
+ * report that cannot be read keeps its headline-only excerpt.
+ */
+export async function enrichEvidence(evidence:readonly NewsEvidence[],fetcher:typeof fetch=fetch,limit=3):Promise<NewsEvidence[]>{
+ return Promise.all(evidence.map(async(item,index)=>{
+  if(index>=limit||!/^https:\/\//.test(item.url))return item;
+  try{
+   const facts=articleFactsFromHtml(await readPage(item.url,fetcher));
+   return facts.length>=80?{...item,excerpt:(item.excerpt+' What the report says: '+facts).slice(0,4000)}:item;
+  }catch{return item}
+ }));
+}
+
 /**
  * The first usable share image among the story's cited reports (primary
  * sources first), with the credit. Returns null when no report offers one; the

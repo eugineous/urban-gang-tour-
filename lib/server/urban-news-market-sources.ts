@@ -438,7 +438,8 @@ function taggedEngineRows(xml:string,feed:EngineFeed,maxAge:number):TaggedHeadli
  return rssRows(feed.format==='news-sitemap'?newsSitemapToRss(xml):xml,publisher,feed.country,false,NEVER,maxAge).flatMap(row=>{
   const title=cleanReaderText(row.title);
   const sensitive=ENGINE_SENSITIVE.test(title);
-  if(!row.publishedAt||!sensitive&&(!clean(title,300)||ENGINE_BLOCKED.test(title)||ENGINE_BLOCKED.test(row.url)))return [];
+  // Gambling and adult material never enter, sensitive or not.
+  if(!row.publishedAt||!clean(title,300)||ENGINE_BLOCKED.test(title)||ENGINE_BLOCKED.test(row.url))return [];
   return [{url:row.url,title:title.slice(0,300),publisher:feed.name,country:feed.country,language:row.language,observedAt:row.observedAt,publishedAt:row.publishedAt,provider:'publisher_feed' as const,feedId:feed.id,owner:feed.owner,...(feed.desk?{desk:feed.desk}:{}),...(sensitive?{sensitive:true}:{})}];
  });
 }
@@ -499,7 +500,8 @@ export async function readEngineHeadlines(tick:number,direct=4,maxAge=36*hour,ta
  for(const row of [...direct_,...remembered,...mirror_]){
   if(seen.has(row.url)||!fresh(Date.parse(row.publishedAt),maxAge))continue;
   seen.add(row.url);
-  if(row.sensitive){tainted?.push(row.title);continue}
+  // Autonomous newsroom (owner decision, 3 Dec 2026): sensitive titles are story material. The
+  // publication policy decides (three newsrooms, a public subject, never a child); nothing is tainted.
   const {sensitive:_ignored,...headline}=row;
   out.push(headline);
  }

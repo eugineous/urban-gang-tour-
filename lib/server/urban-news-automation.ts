@@ -1,4 +1,4 @@
-import {findSourceImage} from './news-engine/source-image';
+import {enrichEvidence,findSourceImage} from './news-engine/source-image';
 import {budgetAllows,chainModel,CLASSIFICATION_RESERVE_CENTS,PROVIDER_CHAINS,providerDailyCap,reserveNewsDraftCents,type ProviderJob} from './urban-news-budget';
 import {type NewsConfigState,type NewsDraftAuthorization,type NewsJobResult,type UrbanNewsBudget,type UrbanNewsConfig,type UrbanNewsDraft,type UrbanNewsItem} from '@/lib/shared/urban-news';
 import {getUrbanNewsItem,saveUrbanNewsDraft,holdUrbanNews,ingestUrbanNewsCandidates,releaseApprovedUrbanNews,publishScheduledChartBrief} from './urban-news-store';
@@ -12,7 +12,6 @@ import {hasDb} from './db';
 import {pingNewsStories} from './indexnow';
 import {runNewsEngine,type EngineRunResult} from './news-engine/run';
 import {finishEngineRun,startEngineRun} from './news-events';
-import {providerEnabled} from './urban-news-budget';
 import {ENGINE_DRAFT_MODELS,type EngineProvider} from './news-engine/provider-catalog';
 export {getUrbanNewsConfigState,getUrbanNewsConfig,saveUrbanNewsConfig,getUrbanNewsProviderStatus,saveUrbanNewsBudget} from './urban-news-secrets';
 
@@ -60,7 +59,8 @@ export async function generateUrbanNewsDraft(id:string,expectedRevision:number,r
  const fingerprint=newsRunFingerprint({kind:'draft',id,revision:expectedRevision,version:1}),replay=terminal(await readUrbanNewsRun('draft',request,fingerprint,authorization?.mode==='scheduled'));if(replay)return replay;
  const current=await getUrbanNewsConfigState(),config=current.config;
  if(!matchesNewsSelection(current,authorization))return blocked('news_config_changed');
- if(!config.termsConfirmed)return blocked('news_terms_required');
+ // Scheduled (autonomous) drafting no longer waits for the terms tick (owner decision, 3 Dec 2026); manual drafts still do.
+ if(!config.termsConfirmed&&authorization?.mode!=='scheduled')return blocked('news_terms_required');
  const key=await getUrbanNewsProviderKey(authorization.provider);if(!key)return blocked('news_key_unavailable');const item=await getUrbanNewsItem(id);if(!item)return blocked('news_item_unavailable');if(item.revision!==expectedRevision)throw Error('news_conflict');if(!hasDraftEvidence(item.draft))return blocked('insufficient_evidence');
  const run=await reserveUrbanNewsRun('draft',request,fingerprint,config.dailyDraftLimit,authorization.provider);if(run.state!=='prepared')return run;
  const dispatch=await dispatchUrbanNewsDraftRun(run.id!,authorization);if(!dispatch.ok)return dispatch.code==='provider_outcome_unknown'?{ok:false,state:'unknown',code:dispatch.code,id:run.id}:{...blocked(dispatch.code),id:run.id};
@@ -94,7 +94,8 @@ async function chainCandidates(job:ProviderJob,exclude:EngineProvider|null,conte
  if(!budget)return [];
  const out:ChainCandidate[]=[];let planned=0;
  for(const provider of PROVIDER_CHAINS[job] as readonly EngineProvider[]){
-  if(provider===exclude||!providerEnabled(budget,provider))continue;
+  // The key's own on/off switch decides (getUrbanNewsProviderKey returns null when it is off).
+  if(provider===exclude)continue;
   const key=await getUrbanNewsProviderKey(provider).catch(()=>null);
   if(!key)continue;
   keys.set(provider,key);
@@ -168,7 +169,7 @@ async function draftWithFailover(runId:string,item:UrbanNewsItem,actor:string,au
  * Returns null (heuristic only) when no provider can answer.
  */
 export async function classifyBreakingWithChain(headlines:BreakingHeadline[],config:Pick<UrbanNewsConfig,'termsConfirmed'>):Promise<BreakingModelOpinion|null>{
- if(!config.termsConfirmed||!headlines.length)return null;
+ if(!headlines.length)return null;
  const keys=new Map<EngineProvider,string>();
  const context=await chainContext();
  const chain=await runProviderChain<BreakingClassification>(null,()=>chainCandidates('classification',null,context,keys),{
@@ -195,8 +196,6 @@ async function scheduledDrafts(snapshot:NewsConfigState,window:number):Promise<N
   const readiness=await getUrbanNewsProviderStatus();
   if(!readiness.storageAvailable||!readiness.budget)return blocked('news_storage_unavailable');
   const budget=readiness.budget;
-  providers=providers.filter(provider=>providerEnabled(budget,provider));
-  if(!providers.length)return blocked('news_provider_disabled');
   providers=providers.filter(provider=>(readiness.providers as Partial<Record<string,{configured:boolean}>>)[provider]?.configured===true&&!!modelFor(provider));
   if(!providers.length)return blocked('news_key_unavailable');
   providers=providers.filter(provider=>budgetAllows(budget.reservedCents,reserveNewsDraftCents(provider,modelFor(provider)),budget.monthlyLimitCents));
@@ -268,6 +267,7 @@ async function leasedAutomationPass(lease:string):Promise<NewsJobResult>{
     hasProviderKey:async provider=>!!await getUrbanNewsProviderKey(provider),
     heartbeat:()=>heartbeatUrbanNewsLease(lease),
     findSourceImage,
+    enrichEvidence,
     classifyBreaking:headlines=>classifyBreakingWithChain(headlines,config),
     breakingOpinionCache:{get:cachedBreakingOpinion,set:rememberBreakingOpinion},
     onPublished:published,

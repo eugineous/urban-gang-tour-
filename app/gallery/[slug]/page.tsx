@@ -8,6 +8,7 @@ import {JsonLd} from '@/app/_components/JsonLd';
 import {GALLERY_COLLECTIONS,galleryCollection} from '@/data/gallery-collections';
 import {GalleryCollectionView} from '@/ui/components/GalleryCollections';
 import {SITE} from '@/lib/site';
+import {galleryJsonLd} from '@/lib/shared/media-schema';
 type Props={params:Promise<{slug:string}>};
 // Instagram imports (/gallery/instagram-*) read the archive with a no-store
 // fetch, which a statically rendered segment rejects with DYNAMIC_SERVER_USAGE
@@ -36,11 +37,20 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
 }
 export default async function Page({params}:Props){
  const {slug}=await params;const found=await lookup(slug);if(!found)notFound();
- if(!found.owned)return <RenderedPage pathName={'/gallery/'+slug} initialInstagramArchive={found.archive??undefined}/>;
+ if(!found.owned){
+  // Older media-library albums describe every photo and film they show (owner request, 3 Dec 2026).
+  const assets=library.assets.filter(asset=>asset.collection===slug&&!asset.adult);
+  const legacy=library.collections.find(c=>c.slug===slug);
+  const url=`${SITE.domain}/gallery/${slug}`;
+  const ld=assets.length?galleryJsonLd({name:found.title,description:legacy?.description,url,
+   images:assets.filter(a=>a.kind!=='video').map(a=>({src:a.src,caption:a.title,width:a.width,height:a.height})),
+   videos:assets.filter(a=>a.kind==='video'&&'poster' in a&&a.poster).map(a=>({src:a.src,poster:String((a as {poster?:string}).poster),name:a.title,width:a.width,height:a.height,duration:(a as {duration?:number}).duration??null}))}):null;
+  return <>{ld&&<JsonLd data={ld}/>}<RenderedPage pathName={'/gallery/'+slug} initialInstagramArchive={found.archive??undefined}/></>;
+ }
  const collection=found.owned;
  return <>
-  <JsonLd data={{'@context':'https://schema.org','@type':'ImageGallery',name:collection.title,description:collection.description,url:`${SITE.domain}/gallery/${collection.slug}`,
-   image:collection.images.map(item=>({'@type':'ImageObject',contentUrl:`${SITE.domain}${item.src}`,caption:item.caption,width:item.width,height:item.height}))}}/>
+  <JsonLd data={galleryJsonLd({name:collection.title,description:collection.description,url:`${SITE.domain}/gallery/${collection.slug}`,
+   images:collection.images.map(item=>({src:item.src,caption:item.caption,width:item.width,height:item.height}))})}/>
   <div className="public-page"><GalleryCollectionView collection={collection}/></div>
  </>;
 }

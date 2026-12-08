@@ -85,7 +85,8 @@ describe('news engine run',()=>{
   const result=await runNewsEngine({...config,config:{...config.config,draftingEnabled:true}},'lease-1',100,d);
   expect(d.generateDraft).toHaveBeenCalledWith(ID,2,expect.stringMatching(/^engine-/),'scheduler',{configRevision:7,provider:'qwen',model:'qwen-flash',mode:'scheduled'});
   expect((s.save.mock.calls[0][2] as UrbanNewsDraft).claims).toEqual([]);
-  expect(result).toMatchObject({published:1,aiDrafted:1,factBriefs:0});
+  // The single-report Sauti Sol story is also written by the model as attributed reporting (owner decision, 3 Dec 2026).
+  expect(result).toMatchObject({published:2,aiDrafted:2,factBriefs:0});
   const final=s.save.mock.calls.at(-1)![2] as UrbanNewsDraft;
   expect(final.disclosure).toMatch(/^Compiled by Urban News from the sources listed below\./);
   expect(s.publish.mock.calls[0][0]).toMatchObject({method:'ai_draft',provider:'qwen'});
@@ -100,12 +101,13 @@ describe('news engine run',()=>{
  it('holds a story whose subject also appears in a sensitive report, and never files an event we already cover again',async()=>{
   const {runNewsEngine}=await import('@/lib/server/news-engine/run');
   s.headlines.mockImplementation(async(_tick:number,_direct:number,_age:unknown,tainted:string[])=>{tainted.push('Khaligraph Jones arrested after concert');return [...story,lonely]});
-  expect(await runNewsEngine(config,'lease-1',100,deps())).toMatchObject({published:0,held:1});
+  // Without AI the single-report story has no fact brief either, so it is held too.
+  expect(await runNewsEngine(config,'lease-1',100,deps())).toMatchObject({published:0,held:2});
   expect(s.create).not.toHaveBeenCalled();
   s.headlines.mockResolvedValue([...story,lonely]);
   // A chart story or brief owns the event: skipped as covered, no new candidate.
   s.find.mockResolvedValue({eventKey:'url|x',storyRef:'/news/brief/2026-12-03/abc',lane:'brief',firstPublished:'2026-12-03T00:00:00.000Z',lastUpdated:'2026-12-03T00:00:00.000Z'});
-  expect(await runNewsEngine(config,'lease-1',100,deps())).toMatchObject({published:0,held:0,covered:1});
+  expect(await runNewsEngine(config,'lease-1',100,deps())).toMatchObject({published:0,held:0,covered:2});
   expect(s.create).not.toHaveBeenCalled();
  });
  it('a recent story about the same subject no longer blocks a different event (the 24-hour subject block is gone)',async()=>{

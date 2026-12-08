@@ -324,7 +324,7 @@ describe('outcome wording needs agreeing outlets',()=>{
 });
 
 describe('one person, two events',()=>{
- it('keeps a win and an album by the same artist apart, so neither is corroborated',()=>{
+ it('keeps a win and an album by the same artist apart, so neither is corroborated (one report alone needs attributed AI writing)',()=>{
   const clusters=clusterHeadlines([
    row('Diamond Platnumz releases new album Mapenzi','nation',60*5,'TZ'),
    row('Diamond Platnumz wins MTV Europe award in Paris','tuko',30,'TZ'),
@@ -332,7 +332,8 @@ describe('one person, two events',()=>{
   expect(clusters).toHaveLength(2);
   for(const cluster of clusters){
    expect(buildFactBrief(cluster)).toBeNull();
-   expect(autoPublishDecision(cluster,ANY_DRAFT())).toEqual({publish:false,reason:'needs_corroboration'});
+   expect(autoPublishDecision(cluster,{...ANY_DRAFT(),verification:'confirmed'})).toEqual({publish:false,reason:'needs_corroboration'});
+   expect(autoPublishDecision(cluster,{...ANY_DRAFT(),verification:'attributed'})).toEqual({publish:true});
   }
  });
  it('keeps a gig report and a tour announcement apart',()=>{

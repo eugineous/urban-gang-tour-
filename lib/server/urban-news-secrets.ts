@@ -9,6 +9,8 @@ const PROVIDER_SQL=ENGINE_PROVIDERS.map(provider=>"'"+provider+"'").join(',');
 const schema=`CREATE TABLE IF NOT EXISTS urban_news_provider_keys(
  provider TEXT PRIMARY KEY CHECK(provider IN (${PROVIDER_SQL})),ciphertext TEXT NOT NULL,
  updated_by TEXT NOT NULL,updated_at TIMESTAMPTZ NOT NULL DEFAULT now());
+ -- Owner decision 3 Dec 2026: every saved key has an on/off switch, on by default (existing keys included).
+ ALTER TABLE urban_news_provider_keys ADD COLUMN IF NOT EXISTS active BOOLEAN NOT NULL DEFAULT true;
  CREATE TABLE IF NOT EXISTS urban_news_provider_config(
  id BOOLEAN PRIMARY KEY DEFAULT true CHECK(id),value JSONB NOT NULL,updated_by TEXT NOT NULL,
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),revision BIGINT NOT NULL DEFAULT 1 CHECK(revision>0));
@@ -65,12 +67,19 @@ async function pauseConfig(client:Client,actor:string):Promise<NewsConfigState>{
  const rows=(await client.query("INSERT INTO urban_news_provider_config(id,value,updated_by,revision) VALUES(true,$1::jsonb,$2,1) ON CONFLICT(id) DO UPDATE SET value=jsonb_set(urban_news_provider_config.value,'{draftingEnabled}','false'::jsonb),revision=urban_news_provider_config.revision+1,updated_by=$2,updated_at=now() RETURNING value,revision",[JSON.stringify(defaults),actor])).rows;
  return configState(rows[0]);
 }
-export async function saveUrbanNewsProviderKey(provider:EngineProvider,key:string,actor:string):Promise<NewsConfigState>{validProvider(provider);actorValue(actor);if(typeof key!=='string'||!key.trim()||key!==key.trim()||key.length>4096||/[\r\n\0]/.test(key))throw Error('invalid_news_key');const ciphertext=encrypt(provider,key);return transaction(async client=>{await client.query('INSERT INTO urban_news_provider_keys(provider,ciphertext,updated_by) VALUES($1,$2,$3) ON CONFLICT(provider) DO UPDATE SET ciphertext=excluded.ciphertext,updated_by=excluded.updated_by,updated_at=now()',[provider,ciphertext,actor]);// A replacement credential may retry only definitive authentication failures.
+export async function saveUrbanNewsProviderKey(provider:EngineProvider,key:string,actor:string):Promise<NewsConfigState>{validProvider(provider);actorValue(actor);if(typeof key!=='string'||!key.trim()||key!==key.trim()||key.length>4096||/[\r\n\0]/.test(key))throw Error('invalid_news_key');const ciphertext=encrypt(provider,key);return transaction(async client=>{await client.query('INSERT INTO urban_news_provider_keys(provider,ciphertext,updated_by,active) VALUES($1,$2,$3,true) ON CONFLICT(provider) DO UPDATE SET ciphertext=excluded.ciphertext,updated_by=excluded.updated_by,active=true,updated_at=now()',[provider,ciphertext,actor]);// A replacement credential may retry only definitive authentication failures.
  await client.query("UPDATE urban_news_provider_runs SET fingerprint=id||':auth-rejected' WHERE kind='draft' AND provider=$1 AND state='failed' AND result->>'code'='provider_auth_rejected' AND fingerprint<>id||':auth-rejected'",[provider]);
- return pauseConfig(client,actor)})}
+ // Owner decision 3 Dec 2026: saving a key no longer pauses automatic drafting.
+ return configState((await client.query('SELECT value,revision FROM urban_news_provider_config WHERE id')).rows[0])})}
 export async function deleteUrbanNewsProviderKey(provider:EngineProvider,actor:string):Promise<NewsConfigState>{validProvider(provider);actorValue(actor);return transaction(async client=>{await client.query('DELETE FROM urban_news_provider_keys WHERE provider=$1',[provider]);return pauseConfig(client,actor)})}
 /** Server-only capability. Never return this value through an API or a log. */
-export async function getUrbanNewsProviderKey(provider:EngineProvider):Promise<string|null>{validProvider(provider);if(!hasDb())return environmentKey(provider);await ensure();const rows=await q<{ciphertext:string}>('SELECT ciphertext FROM urban_news_provider_keys WHERE provider=$1',[provider]);return rows[0]?decrypt(provider,rows[0].ciphertext):environmentKey(provider)}
+export async function getUrbanNewsProviderKey(provider:EngineProvider):Promise<string|null>{validProvider(provider);if(!hasDb())return environmentKey(provider);await ensure();const rows=await q<{ciphertext:string;active:boolean}>('SELECT ciphertext,active FROM urban_news_provider_keys WHERE provider=$1',[provider]);if(rows[0]&&rows[0].active===false)return null;return rows[0]?decrypt(provider,rows[0].ciphertext):environmentKey(provider)}
+/** The saved key whether it is switched on or off: only for showing its last four characters to the owner. Never return or log it. */
+export async function storedUrbanNewsProviderKey(provider:EngineProvider):Promise<string|null>{validProvider(provider);if(!hasDb())return environmentKey(provider);await ensure();const rows=await q<{ciphertext:string}>('SELECT ciphertext FROM urban_news_provider_keys WHERE provider=$1',[provider]);return rows[0]?decrypt(provider,rows[0].ciphertext):environmentKey(provider)}
+/** Turns one saved key on or off without deleting it (owner only, via the admin route). Returns false when no key is saved. */
+export async function setUrbanNewsProviderKeyActive(provider:EngineProvider,active:boolean,actor:string):Promise<boolean>{validProvider(provider);actorValue(actor);if(typeof active!=='boolean')throw Error('invalid_news_request');await ensure();return (await q('UPDATE urban_news_provider_keys SET active=$2,updated_by=$3,updated_at=now() WHERE provider=$1 RETURNING provider',[provider,active,actor])).length===1}
+/** Which saved keys are switched on (providers without a saved key are absent). */
+export async function urbanNewsKeySwitches():Promise<Partial<Record<EngineProvider,boolean>>>{if(!hasDb())return {};await ensure();return Object.fromEntries((await q<{provider:EngineProvider;active:boolean}>('SELECT provider,active FROM urban_news_provider_keys')).map(row=>[row.provider,row.active!==false]))}
 function parseConfig(value:unknown):UrbanNewsConfig {
  if(typeof value!=='object'||!value||Array.isArray(value))throw Error('invalid_news_config');
  const v=value as UrbanNewsConfig;

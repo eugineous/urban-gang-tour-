@@ -8,7 +8,7 @@ import {bylineFor,COMPILED_LINE,isHostByline} from './editions';
 import {clusterClaimKeys,clusterLookupKeys,normalizeNewsUrl} from './event-keys';
 import {buildFactBrief,clusterEvidence,corroboratingReports,evidenceDraft} from './facts';
 import {libraryImageFor} from './images';
-import type {findSourceImage} from './source-image';
+import type {enrichEvidence,findSourceImage} from './source-image';
 import {autoPublishDecision,breakingDecision,type PublishDecision} from './policy';
 import {alertBreakingProposal,BREAKING_ALERTS_PER_HOUR,breakingProposalsInLastHour,breakingHeadlines,breakingHeuristic,createBreakingProposal,needsModelOpinion,scoreBreaking,type BreakingModelOpinion,type BreakingScore,type NewBreakingProposal} from './breaking';
 import {editionFor} from './editions';
@@ -27,6 +27,8 @@ export type EngineDependencies={
  proposeBreaking?:(proposal:NewBreakingProposal)=>Promise<string|null>;
  /** Finds a cited report's share photo for a story with no library image (tests stub it; unset = no source photos). */
  findSourceImage?:typeof findSourceImage;
+ /** Adds each report's own summary and opening paragraphs to its evidence (unset = headlines only). */
+ enrichEvidence?:typeof enrichEvidence;
  /**
   * Optional memory of a paid model opinion per cluster. A cluster held below the
   * threshold comes back every tick; with this it is classified once per hour
@@ -75,9 +77,10 @@ function proposalHeadline(cluster:NewsCluster,brief?:string):string{
 /** Clusters worth a story this tick: corroborated, named, unclaimed; breaking and widely covered first. */
 export function rankClusters(clusters:NewsCluster[],now=Date.now()):NewsCluster[]{
  return clusters
-  .filter(cluster=>corroboratingReports(cluster).length>=2&&cluster.entities.length>0)
+  // Corroborated stories rank first; a single report can still become an attributed AI story (owner decision, 3 Dec 2026).
+  .filter(cluster=>corroboratingReports(cluster).length>=1&&cluster.entities.length>0)
   .map(cluster=>({cluster,breaking:breakingDecision(cluster,now).breaking}))
-  .sort((a,b)=>Number(b.breaking)-Number(a.breaking)||b.cluster.outlets.length-a.cluster.outlets.length||Date.parse(b.cluster.lastSeen)-Date.parse(a.cluster.lastSeen))
+  .sort((a,b)=>Number(b.breaking)-Number(a.breaking)||Number(corroboratingReports(b.cluster).length>=2)-Number(corroboratingReports(a.cluster).length>=2)||b.cluster.outlets.length-a.cluster.outlets.length||Date.parse(b.cluster.lastSeen)-Date.parse(a.cluster.lastSeen))
   .map(row=>row.cluster);
 }
 
@@ -179,9 +182,10 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
  const claimed=await claimedSourceUrls([...new Set(ranked.flatMap(cluster=>cluster.items.map(item=>item.url)))]);
  // C2: event keys our briefs already cover (same article, song, album, or subject+kind in the same 48 hours).
  const briefs=await optional(()=>briefEventKeys(),new Map<string,string>());
- const result:EngineRunResult={...empty(),headlines:headlines.length,clusters:clusters.length,corroborated:ranked.length};
+ const result:EngineRunResult={...empty(),headlines:headlines.length,clusters:clusters.length,corroborated:ranked.filter(cluster=>corroboratingReports(cluster).length>=2).length};
  const {config}=snapshot;
- const aiReady=settings.aiDrafts&&config.draftingEnabled&&config.termsConfirmed&&await deps.hasProviderKey(config.provider).catch(()=>false);
+ // Autonomous newsroom (owner decision, 3 Dec 2026): any saved key that is switched on lets the engine write.
+ const aiReady=settings.aiDrafts&&await deps.hasProviderKey(config.provider).catch(()=>false);
  // Held, covered and unpublishable clusters are skipped without spending an
  // attempt, so they can never block fresher stories ranked below them. Only
  // clusters that reach storage count against the per-tick attempt cap.
@@ -274,7 +278,10 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
   if(item.stage!=='discovered'||item.liveRevision!==null){await claimClusterSources(cluster.key,urls,item.id,'existing');continue}
   let method:'fact_brief'|'ai_draft'|null=null,draft:UrbanNewsDraft|null=null,draftedBy:string|null=null;
   if(aiReady){
-   const evidenceOnly=await saveUrbanNewsDraft(item.id,item.revision,withContext(evidenceDraft(cluster)),ACTOR);
+   const bare=evidenceDraft(cluster);
+   // The writer gets each report's own summary and opening paragraphs, not just its headline.
+   const facts=deps.enrichEvidence?await deps.enrichEvidence(bare.evidence).catch(()=>bare.evidence):bare.evidence;
+   const evidenceOnly=await saveUrbanNewsDraft(item.id,item.revision,withContext({...bare,evidence:facts}),ACTOR);
    const generated=await deps.generateDraft(evidenceOnly.id,evidenceOnly.revision,'engine-'+cluster.key,'scheduler',{configRevision:snapshot.revision,provider:config.provider,model:config.model,mode:'scheduled'}).catch(():NewsJobResult=>({ok:false,state:'failed'}));
    item=(await getUrbanNewsItem(item.id))??evidenceOnly;
    if(generated.ok&&item.stage==='draft'&&item.draft.claims.length){

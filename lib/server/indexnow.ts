@@ -13,7 +13,7 @@ const privateOrRetired = new Set(['/admin', '/account', '/the-gang', '/shop/avai
 const publicPaths = new Set([
   ...ROUTES.map(route => route.path), ...publicRoutes,
   '/ticketing', '/marketplace', '/shop/lookbook', '/ownership', '/news/east-africa', '/news/global',
-  '/sitemap.xml', '/news-sitemap.xml', '/image-sitemap.xml', '/feed.xml',
+  '/sitemap.xml', '/news-sitemap.xml', '/image-sitemap.xml', '/video-sitemap.xml', '/feed.xml',
 ].filter(path => !privateOrRetired.has(path)));
 
 /** Canonical public route shapes only. Callers must verify each record's visibility. */

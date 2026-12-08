@@ -14,7 +14,7 @@ import {getUrbanNewsOverview,getUrbanNewsItem,createUrbanNewsCandidate,saveUrban
 import {getUrbanNewsProviderStatus,getUrbanNewsConfigState,saveUrbanNewsConfig,discoverUrbanNews,generateUrbanNewsDraft,saveUrbanNewsBudget} from '@/lib/server/urban-news-automation';
 import {fetchKenyaChartBackup} from '@/lib/server/urban-news-market-sources';
 import {fetchKenyaMusicLead,checkNewsProviderModel,checkProviderKey,resolveKeyProvider} from '@/lib/server/urban-news-providers';
-import {activateUrbanNewsDesk,getUrbanNewsProviderKey,saveUrbanNewsProviderKey,deleteUrbanNewsProviderKey,listProviderAttempts} from '@/lib/server/urban-news-secrets';
+import {activateUrbanNewsDesk,getUrbanNewsProviderKey,storedUrbanNewsProviderKey,setUrbanNewsProviderKeyActive,urbanNewsKeySwitches,saveUrbanNewsProviderKey,deleteUrbanNewsProviderKey,listProviderAttempts} from '@/lib/server/urban-news-secrets';
 import {NEWS_CATEGORIES,type NewsStage,type NewsProvider,type UrbanNewsDraft,type UrbanNewsConfig,type NewsPublication,type NewsProviderReadiness} from '@/lib/shared/urban-news';
 import {keyLastFour} from '@/lib/shared/news-provider-key';
 import {breakingStoryUrl,publicBreaking,readBreakingSetting} from '@/app/api/site-data/breaking/flag';
@@ -33,9 +33,9 @@ const revision=(v:unknown):v is number=>Number.isSafeInteger(v)&&Number(v)>0;
 const requestId=(v:unknown):v is string=>typeof v==='string'&&/^[A-Za-z0-9_-]{16,128}$/.test(v);
 const provider=(v:unknown):v is EngineProvider=>isEngineProvider(v);
 const stages=['discovered','draft','review','approved','live','held','retracted','archived','all'];
-const actions={'desk.start':['expectedConfigRevision','expectedBudgetRevision','termsConfirmed','dailyPublicationLimit'],'key.check':['provider','model'],'chart.prepare':['requestId'],create:['candidate','requestId'],save:['id','expectedRevision','draft'],publish:['publication'],hold:['id','expectedRevision','reason'],retract:['id','expectedRevision','reason'],discover:['requestId'],generate:['id','expectedRevision','requestId','expectedConfigRevision','provider','model'],'config.save':['config','expectedConfigRevision'],'key.save':['provider','key'],'engine.save':['settings','expectedRevision'],'key.delete':['provider'],'budget.save':['budget','expectedBudgetRevision'],'breaking.clear':[],'breaking.approve':['id','host'],'breaking.reject':['id']} as const;
+const actions={'key.toggle':['provider','active'],'desk.start':['expectedConfigRevision','expectedBudgetRevision','termsConfirmed','dailyPublicationLimit'],'key.check':['provider','model'],'chart.prepare':['requestId'],create:['candidate','requestId'],save:['id','expectedRevision','draft'],publish:['publication'],hold:['id','expectedRevision','reason'],retract:['id','expectedRevision','reason'],discover:['requestId'],generate:['id','expectedRevision','requestId','expectedConfigRevision','provider','model'],'config.save':['config','expectedConfigRevision'],'key.save':['provider','key'],'engine.save':['settings','expectedRevision'],'key.delete':['provider'],'budget.save':['budget','expectedBudgetRevision'],'breaking.clear':[],'breaking.approve':['id','host'],'breaking.reject':['id']} as const;
 // breaking.approve and breaking.reject have their own gate (see decideBreaking): the owner or a configured host, with an individual identity.
-const ownerActions=new Set(['engine.save','desk.start','key.check','chart.prepare','publish','retract','config.save','key.save','key.delete','budget.save','breaking.clear']);
+const ownerActions=new Set(['key.toggle','engine.save','desk.start','key.check','chart.prepare','publish','retract','config.save','key.save','key.delete','budget.save','breaking.clear']);
 async function access(req:Request){
  if(!await verifyAdminSession(req))return reply({error:'unauthorized'},401);
  if(!hasPerm(req,'content'))return reply({error:'forbidden'},403);
@@ -165,10 +165,13 @@ export async function GET(req:Request){
   if(!isSuperAdmin(req))return reply({error:'forbidden'},403);
   try{
    const status=safeReadiness(await getUrbanNewsProviderStatus());
+   const switches=await urbanNewsKeySwitches().catch(()=>({} as Partial<Record<string,boolean>>));
    const rows=await Promise.all(ENGINE_PROVIDERS.map(async key=>{
     const row=status.providers[key as NewsProvider]??{configured:false,keySource:'none' as const};
-    const last4=row.configured?keyLastFour(await getUrbanNewsProviderKey(key).catch(()=>null)):null;
-    return [key,{configured:row.configured,keySource:row.keySource,last4}] as const;
+    const active=switches[key]!==false;
+    // A key that is switched off still shows its last four characters so the owner knows which one it is.
+    const last4=row.configured||!active?keyLastFour(await storedUrbanNewsProviderKey(key).catch(()=>null)):null;
+    return [key,{configured:row.configured||!active,keySource:row.keySource,last4,active}] as const;
    }));
    return reply({ok:true,keys:Object.fromEntries(rows)});
   }catch(error){return failure(error)}
@@ -252,6 +255,13 @@ export async function POST(req:Request){
    if(!object(c)||!keys(c,['url','title','publisher','country','language'])||!requestId(body.requestId)||typeof c.url!=='string'||typeof c.title!=='string'||typeof c.publisher!=='string'||c.url.length>2048||c.title.length>240||c.publisher.length>120||c.country!==undefined&&typeof c.country!=='string'||c.language!==undefined&&typeof c.language!=='string')return reply({error:'invalid_news_request'},400);
    const item=await createUrbanNewsCandidate({url:c.url,title:c.title,publisher:c.publisher,country:String(c.country||'Global'),language:String(c.language||'English'),observedAt:new Date().toISOString(),provider:'manual'},actor,body.requestId);
    return reply({ok:true,item});
+  }
+  // POST {action:'key.toggle',provider,active} - owner only. Turns one saved key on or off without deleting it.
+  // An off key is never used for drafting, checks or classification; a newly saved key is always on.
+  if(action==='key.toggle'){
+   if(!provider(body.provider)||typeof body.active!=='boolean'||Object.keys(body).some(k=>!['action','provider','active'].includes(k)))return reply({error:'invalid_news_request'},400);
+   if(!await setUrbanNewsProviderKeyActive(body.provider as EngineProvider,body.active,actor))return reply({error:'news_key_unavailable'},404);
+   return reply({ok:true,provider:body.provider,active:body.active,providers:safeReadiness(await getUrbanNewsProviderStatus())});
   }
   if(action==='key.save'||action==='key.delete'){
    // key.save accepts provider "auto": the vendor is detected from the key prefix, then by read-only probes.

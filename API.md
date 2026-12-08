@@ -1856,3 +1856,11 @@ Roles: super_admin, or crew_admin with the `content` perm for GET/POST/PATCH; DE
 ## Credited source photos (owner decision, 3 December 2026)
 
 - An engine story with no library photo may carry `urban_news_public.sourceImage {url, credit, sourceUrl}`: the declared share image (og:image) of one of its cited reports, found by `lib/server/news-engine/source-image.ts` at publication. The image is never copied or altered; readers load the publisher's file, and the story page shows "Photo: <publisher>" linking to the report. Logos, placeholders, non-https images and images declared under 1,000px wide are skipped; a miss keeps the Urban News card. NewsArticle JSON-LD and og:image still use our own images.
+
+## Provider key switches, autonomous writing and search submission (3 December 2026)
+
+- `POST /api/admin/urban-news {action:'key.toggle',provider,active}` - super_admin only, strict body. Turns one saved key on or off without deleting it; an off key is never used for drafting, checks or classification. 404 `news_key_unavailable` when no key is saved. `GET ?view=keys` now returns `active` per provider.
+- Saved keys are on by default (existing keys included) and saving a key no longer pauses drafting. The engine writes whenever a key is on and "Use AI providers for full drafts" is on; the budget provider switches and the terms tick no longer block scheduled drafting (manual drafts still need the terms tick).
+- Every event page (upcoming, past, school, partner) carries Event JSON-LD with its images; ticket offers only on bookable pages.
+- `GET /video-sitemap.xml` (public) lists every owned film; listed in robots.txt and IndexNow.
+- `POST /api/internal/cron/search-console` (scheduler only, `x-ugt-cron`) every 6 hours resubmits all sitemaps to Google Search Console (needs the service account as an Owner of the property; otherwise reports `not_owner`) and pings IndexNow. `?force=1` runs it immediately.

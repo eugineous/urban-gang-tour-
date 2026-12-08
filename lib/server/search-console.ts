@@ -242,3 +242,34 @@ export async function getTopSearchQueries(days = 28, limit = 8): Promise<TopQuer
     return null;
   }
 }
+
+// ------------------------------------------------------------- submission --
+
+/** The site's sitemaps, all listed in robots.txt. */
+export const SITE_SITEMAPS = ['/sitemap.xml', '/news-sitemap.xml', '/image-sitemap.xml', '/video-sitemap.xml'] as const;
+export type SitemapSubmission = {state: 'submitted' | 'not_configured' | 'not_owner' | 'failed'; submitted: string[]};
+
+/**
+ * Submits (resubmits) every sitemap to Google Search Console. Owner request,
+ * 3 Dec 2026: push all pages, images and videos to search. Needs the service
+ * account to be an Owner of the property and the full `webmasters` scope;
+ * without that Google answers 403 and this reports `not_owner`. Never throws.
+ */
+export async function submitSitemapsToSearchConsole(): Promise<SitemapSubmission> {
+  const property = configuredSearchConsoleProperty();
+  const client = googleServiceAccountClient(['https://www.googleapis.com/auth/webmasters']);
+  if (!property || !client) return {state: 'not_configured', submitted: []};
+  const origin = property.startsWith('sc-domain:') ? 'https://' + property.slice('sc-domain:'.length) : property.replace(/\/$/, '');
+  const submitted: string[] = [];
+  for (const path of SITE_SITEMAPS) {
+    const feed = origin + path;
+    try {
+      await client.request({url: `https://www.googleapis.com/webmasters/v3/sites/${encodeURIComponent(property)}/sitemaps/${encodeURIComponent(feed)}`, method: 'PUT'});
+      submitted.push(path);
+    } catch (error) {
+      const status = statusOf(error);
+      if (status === 401 || status === 403) return {state: 'not_owner', submitted};
+    }
+  }
+  return {state: submitted.length === SITE_SITEMAPS.length ? 'submitted' : 'failed', submitted};
+}
