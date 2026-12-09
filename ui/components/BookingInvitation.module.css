@@ -1,4 +1,4 @@
-.dialog{position:fixed;inset:0;margin:auto;width:min(440px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:calc(100dvh - 24px);box-sizing:border-box;padding:0;border:1px solid #ddd2d8;border-radius:14px;background:#fff;color:#211b20;overflow:auto;overscroll-behavior:contain;box-shadow:0 18px 60px #0003}
+.dialog{position:fixed;inset:0;margin:auto;width:min(440px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:min(85dvh,calc(100dvh - 24px));box-sizing:border-box;padding:0;border:1px solid #ddd2d8;border-radius:14px;background:#fff;color:#211b20;overflow:auto;overscroll-behavior:contain;box-shadow:0 18px 60px #0003}
 .dialog:not([open]){display:none}
 .dialog::backdrop{background:#171016a8}
 .dialog *{box-sizing:border-box}
