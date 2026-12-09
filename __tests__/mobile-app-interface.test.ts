@@ -4,20 +4,19 @@ import {renderToStaticMarkup} from 'react-dom/server';
 import {MobileAppNavigation} from '@/app/_components/MobileAppNavigation';
 import {MobileEventDate} from '@/app/_components/MobileEventDate';
 import {MobileAppHero} from '@/ui/components/MobileAppHero';
-it('gives the dock to events, tickets, shop and More; Home is the header logo',()=>{
+it('centres Home in the dock and keeps tickets and shop reachable',()=>{
  const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/cart'}));
- expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/gallery','/events','/my-tickets','/shop']);
- expect(html).not.toContain('href="/"');
+ expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/gallery','/events','/','/shop','/my-tickets']);
+ expect(html).toContain('href="/" data-home="true"');
  expect(html).toContain('href="/shop" aria-current="page"');
- expect(html).toMatch(/<button type="button"[^>]*aria-haspopup="dialog"[^>]*aria-controls="site-menu"/);
 });
 it.each(['/my-tickets','/account','/account/preferences'])('keeps ticket access active for guest and account journeys (%s)',path=>{
  const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path}));expect(html).toContain('href="/my-tickets" aria-current="page"');
 });
-it('reaches contact through More instead of a dock slot',()=>{
+it('keeps contact out of the dock and leaves no unrelated selection',()=>{
  const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/contact-us'}));
  expect(html).not.toContain('href="/apply"');expect(html).not.toContain('aria-current="page"');
- expect(html).toContain('aria-controls="site-menu"');
+ expect(html).not.toContain('href="/contact-us"');
 });
 it('renders the brand headline without a decorative dot',()=>{
  const html=renderToStaticMarkup(createElement(MobileAppHero));

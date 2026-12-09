@@ -98,3 +98,12 @@ body {
  body .tk-scan{color:#111}
  body .tk-links a{color:#ad1264}
 }
+
+@media (max-width:700px), (max-device-width:600px) and (pointer:coarse){
+ .event-discovery .event-search-first .discovery-search input{background:#fff;border-color:#dfcbd9;border-radius:16px}
+ .event-discovery .event-quick-filters{scroll-snap-type:inline proximity}
+ .event-discovery .event-quick-filters button{scroll-snap-align:start;border-radius:999px}
+ .event-discovery .discovery-card{border-radius:22px;border-color:#e6d9e2}
+ .event-discovery .discovery-card-action>span{font-weight:650}
+ .event-discovery .discovery-card time{color:#920055}
+}

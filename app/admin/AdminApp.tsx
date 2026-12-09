@@ -7,6 +7,7 @@ import RefundRecorder from './RefundRecorder';
 import {storyDraftContent} from '@/lib/story-draft';
 
 import { useEffect, useState, useCallback,useRef } from "react";
+import {CalendarBlank,House,Newspaper,SquaresFour,Ticket,type Icon} from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
 import "./control-room.css";
 import ControlRoomHome from "./ControlRoomHome";
@@ -1057,6 +1058,13 @@ export const PAGE_LABELS: Partial<Record<Tab, [string, string]>> = {
   People: ["Audience", "Accounts and newsletter subscribers."],
 };
 
+const PHONE_ADMIN_LINKS:ReadonlyArray<{tab:Tab;label:string;Icon:Icon}>=[
+  {tab:'Dashboard',label:'Home',Icon:House},
+  {tab:'Events',label:'Events',Icon:CalendarBlank},
+  {tab:'Orders',label:'Tickets',Icon:Ticket},
+  {tab:'Urban News',label:'News',Icon:Newspaper},
+];
+
 function Shell({
   children,
   tab,
@@ -1076,30 +1084,70 @@ function Shell({
   const [moduleQuery,setModuleQuery]=useState("");
   const toggleRef=useRef<HTMLButtonElement>(null);
   const closeRef=useRef<HTMLButtonElement>(null);
-  // Phone drawer: Escape closes it and returns focus to the Menu button, the
-  // page behind does not scroll while it is open, and focus starts inside.
+  const sidebarRef=useRef<HTMLElement>(null);
+  const workspaceRef=useRef<HTMLDivElement>(null);
+  const openerRef=useRef<HTMLButtonElement>(null);
+  const focusWorkspace=useRef(false);
+
+  function openModules(event:React.MouseEvent<HTMLButtonElement>){
+    openerRef.current=event.currentTarget;
+    setNavOpen(true);
+  }
+
   useEffect(()=>{
-    if(!navOpen)return;
+    const sidebar=sidebarRef.current;
+    if(!navOpen||!sidebar)return;
     const root=document.documentElement,previous=root.style.overflow;
     root.style.overflow='hidden';
     closeRef.current?.focus({preventScroll:true});
-    const onKey=(event:KeyboardEvent)=>{if(event.key==='Escape'){setNavOpen(false);toggleRef.current?.focus()}};
+    const onKey=(event:KeyboardEvent)=>{
+      if(event.key==='Escape'){event.preventDefault();setNavOpen(false);return}
+      if(event.key!=='Tab')return;
+      const tabbable=[...sidebar.querySelectorAll<HTMLElement>('a[href],button:not(:disabled),input:not(:disabled),summary')]
+        .filter(node=>node.getClientRects().length);
+      const first=tabbable[0],last=tabbable.at(-1);
+      if(event.shiftKey&&document.activeElement===first){event.preventDefault();last?.focus()}
+      if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first?.focus()}
+    };
+    const closeOnDesktop=()=>{if(!toggleRef.current?.getClientRects().length)setNavOpen(false)};
     document.addEventListener('keydown',onKey);
-    return()=>{root.style.overflow=previous;document.removeEventListener('keydown',onKey)};
+    addEventListener('resize',closeOnDesktop);
+    return()=>{
+      root.style.overflow=previous;
+      document.removeEventListener('keydown',onKey);
+      removeEventListener('resize',closeOnDesktop);
+      const opener=openerRef.current;
+      requestAnimationFrame(()=>{
+        const target=!focusWorkspace.current&&opener?.getClientRects().length?opener:workspaceRef.current;
+        target?.focus({preventScroll:true});
+        focusWorkspace.current=false;
+      });
+    };
   },[navOpen]);
   const groups=visibleNav(canSee,moduleQuery);
   const [title, subtitle] = PAGE_LABELS[tab] || [
     tab,
     "Manage this part of the Urban Gang operation.",
   ];
-  const go=(next:Tab)=>{setTab(next);setNavOpen(false);try{window.scrollTo({top:0})}catch{}};
+  const go=(next:Tab)=>{
+    if(navOpen)focusWorkspace.current=true;
+    else requestAnimationFrame(()=>workspaceRef.current?.focus({preventScroll:true}));
+    setTab(next);
+    setNavOpen(false);
+    window.scrollTo({top:0,behavior:'instant'});
+  };
+  const navigate=(event:React.MouseEvent<HTMLAnchorElement>,next:Tab)=>{
+    if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
+    event.preventDefault();
+    go(next);
+  };
   const link=(item:NavItem)=>(
     <a
       key={item.tab}
       href={'/admin?tab='+encodeURIComponent(item.tab)}
       className="cr-nav-button"
       aria-current={tab === item.tab ? "page" : undefined}
-      onClick={(event) => {if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();go(item.tab);}}
+      onClick={event=>navigate(event,item.tab)}
     >
       <i className="cr-nav-icon" aria-hidden="true">{item.icon}</i>
       <span>{item.label}</span>
@@ -1111,7 +1159,7 @@ function Shell({
     <div className={`cr-shell ${navOpen?"cr-nav-open":""}`}>
       <a className="cr-skip" href="#control-room-main">Skip to workspace</a>
       <style>{`@media (min-width: 860px){.admin-split{display:grid;grid-template-columns:minmax(300px,.85fr) minmax(0,1.65fr);gap:14px;align-items:start}}@media (max-width:859px){.admin-split{display:grid;gap:14px}.admin-split>section:first-child{max-height:420px!important}}`}</style>
-      <header className="cr-topbar">
+      <header className="cr-topbar" inert={navOpen}>
         <div className="cr-brand">
           <img
             src="/uploads/URBAN%20GANG%20TOUR%20OFFICIAL%20LOGO.png"
@@ -1120,7 +1168,7 @@ function Shell({
           <strong className="display-face">Control Room</strong>
         </div>
         <div className="cr-topbar-spacer" />
-        <button ref={toggleRef} type="button" className="cr-menu-toggle" aria-controls="control-room-nav" aria-expanded={navOpen} onClick={()=>setNavOpen(v=>!v)}>
+        <button ref={toggleRef} type="button" className="cr-menu-toggle" aria-controls="control-room-nav" aria-expanded={navOpen} onClick={openModules}>
           <span className="cr-burger" aria-hidden="true"><i/><i/><i/></span>Menu
         </button>
         {who&&<span className="cr-account" title={account?.email||undefined}><b aria-hidden="true">{initial}</b><span>{who}</span></span>}
@@ -1130,10 +1178,10 @@ function Shell({
       </header>
       <div className="cr-layout">
         <button type="button" className="cr-scrim" aria-hidden="true" tabIndex={-1} onClick={()=>setNavOpen(false)} />
-        <aside id="control-room-nav" className="cr-sidebar" aria-label="Control Room navigation">
+        <aside ref={sidebarRef} id="control-room-nav" className="cr-sidebar" role={navOpen?"dialog":undefined} aria-modal={navOpen||undefined} aria-label="Control Room navigation">
           <div className="cr-drawer-head">
             <strong className="display-face">Menu</strong>
-            <button ref={closeRef} type="button" className="cr-drawer-close" onClick={()=>{setNavOpen(false);toggleRef.current?.focus()}}>Close<span aria-hidden="true"> ×</span></button>
+            <button ref={closeRef} type="button" className="cr-drawer-close" onClick={()=>setNavOpen(false)}>Close<span aria-hidden="true"> ×</span></button>
           </div>
           <nav aria-label="Control Room modules">
             <div className="cr-nav-group cr-nav-home">{link(NAV_HOME)}</div>
@@ -1153,8 +1201,7 @@ function Shell({
             {moduleQuery&&!groups.length&&<div className="cr-empty-search" role="status"><p>No modules match “{moduleQuery}”.</p><button type="button" onClick={()=>setModuleQuery('')}>Clear search</button></div>}
           </nav>
         </aside>
-        {/* While the phone drawer is open the page behind it is inert: Tab stays in the drawer and the header. */}
-        <div id="control-room-main" className="cr-main" role="region" aria-label="Current admin module" tabIndex={-1} inert={navOpen}>
+        <div ref={workspaceRef} id="control-room-main" className="cr-main" role="region" aria-label="Current admin module" tabIndex={-1} inert={navOpen}>
           {tab!=='Dashboard'&&<button type="button" className="cr-back" onClick={()=>setTab('Dashboard')}><span aria-hidden="true">← </span>Home</button>}
           {tab!=='Dashboard'&&(
             <div className="cr-page-head">
@@ -1167,6 +1214,16 @@ function Shell({
           {children}
         </div>
       </div>
+      <nav className="cr-phone-dock" aria-label="Control Room shortcuts" inert={navOpen}>
+        {PHONE_ADMIN_LINKS.filter(item=>canSee(item.tab)).map(({tab:target,label,Icon})=>(
+          <a key={target} href={'/admin?tab='+encodeURIComponent(target)} onClick={event=>navigate(event,target)} aria-current={tab===target?'page':undefined}>
+            <Icon size={21} weight={tab===target?'fill':'regular'} aria-hidden="true"/><span>{label}</span>
+          </a>
+        ))}
+        <button type="button" aria-haspopup="dialog" aria-controls="control-room-nav" aria-expanded={navOpen} onClick={openModules}>
+          <SquaresFour size={21} aria-hidden="true"/><span>Modules</span>
+        </button>
+      </nav>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-const CACHE = 'ugt-urban-news-alerts-v7';
+const CACHE = 'ugt-urban-news-alerts-v9';
 const RUNTIME = `${CACHE}-runtime`;
 const MAX_RUNTIME_ENTRIES = 80;
 // A standalone document cannot fail hydration when route chunks are unavailable.
@@ -70,7 +70,7 @@ self.addEventListener('fetch', (event) => {
   // Navigation: network-first, fallback to offline page
   if (request.mode === 'navigate') {
     event.respondWith(
-      fetch(request).catch(() => cached(OFFLINE).then((r) => r || new Response('Offline', { status: 503 })))
+      fetch(request, {cache:'no-store'}).catch(() => cached(OFFLINE).then((r) => r || new Response('Offline', { status: 503 })))
     );
     return;
   }

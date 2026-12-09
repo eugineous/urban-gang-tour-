@@ -63,6 +63,7 @@ export const metadata: Metadata = {
     ],
     apple: '/icon-192.png',
   },
+  other: { 'apple-mobile-web-app-capable': 'yes' },
   appleWebApp: {
     capable: true,
     statusBarStyle: 'default',

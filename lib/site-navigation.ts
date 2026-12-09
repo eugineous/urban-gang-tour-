@@ -9,8 +9,8 @@
  *  - Header (all widths): menu (phones/tablets), logo = Home, search (/search
  *    in every mode), cart (badge only when non-empty). Desktop adds the
  *    section links below, My tickets and the Get Tickets pill.
- *  - Bottom dock (phones only): News, Events, Tickets, Shop, More (opens the
- *    drawer). Home is the logo; with the newsroom off Gallery takes the News
+ *  - Bottom dock (phones only): News, Events, Home, Shop, Tickets. The header
+ *    opens the drawer. With the newsroom off Gallery takes the News
  *    slot. Hidden on checkout, pay, admin and other focused flows (DOCK_EXCLUDED).
  *  - Drawer: the primary sections (SITE_MENU_GROUPS), then the account rows
  *    (SITE_UTILITY_NAVIGATION + the Breaking News alerts entry), then a

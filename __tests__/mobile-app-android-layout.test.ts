@@ -42,9 +42,9 @@ async function renderPhone(wide:boolean,height=710,width=390,locale='en',probe?:
  const metrics=await page.evaluate(()=>{
   const hero=document.querySelector('[data-mobile-app-hero]')!,heading=hero.querySelector('[data-mobile-title]')!,intro=hero.querySelector('[data-mobile-services]')!,card=hero.querySelector('[data-mobile-host-card]')!,zoom=Number(getComputedStyle(document.documentElement).zoom)||1;
   const nav=document.querySelector('[data-mobile-app-navigation]')!;
-  const targets=Array.from(nav.querySelectorAll('a,button')).map(link=>{const box=link.getBoundingClientRect(),label=link.querySelector('span')!.getBoundingClientRect();return{width:box.width/zoom,height:box.height/zoom,labelFits:label.left>=box.left-1&&label.right<=box.right+1}});
-  const tickets=nav.querySelector('a[href="/my-tickets"]')!.getBoundingClientRect(),bar=nav.getBoundingClientRect();
-  return{font:parseFloat(getComputedStyle(heading).fontSize),zoom,introBottom:intro.getBoundingClientRect().bottom/zoom,cardTop:card.getBoundingClientRect().top/zoom,cardsBottom:Math.max(...Array.from(hero.querySelectorAll('[data-mobile-host-card],[data-mobile-event-card]')).map(card=>card.getBoundingClientRect().bottom/zoom)),dockTop:bar.top/zoom,ticketsCentred:Math.abs(tickets.x+tickets.width/2-bar.x-bar.width/2)<1,targets,overflow:document.documentElement.scrollWidth>innerWidth+1};
+  const targets=Array.from(nav.querySelectorAll('a,button')).map(link=>{const box=link.getBoundingClientRect(),label=link.querySelector('span:last-child')!.getBoundingClientRect();return{width:box.width/zoom,height:box.height/zoom,labelFits:label.left>=box.left-1&&label.right<=box.right+1}});
+  const home=nav.querySelector('a[href="/"]')!.getBoundingClientRect(),bar=nav.getBoundingClientRect();
+  return{font:parseFloat(getComputedStyle(heading).fontSize),zoom,introBottom:intro.getBoundingClientRect().bottom/zoom,cardTop:card.getBoundingClientRect().top/zoom,cardsBottom:Math.max(...Array.from(hero.querySelectorAll('[data-mobile-host-card],[data-mobile-event-card]')).map(card=>card.getBoundingClientRect().bottom/zoom)),dockTop:bar.top/zoom,homeCentred:Math.abs(home.x+home.width/2-bar.x-bar.width/2)<1,targets,overflow:document.documentElement.scrollWidth>innerWidth+1};
  });
  if(process.env.UGT_ANDROID_SCREENSHOTS)await page.screenshot({path:`${process.env.UGT_ANDROID_SCREENSHOTS}/android-${wide?'wide':'normal'}-${width}-${height}-${locale}.png`});
  await context.close();return metrics;
@@ -62,7 +62,7 @@ it.skipIf(!enabled)('fits five navigation targets and translated labels on a nar
  for(const wide of [false,true]){
   const metrics=await renderPhone(wide,710,320,'sw');
   expect(metrics.targets).toHaveLength(5);
-  expect(metrics.ticketsCentred).toBe(true);
+  expect(metrics.homeCentred).toBe(true);
   for(const target of metrics.targets){expect(target.width).toBeGreaterThanOrEqual(44);expect(target.height).toBeGreaterThanOrEqual(44);expect(target.labelFits).toBe(true)}
  }
 },30000);

@@ -241,3 +241,43 @@
  .railTrack{scroll-behavior:auto}
  .skeleton{animation:none}
 }
+
+/* Phone front door. The same document and links also serve the desktop. */
+@media (max-width:700px), (max-device-width:600px) and (pointer:coarse){
+ .hero{padding-top:12px}
+ .heroGrid{width:calc(100% - 24px);gap:12px}
+ .heroPanel{
+  --home-ink:#fcf7fc;
+  --home-muted:#e5cee1;
+  --home-faint:#61475f;
+  --home-line:#ffffff32;
+  --home-surface:#29122b;
+  padding:clamp(20px,5.3vw,30px);
+  background:linear-gradient(145deg,#240b24 15%,#411238 68%,#56183e);
+  border-color:#4e294c;border-radius:28px;
+ }
+ .heroPanel .eyebrow{color:#ffd3ec;margin-bottom:12px}
+ .heroPanel .heroTitle{font-size:clamp(34px,9.5vw,59px);line-height:.99;color:#fff4fb;font-weight:650}
+ .heroPanel .highlight{color:#241323}
+ .heroPanel .heroSummary{margin-top:14px;font-size:16px}
+ .heroPanel .search{margin-top:18px;border-radius:16px;background:#fff9fd;--home-ink:#261126}
+ .heroPanel .search:focus-within{outline:2px solid #ff9bcd;outline-offset:2px}
+ .heroPanel .searchButton{background:#940054;border-radius:12px}
+ .heroPanel .chips{margin-top:10px}
+ .heroPanel .chip{border-color:#ffffff50;color:#faeef9;background:#ffffff0d}
+ .heroPanel .chip[data-active]{border-color:#ffe5f6;color:#431034;background:#ffe5f6}
+ .heroPanel .chipCount{background:#7d316824}
+ .heroFoot{margin-top:12px;gap:14px}
+ .heroActions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
+ .heroActions>a{justify-content:center;min-height:44px;text-align:center}
+ .heroActions .primaryAction{grid-column:1/-1;background:#c60073;color:#fff}
+ .heroActions .secondaryAction{background:#ffffff14;color:#fff;border-color:#ffffff5e}
+ .hosts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}
+ .host{padding:4px 8px 4px 4px;min-height:48px;min-width:0;border-radius:14px;line-height:1.25}
+ .host>span{min-width:0}
+ .host strong,.host small{white-space:normal}
+ .host small{color:#e2cadb}
+}
+@media (max-width:350px){
+ .heroPanel .hosts{grid-template-columns:1fr}
+}

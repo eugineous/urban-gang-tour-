@@ -42,9 +42,18 @@
         const installing = registration.installing;
         if (installing) installing.addEventListener('statechange', () => { if (installing.state === 'installed') announce(); });
       });
-      const update = () => registration.update().catch(() => {});
+      let lastCheck = -Infinity;
+      let checking = false;
+      const update = () => {
+        if (document.hidden || !navigator.onLine || checking || Date.now() - lastCheck < 2000) return;
+        lastCheck = Date.now();
+        checking = true;
+        void registration.update().then(announce).catch(() => {}).finally(() => { checking = false; });
+      };
       update();
       window.addEventListener('pageshow', update);
-      document.addEventListener('visibilitychange', () => { if (!document.hidden) update(); });
+      window.addEventListener('focus', update);
+      window.addEventListener('online', update);
+      document.addEventListener('visibilitychange', update);
     }).catch(() => {});
 })();

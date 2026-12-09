@@ -41,9 +41,9 @@ it('links the header search to /search whether or not the newsroom is on',()=>{
   expect(header).toContain('class="mobile-search" href="/search"');
   expect(header).not.toContain('#event-search');
  }
- // Focus falls back to the header menu button before the logo when the opener has gone.
+ // The header trigger receives focus when the drawer closes.
  const source=readFileSync('app/_components/AppShell.tsx','utf8');
- expect(source.indexOf('trigger.current.focus()')).toBeGreaterThan(source.indexOf('returnFocus.focus()'));
+ expect(source.indexOf('trigger.current.focus()')).toBeGreaterThan(source.indexOf('dialog.close()'));
  expect(source.indexOf('trigger.current.focus()')).toBeLessThan(source.indexOf("querySelector<HTMLAnchorElement>('.brand')?.focus()"));
 });
 
@@ -93,7 +93,7 @@ it('mounts the restored host invitation on public pages without interrupting che
  expect(source).not.toContain('<LanguageChooser');
  expect(source).toContain('if(dialog.open)dialog.close()');
  expect(source).toContain('document.body.style.overflow=previous');
- expect(source).toContain('returnFocus.focus()');
+ expect(source).toContain('trigger.current.focus()');
 });
 
 it('keeps explicit native language selection in the footer with no header language button',()=>{

@@ -45,7 +45,7 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
  const navLabel=(label:string,href:string)=>{const discoveryKey=({'/watch':'watch','/for-you':'forYou','/news-preferences':'preferences','/search':'search'} as const)[href as '/watch'];if(discoveryKey)return discovery(discoveryKey);const key=navigationMessageKey(href);return key?t(key):label};
  const groupLabel=(group:string)=>{const key=navigationGroupKey(group);return key?t(key):group};
  const [focus,setFocus]=useState(false),[open,setOpen]=useState(false),[cartCount,setCartCount]=useState(0);
- const trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDialogElement>(null),menuOpener=useRef<HTMLButtonElement|null>(null);
+ const trigger=useRef<HTMLButtonElement>(null),menu=useRef<HTMLDialogElement>(null);
  const header=useRef<HTMLElement>(null);
  useEffect(()=>{
   const sync=()=>setCartCount(readLiveCart().reduce((count,item)=>count+item.qty,0));
@@ -63,7 +63,6 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
   const dialog=menu.current;
   if(!open||!dialog)return;
   const previous=document.body.style.overflow;
-  const returnFocus=menuOpener.current||trigger.current;
   document.body.style.overflow='hidden';
   dialog.showModal();
   const closeOnDesktop=()=>{if(trigger.current&&!trigger.current.getClientRects().length)setOpen(false)};
@@ -74,17 +73,13 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
    document.body.style.overflow=previous;
    window.removeEventListener('resize',closeOnDesktop);
    window.dispatchEvent(new CustomEvent('ugt-overlay-change',{detail:false}));
-   // The opener may be gone (the dock's More hides from 768px): fall back to the
-   // header menu button, then the logo once that hides too (1024px and up).
-   if(returnFocus&&returnFocus.getClientRects().length)returnFocus.focus();
-   else if(trigger.current&&trigger.current.getClientRects().length)trigger.current.focus();
+   if(trigger.current?.getClientRects().length)trigger.current.focus();
    else header.current?.querySelector<HTMLAnchorElement>('.brand')?.focus();
   };
  },[open]);
  function toggleFocus(){setFocusView(!focus)}
  function closeMenu(){setOpen(false)}
- // The header menu button and the dock's More both open the one drawer; focus returns to whichever opened it.
- function toggleMenu(event:React.MouseEvent<HTMLButtonElement>){menuOpener.current=event.currentTarget;setOpen(value=>!value)}
+ function toggleMenu(){setOpen(value=>!value)}
  const operational=path.startsWith('/admin')||path.startsWith('/organizer/dashboard');
  // No Suspense around {children}: a client boundary here let the shell flush a
  // 200 before a page's notFound() ran, so missing pages answered 200. Pages own
@@ -150,9 +145,7 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
   {!critical&&path!=='/'&&path!=='/reels'&&path!=='/offline'&&path!=='/apply'&&<EventPlacements events={events} initialNow={initialNow} path={path}/>}
   {path!=='/apply'&&<CampaignDisplays path={path} paused={open||focus}/>}
   {!critical&&path!=='/apply'&&<BookingInvitation paused={open||focus}/>}
-  {/* Stays mounted while the drawer is open (the modal dialog makes it inert) so
-      its More button is still there to take focus back when the drawer closes. */}
-  <MobileAppNavigation path={path} newsMode={newsMode} menuOpen={open} onMore={toggleMenu}/>
+  <MobileAppNavigation path={path} newsMode={newsMode}/>
   {!critical&&path!=='/reels'&&path!=='/apply'&&path!=='/contact-us'&&!path.startsWith('/events')&&!open&&!focus&&<FloatingTalk/>}
   {(!critical||/^\/shop(?:\/|$)/.test(path))&&!open&&<BackToTop/>}
   <Notifications/><AppNotices/><PushPrompt/>
