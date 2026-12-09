@@ -28,7 +28,7 @@
     ['Tickets','/my-tickets','tickets',/^\/(?:my-tickets|account)(?:\/|$)/],
   ];
   const menuLinks = [
-    ['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],
+    ['News','/news'],['Events','/events'],['Shop','/shop'],['Fan trivia','/trivia'],['Gallery','/gallery'],['Watch','/watch'],
     ['Book Us','/apply'],['Contact','/contact-us'],['My tickets','/my-tickets'],['Track an order','/orders/track'],
     ['Account','/account'],['Notifications','/settings/notifications'],['Sell tickets','/organizer/login'],['About','/about'],
   ];

@@ -1,3 +1,5 @@
+import {serveTriviaStorage} from './lib/fan-trivia/storage.mjs';
+
 // Worker-level shared budgets. Credential scopes never use a client cookie.
 export const RATE_POLICIES = Object.freeze({
   'buyer-auth': 8, 'buyer-google': 8, 'admin-password': 5, 'admin-google': 5,
@@ -11,6 +13,7 @@ export const RATE_POLICIES = Object.freeze({
 export class SharedRateLimiter {
   constructor(state) { this.state = state; }
   async fetch(request) {
+    if (new URL(request.url).hostname === 'trivia.internal') return serveTriviaStorage(this.state,request);
     if (request.method !== 'POST') return new Response('Method not allowed', { status: 405 });
     const body = await request.json().catch(() => null);
     const limit = body && typeof body.scope === 'string' && Object.hasOwn(RATE_POLICIES, body.scope) ? RATE_POLICIES[body.scope] : undefined;
