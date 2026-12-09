@@ -21,7 +21,7 @@ function fixture(){
  return {call};
 }
 function userCookie(id:number){
- const body=Buffer.from(JSON.stringify({id,exp:Date.now()+86400_000})).toString('base64url');
+ const body=Buffer.from(JSON.stringify({id,email:`fan${id}@example.test`,exp:Date.now()+86400_000})).toString('base64url');
  return `ugt_user=${body}.${createHmac('sha256',secret).update(body).digest('base64url')}`;
 }
 

@@ -23,6 +23,7 @@ await mkdir(resolve(output,'lib/fan-trivia'),{recursive:true});
 let worker = await readFile(resolve(active,'worker-patched.js'),'utf8');
 if (!/"name"|name: "Fan"/.test(worker) || !worker.includes('Join the Gang from KES 5.')) throw Error('Wrong active membership release');
 worker = priceCompiledMembership(worker);
+worker = replaceOne(worker,'initialTier: (0, g.TF)(b3) ? b3 : "insider"','initialTier: (0, g.TF)(b3) ? b3 : "fan"');
 const pricing = {};
 for (const asset of liveAssets) {
   const filename = `${asset.split('/').pop().slice(0,-3)}-${MEMBERSHIP_QUOTE}.js`;
