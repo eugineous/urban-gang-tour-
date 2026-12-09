@@ -17,3 +17,9 @@
 @media(max-width:380px){.banner{grid-template-columns:64px minmax(0,1fr)}.banner .copy{padding:12px 10px}.banner .copy h2{font-size:20px}.dialog .copy{padding:16px}.creative:not(:has(.image)) .copy{padding-top:52px}}
 @media(max-height:540px){.creative>.image{max-height:26svh}.dialog .copy{padding:14px 16px}.creative:not(:has(.image)) .copy{padding-top:52px}}
 @media(prefers-reduced-motion:reduce){.dialog,.banner{animation:none;transition:none}}
+
+/* Mobile banner is part of the document flow, not a second fixed dock. */
+@media(max-width:767px),(max-device-width:600px) and (pointer:coarse){
+ .banner{position:relative;inset:auto;z-index:auto;width:calc(100% - 32px);max-width:420px;margin:16px auto;max-height:none}
+ .dialog{width:min(440px,calc(100% - 24px));max-width:calc(100% - 24px);max-height:min(560px,85dvh)}
+}

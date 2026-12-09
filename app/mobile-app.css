@@ -3,7 +3,8 @@
 @media(max-width:767px),(max-device-width:600px) and (pointer:coarse){
  :root{--mobile-pop:var(--ugt-primary);--mobile-mint:var(--ugt-cyan)}
  body{background:var(--paper)}
- body:has([data-mobile-app-navigation]){padding-bottom:110px}
+ body:has([data-mobile-app-navigation]){padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
+ html:has([data-mobile-app-navigation]){scroll-padding-bottom:calc(110px + env(safe-area-inset-bottom,0px))}
  .desktop-home-hero{display:none!important}
  [data-public-surface=editorial] .page-intro h1,[data-public-surface=editorial] .section-title h2{font-weight:800;letter-spacing:-.055em}
  [data-public-surface=editorial] .page-intro{padding-top:108px;padding-bottom:28px}

@@ -2,3 +2,8 @@
 .button:hover,.button:active{background:#c60073;color:#fff}
 .button:focus-visible{outline:3px solid #5b21b6;outline-offset:3px}
 @media(prefers-reduced-motion:no-preference){.button{transition:background-color .15s ease,color .15s ease}}
+
+/* On phones, use an in-flow control rather than covering news text or CTAs. */
+@media(max-width:767px),(max-device-width:600px) and (pointer:coarse){
+ .button{position:relative;inset:auto;margin:16px auto;z-index:auto;box-shadow:none}
+}
