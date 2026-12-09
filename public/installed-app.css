@@ -146,3 +146,43 @@ html[data-ugt-phone-chrome] [class*="HomeFront_host__"] small{color:#e2cadb}
  .ugt-phone-tabs a:active{transform:none}
 }
 @media print{#ugt-phone-navigation{display:none!important}}
+
+/* A rotated or resumed phone can advertise desktop media-query widths. */
+html[data-ugt-phone-chrome] [class*="membership_page__"]{
+ box-sizing:border-box;width:min(600px,calc(100% - 24px));padding:20px 0 28px;
+}
+html[data-ugt-phone-chrome] [class*="membership_intro__"]{margin-bottom:18px}
+html[data-ugt-phone-chrome] [class*="membership_intro__"] h1{font-size:clamp(29px,calc(8.5vw / var(--ugt-phone-zoom,1)),41px);line-height:1.04}
+html[data-ugt-phone-chrome] [class*="membership_intro__"] p{font-size:16px;line-height:1.48}
+html[data-ugt-phone-chrome] [class*="membership_tiers__"]{
+ min-inline-size:0;padding:0;display:grid;grid-template-columns:minmax(0,1fr);gap:9px;
+}
+html[data-ugt-phone-chrome] [class*="membership_tier__"]{
+ min-width:0;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:start;
+ gap:4px 10px;padding:13px 14px;border-radius:18px;
+}
+html[data-ugt-phone-chrome] [class*="membership_tierName__"]{
+ grid-column:1;grid-row:1;font-size:19px;line-height:1.3;
+}
+html[data-ugt-phone-chrome] [class*="membership_tierTag__"]{
+ grid-column:1;grid-row:2;font-size:13px;line-height:1.35;
+}
+html[data-ugt-phone-chrome] [class*="membership_badge__"]{
+ position:static;grid-column:1;grid-row:3;justify-self:start;margin-top:2px;font-size:11px;
+}
+html[data-ugt-phone-chrome] [class*="membership_price__"]{
+ grid-column:2;grid-row:1/4;align-self:center;text-align:right;
+ white-space:nowrap;font-size:clamp(20px,calc(6.2vw / var(--ugt-phone-zoom,1)),27px);line-height:1.14;
+}
+html[data-ugt-phone-chrome] [class*="membership_price__"] small{display:block;margin-top:2px;font-size:12px}
+html[data-ugt-phone-chrome] [class*="membership_perks__"]{
+ grid-column:1/-1;gap:5px;margin-top:7px;padding-top:8px;border-top:1px solid #eadde6;
+ font-size:13px;line-height:1.4;
+}
+html[data-ugt-phone-chrome] [class*="membership_tier__"]:not(:has(input:checked)) [class*="membership_perks__"]{display:none}
+html[data-ugt-phone-chrome] [class*="membership_form__"]{
+ box-sizing:border-box;width:100%;max-width:none;grid-template-columns:minmax(0,1fr);margin-top:14px;padding:15px;border-radius:18px;
+}
+html[data-ugt-phone-chrome] [class*="membership_form__"] :is([class*="membership_methods__"],[class*="membership_button__"],[class*="membership_note__"],[class*="membership_error__"]){grid-column:1/-1}
+html[data-ugt-phone-chrome] [class*="membership_form__"] input{min-width:0}
+body:has(main :is([class*="membership_page__"],section.current-state[role=alert])) [data-membership-prompt]{display:none!important}

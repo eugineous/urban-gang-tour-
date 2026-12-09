@@ -57,4 +57,12 @@ describe('deployed runtime updates', () => {
     expect(result.text).toBe('old runtime');
     expect(result.fetched).toHaveLength(0);
   });
+  it('keeps membership payment and status pages on the network',async()=>{
+    for(const path of ['/membership','/membership/success?ref=fixture']){
+      const result=await request(path,true,false,'navigate');
+      expect(result.fetched).toHaveLength(0);
+      expect(result.text).toBe('');
+    }
+  });
+
 });

@@ -4,7 +4,7 @@ import {expect,it,vi} from 'vitest';
 
 const source=readFileSync('public/installed-app-entry.js','utf8');
 
-function resume({path='/',standalone=true,width=390,release='next',hidden=false}={}) {
+function resume({path='/',standalone=true,width=390,release='next',hidden=false,launchError=false}={}) {
   class Editable {
     closest(){return this;}
   }
@@ -13,7 +13,8 @@ function resume({path='/',standalone=true,width=390,release='next',hidden=false}
   const root={dataset:{},style:{setProperty:vi.fn(),zoom:''}};
   const document={
     documentElement:root,activeElement:null,hidden,
-    querySelector:(selector:string)=>selector.startsWith('meta')?{content:'old'}:null,
+    querySelector:(selector:string)=>selector.startsWith('meta')?{content:'old'}:
+      launchError && selector.startsWith('section.current-state')?{}:null,
     addEventListener:(name:string,fn:()=>unknown)=>events.set(name,fn),
   };
   const reload=vi.fn();
@@ -42,7 +43,7 @@ it('revalidates a restored standalone document once per release and corrects a w
   expect(app.fetch).toHaveBeenCalledWith('/_ugt/app-release',{cache:'no-store',credentials:'same-origin'});
 });
 
-it.each(['/cart','/checkout','/pay/success','/account','/admin','/apply'])('does not refresh protected app route %s',async path=>{
+it.each(['/cart','/checkout','/pay/success','/account','/admin','/apply','/membership','/membership/success'])('does not refresh protected app route %s',async path=>{
   const app=resume({path});
   await app.focus();
   expect(app.fetch).not.toHaveBeenCalled();
@@ -62,4 +63,20 @@ it('leaves ordinary browser tabs alone',async()=>{
   await app.focus();
   expect(app.fetch).not.toHaveBeenCalled();
   expect(app.root.dataset).toEqual({});
+});
+
+
+it('reloads a visible app launch error once and leaves a repeated error available for manual recovery',async()=>{
+  const app=resume({release:'old',launchError:true});
+  await app.settled();
+  expect(app.reload).toHaveBeenCalledTimes(1);
+  await app.focus();
+  expect(app.reload).toHaveBeenCalledTimes(1);
+});
+
+it('does not automatically restart a membership payment when its status page fails',async()=>{
+  const app=resume({path:'/membership/success',launchError:true});
+  await app.settled();
+  await app.focus();
+  expect(app.reload).not.toHaveBeenCalled();
 });
