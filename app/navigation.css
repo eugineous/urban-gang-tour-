@@ -308,3 +308,12 @@ html[data-focus-view=true] .site-header .menu-toggle::after{animation:none;opaci
 @media(max-width:360px){dialog.menu-panel .menu-chips{padding-inline-start:0}dialog.menu-panel .menu-groups .menu-lead{font-size:18px}}
 @media(prefers-reduced-motion:reduce){dialog.menu-panel .menu-more-caret{transition:none}}
 html[data-focus-view=true] dialog.menu-panel .menu-more-caret{transition:none}
+
+/* Keep the drawer bounded by the visible viewport, including short landscape. */
+@media screen and (max-width:767px),screen and (max-device-width:600px) and (pointer:coarse){
+ dialog.menu-panel[data-public-surface]{height:100dvh;max-height:100dvh;padding-top:env(safe-area-inset-top,0px)}
+ dialog.menu-panel .menu-groups .menu-chips a{white-space:normal;max-width:100%;overflow-wrap:anywhere;text-align:center}
+}
+@media screen and (max-device-width:600px) and (pointer:coarse){
+ html[data-phone-viewport=wide] dialog.menu-panel[data-public-surface]{height:calc(var(--ugt-screen-height,100dvh) / var(--ugt-phone-zoom,1));max-height:calc(var(--ugt-screen-height,100dvh) / var(--ugt-phone-zoom,1))}
+}
