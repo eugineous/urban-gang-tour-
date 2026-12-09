@@ -4,7 +4,7 @@ import {cfImage,cfSrcSet} from '@/lib/img';
 import {homeSectionName,homeStoryDate,type HomeStory} from './HomeFrontData';
 import styles from './HomeFront.module.css';
 
-const SIZES='(max-width:639px) 92vw, (max-width:1023px) 46vw, 380px';
+const SIZES='(max-width:359px) 85vw, (max-width:639px) 30vw, (max-width:1023px) 46vw, 380px';
 
 function StoryCard({story}:{story:HomeStory}){
   const date=homeStoryDate(story.datePublished);
@@ -16,8 +16,6 @@ function StoryCard({story}:{story:HomeStory}){
           width={640} height={360} loading="lazy" decoding="async"/>
           :<span className={styles.newsTile} aria-hidden="true"><span>Urban</span><span>News</span></span>}
       </span>
-      <span className={styles.newsScrimTop} aria-hidden="true"/>
-      <span className={styles.newsScrimBottom} aria-hidden="true"/>
       <span className={styles.newsKicker}>{homeSectionName(story.section)} · {story.edition}</span>
       <span className={styles.newsText}>
         <strong className={styles.newsTitle}>{story.headline}</strong>
@@ -36,8 +34,8 @@ function NewsLoading(){
 }
 
 /**
- * Release 3 home news strip: the three latest full-length stories as 16:9
- * rounded cards with top and bottom scrims and white type over the image.
+ * Home news strip: the three latest stories with separate image and copy
+ * regions so headlines never overlap category labels.
  * Server-rendered; images are below the fold, so all of them load lazily.
  */
 export default function HomeNews({stories,loading=false}:{stories:HomeStory[];loading?:boolean}){
