@@ -1,14 +1,16 @@
 // The installed app reads the version from the same Worker that serves its HTML.
-export const INSTALLED_RELEASE = 'ugt-installed-app-20261209-1';
+export const INSTALLED_RELEASE = 'ugt-installed-app-20261209-2';
 export const RELEASE_URL = '/_ugt/app-release';
 const ASSET_PREFIX = '/_ugt/installed-app/';
 const entry = 'installed-app-entry.js';
+const navigation = 'installed-app-navigation.js';
 const styles = 'installed-app.css';
 const noStore = {'Cache-Control':'private, no-store','Cloudflare-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
-const assetTypes = {'/sw.js':'text/javascript; charset=utf-8','/release-client.js':'text/javascript; charset=utf-8',[entry]:'text/javascript; charset=utf-8',[styles]:'text/css; charset=utf-8'};
+const assetTypes = {'/sw.js':'text/javascript; charset=utf-8','/release-client.js':'text/javascript; charset=utf-8',[entry]:'text/javascript; charset=utf-8',[navigation]:'text/javascript; charset=utf-8',[styles]:'text/css; charset=utf-8'};
 const header = '<meta name="ugt-app-release" content="'+INSTALLED_RELEASE+'">'+
   '<link rel="stylesheet" href="'+ASSET_PREFIX+styles+'?v='+INSTALLED_RELEASE+'">'+
-  '<script defer src="'+ASSET_PREFIX+entry+'?v='+INSTALLED_RELEASE+'"></script>';
+  '<script defer src="'+ASSET_PREFIX+entry+'?v='+INSTALLED_RELEASE+'"></script>'+
+  '<script defer src="'+ASSET_PREFIX+navigation+'?v='+INSTALLED_RELEASE+'"></script>';
 
 function textResponse(body,type,head) {
   return new Response(head?null:body,{headers:{...noStore,'Content-Type':type,'X-UGT-App-Release':INSTALLED_RELEASE}});

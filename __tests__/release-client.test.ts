@@ -5,7 +5,7 @@ it('announces waiting and activated releases without reloading any open page or 
  const callbacks:Record<string,()=>void>={};const stored=new Map();let reloads=0;let registrations=0;let updates=0;const events:string[]=[];
  const registration={waiting:{state:'installed'},addEventListener:()=>{},update:async()=>{updates++}};
  const sw={controller:{},addEventListener:(name:string,fn:()=>void)=>{callbacks[name]=fn},register:async(path:string,options:{updateViaCache:string})=>{expect(path).toBe('/sw.js');expect(options.updateViaCache).toBe('none');registrations++;return registration}};
- const context={CustomEvent,window:{addEventListener:()=>{},dispatchEvent:(event:Event)=>{events.push(event.type)}},navigator:{serviceWorker:sw},location:{pathname:'/',reload:()=>{reloads++}},sessionStorage:{getItem:(k:string)=>stored.get(k),setItem:(k:string,v:string)=>stored.set(k,v)},document:{querySelector:()=>null,activeElement:null,addEventListener:()=>{}}};
+ const context={CustomEvent,window:{addEventListener:()=>{},dispatchEvent:(event:Event)=>{events.push(event.type)}},navigator:{serviceWorker:sw,onLine:true},location:{pathname:'/',reload:()=>{reloads++}},sessionStorage:{getItem:(k:string)=>stored.get(k),setItem:(k:string,v:string)=>stored.set(k,v)},document:{hidden:false,querySelector:()=>null,activeElement:null,addEventListener:()=>{}}};
  vm.runInNewContext(readFileSync('public/release-client.js','utf8'),context);await Promise.resolve();await Promise.resolve();
  expect(events).toContain('ugt-release-ready');
  callbacks.controllerchange();callbacks.controllerchange();expect(reloads).toBe(0);expect(registrations).toBe(1);expect(updates).toBe(1);
