@@ -115,20 +115,20 @@
 .railStatus{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
 .railLink:hover .railName{text-decoration:underline;text-underline-offset:3px}
 
-/* News strip: 16:9 rounded cards with scrims and white type */
-.newsStrip{display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
-.newsCard{position:relative;aspect-ratio:16/9;border-radius:var(--home-radius);overflow:hidden;background:#E5E5E5;min-width:0}
-.newsCardLink{position:absolute;inset:0;display:block;color:#fff;text-decoration:none}
+/* News cards: media and copy occupy separate grid rows. Natural text height
+   prevents the kicker and headline colliding at small or zoomed widths. */
+.newsStrip{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;align-items:start}
+.newsCard{border-radius:var(--home-radius);overflow:hidden;background:var(--home-surface);border:1px solid var(--home-line);min-width:0}
+.newsCardLink{display:grid;grid-template-columns:minmax(0,1fr);gap:8px;padding:0 12px 14px;color:var(--home-ink);text-decoration:none;min-width:0}
 .front .newsCardLink:focus-visible{outline-offset:-4px}
-.newsMedia{position:absolute;inset:0;display:block}
+.newsMedia{display:block;aspect-ratio:16/9;margin-inline:-12px;overflow:hidden;background:#1b0b14}
 .newsMedia img{width:100%;height:100%;object-fit:cover;transition:transform .5s var(--home-ease)}
-.newsScrimTop{position:absolute;inset:0 0 auto;height:30%;background:linear-gradient(rgba(0,0,0,.7),transparent);pointer-events:none}
-.newsScrimBottom{position:absolute;inset:auto 0 0;height:45%;background:linear-gradient(transparent,rgba(0,0,0,.85));pointer-events:none}
-.newsKicker{position:absolute;top:12px;left:16px;right:16px;font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.newsText{position:absolute;left:16px;right:16px;bottom:14px;display:grid;gap:4px;transition:transform .3s var(--home-ease)}
-.newsTitle{font:600 clamp(18px,1rem + .6vw,22px)/1.2 Inter,Arial,sans-serif;letter-spacing:-.01em;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.newsDate{font-size:13px;color:rgba(255,255,255,.85)}
-.newsSkeleton{display:block;aspect-ratio:16/9;border-radius:var(--home-radius)}
+.newsScrimTop,.newsScrimBottom{display:none}
+.newsKicker{min-width:0;font-size:12px;line-height:1.4;font-weight:600;letter-spacing:.03em;text-transform:uppercase;color:var(--home-accent);overflow-wrap:anywhere}
+.newsText{display:grid;gap:5px;min-width:0}
+.newsTitle{font:600 clamp(16px,1rem + .3vw,20px)/1.3 Inter,Arial,sans-serif;letter-spacing:-.01em;overflow-wrap:anywhere}
+.newsDate{font-size:13px;line-height:1.4;color:var(--home-muted)}
+.newsSkeleton{display:block;aspect-ratio:16/12;border-radius:var(--home-radius)}
 .newsTile{display:grid;place-content:center;width:100%;height:100%;background:radial-gradient(circle at 25% 20%,var(--primary),#83004c 60%,#1b0b14);color:#fff;font-weight:800;letter-spacing:-.04em;line-height:.95;text-align:center;font-size:clamp(14px,3vw,40px)}
 .storyThumb .newsTile{font-size:14px}
 .editions{display:flex;flex-wrap:wrap;gap:8px}
@@ -212,7 +212,7 @@
 
 @media(hover:hover) and (pointer:fine){
  .newsCardLink:hover .newsMedia img,.railLink:hover .railPoster img{transform:scale(1.05)}
- .newsCardLink:hover .newsText{transform:translateX(4px)}
+ .newsCardLink:hover .newsTitle{text-decoration:underline;text-underline-offset:3px}
 }
 
 /* News loading state while the stories stream in */
@@ -231,4 +231,26 @@
  .searchCycle>span:first-child{opacity:1}
  .railTrack{scroll-behavior:auto}
  .skeleton{animation:none}
+}
+
+/* Phone widths, including Android's desktop viewport fallback. */
+@media(max-width:639px),(max-device-width:600px) and (pointer:coarse){
+ .front{gap:36px;padding-bottom:32px}
+ .newsStrip{grid-template-columns:minmax(0,1fr)}
+ .newsCardLink{grid-template-columns:minmax(0,34%) minmax(0,1fr);grid-template-rows:auto 1fr;gap:5px 12px;padding:12px;align-items:start}
+ .newsMedia{grid-column:1;grid-row:1/3;margin:0;border-radius:10px;aspect-ratio:4/3}
+ .newsKicker,.newsText{grid-column:2}
+ .newsSkeleton{aspect-ratio:3/1}
+ .railTrack{align-items:start;grid-auto-columns:minmax(0, min(78%, 280px))}
+ .railCard{height:auto}
+ .railName{display:block;overflow:visible}
+ .heroTitle{max-width:100%;font-size:clamp(30px,9vw,40px);line-height:1.04}
+ .heroActions{min-width:0}
+ .heroActions>a{max-width:100%;white-space:normal;text-align:center}
+}
+@media(max-width:359px){
+ .newsCardLink{grid-template-columns:minmax(0,1fr);grid-template-rows:auto;gap:8px}
+ .newsMedia{grid-column:1;grid-row:auto;aspect-ratio:16/9}
+ .newsKicker,.newsText{grid-column:1}
+ .newsSkeleton{aspect-ratio:16/12}
 }
