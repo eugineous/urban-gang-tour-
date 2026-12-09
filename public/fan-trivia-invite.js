@@ -1,9 +1,18 @@
 (() => {
   const key = 'ugt-fan-trivia-invite';
   if (location.pathname !== '/') return;
+  const deadline = Date.now() + 60_000;
+  const blockingPanels = 'dialog[open],[aria-modal=true],[data-privacy-preferences],[data-membership-prompt],.current-state[role=alert]';
   function show() {
-    if (document.hidden || document.activeElement?.closest('form') ||
-        document.querySelector('dialog[open],[aria-modal=true],[data-privacy-preferences],[data-membership-prompt],.current-state[role=alert]')) return;
+    if (location.pathname !== '/' || Date.now() > deadline) return;
+    const busy = document.hidden || document.activeElement?.closest('form') ||
+      Array.from(document.querySelectorAll(blockingPanels)).some(panel =>
+        panel.getClientRects().length > 0 && getComputedStyle(panel).visibility !== 'hidden');
+    if (busy) {
+      // Give the active prompt or form time to finish before offering trivia.
+      setTimeout(show,1800);
+      return;
+    }
     try {
       const last = Number(localStorage.getItem(key) || 0);
       if (Date.now()-last < 7*86400_000) return;

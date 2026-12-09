@@ -6,7 +6,7 @@ const prefix = '/_ugt/trivia/';
 const membershipAssets = '/_next/static/chunks/ugt-membership/';
 const resources = new Map([['fan-trivia.js','text/javascript'],['fan-trivia-invite.js','text/javascript'],['fan-trivia.css','text/css']]);
 const assetHeaders = {'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'};
-const optIn = '<link rel="stylesheet" href="/_ugt/trivia/fan-trivia.css?v=1"><script defer src="/_ugt/trivia/fan-trivia-invite.js?v=1"></script>';
+const optIn = '<link rel="stylesheet" href="/_ugt/trivia/fan-trivia.css?v=1"><script defer src="/_ugt/trivia/fan-trivia-invite.js?v=2"></script>';
 
 export function serveFanTrivia(worker,assets,compiledAssets={}) {
   return {

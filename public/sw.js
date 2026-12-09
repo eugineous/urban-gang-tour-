@@ -1,4 +1,4 @@
-const CACHE = 'ugt-urban-news-alerts-v14';
+const CACHE = 'ugt-urban-news-alerts-v15';
 const RUNTIME = `${CACHE}-runtime`;
 const MAX_RUNTIME_ENTRIES = 80;
 // A standalone document cannot fail hydration when route chunks are unavailable.
