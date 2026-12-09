@@ -1,0 +1,65 @@
+import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
+import {expect,it,vi} from 'vitest';
+
+const source=readFileSync('public/installed-app-entry.js','utf8');
+
+function resume({path='/',standalone=true,width=390,release='next',hidden=false}={}) {
+  class Editable {
+    closest(){return this;}
+  }
+  const events=new Map<string,(event?:{target:Editable})=>unknown>();
+  const values=new Map<string,string>();
+  const root={dataset:{},style:{setProperty:vi.fn(),zoom:''}};
+  const document={
+    documentElement:root,activeElement:null,hidden,
+    querySelector:(selector:string)=>selector.startsWith('meta')?{content:'old'}:null,
+    addEventListener:(name:string,fn:()=>unknown)=>events.set(name,fn),
+  };
+  const reload=vi.fn();
+  const fetch=vi.fn(async()=>({ok:true,json:async()=>({release})}));
+  let clock=Date.now();
+  vm.runInNewContext(source,{
+    window:{orientation:0,visualViewport:{scale:1}},
+    document,navigator:{standalone,maxTouchPoints:5,onLine:true},
+    location:{pathname:path,reload},innerWidth:width,screen:{width:390,height:844},matchMedia:()=>({matches:false}),
+    Date:{now:()=>clock},Element:Editable,sessionStorage:{getItem:values.get.bind(values),setItem:values.set.bind(values)},
+    addEventListener:(name:string,fn:()=>unknown)=>events.set(name,fn),fetch,
+  });
+  const settled=()=>new Promise<void>(resolve=>setImmediate(resolve));
+  return {root,fetch,reload,document,settled,async focus(){clock+=2100;await events.get('focus')?.();},
+    dirty(){events.get('input')?.({target:new Editable()});}};
+}
+
+it('revalidates a restored standalone document once per release and corrects a wide phone viewport',async()=>{
+  const app=resume({width:980});
+  await app.settled();
+  expect(app.root.dataset).toMatchObject({ugtStandalonePhone:'true',phoneViewport:'wide'});
+  expect(Number(app.root.style.zoom)).toBeCloseTo(980/390);
+  expect(app.reload).toHaveBeenCalledTimes(1);
+  await app.focus();
+  expect(app.reload).toHaveBeenCalledTimes(1);
+  expect(app.fetch).toHaveBeenCalledWith('/_ugt/app-release',{cache:'no-store',credentials:'same-origin'});
+});
+
+it.each(['/cart','/checkout','/pay/success','/account','/admin','/apply'])('does not refresh protected app route %s',async path=>{
+  const app=resume({path});
+  await app.focus();
+  expect(app.fetch).not.toHaveBeenCalled();
+  expect(app.reload).not.toHaveBeenCalled();
+});
+
+it('protects an unsaved form when the app returns to the foreground',async()=>{
+  const app=resume({hidden:true});
+  app.dirty();
+  app.document.hidden=false;
+  await app.focus();
+  expect(app.reload).not.toHaveBeenCalled();
+});
+
+it('leaves ordinary browser tabs alone',async()=>{
+  const app=resume({standalone:false});
+  await app.focus();
+  expect(app.fetch).not.toHaveBeenCalled();
+  expect(app.root.dataset).toEqual({});
+});

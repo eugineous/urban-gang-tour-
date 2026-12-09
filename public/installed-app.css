@@ -1,0 +1,27 @@
+/* Older iOS home-screen windows may report a desktop layout viewport. */
+html[data-ugt-standalone-phone] .site-header{
+ position:sticky;top:0;padding-top:env(safe-area-inset-top,0px);
+ background:var(--paper,#fff);border-bottom:1px solid var(--line,#eee);
+}
+html[data-ugt-standalone-phone] .site-header .desktop-nav{
+ display:none;
+}
+html[data-ugt-standalone-phone] .site-header .header-content{
+ min-height:60px;padding:6px max(12px,env(safe-area-inset-right,0px),env(safe-area-inset-left,0px));
+}
+html[data-ugt-standalone-phone] body:has([data-mobile-app-navigation]){
+ padding-bottom:calc(88px + env(safe-area-inset-bottom,0px));
+}
+html[data-ugt-standalone-phone] [data-mobile-app-navigation]{
+ display:grid;grid-template-columns:repeat(5,minmax(0,1fr));
+ position:fixed;z-index:70;
+ left:max(12px,env(safe-area-inset-left,0px));
+ bottom:max(10px,env(safe-area-inset-bottom,0px));
+ width:calc(100vw / var(--ugt-phone-zoom,1) - max(12px,env(safe-area-inset-left,0px)) - max(12px,env(safe-area-inset-right,0px)));
+}
+html[data-ugt-standalone-phone] [data-mobile-app-navigation] a{
+ min-width:0;min-height:44px;
+}
+html[data-ugt-standalone-phone][data-virtual-keyboard] [data-mobile-app-navigation]{
+ display:none;
+}
