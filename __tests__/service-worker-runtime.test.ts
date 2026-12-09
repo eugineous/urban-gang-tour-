@@ -7,7 +7,8 @@ async function request(path: string, networkFails = false, rsc = false, mode = '
   const fetched: string[] = [];
   const cacheWrites: string[] = [];
   const networkCacheModes: Array<string|undefined> = [];
-  const cached = new Response('old runtime');
+  const headers=path.endsWith('.js')?{'Content-Type':'text/javascript'}:undefined;
+  const cached = new Response('old runtime',{headers});
   vm.runInNewContext(readFileSync('public/sw.js', 'utf8'), {
     URL, Response, Promise,
     self: { location: { origin: 'https://urbangangtour.co.ke' }, addEventListener: (name: string, handler:(event:unknown)=>void) => { listeners[name] = handler; } },
@@ -63,6 +64,27 @@ describe('deployed runtime updates', () => {
       expect(result.fetched).toHaveLength(0);
       expect(result.text).toBe('');
     }
+  });
+
+  it('discards an HTML cache hit for a startup script and bypasses a malformed network response', async () => {
+    const listeners:Record<string,(event:unknown)=>void> = {};
+    const calls:Array<string|undefined> = [];
+    const writes:Response[] = [];
+    const pending:Promise<unknown>[] = [];
+    const response = (text:string,type:string) => new Response(text,{headers:{'Content-Type':type}});
+    vm.runInNewContext(readFileSync('public/sw.js','utf8'),{
+      URL,Response,Promise,
+      self:{location:{origin:'https://urbangangtour.co.ke'},addEventListener:(name:string,handler:(event:unknown)=>void)=>{listeners[name]=handler;}},
+      caches:{match:async()=>response('<html>stale</html>','text/html'),open:async()=>({put:async(_:unknown,value:Response)=>writes.push(value),keys:async()=>[]})},
+      fetch:async(_:unknown,options?:RequestInit)=>{calls.push(options?.cache);return calls.length===1?response('<html>wrong</html>','text/html'):response('window.ready=true','text/javascript');},
+    });
+    let result:Promise<Response>|undefined;
+    listeners.fetch({request:{url:'https://urbangangtour.co.ke/_next/static/chunks/main-app-123.js',method:'GET',headers:new Headers()},respondWith:(value:Promise<Response>)=>{result=value;},waitUntil:(value:Promise<unknown>)=>pending.push(value)});
+    expect(await (await result!).text()).toBe('window.ready=true');
+    expect(calls).toEqual([undefined,'no-store']);
+    await Promise.all(pending);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].headers.get('Content-Type')).toBe('text/javascript');
   });
 
 });

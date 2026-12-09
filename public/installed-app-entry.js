@@ -47,7 +47,7 @@
   const routeError = 'section.current-state[role=alert]:has(> .current-actions > button.button)';
   const publicLaunch = () => /^\/(?:app\/?)?$/.test(location.pathname);
   function recoverLaunchError() {
-    if (!publicLaunch() || !safe() || !document.querySelector(routeError)) return false;
+    if (!publicLaunch() || !safe() || (!window.__ugtStartupChunkFailed && !document.querySelector(routeError))) return false;
     try {
       const key = 'ugt-app-recovered:' + documentRelease;
       const last = sessionStorage.getItem(key);
@@ -96,6 +96,9 @@
       // A failed version check stays online with the currently loaded page.
     } finally { checking = false; }
   }
+  addEventListener('ugt-startup-chunk-failed',() => {
+    if (publicLaunch()) setTimeout(check,500);
+  });
   addEventListener('pageshow',check);
   addEventListener('focus',check);
   addEventListener('online',check);

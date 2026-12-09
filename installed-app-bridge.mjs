@@ -7,6 +7,8 @@ const navigation = 'installed-app-navigation.js';
 const styles = 'installed-app.css';
 const noStore = {'Cache-Control':'private, no-store','Cloudflare-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const assetTypes = {'/sw.js':'text/javascript; charset=utf-8','/release-client.js':'text/javascript; charset=utf-8',[entry]:'text/javascript; charset=utf-8',[navigation]:'text/javascript; charset=utf-8',[styles]:'text/css; charset=utf-8'};
+// The normal app bootstrap is deferred. Record script failures reported before it runs.
+const startupWatch = `<script>(()=>{if(navigator.standalone!==true&&!matchMedia('(display-mode: standalone)').matches)return;document.addEventListener('error',event=>{const script=event.target;if(!(script instanceof HTMLScriptElement))return;const source=new URL(script.src,location.href);if(source.origin!==location.origin||!/^\\/_next\\/static\\/chunks\\/(?:webpack-|main-app-|app\\/(?:layout|page|error)-)/.test(source.pathname))return;window.__ugtStartupChunkFailed=true;window.dispatchEvent(new Event('ugt-startup-chunk-failed'));},true)})();</script>`;
 const header = '<meta name="ugt-app-release" content="'+INSTALLED_RELEASE+'">'+
   '<link rel="stylesheet" href="'+ASSET_PREFIX+styles+'?v='+INSTALLED_RELEASE+'">'+
   '<script defer src="'+ASSET_PREFIX+entry+'?v='+INSTALLED_RELEASE+'"></script>'+
@@ -36,7 +38,11 @@ export function installAppBridge(worker, assets) {
         (request.headers.get('Sec-Fetch-Dest')==='document'||accept.includes('text/html'));
       const response=await worker.fetch(request,env,ctx);
       if(!documentRequest||![200,500].includes(response.status)||!(response.headers.get('Content-Type')||'').includes('text/html'))return response;
-      const result=new HTMLRewriter().on('head',{element(el){el.append(header,{html:true});}}).transform(response);
+      const launch=/^\/(?:app\/?)?$/.test(path);
+      const result=new HTMLRewriter().on('head',{element(el){
+        if(launch)el.prepend(startupWatch,{html:true});
+        el.append(header,{html:true});
+      }}).transform(response);
       const headers=new Headers(result.headers);
       headers.delete('Content-Length');
       headers.set('X-UGT-App-Release',INSTALLED_RELEASE);

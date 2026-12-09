@@ -21,6 +21,14 @@ function storePublic(request, response) {
 
 const cached = (request) => caches.match(request).catch(() => undefined);
 
+function isCompiledResponse(response, pathname) {
+  if (!response?.ok || response.redirected || response.headers.get('Content-Length') === '0') return false;
+  const type = response.headers.get('Content-Type') || '';
+  if (/\.m?js$/.test(pathname)) return /^(?:text|application)\/(?:x-)?(?:java|ecma)script(?:\s*;|$)/i.test(type);
+  if (pathname.endsWith('.css')) return /^text\/css(?:\s*;|$)/i.test(type);
+  return true;
+}
+
 self.addEventListener('install', (event) => {
   event.waitUntil(
     caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).catch(() => {})
@@ -59,12 +67,18 @@ self.addEventListener('fetch', (event) => {
   }
   // Immutable compiled assets: cache-first
   if (url.pathname.startsWith('/_next/static/')) {
-    event.respondWith(
-      cached(request).then((hit) => hit || fetch(request).then((res) => {
-        event.waitUntil(storePublic(request, res));
-        return res;
-      }))
-    );
+    event.respondWith((async () => {
+      const hit = await cached(request);
+      if (isCompiledResponse(hit,url.pathname)) return hit;
+      let response = await fetch(request);
+      if (response.ok && !isCompiledResponse(response,url.pathname)) response = await fetch(request,{cache:'no-store'});
+      if (isCompiledResponse(response,url.pathname)) {
+        event.waitUntil(storePublic(request,response));
+        return response;
+      }
+      // An HTML error with status 200 must not pin a broken script in this install.
+      return response.ok ? new Response(null,{status:502}) : response;
+    })());
     return;
   }
   // Navigation: network-first, fallback to offline page
