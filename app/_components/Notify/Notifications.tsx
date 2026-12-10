@@ -81,7 +81,7 @@ export function Notifications() {
     <div className={styles.srOnly} role="alert" aria-live="assertive" aria-atomic="true">{spoken.alert.text}</div>
     <ul className={styles.viewport} aria-label="Notifications">
       {/* Keyed by id: a notice updated in place keeps its card instead of replaying the entrance. */}
-      {items.map(item => <TimedNotification key={item.id} item={item} />)}
+      {[...items].reverse().map(item => <TimedNotification key={item.id} item={item} />)}
     </ul>
   </div>;
 }

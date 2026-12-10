@@ -7,7 +7,7 @@
   --dock-end:max(12px,var(--phone-safe-right));
   position:fixed;z-index:70;left:var(--dock-start);bottom:var(--phone-dock-bottom);
   width:calc(100vw / var(--ugt-phone-zoom,1) - var(--dock-start) - var(--dock-end));
-  min-height:var(--phone-dock-height);display:grid;
+  box-sizing:border-box;min-height:var(--phone-dock-height);display:grid;
   grid-template-columns:repeat(5,minmax(0,1fr));gap:2px;padding:5px;
   border:1px solid #ded3dd;border-radius:24px;
   background:#fff;color:#453746;box-shadow:0 7px 24px #30142d25;

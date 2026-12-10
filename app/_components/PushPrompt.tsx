@@ -119,7 +119,7 @@ async function openForMoment(kind:ExternalMoment, path:string) {
  * The soft ask. Never on load and never on the first page of a visit: it opens
  * after a value moment (the second story read, a paid ticket confirmation on
  * /pay/success, or following an event) and only when /api/push/config says
- * push is configured. Bottom sheet on phones, a 360px card under the header
+ * push is configured. A compact panel on phones, a card under the header
  * bell on desktop. Notification.requestPermission runs only inside "Turn on".
  */
 export function PushPrompt() {
@@ -355,7 +355,6 @@ export function PanelSurface({panel}:{panel:OpenPanel}) {
       tabIndex={-1} data-mode={mode} data-origin={panel.origin}
       onFocus={() => {focusInside.current = true;}}
       onBlur={event => {if (!ref.current?.contains(event.relatedTarget as Node|null)) focusInside.current = false;}}>
-      <span className={own.grabber} aria-hidden="true" />
       <div className={own.head}>
         <span className={own.badge} aria-hidden="true">{mode === 'install-hint' ? <PlusSquare size={22} weight="bold" /> : <BellRinging size={22} weight="bold" />}</span>
         <h2 id={titleId} className={own.title}>{title}</h2>

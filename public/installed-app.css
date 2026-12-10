@@ -44,7 +44,14 @@ html[data-ugt-phone-chrome] .site-header .header-content{
  min-height:var(--ugt-app-head);height:var(--ugt-app-head);visibility:hidden;
 }
 html[data-ugt-phone-chrome] [data-mobile-app-navigation]{display:none!important}
-html[data-ugt-phone-tabs] body{padding-bottom:calc(76px + var(--ugt-app-inset-bottom))}
+html[data-ugt-phone-chrome] body{--phone-overlay-bottom:max(12px,env(safe-area-inset-bottom,0px))}
+html[data-ugt-phone-tabs] body{
+ --phone-overlay-bottom:calc(68px + var(--ugt-app-inset-bottom));
+ padding-bottom:calc(76px + var(--ugt-app-inset-bottom));
+}
+html:is([data-focus-view=true],[data-virtual-keyboard])[data-ugt-phone-tabs] body{
+ --phone-overlay-bottom:max(12px,env(safe-area-inset-bottom,0px));
+}
 #ugt-phone-navigation{color:#342037;font-family:var(--font-body,Inter),Inter,Arial,sans-serif}
 .ugt-phone-bar{
  box-sizing:border-box;position:fixed;z-index:68;top:0;left:0;width:var(--ugt-app-width);

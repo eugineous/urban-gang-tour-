@@ -47,11 +47,22 @@
 #trivia-admin label{display:grid;gap:3px;font-weight:650}
 #trivia-admin :is(input,select,textarea){min-width:0;width:100%;padding:9px;min-height:44px;border:1px solid #ceb9c7;border-radius:9px;font:inherit;color:inherit;background:#fff}
 .trivia-actions{display:flex;gap:9px;flex-wrap:wrap}
-.fan-trivia-invite{position:fixed;z-index:72;inset:auto 12px max(16px,env(safe-area-inset-bottom)) auto;width:min(335px,calc(100% - 24px));padding:14px;box-sizing:border-box;border:1px solid #e5d7e1;border-radius:17px;background:#fff;color:#261622;box-shadow:0 9px 28px #39152d2a;font:15px/1.4 system-ui,sans-serif}
-.fan-trivia-invite strong{display:block;margin-right:40px;font-size:16px}
-.fan-trivia-invite p{margin:3px 34px 10px 0}
-.fan-trivia-invite button{position:absolute;top:6px;right:6px;width:44px;height:44px;border:0;background:none;color:#261622;font-size:23px;cursor:pointer}
-html[data-ugt-phone-tabs] .fan-trivia-invite{bottom:calc(72px + var(--ugt-app-inset-bottom,10px));width:min(335px,calc(var(--ugt-app-width,100vw) - 24px))}
+.fan-trivia-invite{
+ position:fixed;z-index:72;right:max(12px,env(safe-area-inset-right));bottom:max(16px,env(safe-area-inset-bottom));
+ width:min(320px,calc(100% - 24px));max-height:42dvh;overflow:auto;overscroll-behavior:contain;
+ padding:8px 10px;box-sizing:border-box;border:1px solid #e5d7e1;border-radius:14px;
+ background:#fff;color:#261622;box-shadow:0 6px 20px #39152d2a;font:13px/1.4 system-ui,sans-serif;
+}
+.fan-trivia-invite strong{display:block;margin-right:44px;font-size:15px}
+.fan-trivia-invite p{margin:2px 44px 5px 0}
+.fan-trivia-invite button{position:absolute;top:3px;right:3px;width:44px;height:44px;border:0;background:none;color:#261622;font-size:23px;cursor:pointer}
+@media (max-width:767px), (max-device-width:600px) and (pointer:coarse), (max-width:1023px) and (max-height:500px) and (pointer:coarse){
+ .fan-trivia-invite{
+  bottom:var(--phone-overlay-bottom,max(16px,env(safe-area-inset-bottom)));
+  width:min(320px,calc(100vw / var(--ugt-phone-zoom,1) - max(12px,env(safe-area-inset-left)) - max(12px,env(safe-area-inset-right))));
+  max-height:calc(var(--ugt-notice-height,100dvh) * .42);
+ }
+}
 @media(max-width:460px){.trivia-hero{align-items:flex-start}.trivia-hero h1{font-size:38px}.trivia-hero p:last-child{font-size:14px}.trivia-score{min-width:86px}.trivia-header nav{gap:7px}.trivia-header nav a{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.trivia-dialog[open],.fan-trivia-invite{animation:none}}
 

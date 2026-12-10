@@ -8,6 +8,7 @@
  --phone-dock-height:66px;
  --phone-dock-bottom:max(10px,var(--phone-safe-bottom));
  --phone-content-start:clamp(24px,6vi,40px);
+ --ugt-notice-height:calc(var(--ugt-screen-height,100dvh) / var(--ugt-phone-zoom,1));
 }
 body {
  --phone-dock-reserve:0px;

@@ -2,7 +2,7 @@
   const key = 'ugt-fan-trivia-invite';
   if (location.pathname !== '/') return;
   const deadline = Date.now() + 60_000;
-  const blockingPanels = 'dialog[open],[aria-modal=true],[data-privacy-preferences],[data-membership-prompt],.current-state[role=alert]';
+  const blockingPanels = 'dialog[open],[aria-modal=true],[data-privacy-preferences],[data-membership-prompt],[data-install-banner],#push-panel,[data-notifications] [data-notification],.current-state[role=alert]';
   function show() {
     if (location.pathname !== '/' || Date.now() > deadline) return;
     const busy = document.hidden || document.activeElement?.closest('form') ||
