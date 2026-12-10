@@ -111,12 +111,12 @@ html[data-virtual-keyboard] .ugt-phone-tabs,html[data-focus-view=true] .ugt-phon
 html[data-ugt-phone-chrome] [data-home-front-hero]{padding-top:12px}
 html[data-ugt-phone-chrome] [data-home-front-hero] [class*="HomeFront_heroGrid__"]{width:calc(100% - 24px);gap:12px;grid-template-columns:minmax(0,1fr)}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"]{
- --home-ink:#fcf7fc;--home-muted:#e5cee1;--home-faint:#61475f;--home-line:#ffffff32;--home-surface:#29122b;
- padding:clamp(20px,5.3vw,30px);background:linear-gradient(145deg,#240b24 15%,#411238 68%,#56183e);
- border:1px solid #4e294c;border-radius:28px;
+ --home-ink:#271b25;--home-muted:#60535d;--home-faint:#71616e;--home-line:#ecdee8;--home-surface:#fff;
+ padding:clamp(20px,5.3vw,30px);background:#fff;
+ border:1px solid #ecdee8;border-radius:28px;
 }
-html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"] [class*="HomeFront_eyebrow__"]{color:#ffd3ec;margin-bottom:12px}
-html[data-ugt-phone-chrome] #home-front-title{font-size:clamp(34px,9.5vw / var(--ugt-phone-zoom,1),59px);line-height:.99;color:#fff4fb;font-weight:650}
+html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"] [class*="HomeFront_eyebrow__"]{color:#a50062;margin-bottom:12px}
+html[data-ugt-phone-chrome] #home-front-title{font-size:clamp(34px,9.5vw / var(--ugt-phone-zoom,1),59px);line-height:.99;color:#271b25;font-weight:650}
 html[data-ugt-phone-chrome] #home-front-title [class*="HomeFront_highlight__"]{color:#241323}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroSummary__"]{margin-top:14px;font-size:16px}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"] [class*="HomeFront_search__"]{
@@ -130,11 +130,11 @@ html[data-ugt-phone-chrome] [class*="HomeFront_heroFoot__"]{margin-top:12px;gap:
 html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;width:100%}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"]>a{justify-content:center;min-height:44px;text-align:center}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"] [class*="HomeFront_primaryAction__"]{grid-column:1/-1;background:#c60073;color:#fff}
-html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"] [class*="HomeFront_secondaryAction__"]{background:#ffffff14;color:#fff;border-color:#ffffff5e}
+html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"] [class*="HomeFront_secondaryAction__"]{background:#fff;color:#76154e;border-color:#efd0e0}
 html[data-ugt-phone-chrome] [class*="HomeFront_hosts__"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}
 html[data-ugt-phone-chrome] [class*="HomeFront_host__"]{padding:4px 8px 4px 4px;min-height:48px;min-width:0;border-radius:14px;line-height:1.25}
 html[data-ugt-phone-chrome] [class*="HomeFront_host__"] :is(strong,small){white-space:normal}
-html[data-ugt-phone-chrome] [class*="HomeFront_host__"] small{color:#e2cadb}
+html[data-ugt-phone-chrome] [class*="HomeFront_host__"] small{color:#685762
 @media(max-width:350px){html[data-ugt-phone-chrome] [class*="HomeFront_hosts__"]{grid-template-columns:1fr}}
 @media (orientation:landscape) and (max-height:500px){
  .ugt-phone-tabs a{display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px}
@@ -186,3 +186,11 @@ html[data-ugt-phone-chrome] [class*="membership_form__"]{
 html[data-ugt-phone-chrome] [class*="membership_form__"] :is([class*="membership_methods__"],[class*="membership_button__"],[class*="membership_note__"],[class*="membership_error__"]){grid-column:1/-1}
 html[data-ugt-phone-chrome] [class*="membership_form__"] input{min-width:0}
 body:has(main :is([class*="membership_page__"],section.current-state[role=alert])) [data-membership-prompt]{display:none!important}
+
+.ugt-phone-drawer details{margin-top:5px}
+.ugt-phone-drawer summary{min-height:44px;padding:10px 4px;cursor:pointer;font-weight:650}
+.ugt-phone-drawer details a{padding-inline-start:14px;font-weight:500}
+html[data-ugt-phone-chrome] #home-front-title [data-highlight=yellow]{--home-mark:#f7c9e0}
+html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"] :is([class*="HomeFront_chips__"],[class*="HomeFront_search__"]){display:none}
+html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"] a:is([href="/book"],[href="/apply"]){display:none}
+html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"] [class*="HomeFront_primaryAction__"]{grid-column:auto}

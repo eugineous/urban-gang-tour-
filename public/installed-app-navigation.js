@@ -27,11 +27,9 @@
     ['Shop','/shop','shop',/^\/(?:shop|cart|orders\/track)(?:\/|$)/],
     ['Tickets','/my-tickets','tickets',/^\/(?:my-tickets|account)(?:\/|$)/],
   ];
-  const menuLinks = [
-    ['News','/news'],['Events','/events'],['Shop','/shop'],['Fan trivia','/trivia'],['Gallery','/gallery'],['Watch','/watch'],
-    ['Book Us','/apply'],['Contact','/contact-us'],['My tickets','/my-tickets'],['Track an order','/orders/track'],
-    ['Account','/account'],['Notifications','/settings/notifications'],['Sell tickets','/organizer/login'],['About','/about'],
-  ];
+  const menuLinks = [['Play TV trivia','/play'],['Book Us','/apply'],['Contact','/contact-us']];
+  const helpLinks = [['Track an order','/orders/track'],['Account','/account'],['Help centre','/faq']];
+  const renderLinks = entries => entries.map(([label,href]) => `<a href="${href}">${label}</a>`).join('');
   const container = document.createElement('div');
   container.id = 'ugt-phone-navigation';
   container.hidden = true;
@@ -49,7 +47,7 @@
     </nav>
     <dialog class="ugt-phone-drawer" id="ugt-phone-menu" aria-labelledby="ugt-phone-menu-title">
       <div class="ugt-phone-drawer-heading"><h2 id="ugt-phone-menu-title">Menu</h2><button type="button" aria-label="Close menu" autofocus>${icons('close')}</button></div>
-      <nav aria-label="Site pages">${menuLinks.map(([label,href]) => `<a href="${href}">${label}</a>`).join('')}</nav>
+      <nav aria-label="Site pages">${renderLinks(menuLinks)}<details><summary>Help</summary>${renderLinks(helpLinks)}</details></nav>
     </dialog>`;
   const trigger = container.querySelector('.ugt-phone-menu');
   const dialog = container.querySelector('dialog');

@@ -96,7 +96,7 @@ export default function HomeHero({featured,now,current,chips=[],proof=[],queries
         <div className={styles.heroFoot}>
           <nav className={styles.heroActions} aria-label="Start here">
             <Link className={styles.primaryAction} href="/events">Get tickets <span aria-hidden="true">→</span></Link>
-            <Link className={styles.secondaryAction} href="/news">Read the news</Link>
+            <Link className={styles.secondaryAction} href="/play">Play TV trivia</Link>
             <Link className={styles.secondaryAction} href="/apply">Book Us</Link>
           </nav>
           <ul className={styles.hosts} aria-label="Your hosts">
