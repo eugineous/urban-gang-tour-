@@ -225,7 +225,7 @@ it.skipIf(!enabled).each([375,1440])('takes a guest from details to the payment 
   await page.getByLabel('Your full name',{exact:true}).fill('Fixture Guest');
   await page.getByLabel('Phone number (optional)',{exact:true}).fill('0712 345 678');
   await page.locator('form input[type="checkbox"]').first().check();
-  const pay=page.getByRole('button',{name:'Send M-PESA Request',exact:true});
+  const pay=page.getByRole('button',{name:'Continue to M-PESA on Paystack',exact:true});
   expect((await pay.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
   await pay.dblclick();
@@ -243,7 +243,7 @@ it.skipIf(!enabled)('shows an inline live phone error and keeps focus on the pho
   await page.getByLabel('Your full name',{exact:true}).fill('Fixture Guest');
   const phone=page.getByLabel('Phone number (optional)',{exact:true});await phone.fill('12345');
   await page.locator('form input[type="checkbox"]').first().check();
-  await page.getByRole('button',{name:'Send M-PESA Request',exact:true}).click();
+  await page.getByRole('button',{name:'Continue to M-PESA on Paystack',exact:true}).click();
   const error=page.locator('#checkout-phone-error');
   await error.filter({hasText:'Enter a Kenyan mobile number'}).waitFor();
   expect(await error.getAttribute('aria-live')).toBe('polite');
