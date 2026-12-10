@@ -1,3 +1,4 @@
+import {paystackCheckoutChannels} from '@/lib/server/paystack-checkout-channels';
 import {recordOrderReferral,attachAffiliateCode,normalizePromoterCode} from '@/lib/server/affiliate-program';
 import { NextResponse,after } from 'next/server';
 import { randomUUID } from 'crypto';
@@ -43,8 +44,8 @@ export async function POST(req: Request) {
   response.headers.set('Cache-Control','no-store');
   return response;
 }
-function attemptResponse(attempt:PaystackAttempt){
- return NextResponse.json({ok:true,id:attempt.orderId,orderId:attempt.orderId,total:attempt.total,attemptState:attempt.state,...(attempt.authorizationUrl?{authorizationUrl:attempt.authorizationUrl}:{})},{status:attempt.authorizationUrl?200:202});
+function attemptResponse(attempt:PaystackAttempt,accessCode?:string){
+ return NextResponse.json({ok:true,id:attempt.orderId,orderId:attempt.orderId,total:attempt.total,attemptState:attempt.state,...(attempt.authorizationUrl?{authorizationUrl:attempt.authorizationUrl}:{}),...(accessCode?{accessCode}:{})},{status:attempt.authorizationUrl?200:202});
 }
 async function checkout(req:Request){
   if (!sameOrigin(req)) return NextResponse.json({ error: 'bad_origin' }, { status: 403 });
@@ -202,10 +203,10 @@ async function checkout(req:Request){
     reference,
     callbackUrl: `${CALLBACK_URL}?ref=${reference}`,
     metadata: { order_id: reference, ...(paymentMethod ? { preferred_channel: paymentMethod } : {}), ...(referralCode ? { referral_code: referralCode } : {}) },
-    channels: ['card', 'mobile_money'],
+    channels: process.env.NEXT_PUBLIC_PAYSTACK_INLINE==='true' ? paystackCheckoutChannels(paymentMethod) : ['card','mobile_money'],
   });
   if(!r.ok||!r.url||!await recordPaystackAuthorization(claim.attempt.id,claim.nonce,r.url))throw Error('initialization_uncertain');
-  return attemptResponse({...claim.attempt,state:'ready',authorizationUrl:r.url});
+  return attemptResponse({...claim.attempt,state:'ready',authorizationUrl:r.url},r.accessCode);
   }catch{
     await markPaystackInitiationUnknown(claim.attempt.id,claim.nonce).catch(()=>false);
     // Do not terminal-fail a session which may already be payable at Paystack.

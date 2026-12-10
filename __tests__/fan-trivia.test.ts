@@ -74,6 +74,8 @@ describe('fan trivia',()=>{
   const open=await (await command('open',{number:1,phase:'waiting',seconds:45})).json();
   expect(open).toMatchObject({phase:'open',number:1});
   expect(open).not.toHaveProperty('correct');
+  expect(open.hostPreview.options).toHaveLength(3);
+  expect(await (await call(player)).json()).not.toHaveProperty('hostPreview');
   expect(open).not.toHaveProperty('counts');
   expect(await (await vote(0)).json()).toMatchObject({pick:0});
   expect(await (await vote(2)).json()).toMatchObject({pick:0});

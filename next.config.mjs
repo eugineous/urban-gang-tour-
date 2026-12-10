@@ -46,9 +46,8 @@ const nextConfig = {
     // this site takes real payments and has an admin login, so basic
     // clickjacking/XSS/MIME-sniffing hardening matters. CSP is scoped to what
     // the app actually loads client-side (checked against the real code, not
-    // guessed): Google Sign-In script, Google Fonts, a YouTube embed. Paystack
-    // checkout is a full-page redirect (see app/api/paystack/checkout/route.ts),
-    // never an embedded script/iframe, so it needs no CSP allowance at all.
+    // guessed): Google Sign-In script, Google Fonts and a YouTube embed. Optional
+    // Paystack Inline only needs additional origins on checkout.
     // Keep advertising origins dormant until a valid publisher is configured.
     // The loader separately requires optional consent and an eligible page.
     const adsConfigured = /^ca-pub-\d{16}$/.test(process.env.NEXT_PUBLIC_ADSENSE_CLIENT || '');
@@ -79,6 +78,9 @@ const nextConfig = {
       "object-src 'none'",
       "form-action 'self'",
     ].join('; ');
+    const inlineCheckoutCsp = csp.replace(/script-src [^;]+/, '$& https://js.paystack.co')
+      .replace(/frame-src [^;]+/, '$& https://checkout.paystack.com https://standard.paystack.co')
+      .replace(/connect-src [^;]+/, '$& https://api.paystack.co https://checkout.paystack.com https://standard.paystack.co');
     return [
       {
         source: '/:path*',
@@ -101,6 +103,7 @@ const nextConfig = {
           { key: 'X-Robots-Tag', value: 'noindex, nofollow' },
         ],
       })),
+      ...(process.env.NEXT_PUBLIC_PAYSTACK_INLINE==='true'?[{source:'/checkout',headers:[{key:'Content-Security-Policy',value:inlineCheckoutCsp}]}]:[]),
       { source: '/search', headers: [{key:'Referrer-Policy',value:'no-referrer'}] },
       { source: '/admin/gate', headers: [{key:'Permissions-Policy',value:'camera=(self), microphone=(), geolocation=()'}] },
       { source: '/verify/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Referrer-Policy',value:'no-referrer'}] },

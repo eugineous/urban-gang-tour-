@@ -31,8 +31,11 @@ for row in json.loads(Path(sys.argv[1]).read_text()):
     ):
         continue
     question = clean(row["question"])
-    key = re.sub(r"\W+", "", question.casefold())
     options = [clean(row["correct_answer"]), *[clean(option) for option in row["incorrect_answers"]]]
+    if "Californication" in question and "Under the Bridge" in question:
+        question = '''Which band released "Californication", "Can't Stop" and "Under the Bridge"?'''
+        options = ["Red Hot Chili Peppers" if option == "Red Hot Chilli Peppers" else option for option in options]
+    key = re.sub(r"\W+", "", question.casefold())
     joined = " ".join([question, *options])
     if (key in seen or not 12 <= len(question) <= 150 or any(not 2 <= len(option) <= 76 for option in options)
             or len(set(option.casefold() for option in options)) != len(options)

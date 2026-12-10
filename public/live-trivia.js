@@ -123,6 +123,14 @@
       const available={open:next.phase==='waiting',reveal:next.phase==='open',
         next:next.phase==='reveal'&&next.number<next.length,finish:next.phase!=='finished'};
       buttons.forEach(button=>{button.hidden=!available[button.dataset.liveAction];});
+      const preview=byId('trivia-host-preview');
+      preview.replaceChildren();
+      if (next.hostPreview && next.phase!=='reveal') {
+        const question=next.hostPreview;
+        const options=node('ol');
+        question.options.forEach((option,index)=>options.append(node('li',`${option}${index===question.correct?' · Correct answer':''}`)));
+        preview.append(node('h3',question.prompt),options);
+      }
       revealTo(byId('trivia-host-reveal'),next);
     }
     async function send(body) {

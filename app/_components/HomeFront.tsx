@@ -130,22 +130,17 @@ export function HomeUpcoming({rail,now,current}:{rail:HomeEventRail;now:number;c
   </section>;
 }
 
-/**
- * The Release 3 home page: the text-led hero, the upcoming rail, the news
- * strip, merchandise, then newsletter and app install. Each read fails
- * independently and every section has a non-empty fallback. Events and
- * products are awaited (they are the ticketing page); news streams behind
- * a Suspense boundary.
- */
+async function HomeMerchSection({products}:{products:Promise<{rows:Awaited<ReturnType<typeof readPublicProducts>>;current:boolean}>}) {
+  const {rows,current}=await products;
+  return <HomeMerch products={rows} current={current}/>;
+}
+
 export default async function HomeFront({newsMode}:{newsMode:boolean}){
   const now=requestTime();
-  // Start the news read now so it runs alongside the event and product reads,
-  // but do not wait for it here.
+  // The event card needs current dates. The shop and news can stream after it.
   const stories=latestStories(newsMode).catch(()=>[] as HomeStoryInput[]);
-  const [events,products]=await Promise.all([
-    readPublicEvents().then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false})),
-    readPublicProducts().then(rows=>({rows,current:true}),()=>({rows:[],current:false})),
-  ]);
+  const products=readPublicProducts().then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
+  const events=await readPublicEvents().then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
   const featured=homeHeroEvent(events.rows,now);
   const facts=homeHeroFacts(events.rows,now,events.current);
   return <div className={styles.front} data-home-front>
@@ -154,7 +149,11 @@ export default async function HomeFront({newsMode}:{newsMode:boolean}){
     <Suspense fallback={<HomeNews stories={[]} loading/>}>
       <HomeNewsSection stories={stories}/>
     </Suspense>
-    <div data-section="shop"><HomeMerch products={products.rows} current={products.current}/></div>
+    <div data-section="shop">
+      <Suspense fallback={<section className={`wrap ${styles.empty}`}><Link className={styles.headLink} href="/shop">Browse the shop</Link></section>}>
+        <HomeMerchSection products={products}/>
+      </Suspense>
+    </div>
     <HomeSubscribe/>
   </div>;
 }

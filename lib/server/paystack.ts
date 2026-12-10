@@ -41,6 +41,7 @@ function trustedCheckoutUrl(value: unknown): value is string {
 export interface PaystackInitResult {
   ok: boolean;
   url?: string;
+  accessCode?: string;
   error?: string;
   requestPayload?: Record<string, unknown>;
   outcome?: 'unknown' | 'rejected';
@@ -105,7 +106,9 @@ export async function paystackInit(params: {
       // request was dispatched, no generic HTTP error proves it cannot pay.
       return { ok: false, outcome: 'unknown', error: `paystack_${r.status}: ${String(d.message || '').slice(0, 200)}`, requestPayload: payload };
     }
-    return { ok: true, url: d.data.authorization_url, requestPayload: payload };
+    const accessCode = typeof d.data.access_code === 'string' && /^[-\w]{8,100}$/.test(d.data.access_code)
+      ? d.data.access_code : undefined;
+    return { ok: true, url: d.data.authorization_url, ...(accessCode ? {accessCode} : {}), requestPayload: payload };
   } catch (e) {
     return { ok: false, outcome: 'unknown', error: String(e).slice(0, 200), requestPayload: payload };
   } finally {

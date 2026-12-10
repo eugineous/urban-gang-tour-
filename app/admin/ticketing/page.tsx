@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 const operations = [
   {title:'Events & tiers',description:'Dates, ticket tiers and capacity',href:'/admin?tab=Events',permission:'events'},
   {title:'Orders & guests',description:'Verified payments, receipts and issued tickets',href:'/admin?tab=Orders',permission:'orders'},
-  {title:'Gate scanner',description:'Validate tickets for venue admission',href:'/admin/gate',permission:'orders'},
+  {title:'Gate scanner',description:'Validate tickets for venue admission',href:'/admin/gate',permission:'gate_scanner'},
   {title:'Event operations',description:'Event checklists and records',href:'/admin?tab=Event%20Operations',permission:'events'},
   {title:'Affiliates',description:'Review referral programme applications',href:'/admin/affiliates',permission:'people'},
   {title:'Payment records',description:'Review collections against your records',href:'/admin?tab=Payments',permission:'ops_payments'},

@@ -50,7 +50,7 @@ describe('homepage front-door integration', () => {
     expect(merch).not.toContain('data-home-product="p1"');
     expect(merch).not.toContain('/assets/merch/magenta-tee.png');
     expect(merch).not.toContain('Magenta Oversized Tee');
-    expect(merch).toContain('data-home-design="cb-oversized-tee"');
+    expect(merch).toContain('data-home-design="ugt-oversized-tee"');
   });
 
   it('server-renders events, booking and the separate shop route in the hero', () => {
