@@ -1185,6 +1185,10 @@ function Shell({
           </div>
           <nav aria-label="Control Room modules">
             <div className="cr-nav-group cr-nav-home">{link(NAV_HOME)}</div>
+            <div className="cr-nav-group">
+              {(['Events','Orders','Payments','Payouts','People'] as const).some(canSee)&&<a className="cr-nav-item" href="/admin/ticketing">Ticketing desk</a>}
+              {session?.scope==='super_admin'&&<a className="cr-nav-item" href="/admin/trivia">TV trivia & replies</a>}
+            </div>
             <label className="cr-module-search">Find a module<input type="search" value={moduleQuery} onChange={e=>setModuleQuery(e.target.value)} placeholder="Tickets, payments, media…"/></label>
             {groups.map((group) => (
               <div className="cr-nav-group" key={group.label}>

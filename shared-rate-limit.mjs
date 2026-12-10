@@ -31,6 +31,12 @@ export class SharedRateLimiter {
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
   }
   async alarm() {
+    const game = await this.state.storage.get('live-session');
+    if (game) {
+      if (game.reset <= Date.now()) await this.state.storage.deleteAll();
+      else await this.state.storage.setAlarm(game.reset);
+      return;
+    }
     const records = await this.state.storage.list();
     const now = Date.now();
     let next = Infinity;

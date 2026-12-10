@@ -47,6 +47,15 @@ worker = replaceOne(worker,'if (g2 = h2.attempt, await (0, p.recordPendingMember
   'if (h2.attempt.total !== e2.priceKes) return s({ orderId: h2.attempt.orderId }, 202);\n                if (g2 = h2.attempt, await (0, p.recordPendingMembership)');
 const limiter = '  async fetch(request3) {\n    if (request3.method !== "POST") return new Response("Method not allowed", { status: 405 });\n    const body = await request3.json().catch(() => null);';
 worker = replaceOne(worker,limiter,limiter.replace('  async fetch(request3) {','  async fetch(request3) {\n    if (new URL(request3.url).hostname === "trivia.internal") return serveTriviaStorage(this.state,request3);'));
+worker = replaceOne(worker,'href: "/news", children: "Read the news"','href: "/play", children: "Play TV trivia"');
+const alarm = '  async alarm() {\n    const records = await this.state.storage.list();';
+worker = replaceOne(worker,alarm,alarm.replace('    const records',`    const game = await this.state.storage.get('live-session');
+    if (game) {
+      if (game.reset <= Date.now()) await this.state.storage.deleteAll();
+      else await this.state.storage.setAlarm(game.reset);
+      return;
+    }
+    const records`));
 const entry = 'var worker_default2 = installAppBridge(attachOfficialShop(createWorker(worker_default),homepageMerchChunk), name => recoveryAssets[name]);';
 worker = replaceOne(worker,entry,`import {serveFanTrivia} from "./fan-trivia-bridge.mjs";
 import {serveTriviaStorage} from "./lib/fan-trivia/storage.mjs";
@@ -58,9 +67,9 @@ await publish('worker-patched.js',worker);
 async function publicAssets(keys) {
   return Object.fromEntries(await Promise.all(keys.map(async key=>[key,await readFile(resolve(root,'public',key.replace(/^\//,'')),'utf8')])));
 }
-await publish('fan-trivia-assets.mjs','export default '+JSON.stringify({pricing,trivia:await publicAssets(['fan-trivia.css','fan-trivia.js','fan-trivia-invite.js'])})+';\n');
+await publish('fan-trivia-assets.mjs','export default '+JSON.stringify({pricing,trivia:await publicAssets(['fan-trivia.css','fan-trivia.js','fan-trivia-invite.js','live-trivia.js'])})+';\n');
 await publish('installed-app-assets.mjs','export default '+JSON.stringify(await publicAssets(['/sw.js','/release-client.js','installed-app-entry.js','installed-app-navigation.js','installed-app.css']))+';\n');
-for(const name of ['fan-trivia-bridge.mjs','installed-app-bridge.mjs','lib/membership-pricing.mjs','lib/fan-trivia/rounds.mjs','lib/fan-trivia/page.mjs','lib/fan-trivia/storage.mjs','lib/fan-trivia/http.mjs']) {
+for(const name of ['fan-trivia-bridge.mjs','installed-app-bridge.mjs','lib/membership-pricing.mjs','lib/fan-trivia/rounds.mjs','lib/fan-trivia/question-bank.mjs','lib/fan-trivia/live.mjs','lib/fan-trivia/page.mjs','lib/fan-trivia/storage.mjs','lib/fan-trivia/http.mjs']) {
   await copyFile(resolve(root,name),resolve(output,name));
 }
 for (const name of ['shop-live-bridge.mjs','homepage-merch-label.mjs','settings.json']) await copyFile(resolve(active,name),resolve(output,name));

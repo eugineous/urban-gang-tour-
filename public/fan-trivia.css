@@ -54,3 +54,34 @@
 html[data-ugt-phone-tabs] .fan-trivia-invite{bottom:calc(72px + var(--ugt-app-inset-bottom,10px));width:min(335px,calc(var(--ugt-app-width,100vw) - 24px))}
 @media(max-width:460px){.trivia-hero{align-items:flex-start}.trivia-hero h1{font-size:38px}.trivia-hero p:last-child{font-size:14px}.trivia-score{min-width:86px}.trivia-header nav{gap:7px}.trivia-header nav a{font-size:12px}}
 @media(prefers-reduced-motion:reduce){.trivia-dialog[open],.fan-trivia-invite{animation:none}}
+
+.trivia-hero{background:#fff;color:var(--trivia-ink);border:1px solid var(--trivia-border)}
+.trivia-hero .trivia-kicker{color:var(--trivia-brand)}
+.trivia-hero p:last-child{color:#604d5b}
+.trivia-hero h1{display:inline;background:linear-gradient(transparent 67%,#f7d6e8 67%,#f7d6e8 94%,transparent 94%)}
+.trivia-score{background:#f9e5ef;color:#7e164e}
+#trivia-progress-bar{display:block;appearance:none;width:100%;height:5px;border:0;border-radius:99px;overflow:hidden;background:#f2e5ed;margin:10px 0 14px}
+#trivia-progress-bar::-webkit-progress-bar{background:#f2e5ed}
+#trivia-progress-bar::-webkit-progress-value{background:#a50062}
+#trivia-progress-bar::-moz-progress-bar{background:#a50062}
+.trivia-step:not([hidden]){animation:trivia-question-in .2s ease-out}
+.trivia-step legend{font-size:clamp(17px,3.8vw,22px)}
+.trivia-category{color:#764966;font-size:13px;margin:2px 0 8px}
+#trivia-play .trivia-actions{justify-content:space-between}
+#trivia-next{margin-inline-start:auto}
+#trivia-live-join summary{font-weight:750;min-height:44px;cursor:pointer}
+#trivia-live-join label,#trivia-live-host label{display:grid;gap:5px}
+#trivia-live-host-form{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
+#trivia-live-join input,#trivia-live-host input{min-height:44px;padding:8px;border:1px solid var(--trivia-border);border-radius:8px;font:inherit;width:min(185px,100%)}
+#trivia-live-answer button{margin-top:12px}
+#trivia-host-link{display:block;overflow-wrap:anywhere;margin:12px 0}
+#trivia-host-reveal p,#trivia-live-reveal p{overflow-wrap:anywhere}
+@keyframes trivia-question-in{from{transform:translateX(10px);opacity:.4}to{transform:none;opacity:1}}
+@media(prefers-reduced-motion:reduce){.trivia-step:not([hidden]){animation:none}}
+@media(max-width:700px){.trivia-header nav a:not([href="/news"]){display:none}}
+#trivia-replies summary{min-height:44px;cursor:pointer;font-weight:750}
+#trivia-reply-form{display:grid;gap:7px}
+#trivia-reply-form textarea{width:100%;min-width:0;border:1px solid var(--trivia-border);border-radius:12px;padding:10px;font:inherit}
+#trivia-reply-form button{justify-self:start}
+#trivia-reply-list,#trivia-reply-desk-list{list-style:none;padding:0}
+#trivia-reply-list li,#trivia-reply-desk-list li{border-top:1px solid var(--trivia-border);padding:10px 0;overflow-wrap:anywhere}

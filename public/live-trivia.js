@@ -1,0 +1,153 @@
+(() => {
+  const byId = id => document.getElementById(id);
+  const codeParam = new URLSearchParams(location.search).get('live');
+  const host = byId('trivia-live-host');
+  const game = byId('trivia-live-game');
+  const node = (tag,text) => {
+    const el=document.createElement(tag);
+    if (text!==undefined) el.textContent=text;
+    return el;
+  };
+  async function request(path,body) {
+    const response=await fetch(path,{
+      cache:'no-store',credentials:'same-origin',
+      ...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
+    });
+    const result=await response.json();
+    if (!response.ok) throw Error(result.error||'unavailable');
+    return result;
+  }
+  function revealTo(container,state) {
+    container.replaceChildren();
+    if (state.phase!=='reveal') return;
+    const heading=node('h3',`Correct answer: ${state.options[state.correct]}`);
+    const counts=node('ul');
+    state.options.forEach((option,index)=>counts.append(node('li',`${option} · ${state.counts[index]} votes`)));
+    container.append(heading,counts);
+    if(state.explanation)container.append(node('p',state.explanation));
+  }
+
+  if (game && codeParam!==null) {
+    const code=codeParam.toUpperCase();
+    byId('trivia-daily').hidden=true;
+    byId('trivia-live-join').hidden=true;
+    game.hidden=false;
+    const status=byId('trivia-live-status'), form=byId('trivia-live-answer');
+    const field=byId('trivia-live-questions'), submit=form.querySelector('button');
+    const endpoint=`/api/trivia/live?code=${encodeURIComponent(code)}`;
+    let state, submitting=false, refreshing=false;
+    function render(next) {
+      const changed=state?.number!==next.number || state?.phase!==next.phase;
+      state=next;
+      byId('trivia-live-title').textContent=next.title;
+      const suffix=`Question ${next.number} of ${next.length}`;
+      const open=next.phase==='open' && Date.now()<next.endsAt;
+      form.hidden=!open;
+      if (next.phase==='open'&&changed) {
+        field.replaceChildren(node('legend',next.prompt));
+        next.options.forEach((option,pick)=>{
+          const label=node('label'), radio=node('input');
+          label.className='trivia-option';
+          radio.type='radio';radio.name='answer';radio.value=String(pick);radio.required=true;
+          label.append(radio,node('span',option));field.append(label);
+        });
+      }
+      if (next.pick!==undefined && open) field.querySelector(`input[value="${next.pick}"]`).checked=true;
+      field.disabled=next.pick!==undefined || submitting;
+      submit.disabled=field.disabled;
+      const message=next.phase==='finished'?'This TV game has ended.':
+        next.phase==='waiting'?`${suffix} · Waiting for the host.`:
+        next.phase==='reveal'?`${suffix} · Answer revealed.`:
+        next.pick!==undefined?`${suffix} · Answer locked.`:
+        open?`${suffix} · Answers are open.`:`${suffix} · Answer window closed.`;
+      if (status.textContent!==message)status.textContent=message;
+      if (changed)revealTo(byId('trivia-live-reveal'),next);
+    }
+    async function update() {
+      if (document.hidden || submitting || refreshing) return;
+      refreshing=true;
+      try {
+        const next=await request(endpoint);
+        if (!submitting)render(next);
+      } catch(error) {
+        form.hidden=true;
+        status.textContent=error.message==='room_missing'?'Game not found. Check the TV code.':'Connection interrupted. Reconnecting…';
+      } finally {refreshing=false;}
+    }
+    if (!/^[A-Z2-9]{6}$/.test(code)) {
+      status.textContent='Enter the six-character game code shown on TV.';
+      return;
+    }
+    const timer=setInterval(()=>{if(state?.phase==='finished')clearInterval(timer);else void update();},3500);
+    document.addEventListener('visibilitychange',update);
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      const pick=new FormData(form).get('answer');
+      if (submitting || pick===null || !state || state.pick!==undefined) return;
+      submitting=true;
+      field.disabled=true;
+      submit.disabled=true;
+      try {
+        await request('/api/trivia/session',{});
+        const next=await request(endpoint,{number:state.number,pick:Number(pick)});
+        submitting=false;
+        render(next);
+      } catch(error) {
+        await updateAfterFailedVote(error);
+      }
+    });
+    async function updateAfterFailedVote(error) {
+      submitting=false;
+      await update();
+      if (!form.hidden)status.textContent=error.message==='start_session'
+        ? 'Allow first-party cookies to answer.' : 'Couldn’t save that answer. You can retry.';
+    }
+    void update();
+  }
+
+  if (host) {
+    const form=byId('trivia-live-host-form'), controls=byId('trivia-host-controls');
+    const status=byId('trivia-host-status'), link=byId('trivia-host-link');
+    const buttons=Array.from(controls.querySelectorAll('button'));
+    const titles={code_in_use:'This code is already in use. Open the existing game or pick another code.',
+      room_missing:'Game not found. Check the code.',room_changed:'The game changed. Refresh it before making another change.'};
+    let state, code='', active=false;
+    function display(next) {
+      state=next;
+      const labels={waiting:'Ready to open',open:'Answers open',reveal:'Answer revealed',finished:'Game ended'};
+      status.textContent=`Game ${code} · Question ${next.number} of ${next.length} · ${labels[next.phase]}`;
+      link.href=`/play?live=${encodeURIComponent(code)}`;
+      link.textContent=new URL(link.href,location.origin).href;
+      link.hidden=false;
+      controls.hidden=false;
+      const available={open:next.phase==='waiting',reveal:next.phase==='open',
+        next:next.phase==='reveal'&&next.number<next.length,finish:next.phase!=='finished'};
+      buttons.forEach(button=>{button.hidden=!available[button.dataset.liveAction];});
+      revealTo(byId('trivia-host-reveal'),next);
+    }
+    async function send(body) {
+      if (active) return;
+      active=true;
+      try {display(await request(`/api/admin/trivia/live?code=${encodeURIComponent(code)}`,body));}
+      catch(error){status.textContent=titles[error.message]||'Couldn’t update the game. Try again.';}
+      finally {active=false;}
+    }
+    form.addEventListener('submit',event=>{
+      event.preventDefault();
+      if (active) return;
+      const entries=new FormData(form);
+      code=entries.get('code').toUpperCase();
+      state=undefined;
+      controls.hidden=true;
+      link.hidden=true;
+      void send(event.submitter?.value==='load'?undefined:{action:'create',title:entries.get('title')});
+    });
+    controls.addEventListener('click',event=>{
+      const action=event.target.closest('button[data-live-action]')?.dataset.liveAction;
+      if (!action || !state) return;
+      const seconds=byId('trivia-host-seconds');
+      if (action==='open'&&!seconds.reportValidity())return;
+      void send({action,number:state.number,phase:state.phase,seconds:Number(seconds.value)});
+    });
+  }
+})();

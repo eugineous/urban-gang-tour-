@@ -1,6 +1,7 @@
+import bank from '../lib/fan-trivia/question-bank.mjs';
 import {createHmac} from 'node:crypto';
 import {describe,expect,it} from 'vitest';
-import {defaultRound,nairobiDay,validateRound} from '../lib/fan-trivia/rounds.mjs';
+import {defaultRound,legacyRound,nairobiDay,validateRound} from '../lib/fan-trivia/rounds.mjs';
 import {fanTriviaApi} from '../lib/fan-trivia/http.mjs';
 import {serveTriviaStorage} from '../lib/fan-trivia/storage.mjs';
 import {MEMBERSHIP_PRICES,priceCompiledMembership} from '../lib/membership-pricing.mjs';
@@ -14,7 +15,7 @@ function fixture(){
    const values=objects.get(key)??new Map<string,unknown>();objects.set(key,values);
    const get=async (name:string)=>values.get(name);
    const put=async (name:string,value:unknown)=>{values.set(name,value)};
-   return serveTriviaStorage({storage:{get,put,delete:async (name:string)=>values.delete(name),transaction:async (run:Function)=>run({get,put})}},new Request(url,options));
+   return serveTriviaStorage({storage:{get,put,setAlarm:async ()=>undefined,delete:async (name:string)=>values.delete(name),transaction:async (run:Function)=>run({get,put})}},new Request(url,options));
   }})}};
  const call=(path:string,{method='GET',body,cookie='',owner=false,site=origin}:{method?:string,body?:unknown,cookie?:string,owner?:boolean,site?:string}={})=>fanTriviaApi(
   new Request(origin+path,{method,headers:{Origin:site,Cookie:cookie,'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.12'},body:body===undefined?undefined:JSON.stringify(body)}),env,async()=>owner);
@@ -40,24 +41,66 @@ describe('fan trivia',()=>{
   expect(opening.round.questions.every((q:object)=>!('correct'in q)&&!('explanation'in q))).toBe(true);
   const body={day:opening.round.day,picks:defaultRound(opening.round.day).questions.map(q=>q.correct)};
   const saved=await call('/api/trivia/answer',{method:'POST',cookie,body});
-  expect(await saved.json()).toMatchObject({total:30,result:{points:30}});
-  const replay=await call('/api/trivia/answer',{method:'POST',cookie,body:{...body,picks:[0,0,0]}});
-  expect(await replay.json()).toMatchObject({total:30,result:{points:30}});
-  expect(await (await call('/api/trivia',{cookie})).json()).toMatchObject({total:30,mode:'device'});
+  expect(await saved.json()).toMatchObject({total:50,result:{points:50}});
+  const replay=await call('/api/trivia/answer',{method:'POST',cookie,body:{...body,picks:[0,0,0,0,0]}});
+  expect(await replay.json()).toMatchObject({total:50,result:{points:50}});
+  expect(await (await call('/api/trivia',{cookie})).json()).toMatchObject({total:50,mode:'device'});
   expect(await (await call('/api/trivia')).json()).toMatchObject({total:0,result:null});
  });
  it('separates accounts and rejects anonymous, external-origin and outdated answers',async()=>{
   const {call}=fixture();const cookie=userCookie(22);
-  const body={day:nairobiDay(),picks:[0,1,2]};
+  const body={day:nairobiDay(),picks:[0,1,2,0,1]};
   expect((await call('/api/trivia/answer',{method:'POST',body})).status).toBe(401);
   expect((await call('/api/trivia/answer',{method:'POST',cookie,body,site:'https://other.test'})).status).toBe(403);
   expect((await call('/api/trivia/answer',{method:'POST',cookie,body:{...body,day:'2026-01-01'}})).status).toBe(409);
   expect((await call('/api/trivia/answer',{method:'POST',cookie,body})).status).toBe(200);
   expect(await (await call('/api/trivia',{cookie:userCookie(23)})).json()).toMatchObject({total:0,result:null,mode:'account'});
  });
+ it('has 630 unique imported questions and presents five in the daily round',async()=>{
+  const {call}=fixture();
+  expect(bank).toHaveLength(630);
+  expect(new Set(bank.map(row=>row[1].toLowerCase().replace(/[^\p{L}\p{N}]/gu,''))).size).toBe(630);
+  const result=await (await call('/api/trivia')).json();
+  expect(result.round.questions).toHaveLength(5);
+ });
+ it('runs a host-controlled TV game and locks each player’s first answer',async()=>{
+  const {call}=fixture();
+  const host='/api/admin/trivia/live?code=TEST22', player='/api/trivia/live?code=TEST22';
+  const command=(action:string,body={})=>call(host,{owner:true,method:'POST',body:{action,...body}});
+  const vote=(pick:number,number=1)=>call(player,{cookie:userCookie(4),method:'POST',body:{number,pick}});
+  expect((await call(host,{method:'POST',body:{action:'create',title:'TV quiz'}})).status).toBe(401);
+  expect((await command('create',{title:'TV quiz'})).status).toBe(200);
+  expect((await vote(0)).status).toBe(409);
+  const open=await (await command('open',{number:1,phase:'waiting',seconds:45})).json();
+  expect(open).toMatchObject({phase:'open',number:1});
+  expect(open).not.toHaveProperty('correct');
+  expect(open).not.toHaveProperty('counts');
+  expect(await (await vote(0)).json()).toMatchObject({pick:0});
+  expect(await (await vote(2)).json()).toMatchObject({pick:0});
+  const reveal=await (await command('reveal',{number:1,phase:'open'})).json();
+  expect(reveal).toMatchObject({phase:'reveal',counts:[1,0,0]});
+  expect(reveal.correct).toBeGreaterThanOrEqual(0);
+  expect((await vote(2)).status).toBe(409);
+  expect(await (await command('next',{number:1,phase:'reveal'})).json()).toMatchObject({number:2,phase:'waiting'});
+  expect((await command('open',{number:1,phase:'waiting',seconds:45})).status).toBe(409);
+ });
+ it('requires moderation before a viewer reply is published',async()=>{
+  const {call}=fixture();
+  const guest='/api/trivia/replies', host='/api/admin/trivia/replies', cookie=userCookie(9);
+  const body={text:'Can we have a Kenyan music round?'};
+  expect((await call(guest,{method:'POST',body})).status).toBe(401);
+  expect((await call(guest,{method:'POST',cookie,body:{text:'Call 0712345678'}})).status).toBe(400);
+  expect((await call(guest,{method:'POST',cookie,body})).status).toBe(202);
+  expect(await (await call(guest)).json()).toEqual({replies:[]});
+  const {replies}=await (await call(host,{owner:true})).json();
+  expect(replies[0]).toMatchObject({...body,status:'pending'});
+  expect(replies[0]).not.toHaveProperty('visitor');
+  await call(host,{method:'PATCH',owner:true,body:{id:replies[0].id,status:'approved'}});
+  expect(await (await call(guest)).json()).toEqual({replies:[{id:replies[0].id,...body}]});
+ });
  it('only lets owners schedule future valid rounds and supports unscheduling',async()=>{
   const {call}=fixture();const today=nairobiDay(),day=nairobiDay(Date.now()+86400_000);
-  const round=defaultRound(day),path='/api/admin/trivia?day='+day;
+  const round=legacyRound(day),path='/api/admin/trivia?day='+day;
   expect(validateRound({...round,questions:[round.questions[0],round.questions[0],round.questions[0]]},today)).toBeNull();
   expect((await call(path,{method:'PUT',body:round})).status).toBe(401);
   expect((await call('/api/admin/trivia?day='+today,{method:'PUT',body:round,owner:true})).status).toBe(400);

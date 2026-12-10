@@ -14,28 +14,41 @@
   };
 
   const form = byId('trivia-play');
-  if (form) {
+  if (form && !new URLSearchParams(location.search).has('live')) {
     const status = byId('trivia-status'), retry = byId('trivia-retry'), review = byId('trivia-review');
-    const progress = byId('trivia-progress'), submit = form.querySelector('button');
+    const progress = byId('trivia-progress'), submit = document.getElementById('trivia-next'), back = document.getElementById('trivia-back');
     const board = byId('trivia-questions');
-    let quiz, mode, busy = false;
+    let quiz, mode, busy = false, fields = [], step = 0;
     const showTotal = total => {byId('trivia-total').textContent = new Intl.NumberFormat('en-KE').format(total);};
     const modeText = () => {byId('trivia-mode').textContent = mode==='account'
       ? 'Points are saved to your Urban Gang account.'
       : 'Play free. Guest points are saved in this browser.';};
     const choices = () => quiz.questions.map((_,i)=>new FormData(form).get(`question-${i}`));
     const updateProgress = () => {
-      const n = choices().filter(value=>value!==null).length;
-      progress.textContent = `${n} of ${quiz.questions.length} answered`;
-      submit.disabled = busy || n!==quiz.questions.length;
+      if (form.hidden) return;
+      progress.textContent = `Question ${step+1} of ${quiz.questions.length}`;
+      const bar = byId('trivia-progress-bar');
+      bar.max = quiz.questions.length;
+      bar.value = step+1;
+      bar.hidden = false;
+      submit.textContent = step+1===fields.length ? 'See my score' : 'Next question';
+      submit.disabled = busy || choices()[step]===null;
+      back.hidden = step===0;
     };
+    function gotoStep(index,focus) {
+      step = index;
+      fields.forEach((field,i)=>{field.hidden = i!==step;});
+      updateProgress();
+      if (focus) fields[step].querySelector('legend').focus();
+    }
     function showResult(result,popup) {
       status.textContent = `${result.points} points today. A new round opens at midnight, Nairobi time.`;
       form.hidden = true;
       progress.textContent = 'Round complete';
+      byId('trivia-progress-bar').hidden = true;
       const list = element('ol');
       result.answers.forEach((answer,i) => {
-        const question = quiz.questions[i];
+        const question = result.questions?.[i] || quiz.questions[i];
         const row = element('li');
         row.append(element('strong',question.prompt),element('p',`Your answer: ${question.options[answer.pick]}`),
           element('p',`${answer.pick===answer.correct?'Correct.':'Correct answer: '+question.options[answer.correct]+'.'} ${answer.explanation}`));
@@ -60,20 +73,29 @@
         modeText();
         if (state.result) return showResult(state.result,false);
         review.hidden = true;
-        board.replaceChildren(...quiz.questions.map(({prompt,options},index)=>{
+        fields = quiz.questions.map(({category,prompt,options},index)=>{
           const field = element('fieldset');
-          field.append(element('legend',`${index+1}. ${prompt}`));
+          field.className = 'trivia-step';
+          const heading=element('legend',prompt);
+          heading.tabIndex=-1;
+          field.append(heading);
+          if (category) {
+            const label=element('p',category);
+            label.className='trivia-category';
+            field.append(label);
+          }
           options.forEach((option,value)=>{
             const label = element('label');label.className = 'trivia-option';
             const input = element('input');
-            input.type='radio';input.name=`question-${index}`;input.value=value;input.required=true;
+            input.type='radio';input.name=`question-${index}`;input.value=value;
             label.append(input,element('span',option));field.append(label);
           });
           return field;
-        }));
+        });
+        board.replaceChildren(...fields);
         form.hidden = false;
         status.textContent = '';
-        updateProgress();
+        gotoStep(0,false);
       } catch {
         status.textContent = 'Couldn’t load the quiz. Check your connection and try again.';
         retry.hidden = false;
@@ -81,10 +103,13 @@
     }
     retry.addEventListener('click',load);
     form.addEventListener('change',updateProgress);
+    back.addEventListener('click',()=>{if (!busy && step>0) gotoStep(step-1,true);});
     form.addEventListener('submit',async event=>{
       event.preventDefault();
       if (busy || !quiz) return;
       const picks = choices();
+      if (picks[step]===null) return;
+      if (step+1<fields.length) return gotoStep(step+1,true);
       if (picks.some(value=>value===null)) return;
       busy = true;
       updateProgress();
@@ -109,6 +134,65 @@
       if (form.hidden && !retry.hidden) progress.textContent = '';
       if (!review.hidden) progress.textContent = 'Round complete';
     });
+    void load();
+  }
+
+  const replies = byId('trivia-replies');
+  if (replies) {
+    const form=byId('trivia-reply-form'), text=byId('trivia-reply'), status=byId('trivia-reply-status');
+    const button=form.querySelector('button'), endpoint='/api/trivia/replies';
+    replies.addEventListener('toggle',async()=>{
+      if (!replies.open) return;
+      try {
+        const data=await request(endpoint);
+        byId('trivia-reply-list').replaceChildren(...data.replies.map(reply=>element('li',reply.text)));
+      } catch { /* The viewer can still send a reply when the list is unavailable. */ }
+    });
+    form.addEventListener('submit',async event=>{
+      event.preventDefault();
+      if (button.disabled) return;
+      button.disabled=true;
+      try {
+        await request('/api/trivia/session','POST',{});
+        await request(endpoint,'POST',{text:text.value});
+        text.value='';
+        status.textContent='Reply received. An editor will review it.';
+      } catch(error) {
+        const copy={invalid_reply:'Use 3–220 characters and leave out links and contact details.',
+          reply_limit:'Today’s reply limit has been reached.',start_session:'Allow first-party cookies to send a reply.'};
+        status.textContent=copy[error.message]||'Couldn’t send your reply. Try again.';
+      } finally {button.disabled=false;}
+    });
+  }
+  const desk = byId('trivia-reply-desk');
+  if (desk) {
+    const status=byId('trivia-reply-desk-status'), list=byId('trivia-reply-desk-list');
+    const endpoint='/api/admin/trivia/replies';
+    async function load() {
+      try {
+        const data=await request(endpoint);
+        status.textContent=data.replies.length?'':'No replies yet today.';
+        list.replaceChildren(...data.replies.map(reply=>{
+          const row=element('li'), approved=reply.status==='approved';
+          const button=element('button',approved?'Hide reply':'Publish reply');
+          button.className='trivia-secondary';
+          button.addEventListener('click',async()=>{
+            if (button.disabled) return;
+            button.disabled=true;
+            try {
+              await request(endpoint,'PATCH',{id:reply.id,status:approved?'hidden':'approved'});
+              await load();
+            } catch {
+              status.textContent='Couldn’t update that reply.';
+              button.disabled=false;
+            }
+          });
+          row.append(element('p',reply.text),button);
+          return row;
+        }));
+      } catch {status.textContent='Couldn’t load replies. Try again.';}
+    }
+    byId('trivia-reply-load').addEventListener('click',load);
     void load();
   }
 
