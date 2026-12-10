@@ -55,6 +55,7 @@
 
 .heroFoot{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px 24px;margin-top:20px}
 .heroActions{display:flex;flex-wrap:wrap;gap:10px}
+.heroActions a[href="/play"]{display:none}
 .hosts{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:8px}
 .host{display:flex;align-items:center;gap:10px;min-height:44px;padding:4px 14px 4px 4px;border:1px solid var(--home-line);border-radius:999px;background:var(--home-surface);text-decoration:none;color:var(--home-ink)}
 .host:hover{border-color:var(--home-accent)}
@@ -284,6 +285,7 @@
 
 @media(max-width:700px),(max-device-width:600px) and (pointer:coarse){
  .heroPanel .highlight[data-highlight=yellow]{--home-mark:#f7c9e0}
- .heroPanel :is(.search,.chips),.heroActions a[href="/apply"]{display:none}
+ .heroPanel :is(.search,.chips),.heroActions a:is([href="/apply"],[href="/news"]){display:none}
+ .heroActions a[href="/play"]{display:inline-flex}
  .heroActions .primaryAction{grid-column:auto}
 }

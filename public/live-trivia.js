@@ -8,9 +8,9 @@
     if (text!==undefined) el.textContent=text;
     return el;
   };
-  async function request(path,body) {
+  async function request(path,body,signal) {
     const response=await fetch(path,{
-      cache:'no-store',credentials:'same-origin',
+      cache:'no-store',credentials:'same-origin',signal,
       ...(body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}),
     });
     const result=await response.json();
@@ -35,13 +35,13 @@
     const status=byId('trivia-live-status'), form=byId('trivia-live-answer');
     const field=byId('trivia-live-questions'), submit=form.querySelector('button');
     const endpoint=`/api/trivia/live?code=${encodeURIComponent(code)}`;
-    let state, submitting=false, refreshing=false;
+    let state, submitting=false, refresh;
     function render(next) {
       const changed=state?.number!==next.number || state?.phase!==next.phase;
       state=next;
       byId('trivia-live-title').textContent=next.title;
       const suffix=`Question ${next.number} of ${next.length}`;
-      const open=next.phase==='open' && Date.now()<next.endsAt;
+      const open=next.acceptingVotes;
       form.hidden=!open;
       if (next.phase==='open'&&changed) {
         field.replaceChildren(node('legend',next.prompt));
@@ -64,15 +64,19 @@
       if (changed)revealTo(byId('trivia-live-reveal'),next);
     }
     async function update() {
-      if (document.hidden || submitting || refreshing) return;
-      refreshing=true;
+      if (document.hidden || submitting || refresh) return;
+      const current=new AbortController();
+      refresh=current;
       try {
-        const next=await request(endpoint);
-        if (!submitting)render(next);
+        const next=await request(endpoint,undefined,current.signal);
+        if (refresh===current)render(next);
       } catch(error) {
+        if (refresh!==current) return;
         form.hidden=true;
         status.textContent=error.message==='room_missing'?'Game not found. Check the TV code.':'Connection interrupted. Reconnecting…';
-      } finally {refreshing=false;}
+      } finally {
+        if (refresh===current) refresh=undefined;
+      }
     }
     if (!/^[A-Z2-9]{6}$/.test(code)) {
       status.textContent='Enter the six-character game code shown on TV.';
@@ -85,6 +89,8 @@
       const pick=new FormData(form).get('answer');
       if (submitting || pick===null || !state || state.pick!==undefined) return;
       submitting=true;
+      refresh?.abort();
+      refresh=undefined;
       field.disabled=true;
       submit.disabled=true;
       try {
@@ -99,7 +105,7 @@
     async function updateAfterFailedVote(error) {
       submitting=false;
       await update();
-      if (!form.hidden)status.textContent=error.message==='start_session'
+      if (!form.hidden&&state?.pick===undefined)status.textContent=error.message==='start_session'
         ? 'Allow first-party cookies to answer.' : 'Couldn’t save that answer. You can retry.';
     }
     void update();

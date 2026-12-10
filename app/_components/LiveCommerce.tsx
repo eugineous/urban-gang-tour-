@@ -79,14 +79,14 @@ export function savedPaystackRequest(key:string):string|undefined{
 export function rememberPaystackRequest(key:string,req:string){
  try{if(savedPaystackRequest(key)===undefined)localStorage.setItem(PAYSTACK_REQUEST_KEY,JSON.stringify({key,req}))}catch{}
 }
-type CommerceProps={view?:'shop'|'cart'|'checkout';eventId?:string;embedded?:boolean;initialProducts?:LiveShopProduct[];categoryName?:string};
+type CommerceProps={view?:'shop'|'cart'|'checkout';eventId?:string;embedded?:boolean;initialProducts?:LiveShopProduct[];categoryName?:string;inlinePaystack?:boolean};
 /** Keep the first server/client tree identical. Browser storage and fast
  * catalogue responses belong to a child mounted only after this shell hydrates. */
-export function LiveCommerce({view='shop',eventId,embedded=false,initialProducts,categoryName}:CommerceProps){
+export function LiveCommerce({view='shop',eventId,embedded=false,initialProducts,categoryName,inlinePaystack=false}:CommerceProps){
  const t=useMessages(commerceMessages);
  const [mounted,setMounted]=useState(false);
  useEffect(()=>setMounted(true),[]);
- return <>{mounted||initialProducts!==undefined?<CommerceClient view={view} eventId={eventId} embedded={embedded} initialProducts={initialProducts} categoryName={categoryName}/>:<section className={view==='shop'?shopStyles.page:`${styles.page} wrap`}>{!embedded&&<CommerceIntro view={view} eventId={eventId} categoryName={categoryName}/>}<p className={styles.loading} role="status">{t('shop.loading')}</p></section>}{view==='checkout'&&<div className="wrap"><LanguageChooser path="/checkout"/></div>}</>;
+ return <>{mounted||initialProducts!==undefined?<CommerceClient view={view} eventId={eventId} embedded={embedded} initialProducts={initialProducts} categoryName={categoryName} inlinePaystack={inlinePaystack}/>:<section className={view==='shop'?shopStyles.page:`${styles.page} wrap`}>{!embedded&&<CommerceIntro view={view} eventId={eventId} categoryName={categoryName}/>}<p className={styles.loading} role="status">{t('shop.loading')}</p></section>}{view==='checkout'&&<div className="wrap"><LanguageChooser path="/checkout"/></div>}</>;
 }
 function CommerceIntro({view,eventId,eventName,selected='',cartCount=0,featuredProduct,categoryName}:{view:'shop'|'cart'|'checkout';eventId?:string;eventName?:string;selected?:string;cartCount?:number;featuredProduct?:Product;categoryName?:string}){
  const t=useMessages(commerceMessages);
@@ -96,7 +96,7 @@ function CommerceIntro({view,eventId,eventName,selected='',cartCount=0,featuredP
  if(view==='shop'&&!eventId)return <ShopIntro selected={selected} cartCount={cartCount} featuredProduct={featuredProduct}/>;
  return <header className={styles.intro}><div><p className="eyebrow">{eventId?t('tickets'):t('shop.urbanMerch')}</p><h1>{eventId?(eventName?<span lang="en-KE">{eventName}</span>:t('tickets.heading')):view==='shop'?t('shop.heading'):view==='cart'?t('cart.heading'):t('checkout.heading')}</h1></div><div className={styles.introCopy}><p>{eventId?t('tickets.intro'):view==='shop'?t('shop.fullIntro'):view==='cart'?t('cart.intro'):t('checkout.intro')}</p><nav className={styles.actions} aria-label={t('shop.navigation')}>{selected&&<a href="/shop">{t('shop.viewAll')}</a>}<a href={view==='shop'?'#merchandise-catalogue':'/shop'}>{view==='shop'?t('shop.browse'):t('shop.continue')}</a>{view==='shop'&&<a className="button secondary" href="/cart">{t('cart.viewCount',{count:cartCount})}</a>}</nav></div></header>;
 }
-function CommerceClient({view='shop',eventId,embedded=false,initialProducts,categoryName}:CommerceProps){
+function CommerceClient({view='shop',eventId,embedded=false,initialProducts,categoryName,inlinePaystack=false}:CommerceProps){
  const t=useMessages(commerceMessages);const {locale}=useInterfaceLanguage();const money=(amount:number)=>formatKes(amount,locale)??'';
  const journey=useMessages(checkoutJourneyMessages),copy=useMessages(checkoutPayMessages);
  const [methodChoice,setMethodChoice]=useState<PayMethod|null>(null),[phoneTouched,setPhoneTouched]=useState(false),[saveDetails,setSaveDetails]=useState(false),[detailsSaved,setDetailsSaved]=useState(false);
@@ -140,7 +140,7 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
  },[eventId,view,fulfillmentRetry]);
  const paymentAvailable=(!eventId||event?.onlineCheckoutAvailable===true)&&!fulfillmentLoading&&!fulfillmentError&&!!fulfillmentOptions?.payments.card;
  const paystackMobileMoney=fulfillmentOptions?.payments.paystackMobileMoney===true;
- const inlineCheckout=process.env.NEXT_PUBLIC_PAYSTACK_INLINE==='true'&&view==='checkout';
+ const inlineCheckout=inlinePaystack&&view==='checkout';
  // M-Pesa (Paystack mobile_money) is the KES default whenever the account offers it.
  const method:PayMethod=paystackMobileMoney&&methodChoice!=='card'?'mobile_money':'card';
  const phoneValue=form.phone.trim(),normalizedPhone=phoneValue?normalizeKenyanMobile(phoneValue):null;

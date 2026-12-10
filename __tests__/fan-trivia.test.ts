@@ -72,7 +72,7 @@ describe('fan trivia',()=>{
   expect((await command('create',{title:'TV quiz'})).status).toBe(200);
   expect((await vote(0)).status).toBe(409);
   const open=await (await command('open',{number:1,phase:'waiting',seconds:45})).json();
-  expect(open).toMatchObject({phase:'open',number:1});
+  expect(open).toMatchObject({phase:'open',number:1,acceptingVotes:true});
   expect(open).not.toHaveProperty('correct');
   expect(open.hostPreview.options).toHaveLength(3);
   expect(await (await call(player)).json()).not.toHaveProperty('hostPreview');
@@ -80,7 +80,7 @@ describe('fan trivia',()=>{
   expect(await (await vote(0)).json()).toMatchObject({pick:0});
   expect(await (await vote(2)).json()).toMatchObject({pick:0});
   const reveal=await (await command('reveal',{number:1,phase:'open'})).json();
-  expect(reveal).toMatchObject({phase:'reveal',counts:[1,0,0]});
+  expect(reveal).toMatchObject({phase:'reveal',counts:[1,0,0],acceptingVotes:false});
   expect(reveal.correct).toBeGreaterThanOrEqual(0);
   expect((await vote(2)).status).toBe(409);
   expect(await (await command('next',{number:1,phase:'reveal'})).json()).toMatchObject({number:2,phase:'waiting'});

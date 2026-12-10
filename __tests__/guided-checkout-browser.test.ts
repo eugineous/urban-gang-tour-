@@ -223,7 +223,7 @@ it.skipIf(!enabled).each([375,1440])('takes a guest from details to the payment 
   expect(await page.locator('[data-state="current"]').getAttribute('aria-current')).toBe('step');
   expect(await page.locator('input[name="paymentMethod"][value="mobile_money"]').isChecked()).toBe(true);
   await page.getByLabel('Your full name',{exact:true}).fill('Fixture Guest');
-  await page.getByLabel('M-Pesa phone number',{exact:true}).fill('0712 345 678');
+  await page.getByLabel('Phone number (optional)',{exact:true}).fill('0712 345 678');
   await page.locator('form input[type="checkbox"]').first().check();
   const pay=page.getByRole('button',{name:'Send M-PESA Request',exact:true});
   expect((await pay.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -241,7 +241,7 @@ it.skipIf(!enabled)('shows an inline live phone error and keeps focus on the pho
  const {page,context,posts}=await open(true,375,false,false,true,{online:true,checkout:readyTicket});
  try{
   await page.getByLabel('Your full name',{exact:true}).fill('Fixture Guest');
-  const phone=page.getByLabel('M-Pesa phone number',{exact:true});await phone.fill('12345');
+  const phone=page.getByLabel('Phone number (optional)',{exact:true});await phone.fill('12345');
   await page.locator('form input[type="checkbox"]').first().check();
   await page.getByRole('button',{name:'Send M-PESA Request',exact:true}).click();
   const error=page.locator('#checkout-phone-error');
