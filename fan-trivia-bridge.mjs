@@ -6,7 +6,7 @@ const prefix = '/_ugt/trivia/';
 const membershipAssets = '/_next/static/chunks/ugt-membership/';
 const resources = new Map([['fan-trivia.js','text/javascript'],['live-trivia.js','text/javascript'],['fan-trivia-invite.js','text/javascript'],['fan-trivia.css','text/css']]);
 const assetHeaders = {'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'};
-const optIn = '<link rel="stylesheet" href="/_ugt/trivia/fan-trivia.css?v=3"><script defer src="/_ugt/trivia/fan-trivia-invite.js?v=3"></script>';
+const optIn = '<link rel="stylesheet" href="/_ugt/trivia/fan-trivia.css?v=4"><script defer src="/_ugt/trivia/fan-trivia-invite.js?v=4"></script>';
 
 export function serveFanTrivia(worker,assets,compiledAssets={}) {
   return {
@@ -23,7 +23,7 @@ export function serveFanTrivia(worker,assets,compiledAssets={}) {
         const staff = await response.json().catch(()=>null);
         return staff?.ok === true && staff.scope === 'super_admin';
       };
-      if (['/trivia','/play'].includes(path) && method==='GET') return triviaPage();
+      if (['/trivia','/play'].includes(path) && method==='GET') return triviaPage(url.searchParams.has('live'));
       if (path === '/admin/trivia' && method==='GET') return triviaAdminPage(await canEdit(request).catch(()=>false));
       if (path.startsWith('/api/trivia/') || path==='/api/trivia' || (path==='/api/admin/trivia'||path.startsWith('/api/admin/trivia/'))) return fanTriviaApi(request,env,canEdit);
       if (path === '/api/membership/checkout' && method === 'POST' && Object.keys(compiledAssets).length &&

@@ -224,6 +224,11 @@
  .newsCardLink:hover .newsMedia img,.railLink:hover .railPoster img{transform:scale(1.05)}
  .newsCardLink:hover .newsText{transform:translateX(4px)}
 }
+@media(prefers-reduced-motion:no-preference) and (pointer:coarse){
+ .newsCardLink:active .newsMedia img,.railLink:active .railPoster img{transform:scale(1.035);transition-duration:.16s}
+}
+:global(html[data-focus-view=true]) :is(.newsMedia,.railPoster) img,
+:global(html[data-focus-view=true]) .newsText{transform:none;transition:none}
 
 /* News loading state while the stories stream in */
 .visuallyHidden{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}

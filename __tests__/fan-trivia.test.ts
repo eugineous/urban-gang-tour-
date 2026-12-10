@@ -1,6 +1,6 @@
 import bank from '../lib/fan-trivia/question-bank.mjs';
 import {createHmac} from 'node:crypto';
-import {describe,expect,it} from 'vitest';
+import {describe,expect,it,vi} from 'vitest';
 import {defaultRound,legacyRound,nairobiDay,validateRound} from '../lib/fan-trivia/rounds.mjs';
 import {fanTriviaApi} from '../lib/fan-trivia/http.mjs';
 import {serveTriviaStorage} from '../lib/fan-trivia/storage.mjs';
@@ -15,7 +15,7 @@ function fixture(){
    const values=objects.get(key)??new Map<string,unknown>();objects.set(key,values);
    const get=async (name:string)=>values.get(name);
    const put=async (name:string,value:unknown)=>{values.set(name,value)};
-   return serveTriviaStorage({storage:{get,put,setAlarm:async ()=>undefined,delete:async (name:string)=>values.delete(name),transaction:async (run:Function)=>run({get,put})}},new Request(url,options));
+   return serveTriviaStorage({storage:{get,put,setAlarm:async ()=>undefined,delete:async (name:string)=>values.delete(name),transaction:async (run:(tx:{get:typeof get;put:typeof put})=>Promise<unknown>)=>run({get,put})}},new Request(url,options));
   }})}};
  const call=(path:string,{method='GET',body,cookie='',owner=false,site=origin}:{method?:string,body?:unknown,cookie?:string,owner?:boolean,site?:string}={})=>fanTriviaApi(
   new Request(origin+path,{method,headers:{Origin:site,Cookie:cookie,'Content-Type':'application/json','CF-Connecting-IP':'192.0.2.12'},body:body===undefined?undefined:JSON.stringify(body)}),env,async()=>owner);
@@ -99,6 +99,23 @@ describe('fan trivia',()=>{
   expect(replies[0]).not.toHaveProperty('visitor');
   await call(host,{method:'PATCH',owner:true,body:{id:replies[0].id,status:'approved'}});
   expect(await (await call(guest)).json()).toEqual({replies:[{id:replies[0].id,...body}]});
+ });
+ it('derives the live countdown and its closing boundary from server time',async()=>{
+  vi.useFakeTimers({toFake:['Date']});
+  try {
+   const {call}=fixture();
+   const host='/api/admin/trivia/live?code=TIME22',player='/api/trivia/live?code=TIME22';
+   const initialTime=Date.now();
+   const command=(body:unknown)=>call(host,{owner:true,method:'POST',body});
+   await command({action:'create',title:'TV timer'});
+   expect(await (await command({action:'open',number:1,phase:'waiting',seconds:15})).json())
+    .toMatchObject({acceptingVotes:true,remainingMs:15000});
+   vi.setSystemTime(initialTime+14750);
+   expect(await (await call(player)).json()).toMatchObject({acceptingVotes:true,remainingMs:250});
+   vi.setSystemTime(initialTime+15000);
+   expect(await (await call(player)).json()).toMatchObject({acceptingVotes:false,remainingMs:0});
+   expect((await call(player,{method:'POST',cookie:userCookie(4),body:{number:1,pick:0}})).status).toBe(409);
+  } finally {vi.useRealTimers();}
  });
  it('only lets owners schedule future valid rounds and supports unscheduling',async()=>{
   const {call}=fixture();const today=nairobiDay(),day=nairobiDay(Date.now()+86400_000);

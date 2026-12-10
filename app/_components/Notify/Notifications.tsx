@@ -1,6 +1,6 @@
 'use client';
 
-import {useEffect, useRef, useState, useSyncExternalStore} from 'react';
+import {useCallback, useEffect, useRef, useState, useSyncExternalStore} from 'react';
 import {NotificationCard} from './NotificationCard';
 import {dismissNotification, notificationSnapshot, notifyFromEvent, serverNotificationSnapshot, subscribeNotifications, type AppNotification} from './store';
 import styles from './Notify.module.css';
@@ -8,33 +8,70 @@ import styles from './Notify.module.css';
 export const useNotifications = () => useSyncExternalStore(subscribeNotifications, notificationSnapshot, serverNotificationSnapshot);
 
 /**
- * Auto-dismiss that respects the reader: the clock pauses while the card is
- * hovered or focused and while the tab is hidden, so nothing vanishes unread.
+ * Count down only while a notice is readable and the visitor is not using it.
  */
 function TimedNotification({item}:{item:AppNotification}) {
   const ref = useRef<HTMLLIElement>(null);
-  const [paused, setPaused] = useState(false);
+  const exit = useRef<Animation | null>(null);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [inView, setInView] = useState(() => typeof IntersectionObserver === 'undefined');
   const remaining = useRef(item.duration);
-  useEffect(() => {remaining.current = item.duration;}, [item.duration, item.createdAt]);
+  const paused = hovered || focused || !inView;
+
+  useEffect(() => {
+    const node = ref.current;
+    if (!node || item.duration === null || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => {
+      setInView(entry.isIntersecting && entry.intersectionRatio >= 0.95);
+    }, {root:node.parentElement, threshold:0.95});
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, [item.duration]);
+
+  useEffect(() => {
+    remaining.current = item.duration;
+    return () => {exit.current?.cancel(); exit.current = null;};
+  }, [item]);
+
+  const close = useCallback((byReader = false) => {
+    if (exit.current || !notificationSnapshot().includes(item)) return;
+    const node = ref.current;
+    const motionAllowed = !document.hidden && document.documentElement.dataset.focusView !== 'true' &&
+      !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!motionAllowed || !node?.animate) {
+      dismissNotification(item.id, byReader);
+      return;
+    }
+    const animation = node.animate(
+      [{opacity:getComputedStyle(node).opacity}, {opacity:0}],
+      {duration:140, easing:'ease-out', fill:'forwards'},
+    );
+    exit.current = animation;
+    void animation.finished.then(() => {
+      if (notificationSnapshot().includes(item)) dismissNotification(item.id, byReader);
+    }, () => { /* A replacement notice cancels this exit. */ });
+  }, [item]);
+
   useEffect(() => {
     if (item.duration === null || paused) return;
-    let started = Date.now();
+    let started = 0;
     let timer:ReturnType<typeof setTimeout>|undefined;
-    const run = () => {if (timer) return; started = Date.now(); timer = setTimeout(() => dismissNotification(item.id), Math.max(0, remaining.current ?? 0));};
-    const stop = () => {if (!timer) return; clearTimeout(timer); timer = undefined; remaining.current = Math.max(0, (remaining.current ?? 0) - (Date.now() - started));};
+    const run = () => {if (timer) return; started = performance.now(); timer = setTimeout(() => close(), Math.max(0, remaining.current ?? 0));};
+    const stop = () => {if (!timer) return; clearTimeout(timer); timer = undefined; remaining.current = Math.max(0, (remaining.current ?? 0) - (performance.now() - started));};
     const visibility = () => {if (document.hidden) stop(); else run();};
     if (!document.hidden) run();
     document.addEventListener('visibilitychange', visibility);
     return () => {stop(); document.removeEventListener('visibilitychange', visibility);};
-  }, [item.id, item.duration, item.createdAt, paused]);
+  }, [item.duration, paused, close]);
   return <li ref={ref} className={styles.enter}
-    onMouseEnter={() => setPaused(true)} onMouseLeave={() => setPaused(false)}
-    onFocus={() => setPaused(true)} onBlur={event => {if (!ref.current?.contains(event.relatedTarget as Node|null)) setPaused(false);}}
-    onKeyDown={event => {if (event.key === 'Escape') dismissNotification(item.id, true);}}>
+    onPointerEnter={event => {if (event.pointerType === 'mouse') setHovered(true);}} onPointerLeave={() => setHovered(false)}
+    onFocus={() => setFocused(true)} onBlur={event => {if (!ref.current?.contains(event.relatedTarget as Node|null)) setFocused(false);}}
+    onKeyDown={event => {if (event.key === 'Escape') close(true);}}>
     <NotificationCard tone={item.tone} title={item.title} body={item.body} live="none"
-      action={item.action ? {...item.action, onAction:() => {item.action?.onAction?.(); if (!item.action?.keepOpen) dismissNotification(item.id);}} : undefined}
-      secondaryAction={item.secondaryAction ? {...item.secondaryAction, onAction:() => {item.secondaryAction?.onAction?.(); dismissNotification(item.id, true);}} : undefined}
-      onDismiss={() => dismissNotification(item.id, true)}>{item.extra}</NotificationCard>
+      action={item.action ? {...item.action, onAction:() => {if (exit.current) return; item.action?.onAction?.(); if (!item.action?.keepOpen) close();}} : undefined}
+      secondaryAction={item.secondaryAction ? {...item.secondaryAction, onAction:() => {if (exit.current) return; item.secondaryAction?.onAction?.(); close(true);}} : undefined}
+      onDismiss={() => close(true)}>{item.extra}</NotificationCard>
   </li>;
 }
 

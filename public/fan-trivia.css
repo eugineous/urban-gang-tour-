@@ -85,6 +85,15 @@
 #trivia-live-host-form{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap}
 #trivia-live-join input,#trivia-live-host input{min-height:44px;padding:8px;border:1px solid var(--trivia-border);border-radius:8px;font:inherit;width:min(185px,100%)}
 #trivia-live-answer button{margin-top:12px}
+.trivia-live-state{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px 12px;margin:12px 0}
+.trivia-live-state p{margin:0}
+#trivia-live-title{overflow-wrap:anywhere}
+#trivia-live-clock{padding:4px 10px;border-radius:999px;background:#f7e3ef;color:#791349;font-size:13px;font-weight:750;font-variant-numeric:tabular-nums}
+#trivia-live-clock[data-ending]{background:#791349;color:#fff}
+@media(prefers-reduced-motion:no-preference){
+ .trivia-option{transition:background-color .16s ease,border-color .16s ease}
+ #trivia-live-reveal:not(:empty){animation:trivia-in .18s ease-out}
+}
 #trivia-host-link{display:block;overflow-wrap:anywhere;margin:12px 0}
 #trivia-host-reveal p,#trivia-live-reveal p{overflow-wrap:anywhere}
 @keyframes trivia-question-in{from{transform:translateX(10px);opacity:.4}to{transform:none;opacity:1}}

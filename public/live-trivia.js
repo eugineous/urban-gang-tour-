@@ -29,13 +29,41 @@
 
   if (game && codeParam!==null) {
     const code=codeParam.toUpperCase();
-    byId('trivia-daily').hidden=true;
-    byId('trivia-live-join').hidden=true;
-    game.hidden=false;
     const status=byId('trivia-live-status'), form=byId('trivia-live-answer');
     const field=byId('trivia-live-questions'), submit=form.querySelector('button');
+    const clock=byId('trivia-live-clock');
     const endpoint=`/api/trivia/live?code=${encodeURIComponent(code)}`;
-    let state, submitting=false, refresh;
+    let state, submitting=false, refresh, clockTick, clockDeadline;
+    function stopClock() {
+      clearTimeout(clockTick);
+      clock.hidden=true;
+    }
+    function updateClock(next,suffix,changed) {
+      stopClock();
+      if (!next.acceptingVotes || !Number.isFinite(next.remainingMs)) {
+        clockDeadline=undefined;
+        return;
+      }
+      const estimate=performance.now()+next.remainingMs;
+      const deadline=changed || clockDeadline===undefined ? estimate : Math.min(estimate,clockDeadline);
+      clockDeadline=deadline;
+      const tick=()=>{
+        const left=deadline-performance.now();
+        if (left<=0) {
+          stopClock();
+          form.hidden=true;
+          if (next.pick===undefined && !submitting) status.textContent=`${suffix} · Answer window closed.`;
+          return;
+        }
+        const seconds=Math.ceil(left/1000);
+        const text=`${seconds} ${seconds===1?'second':'seconds'} left`;
+        if (clock.textContent!==text) clock.textContent=text;
+        clock.toggleAttribute('data-ending',seconds<=5);
+        clock.hidden=false;
+        clockTick=setTimeout(tick,left-(seconds-1)*1000);
+      };
+      tick();
+    }
     function render(next) {
       const changed=state?.number!==next.number || state?.phase!==next.phase;
       state=next;
@@ -61,6 +89,7 @@
         next.pick!==undefined?`${suffix} · Answer locked.`:
         open?`${suffix} · Answers are open.`:`${suffix} · Answer window closed.`;
       if (status.textContent!==message)status.textContent=message;
+      updateClock(next,suffix,changed);
       if (changed)revealTo(byId('trivia-live-reveal'),next);
     }
     async function update() {
@@ -72,6 +101,7 @@
         if (refresh===current)render(next);
       } catch(error) {
         if (refresh!==current) return;
+        stopClock();
         form.hidden=true;
         status.textContent=error.message==='room_missing'?'Game not found. Check the TV code.':'Connection interrupted. Reconnecting…';
       } finally {

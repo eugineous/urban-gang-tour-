@@ -64,12 +64,12 @@
 .hint{flex-basis:100%;margin:2px 0 0;color:#ff9aa7;font-size:13px;font-weight:600;line-height:1.4}
 .steps{margin:0;padding-left:18px;color:#ffffffd9;font-size:13px;line-height:1.5}
 
-.enter{animation:notify-in .32s var(--ease,cubic-bezier(.22,1,.36,1)) both}
-@keyframes notify-in{from{opacity:0;transform:translateY(12px) scale(.98)}to{opacity:1;transform:none}}
+.enter{animation:notify-in .2s var(--ease,cubic-bezier(.22,1,.36,1)) both}
+@keyframes notify-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+:global(html[data-focus-view=true]) .enter{animation:none}
 @media(prefers-reduced-motion:reduce){
- .enter{animation:notify-fade .01s linear both}
+ .enter{animation:none}
  .action,.ghost{transition:none}.action:active,.ghost:active{transform:none}
 }
-@keyframes notify-fade{from{opacity:0}to{opacity:1}}
 .srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap}
 @media print{.viewport{display:none}}
