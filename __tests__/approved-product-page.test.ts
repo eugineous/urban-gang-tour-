@@ -40,14 +40,14 @@ describe('approved product detail flow',()=>{
  });
  it('retains public metadata for a design-only preview without claiming sale inventory',async()=>{
   vi.mocked(q).mockResolvedValue([]);
-  const metadata=await generateMetadata({params:Promise.resolve({id:'cb-hoodie'})});
+  const metadata=await generateMetadata({params:Promise.resolve({id:'ugt-hoodie'})});
   expect(metadata.title).toContain('Design Preview');
   expect(metadata.description).toContain('samples and stock unconfirmed');
  });
  it('uses a real live product even when its id also exists in the proposed collection',async()=>{
   expect(dynamic).toBe('force-dynamic');expect(revalidate).toBe(0);
-  vi.mocked(q).mockImplementation(async(sql:string)=>sql.includes('product_reviews')?[]:[{id:'cb-hoodie',name:'Approved production hoodie',price:3700,image:'/assets/ugt-logo.png',category:'Apparel',variants:[],stock:5}]);
-  const html=renderToStaticMarkup(await ProductPage({params:Promise.resolve({id:'cb-hoodie'})}));
+  vi.mocked(q).mockImplementation(async(sql:string)=>sql.includes('product_reviews')?[]:[{id:'ugt-hoodie',name:'Approved production hoodie',price:3700,image:'/assets/ugt-logo.png',category:'Apparel',variants:[],stock:5}]);
+  const html=renderToStaticMarkup(await ProductPage({params:Promise.resolve({id:'ugt-hoodie'})}));
   expect(html).toContain('Approved production hoodie');expect(html).toContain('Add to cart');expect(html).not.toContain('Save to design bag');
  });
  it('renders selectable server-provided prices without the retired design or extra logo',async()=>{vi.mocked(q).mockImplementation(async(sql:string)=>sql.includes('product_reviews')?[]:[{id:'test-product',name:'Real product',price:800,image:'/assets/ugt-logo.png',description:'Published product.',category:'Apparel',variants:[{label:'L',priceAdjustment:200}]}]);const html=renderToStaticMarkup(await ProductPage({params:Promise.resolve({id:'test-product'})}));expect(html).toContain('product-detail wrap');expect(html).toContain('Product options');expect(html).toContain('Add to cart · KES 1,000');expect(html).not.toContain('Choose options · Add to cart');expect(html).not.toContain('8px 8px 0');expect(html).toContain('"@type":"Product"')});

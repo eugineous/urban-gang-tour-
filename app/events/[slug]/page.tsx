@@ -152,7 +152,7 @@ function eventEntityJsonLd(event:{name:string;slug:string;description?:string|nu
   if(!event.name||!startDate)return null;
   const images=[event.image,...(Array.isArray(event.gallery)?event.gallery:[])].map(value=>discoveryImageUrl(value)).filter((value,index,all):value is string=>!!value&&all.indexOf(value)===index).slice(0,12);
   return {'@context':'https://schema.org','@type':'Event','@id':`${SITE.domain}${path}#event`,name:event.name,description:event.description||undefined,url:`${SITE.domain}${path}`,startDate,
-    eventStatus:event.status==='cancelled'?'https://schema.org/EventCancelled':event.status==='postponed'?'https://schema.org/EventPostponed':'https://schema.org/EventScheduled',
+    eventStatus:event.status==='completed'?undefined:event.status==='cancelled'?'https://schema.org/EventCancelled':event.status==='postponed'?'https://schema.org/EventPostponed':'https://schema.org/EventScheduled',
     eventAttendanceMode:'https://schema.org/OfflineEventAttendanceMode',
     ...(event.venue?{location:{'@type':'Place',name:event.venue,address:{'@type':'PostalAddress',addressLocality:event.city||undefined,addressCountry:'KE'}}}:{}),
     ...(images.length?{image:images}:{}),organizer:{'@id':`${SITE.domain}/#org`},
@@ -168,7 +168,10 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   // Every event page, past, school and partner ones included, describes itself as an Event so
   // search engines can connect it to the event's name (owner request, 3 Dec 2026). Ticket
   // offers are added only on the bookable page below, where the public can actually buy.
-  const archiveLd = eventEntityJsonLd(event, `/events/${event.slug}`, dateTime(event));
+  // A published event whose day has passed is presented as completed.
+  const status = effectiveEventStatus(event.status || 'published', event.event_date, requestTime());
+  const completed = status === 'completed';
+  const archiveLd = eventEntityJsonLd({...event,status:event.kind==='past'?'completed':status}, `/events/${event.slug}`, dateTime(event));
   if(event.kind==='partner')return <>{archiveLd&&<JsonLd data={archiveLd}/>}<PartnerEventDetails event={event}/></>;
   if(event.kind==='school'||event.kind==='past')return <>{archiveLd&&<JsonLd data={archiveLd}/>}<InformationalEventDetails event={event}/></>;
   const truth = await resolveEventTruth(event.slug);
@@ -178,9 +181,6 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   const tiers = safeTiers(event.tiers);
   const startDate = dateTime(event);
   const path = `/events/${event.slug}`;
-  // A published event whose day has passed is presented as completed.
-  const status = effectiveEventStatus(event.status || 'published', event.event_date, requestTime());
-  const completed = status === 'completed';
   const sellable = availabilityKnown && truth.isSellable && !completed;
   const onlineCheckoutAvailable = sellable && truth.onlineCheckoutAvailable === true;
   const soldOut = status === 'sold_out' || (status!=='announced'&&truth?.isSoldOut === true);

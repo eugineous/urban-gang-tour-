@@ -26,7 +26,9 @@ beforeEach(()=>{
   if(s.includes('UPDATE tickets SET used_at')){
    const t=state.ticket,[,id,kind]=params as [string,string|null,string|null];
    const evKey=t.marketplace_event_id||t.event_id;
-   if(!s.includes('tour_events')||!s.includes('marketplace_events'))throw Error('event clause missing');
+   const market=s.includes('FROM marketplace_events');
+   if(market===s.includes('FROM tour_events')||!s.includes(market?'tickets.marketplace_event_id IS NOT NULL':'tickets.marketplace_event_id IS NULL'))throw Error('event clause missing');
+   if(market!==Boolean(t.marketplace_event_id))return [];
    if(t.used_at||t.voided_at||state.closed.has(evKey))return [];
    if(id&&!(kind==='marketplace'?t.marketplace_event_id===id:!t.marketplace_event_id&&t.event_id===id))return [];
    return [{...t,used_at:'2027-01-02T00:00:00Z'}];

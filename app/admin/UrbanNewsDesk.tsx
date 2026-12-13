@@ -126,7 +126,7 @@ export default function UrbanNewsDesk(){
  <label>House writing style<textarea rows={3} maxLength={1000} disabled={busy} placeholder="Lead with the entertainment news. Name the source. Explain why fans care." value={config.voice??''} onChange={e=>setConfig({...config,voice:e.target.value})}/></label>
  <div className={styles.fields}><label>Daily draft limit<input type="number" min={1} max={100} value={config.dailyDraftLimit} disabled={busy} onChange={e=>setConfig({...config,dailyDraftLimit:Number(e.target.value)})}/></label><label>Daily discovery limit<input type="number" min={1} max={96} value={config.dailyDiscoveryLimit} disabled={busy} onChange={e=>setConfig({...config,dailyDiscoveryLimit:Number(e.target.value)})}/></label></div><label className={styles.check}><input type="checkbox" checked={config.termsConfirmed} disabled={busy} onChange={e=>setConfig({...config,termsConfirmed:e.target.checked,draftingEnabled:false})}/>I checked that this provider/project permits this editorial use</label><p className={styles.help}><a href="https://aistudio.google.com/docs/terms" target="_blank" rel="noopener noreferrer">Google terms</a> · <a href="https://openai.com/policies/business-terms/" target="_blank" rel="noopener noreferrer">OpenAI terms</a> · <a href="https://docs.qwencloud.com/api-reference/preparation/api-key" target="_blank" rel="noopener noreferrer">QwenCloud API access</a>. Model quotas and costs depend on your account.</p><label className={styles.check}><input type="checkbox" checked={config.discoveryEnabled} disabled={busy} onChange={e=>setConfig({...config,discoveryEnabled:e.target.checked})}/>Automatically discover stories</label><label className={styles.check}><input type="checkbox" checked={config.draftingEnabled} disabled={busy||!providerReady} onChange={e=>setConfig({...config,draftingEnabled:e.target.checked})}/>Automatically draft stories</label><p className={styles.help}>Editors review reported stories before publication. Verified chart briefs can publish under the automatic chart setting.</p><button type="button" disabled={busy||configConflict||configRevision===null||!Number.isInteger(config.dailyMarketTarget??5)||(config.dailyMarketTarget??5)<1||(config.dailyMarketTarget??5)>20} onClick={async()=>{const result=await send({action:'config.save',config:{...config,dailyMarketTarget:config.dailyMarketTarget??5},expectedConfigRevision:configRevision});if(result?.config){adoptProviderState(result,true);setNotice('Automation settings saved.')}}}>Save settings</button></section></div></details>}
   {providers?.lastRun&&<p className={styles.help}>Last newsroom run · {new Date(providers.lastRun.at).toLocaleString()} · {label(providers.lastRun.state)}{providers.lastRun.code?' · '+(messages[providers.lastRun.code]||label(providers.lastRun.code)):''}</p>}
-  <p className={error?styles.error:undefined} role="alert">{error}</p><p className={notice?styles.notice:undefined} role="status" aria-live="polite">{notice}</p>
+  {error&&<p className={styles.error} role="alert">{error}</p>}<p className={notice?styles.notice:undefined} role="status" aria-live="polite">{notice}</p>
   <BreakingControls busy={busy} send={send}/>
   <details onToggle={event=>setPreviewOpen(event.currentTarget.open)}><summary>Market preview</summary>{previewOpen&&<NewsMarketPreview/>}</details>
   <UrbanNewsCoverage target={savedConfig?.dailyMarketTarget??5}/>
@@ -205,7 +205,7 @@ function EngineSettingsPanel({busy,send}:{busy:boolean;send:Send}){
    {toggle('factBriefs','Write fact briefs without AI')}
    {toggle('aiDrafts','Use AI providers for full drafts')}
    <div className={styles.fields}>{limit('dailyStoryLimit')}{limit('perRunLimit')}</div>
-   <p className={formError?styles.error:undefined} role="alert">{formError}</p>
+   {formError&&<p className={styles.error} role="alert">{formError}</p>}
    <p className={note?styles.notice:undefined} role="status" aria-live="polite">{note}</p>
    <div className={styles.actions}><button type="button" disabled={busy||!changed} onClick={()=>void save()}>Save engine settings</button><button type="button" className={styles.quiet} disabled={busy} onClick={load}>Reload engine settings</button></div>
    <p className={styles.help}>Saved revision {saved.revision}</p>
@@ -287,7 +287,7 @@ function BreakingControls({busy,send}:{busy:boolean;send:Send}){
     })}</ul>
    </>}
   </>}
-  <p className={problem?styles.error:undefined} role="alert">{problem}</p>
+  {problem&&<p className={styles.error} role="alert">{problem}</p>}
   <p className={note?styles.notice:undefined} role="status" aria-live="polite">{note}</p>
  </section>;
 }

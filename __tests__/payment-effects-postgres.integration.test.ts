@@ -8,6 +8,7 @@ vi.mock('@/lib/server/db', () => adapter);
 vi.mock('@/lib/server/ops', () => ({ ensureOpsSchema: async () => {} }));
 vi.mock('@/lib/server/catalog', () => ({ getTicketTiers: async () => ({ event: { tiers: [{ name: 'Fixture admission' }] } }) }));
 vi.mock('@/lib/server/marketplace', () => ({ getMarketplaceEventById: async () => null }));
+import { ensurePromoterSchema } from '@/lib/server/affiliate-program';
 import { ensurePaymentEffectsSchema, processPaymentEffects, settlePaystackOrder, settleMpesaOrder, settleStripeOrder } from '@/lib/server/payment-effects';
 vi.mock('@/lib/server/receipt-email', () => ({ renderReceiptEmailPayload: async () => JSON.stringify({ to: 'fixture@example.invalid', subject: 'Fixture receipt', html: 'Fixture receipt' }) }));
 import { ensureEmailOutbox } from '@/lib/server/email-outbox';
@@ -42,6 +43,7 @@ beforeAll(async () => {
   await fixture.schema(`CREATE TABLE orders(id TEXT PRIMARY KEY,items JSONB NOT NULL,total INT NOT NULL,
     status TEXT NOT NULL DEFAULT 'pending',pay_method TEXT,paystack_ref TEXT,email TEXT,name TEXT,marketplace_event_id TEXT,
     mpesa_ref TEXT,mpesa_receipt TEXT,stripe_session TEXT,stripe_payment_intent TEXT);
+    CREATE TABLE paystack_checkout_attempts(order_id TEXT PRIMARY KEY,context JSONB);
     CREATE TABLE products(id TEXT PRIMARY KEY,inventory_tracked BOOLEAN NOT NULL,made_to_order BOOLEAN NOT NULL);
     CREATE TABLE merch_variants(id BIGSERIAL PRIMARY KEY,product_id TEXT REFERENCES products(id),label TEXT);
     CREATE TABLE merch_inventory_moves(id BIGSERIAL PRIMARY KEY,product_id TEXT REFERENCES products(id),
@@ -67,13 +69,14 @@ beforeAll(async () => {
   await ensurePaymentEffectsSchema();
   await ensureEmailOutbox();
   await ensureTicketSchema();
+  await ensurePromoterSchema();
 }, fixtureTimeout);
 beforeEach(async () => {
   if (!enabled) return;
   adapter.q.mockImplementation(query);
   vi.stubEnv('RESEND_API_KEY', '');
   vi.stubGlobal('fetch', vi.fn(() => { throw Error('network forbidden in isolated SQL tests'); }));
-  await fixture.query(`TRUNCATE payment_effect_outbox,email_delivery_outbox,ticket_reservations,tickets,
+  await fixture.query(`TRUNCATE promoter_rewards,payment_effect_outbox,email_delivery_outbox,ticket_reservations,tickets,
     merch_inventory_moves,merch_variants,merch_fulfillments,merch_order_settlements,products,orders RESTART IDENTITY`);
   await fixture.query(`INSERT INTO orders(id,items,total,status,pay_method,paystack_ref,email,name)
     VALUES($1,$2::jsonb,1000,'pending','card',$1,'fixture@example.invalid','Local fixture')`, [id, JSON.stringify(lines)]);

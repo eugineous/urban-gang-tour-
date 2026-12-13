@@ -175,6 +175,14 @@ html[data-phone-viewport="wide"] .menu-groups nav a{font-size:18px}
  .site-header .cart-link{grid-column:5;grid-row:1}
  .site-header .start-link,.site-header .tickets-link,.site-header .desktop-nav{display:none}
 }
+/* At high browser zoom the empty balancing column can squeeze Home to
+   zero width. Keep all four controls in order and preserve their hit areas. */
+@media screen and (max-width:279px){
+ .site-header .header-content{grid-template-columns:44px minmax(0,1fr) 44px 44px;gap:2px;padding-inline:max(8px,var(--phone-safe-left),var(--phone-safe-right))}
+ .site-header .brand{grid-column:2}
+ .site-header .mobile-search{grid-column:3}
+ .site-header .cart-link{grid-column:4}
+}
 @keyframes ugt-menu-invite{0%,100%{opacity:.3;transform:scale(1)}50%{opacity:.85;transform:scale(1.13)}}
 @media screen and (max-width:767px),screen and (max-device-width:600px) and (pointer:coarse){
  .site-header .menu-toggle::after{content:'';position:absolute;inset:-5px;border:2px solid var(--ugt-primary);border-radius:50%;pointer-events:none;animation:ugt-menu-invite 2s ease-in-out infinite}

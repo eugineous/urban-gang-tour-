@@ -10,7 +10,7 @@ const rule=(css:string,selector:string)=>{
 
 describe('compact independent public controls',()=>{
  it('keeps design CTAs touchable without the old oversized padding or forced hero width',()=>{
-  const css=read('app/_components/merch/ColorBlastShop.module.css');
+  const css=read('app/_components/merch/OfficialMerchShop.module.css');
   const primary=rule(css,'.primary');
   for(const value of ['min-height:44px','padding:10px 16px','gap:10px','font:600 14px/1.4','white-space:normal'])expect(primary).toContain(value);
   expect(primary).not.toContain('min-height:54px');

@@ -121,7 +121,7 @@ export default function NewsProviderAccess({busy,config,providers,send,onProvide
   return 'Selected provider: '+names[destination]+'.';
  }
  const note=message(),ambiguous=!pending&&detection.state==='ambiguous'&&!selected;
- const keyLine=stored?.keySource==='managed'?(stored.configured?'Encrypted key saved':'Saved key cannot be read. Replace it'):stored?.keySource==='environment'?'Server key configured':'No key saved';
+ const keyLine=hint?.active===false?'Saved key is switched off':stored?.keySource==='managed'?(stored.configured?'Encrypted key saved':'Saved key cannot be read. Replace it'):stored?.keySource==='environment'?'Server key configured':'No key saved';
  const checkOk=!!check&&check.valid&&check.modelListed;
  const saved=(KEY_PROVIDERS as readonly KeyProvider[]).flatMap(p=>{const h=hints?.[p];return h&&h.keySource==='managed'&&(h.configured||h.active===false)?[[p,h] as const]:[]});
  return <section>
@@ -129,7 +129,7 @@ export default function NewsProviderAccess({busy,config,providers,send,onProvide
   <p>Paste a full key. The provider is identified on this device from the key’s prefix. Saving encrypts the key, switches it on and checks access. Every key that is on writes stories automatically; with several on, they share the work and cover for each other.</p>
   {saved.length>0&&<ul className={styles.keySwitches} aria-label="Saved keys">{saved.map(([p,h])=>{const on=h.active!==false;return <li key={p}>
    <span><strong>{names[p]}</strong>{h.last4?<> · <span className={styles.keyTail}>••••{h.last4}</span></>:null}</span>
-   <label className={styles.keySwitch}><input type="checkbox" role="switch" aria-checked={on} checked={on} disabled={busy} onChange={e=>void toggle(p,e.target.checked)}/><span aria-hidden="true"/>{on?'On':'Off'}</label>
+   <label className={styles.keySwitch}><input type="checkbox" role="switch" aria-label={names[p]+' API key'} aria-checked={on} checked={on} disabled={busy} onChange={e=>void toggle(p,e.target.checked)}/><span aria-hidden="true"/>{on?'On':'Off'}</label>
   </li>})}</ul>}
   <label>API key<input type={visible?'text':'password'} spellCheck={false} autoCapitalize="none" autoComplete="off" value={paste} disabled={busy} maxLength={4096} aria-describedby="news-key-note" onChange={e=>{setPaste(e.target.value);setStatus('');setCheck(null)}}/></label>
   <label>Credential provider<select aria-label="Credential provider" className={ambiguous?styles.attention:undefined} value={selected||detected||''} disabled={busy} onChange={e=>select(e.target.value as KeyProvider|'')}>
@@ -138,7 +138,7 @@ export default function NewsProviderAccess({busy,config,providers,send,onProvide
   </select></label>
   <p id="news-key-note" className={ambiguous||detection.state==='forbidden'?styles.keyNoteWarn:styles.help} aria-live="polite">{note}</p>
   {provider==='qwen'&&<p className={styles.help}>Use a Singapore Pay-As-You-Go application key for QwenCloud.</p>}
-  <p>{names[provider]} · {keyLine}{hint?.configured&&hint.last4?<> · ends in <span className={styles.keyTail}>••••{hint.last4}</span></>:''}.</p>
+  <p>{names[provider]} · {keyLine}{hint?.keySource==='environment'&&hint.configured&&hint.last4?<> · ends in <span className={styles.keyTail}>••••{hint.last4}</span></>:''}.</p>
   <div className={styles.actions}>
    <button type="button" disabled={busy||!paste} onClick={()=>setVisible(!visible)}>{visible?'Hide pasted key':'Show pasted key'}</button>
    <button type="button" disabled={busy||!paste} onClick={()=>{clearPaste();setStatus('')}}>Discard paste</button>

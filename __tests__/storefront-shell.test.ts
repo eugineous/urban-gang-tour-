@@ -11,7 +11,8 @@ import {AppShell} from '@/app/_components/AppShell';
 let browser:Browser;
 const css=[...readFileSync('app/layout.tsx','utf8').matchAll(/import '\.\/([^']+\.css)'/g)]
  .map(([,file])=>readFileSync('app/'+file,'utf8')).join('\n');
-const hrefs=['/events','/portfolio','/gallery','/clients','/about','/shop','/book'];
+import {menuGroupsFor} from '@/lib/site-navigation';
+const hrefs=['/news','/events','/shop','/gallery','/apply'];
 
 beforeAll(async()=>{browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})});
 afterAll(async()=>{await browser?.close()});
@@ -52,7 +53,7 @@ it.each(['/','/gallery','/shop'])('renders the same premium public navigation on
   expect(await page.locator('.site-header .tickets-link').innerText()).toBe('My tickets');
   expect(await page.locator('.site-header .cart-link').getAttribute('href')).toBe('/cart');
   expect(await page.locator('.site-header .cart-link').getAttribute('aria-label')).toBe('Cart (0)');
-  expect(await page.locator('.site-header .start-link').getAttribute('href')).toBe('/events');
+  expect(await page.locator('.site-header .start-link').getAttribute('href')).toBe('/events?kind=ticketed');
   expect(await page.locator('[aria-controls="site-menu"]').count()).toBe(1);
  }finally{await page.close()}
 });
@@ -65,7 +66,7 @@ it('keeps the desktop header and centered navigation pill light at entry and aft
    await page.setViewportSize({width,height:900});
    for(const elevated of ['false','true']){
     await page.locator('.site-header').evaluate((header,elevated)=>{header.setAttribute('data-elevated',elevated);header.setAttribute('data-dark','true')},elevated);
-    await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))));
+    await page.evaluate(async()=>{document.body.getBoundingClientRect();await Promise.all(document.getAnimations().filter(a=>a instanceof CSSTransition).map(a=>a.finished))});
     // Release 3: transparent over the light page at the top, frosted white/85 once elevated.
     const surfaces=await page.evaluate(()=>['.site-header','.desktop-nav'].map(selector=>getComputedStyle(document.querySelector(selector)!).backgroundColor.match(/[\d.]+/g)!.map(Number)));
     for(const channels of surfaces){
@@ -97,9 +98,12 @@ it('keeps phone, tablet and zoomed-phone navigation light with one usable menu',
    await expectLight(page,'.site-header');
    expect(await page.locator('.menu-toggle').isVisible()).toBe(true);
    expect(await page.locator('.desktop-nav').isVisible()).toBe(false);
+   const controls=await page.locator('.site-header :is(.menu-toggle,.brand,.mobile-search,.cart-link)').evaluateAll(links=>links.map(link=>link.getBoundingClientRect().width));
+   expect(controls).toHaveLength(4);
+   expect(controls.every(width=>width>=44)).toBe(true);
    await page.locator('#site-menu').evaluate((dialog:HTMLDialogElement)=>dialog.showModal());
    await expectLight(page,'#site-menu');await expectLight(page,'.menu-dialog-heading');
-   expect(await page.locator('#site-menu .menu-groups a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual(hrefs);
+   expect(await page.locator('#site-menu .menu-groups a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual(menuGroupsFor(false).flatMap(group=>group.items.map(([,href])=>href)));
    expect(await page.locator('#site-menu .menu-dialog-heading button').evaluate(button=>button.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
    await page.locator('#site-menu').evaluate((dialog:HTMLDialogElement)=>dialog.close());

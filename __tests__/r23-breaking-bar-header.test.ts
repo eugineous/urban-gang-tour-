@@ -15,7 +15,8 @@ afterEach(()=>{vi.unstubAllGlobals();mocks.path='/news'});
 
 describe('BREAKING bar placement',()=>{
  it('renders inside the fixed/sticky site header, after the header content',()=>{
-  const html=renderToStaticMarkup(createElement(AppShell,{newsMode:true,breaking:createElement(BreakingNewsBar,{initial:live}),children:createElement('h1',null,'News')}));
+  const props = {newsMode:true,breaking:createElement(BreakingNewsBar,{initial:live}),children:createElement('h1',null,'News')};
+  const html=renderToStaticMarkup(createElement(AppShell,props));
   const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));
   expect(header).toContain('data-breaking-id="brk-7"');
   expect(header.indexOf('data-breaking-id')).toBeGreaterThan(header.indexOf('class="header-content"'));
@@ -23,7 +24,8 @@ describe('BREAKING bar placement',()=>{
  });
  it('still hides on quiet money and ticket paths',()=>{
   mocks.path='/cart';
-  const html=renderToStaticMarkup(createElement(AppShell,{newsMode:true,breaking:createElement(BreakingNewsBar,{initial:live}),children:createElement('h1',null,'Cart')}));
+  const props = {newsMode:true,breaking:createElement(BreakingNewsBar,{initial:live}),children:createElement('h1',null,'Cart')};
+  const html=renderToStaticMarkup(createElement(AppShell,props));
   expect(html).not.toContain('data-breaking-id');
  });
 });

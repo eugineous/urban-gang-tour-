@@ -28,7 +28,7 @@ it('preserves external owned product artwork without double-prefixing the domain
 
 it('does not turn an unapproved design preview into a stock claim in a social card', async () => {
   state.rows = [];
-  const metadata = await generateMetadata({params: Promise.resolve({id: 'cb-hoodie'})});
+  const metadata = await generateMetadata({params: Promise.resolve({id: 'ugt-hoodie'})});
   expect(metadata.title).toContain('Design Preview');
   expect(metadata.description).toContain('stock unconfirmed');
   expect(metadata.twitter).toMatchObject({card: 'summary_large_image', title: metadata.title, description: metadata.description});

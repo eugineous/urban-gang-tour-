@@ -20,7 +20,8 @@ const hrefs=(html:string)=>[...html.matchAll(/<a\s[^>]*href="([^"]+)"/g)].map(ma
 describe('Release 2 menus in production news mode',()=>{
   it('shows each destination once in the phone menu and uses the shared desktop links',()=>{
     for(const newsMode of [false,true]){
-      const html=renderToStaticMarkup(createElement(AppShell,{newsMode,children:createElement('h1',null,'Home')}));
+      const props = {newsMode,children:createElement('h1',null,'Home')};
+      const html=renderToStaticMarkup(createElement(AppShell,props));
       const menu=html.slice(html.indexOf('<div class="menu-groups">'),html.indexOf('<div class="menu-bottom">'));
       const menuLinks=hrefs(menu);
       expect(menuLinks.length).toBeGreaterThan(0);

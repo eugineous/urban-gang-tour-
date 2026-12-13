@@ -26,7 +26,12 @@ function records(text:string):Record<string,unknown>[] {
  return rows.filter(row=>row.length===header.length).map(row=>Object.fromEntries(header.map((key,i)=>{const value=row[i];return [key,value==='t'?true:value==='f'?false:value.startsWith('{')||value.startsWith('[')?JSON.parse(value):value];})));
 }
 const literal=(value:unknown):string=>value===null?'NULL':Array.isArray(value)?literal('{'+value.map(x=>JSON.stringify(String(x))).join(',')+'}'):typeof value==='boolean'||typeof value==='number'?String(value):"'"+String(value).replaceAll("'","''")+"'";
-const query=async(statement:string,params:unknown[]=[])=>records(await sql(params.length?`PREPARE fixture AS ${statement}; EXECUTE fixture(${params.map(literal).join(',')});`:statement));
+const query=async(statement:string,params:unknown[]=[])=>{
+ // Use the same fixed instant in the application and PostgreSQL for the
+ // schedule boundary test. Keep the real clock for expiry and lock tests.
+ if(vi.isFakeTimers())statement=statement.replaceAll('now()',`'${new Date().toISOString()}'::timestamptz`);
+ return records(await sql(params.length?`PREPARE fixture AS ${statement}; EXECUTE fixture(${params.map(literal).join(',')});`:statement));
+};
 const originalSha='a'.repeat(64),completedSha='b'.repeat(64);
 const body='# Fictional completed guide\n\n'+('Useful fictional planning guidance, not actual reporting. '.repeat(75));
 let sequence=0;
@@ -55,7 +60,10 @@ describe.skipIf(!container)('isolated Postgres assignment completion',()=>{
   legacySnapshot=await snapshot('completion-legacy-fixture');
   firstTenSnapshots=await query(`SELECT to_jsonb(posts) AS snapshot FROM posts WHERE slug LIKE 'first-ten-completion-fixture-%' ORDER BY slug`);
  });
- it('atomically replaces a saved brief, approves its new revision honestly and keeps its future body private',async()=>{
+ it('atomically replaces a saved brief, approves its new revision honestly and keeps its future body private',async({onTestFinished})=>{
+  // These assignments belong to a fixed October–December 2026 collection.
+  vi.useFakeTimers({toFake:['Date']}).setSystemTime(new Date('2026-10-30T03:06:59.000Z'));
+  onTestFinished(()=>{vi.useRealTimers()});
   const original=assignment('successful');await seed(original);const manifest=request([original]),completed=manifest.bundle.items[0];
   expect(await applyEditorialCompletion(manifest)).toMatchObject({expired:false,completed:1,already:0,conflicts:0});
   const row=await snapshot(original.slug) as Record<string,unknown>,review=row.editorial_review as Record<string,unknown>,assets=row.asset_manifest as Record<string,unknown>;

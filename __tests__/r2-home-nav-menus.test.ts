@@ -54,17 +54,16 @@ describe('Release 2 navigation',()=>{
     expect(html).not.toMatch(/\*\*|__|&amp;amp;|&#39;/);
     expect(html).not.toMatch(/bingo|betting/i);
   });
-  it('keeps the phone dock to the three jobs, tickets and More (Home is the logo)',()=>{
+  it('centres Home in the five-destination phone dock',()=>{
     const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/news/some-story',newsMode:true}));
-    expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/news','/events','/my-tickets','/shop']);
+    expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/news','/events','/','/shop','/my-tickets']);
     expect(html).toContain('href="/news" aria-current="page"');
-    // More is a real button that opens the drawer, not a sixth destination.
-    expect(html).toMatch(/<button type="button"[^>]*aria-haspopup="dialog" aria-controls="site-menu" aria-expanded="false"/);
+    expect(html).toContain('href="/" data-home="true"');
     expect(html.match(/<(?:a|button)\s/g)).toHaveLength(5);
     // With the newsroom off there is no News tab; Gallery takes its slot (the logo is already Home).
     const off=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/cart'}));
-    expect([...off.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/gallery','/events','/my-tickets','/shop']);
-    expect(off).not.toContain('href="/"');
+    expect([...off.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/gallery','/events','/','/shop','/my-tickets']);
+    expect(off).toContain('href="/" data-home="true"');
     expect(renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/watch'}))).toContain('href="/gallery" aria-current="page"');
     expect(off).toContain('href="/shop" aria-current="page"');
     expect(renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/account/preferences'}))).toContain('href="/my-tickets" aria-current="page"');

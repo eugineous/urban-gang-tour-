@@ -67,7 +67,7 @@ export const cacheSize = () => store.size;
  * error, so a brief database wobble degrades to slightly stale content instead
  * of an empty shop grid.
  */
-export function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>, serveStaleOnError = true): Promise<T> {
+export function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>, serveStaleOnError = true, retryDelayMs = 0): Promise<T> {
   const now = Date.now();
   const hit = store.get(key) as Entry<T> | undefined;
 
@@ -89,11 +89,14 @@ export function cached<T>(key: string, ttlMs: number, fn: () => Promise<T>, serv
     })
     .catch((err) => {
       entry.pending = false;
+      // Opt-in cooldown for unavailable public feeds. Keep the same rejection
+      // for callers with their own fallback, without marking that fallback fresh.
+      if (retryDelayMs > 0) entry.expires = Date.now() + Math.min(ttlMs, retryDelayMs);
       // Serve the previous good answer if we have one; otherwise the caller's
       // own catch decides what an empty result looks like.
       if (serveStaleOnError && entry.last !== undefined) return entry.last;
       // Do not let a failure sit in the cache for the full TTL.
-      if (store.get(key) === entry) store.delete(key);
+      if (!(retryDelayMs > 0) && store.get(key) === entry) store.delete(key);
       throw err;
     });
 

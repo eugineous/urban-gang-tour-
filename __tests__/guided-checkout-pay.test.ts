@@ -116,7 +116,8 @@ describe('ticket bounds and hand-over',()=>{
 describe('screen 2 shell',()=>{
  it('has complete translations',()=>{expect(catalogueProblems(checkoutPayMessages)).toEqual([])});
  it('shows the cart header, dateline and a 3-part progress bar with Details and pay current',()=>{
-  const html=renderToStaticMarkup(createElement(GuidedCheckout,{step:0,ticket:true,busy:false,single:true,dateline:'1 event · 2 tickets',headingRef:createRef<HTMLHeadingElement>(),summary:null,children:null}));
+  const props = {step:0,ticket:true,busy:false,single:true,dateline:'1 event · 2 tickets',headingRef:createRef<HTMLHeadingElement>(),summary:null,children:null};
+  const html=renderToStaticMarkup(createElement(GuidedCheckout,props));
   expect(html).toContain('Your Cart');expect(html).toContain('1 event · 2 tickets');expect(html).toContain('Details and pay</h2>');
   expect(html.match(/data-state="(\w+)"/g)).toEqual(['data-state="done"','data-state="current"','data-state="future"']);
   expect(html).toMatch(/aria-current="step"[^>]*>.*Details and pay/);expect(html).not.toContain('data-hold-pill');

@@ -1,3 +1,4 @@
+import {fixturePostgresArgs} from './helpers/postgres-image';
 // Actual persistence SQL, independent PostgreSQL connections, no remote service.
 // Opt in: UGT_MPESA_ATTEMPT_PG_FIXTURE=1 npx vitest run this-file
 import {afterAll,beforeAll,beforeEach,expect,it,vi} from 'vitest';
@@ -29,7 +30,7 @@ async function query(statement:string,params:unknown[]=[]){
 let created=false;
 beforeAll(async()=>{
  if(!enabled)return;
- docker(['run','--rm','-d','--network','none','--name',container,'-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:16-alpine']);created=true;
+ docker(['run','--rm','-d','--network','none','--name',container,'-e','POSTGRES_HOST_AUTH_METHOD=trust',...fixturePostgresArgs]);created=true;
  expect(docker(['inspect',container,'--format','{{.HostConfig.NetworkMode}}'])).toBe('none');
  await vi.waitFor(()=>expect(docker(['exec',container,'pg_isready','-h','127.0.0.1','-U','postgres'])).toContain('accepting connections'),{timeout:10000});
  sql(`CREATE TABLE orders(id TEXT PRIMARY KEY,items JSONB NOT NULL,total INTEGER NOT NULL,name TEXT,email TEXT,phone TEXT,user_id INTEGER,status TEXT DEFAULT 'pending',mpesa_ref TEXT);

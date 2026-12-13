@@ -1,3 +1,4 @@
+import {fixturePostgresArgs} from './helpers/postgres-image';
 // Local, disposable PostgreSQL only. No remote credentials or database URLs.
 import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { execFileSync } from "node:child_process";
@@ -114,7 +115,7 @@ beforeAll(async () => {
     container,
     "-e",
     "POSTGRES_HOST_AUTH_METHOD=trust",
-    "postgres:16-alpine",
+    ...fixturePostgresArgs,
   ]);
   created = true;
   expect(

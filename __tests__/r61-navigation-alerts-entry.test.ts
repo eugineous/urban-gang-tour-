@@ -19,7 +19,7 @@ function declarations(css: string, media: string | null, selector: string) {
   const found: Record<string, string> = {};
   postcss.parse(css).walkRules(rule => {
     const parent = rule.parent && rule.parent.type === 'atrule' ? (rule.parent as postcss.AtRule) : null;
-    if ((media === null ? parent !== null : parent?.params !== media) || rule.selector !== selector) return;
+    if ((media === null ? parent !== null : parent?.params.replace(/,\s*/g,',') !== media) || rule.selector !== selector) return;
     rule.walkDecls(decl => { found[decl.prop] = decl.value; });
   });
   return found;
@@ -48,19 +48,23 @@ describe('phone path to Breaking News alerts', () => {
     expect(html).not.toContain('data-push-bell');
     const menu = html.slice(html.indexOf('<div class="menu-groups">'), html.indexOf('<div class="menu-bottom">'));
     expect(menu.match(/<a\s/g)).toHaveLength(9);
-    const newsroom = renderToStaticMarkup(createElement(AppShell, {newsMode: true, children: createElement('h1', null, 'News')}));
+    const props = {newsMode: true, children: createElement('h1', null, 'News')};
+    const newsroom = renderToStaticMarkup(createElement(AppShell, props));
     expect(newsroom).not.toContain('data-push-menu-entry');
     const sections = newsroom.slice(newsroom.indexOf('<div class="menu-groups">'), newsroom.indexOf('<div class="menu-bottom">'));
     expect(sections.match(/<a\s/g)).toHaveLength(12);
   });
 
   it('keeps the phone header at four controls (menu, logo, cart, search) with room for the logo at 320px', () => {
-    const grid = declarations(navigation, PHONE, '.site-header .header-content');
-    expect(grid['grid-template-columns']).toBe('44px minmax(0,1fr) 44px 44px');
-    const inline = Number(/(\d+)px/.exec(grid['padding-inline'])![1]);
+    const media = PHONE+',screen and (max-width:1023px) and (max-height:500px) and (pointer:coarse)';
+    const grid = declarations(navigation, media, '.site-header .header-content');
+    expect(grid['grid-template-columns']).toBe('repeat(2,44px) minmax(0,1fr) repeat(2,44px)');
+    const inline = Number(/(\d+)px/.exec(grid.padding.split('max(')[1])![1]);
     const gap = Number(/(\d+)px/.exec(grid.gap)![1]);
-    const logo = Number(/width:(\d+)px/.exec(navigation.slice(navigation.indexOf('.site-header .brand img{width:')))![1]);
-    expect(320 - 2 * inline - 3 * 44 - 3 * gap).toBeGreaterThanOrEqual(logo);
+    const brand = declarations(navigation, media, '.site-header .brand');
+    expect(brand['grid-column']).toBe('3');
+    const logo = Number(/(\d+)px/.exec(brand.width)![1]);
+    expect(320 - 2 * inline - 4 * 44 - 4 * gap).toBeGreaterThanOrEqual(logo);
   });
 
   it('shows the drawer entry exactly where the header bell is hidden', () => {

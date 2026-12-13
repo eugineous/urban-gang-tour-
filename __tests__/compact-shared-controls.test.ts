@@ -22,8 +22,8 @@ describe('compact shared controls',()=>{
   expect(shared).not.toContain('flex:1 1 180px');
  });
  it('bounds the privacy panel and places equal consent choices in a compact row',()=>{
-  expect(values(privacy,'.banner','width')).toEqual(['min(360px,calc(100% - 24px))']);
-  expect(values(privacy,'.banner','max-height')).toContain('min(70dvh,520px)');
+  expect(values(privacy,'.banner','width')).toEqual(['min(344px,calc(100% - 24px))','min(344px,calc(100vw / var(--ugt-phone-zoom,1) - max(12px,var(--phone-safe-left)) - max(12px,var(--phone-safe-right))))']);
+  expect(values(privacy,'.banner','max-height')).toContain('min(56dvh,360px)');
   expect(values(privacy,'.banner','overflow-y')).toEqual(['auto']);
   expect(values(privacy,'.actions','grid-template-columns')).toEqual(['repeat(2,minmax(0,1fr))']);
   expect(values(privacy,'.actions button','min-height')).toEqual(['44px']);

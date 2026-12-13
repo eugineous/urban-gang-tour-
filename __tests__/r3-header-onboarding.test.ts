@@ -20,7 +20,8 @@ const onboardingSource=readFileSync('app/_components/Onboarding.tsx','utf8');
 describe('desktop header',()=>{
  it('renders the Get Tickets pill, cart and My tickets as real links with the breaking slot after the header content',()=>{
   vi.mocked(usePathname).mockReturnValue('/');
-  const html=renderToStaticMarkup(createElement(AppShell,{breaking:createElement('div',{'data-breaking-id':'x'}),children:createElement('h1',null,'Home')}));
+  const props = {breaking:createElement('div',{'data-breaking-id':'x'}),children:createElement('h1',null,'Home')};
+  const html=renderToStaticMarkup(createElement(AppShell,props));
   const header=html.slice(html.indexOf('<header'),html.indexOf('</header>'));
   // The pill opens ticketed events so it never repeats the Events link beside it.
   expect(HEADER_CTA).toEqual({label:'Get Tickets',href:'/events?kind=ticketed'});
@@ -39,7 +40,7 @@ describe('desktop header',()=>{
   const source=readFileSync('app/_components/HeaderScroll.tsx','utf8');
   expect(source).toContain("{passive:true}");
   expect(source).toContain('requestAnimationFrame');
-  expect(source).toContain('header.dataset.elevated');
+  expect(source).toContain("header.setAttribute('data-elevated'");
   expect(source).not.toMatch(/getBoundingClientRect|useState|offsetHeight/);
   const shell=readFileSync('app/_components/AppShell.tsx','utf8');
   expect(shell).toContain('<HeaderScroll target={header}/>');

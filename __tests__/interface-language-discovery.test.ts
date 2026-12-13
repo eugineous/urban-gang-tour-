@@ -245,7 +245,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('hydrates parsed directory/calendar 
    <section id="directory"><EventDiscovery events={[${JSON.stringify(hydrationEvent)}]} initialNow={${hydrationNow}}/></section>
    <section id="timeline"><TourTimeline events={[${JSON.stringify(hydrationEvent)}]} initialNow={${hydrationNow}}/></section>
   </main></LanguageProvider>,{onRecoverableError:error=>window.hydrationErrors.push(String(error))});
- `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'local-hydration-fixture',setup(builder){
+ `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NEXT_PUBLIC_ADSENSE_CLIENT':'""','process.env.NODE_ENV':'"production"'},plugins:[{name:'local-hydration-fixture',setup(builder){
   builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'local'}));
   builder.onLoad({filter:/.*/,namespace:'local'},()=>({contents:'export const usePathname=()=>"/events";'}));
   builder.onLoad({filter:/\.css$/},args=>({contents:'export default '+JSON.stringify(css[args.path.split('/').at(-1)!]??{})+';',loader:'js'}));

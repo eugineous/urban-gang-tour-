@@ -1,3 +1,4 @@
+import {fixturePostgresArgs} from './postgres-image';
 // Test-only real SQL transport: default network-none Docker, or explicit owned
 // cached-image binaries in an isolated Unix-socket-only temporary native cluster.
 import {execFileSync,spawn} from 'node:child_process';
@@ -44,7 +45,7 @@ export class DisposablePostgres{
    if(docker(['inspect',this.name,'--format','{{.HostConfig.NetworkMode}} {{.State.Running}}'])!=='none true')throw Error('fixture_not_running_and_isolated');
    docker(['exec',this.name,'psql','-X','-q','-U','postgres','-v','ON_ERROR_STOP=1','-c',`CREATE SCHEMA ${this.isolatedSchema}`]);this.schemaOwned=true;return;
   }
-  docker(['run','--rm','-d','--network','none','--name',this.name,'-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:16-alpine']);this.created=true;if(docker(['inspect',this.name,'--format','{{.HostConfig.NetworkMode}}'])!=='none')throw Error('fixture_not_isolated');
+  docker(['run','--rm','-d','--network','none','--name',this.name,'-e','POSTGRES_HOST_AUTH_METHOD=trust',...fixturePostgresArgs]);this.created=true;if(docker(['inspect',this.name,'--format','{{.HostConfig.NetworkMode}}'])!=='none')throw Error('fixture_not_isolated');
  }
  private nativeEnv(){const icu=join(this.nativeRoot!,'usr/share/icu'),versions=readdirSync(icu).filter(name=>/^\d+\.\d+$/.test(name));if(versions.length!==1)throw Error('native_fixture_icu_unavailable');const result:NodeJS.ProcessEnv={...env,ICU_DATA:join(icu,versions[0]),LD_LIBRARY_PATH:[join(this.nativeRoot!,'lib'),join(this.nativeRoot!,'usr/lib'),join(this.nativeRoot!,'usr/local/lib')].join(':')};for(const key of Object.keys(result))if(key.startsWith('PG'))delete result[key];return result}
  private nativeCommand(binary:string,args:string[]){return execFileSync(join(this.nativeRoot!,'usr/local/bin',binary),args,{env:this.nativeEnv(),encoding:'utf8',timeout:15000,stdio:['ignore','pipe','pipe']}).trim()}

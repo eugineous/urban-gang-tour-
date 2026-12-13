@@ -20,9 +20,9 @@ it('server renders only the chosen public category with a factual heading and Al
  const html=renderToStaticMarkup(await CategoryPage({params:Promise.resolve({slug:'apparel'})}));
  expect(html).toContain('<h1 lang="en-KE">Apparel</h1>');
  expect(html).toContain('href="/shop">All merchandise</a>');
- expect(html).toContain('data-shop-product="live-tee"');expect(html).toContain('data-shop-design="cb-hoodie"');
+ expect(html).toContain('data-shop-product="live-tee"');expect(html).toContain('data-shop-design="ugt-hoodie"');
  expect(html).not.toContain('data-shop-product="live-cap"');expect(html).not.toContain('data-shop-product="live-limited"');
- expect(html).not.toContain('data-shop-design="cb-snapback"');expect(html).toContain('Design · not on sale');
+ expect(html).not.toContain('data-shop-design="ugt-snapback"');expect(html).toContain('Design · not on sale');
  expect(html).not.toContain('data-shop-collection=');
 });
 

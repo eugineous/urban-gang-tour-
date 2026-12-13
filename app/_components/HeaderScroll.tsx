@@ -18,7 +18,7 @@ export function HeaderScroll({target,threshold=8}:{target:RefObject<HTMLElement|
    frame=0;
    const elevated=window.scrollY>threshold;
    if(elevated===last)return;
-   last=elevated;header.dataset.elevated=String(elevated);
+   last=elevated;header.setAttribute('data-elevated',String(elevated));
   };
   const schedule=()=>{if(!frame)frame=requestAnimationFrame(update)};
   update();

@@ -98,12 +98,13 @@ it.each(INTERFACE_LOCALES)('preserves same-English CMS provenance and fallback b
  const about=site('/about',{...WEBSITE_DEFAULTS['/about']});
  for(const paragraph of WEBSITE_DEFAULTS['/about'].body)expect(about).toContain(renderToStaticMarkup(createElement(OriginalContent,{inline:true},paragraph)));
 });
-it.each(INTERFACE_LOCALES)('keeps four original Color Blast previews and exact destinations in %s',locale=>{
+it.each(INTERFACE_LOCALES)('keeps four official UGT previews and exact destinations in %s',locale=>{
  selected.locale=locale;const html=renderToStaticMarkup(createElement(HomeMerch,{products:[]}));
- for(const [id,name]of [['cb-oversized-tee','Color Blast Oversized Tee'],['cb-hoodie','Color Blast Pullover Hoodie'],['cb-bucket-hat','Color Blast Bucket Hat'],['cb-tote','Color Blast Canvas Tote']]){
+ for(const [id,name]of [['ugt-oversized-tee','UGT Oversized Tee'],['ugt-hoodie','UGT Pullover Hoodie'],['ugt-bucket-hat','UGT Bucket Hat'],['ugt-tote','UGT Canvas Tote']]){
   expect(html).toContain(`data-home-design="${id}"`);expect(html).toContain(`href="/shop/${id}"`);
   expect(html).toContain(`<span lang="en-KE">${name}</span>`);
  }
+ expect(html).not.toMatch(/Color Blast|\/shop\/cb-/);
  expect(html.match(/data-home-design=/g)).toHaveLength(4);
  expect(html).toContain('href="/shop/lookbook"');expect(html).not.toMatch(/Add to cart|KES\s?\d/);
 });

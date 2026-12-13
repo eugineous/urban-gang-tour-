@@ -1,3 +1,4 @@
+import {fixturePostgresArgs} from './helpers/postgres-image';
 // Opt-in real PostgreSQL verification. Fixed local Docker socket, no network,
 // no DATABASE_URL, no production credentials or reachable database hosts.
 import {afterAll,beforeAll,expect,it,vi} from 'vitest';
@@ -29,7 +30,7 @@ function query(statement:string,args:unknown[]=[]){
 let created=false;
 beforeAll(async()=>{
  if(!enabled)return;
- docker(['run','--rm','-d','--network','none','--name',container,'-e','POSTGRES_HOST_AUTH_METHOD=trust','postgres:16-alpine']);created=true;
+ docker(['run','--rm','-d','--network','none','--name',container,'-e','POSTGRES_HOST_AUTH_METHOD=trust',...fixturePostgresArgs]);created=true;
  expect(docker(['inspect',container,'--format','{{.HostConfig.NetworkMode}}'])).toBe('none');
  // The image's temporary init server accepts Unix sockets before restarting;
  // require the final TCP listener so schema checks cannot race that restart.

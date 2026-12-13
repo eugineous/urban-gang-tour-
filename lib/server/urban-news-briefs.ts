@@ -310,7 +310,11 @@ export function isFullNewsReport(brief:PublisherBrief){
   return (brief.paragraphs?.length??0)>=2 && Boolean(briefPhoto(brief));
 }
 
-const archiveRows=()=>cached('urban-news:brief-archive',15*60_000,async()=>parsePublisherBriefs(await readEdition('archive-briefs.json',1_250_000),1500));
+// A shared outage must not make every page wait for another origin timeout.
+// This delay applies only to the two public feeds. Health probes stay independent.
+const feedRetryDelay = 30_000;
+const archiveRows=()=>cached('urban-news:brief-archive',15*60_000,
+  async()=>parsePublisherBriefs(await readEdition('archive-briefs.json',1_250_000),1500),true,feedRetryDelay);
 export async function getBriefArchive(){
   const [latest,historical]=await Promise.all([
     getPublisherBriefs(),
@@ -332,7 +336,7 @@ export function briefPhoto(brief:PublisherBrief) {
 
 const latestRows=()=>cached('urban-news:local-edition',5*60_000,async()=>{
   return parsePublisherBriefs(await readEdition('latest-briefs.json'));
-}).catch(error=>{console.warn('[urban-news] latest-briefs unavailable, serving bundled copy',errorText(error));return parsePublisherBriefs(bundledBriefs)});
+},true,feedRetryDelay).catch(error=>{console.warn('[urban-news] latest-briefs unavailable, serving bundled copy',errorText(error));return parsePublisherBriefs(bundledBriefs)});
 
 /** Every brief we hold (latest, archive, bundled and backup copies) and which ones collapse into another. */
 const briefIndex=()=>cached('urban-news:brief-index',15*60_000,async()=>{

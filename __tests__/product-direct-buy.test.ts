@@ -68,7 +68,7 @@ it.skipIf(!enabled).each(INTERFACE_LOCALES)('saves the exact configured cart onc
   await page.locator('input[maxlength="24"]').fill('  Amina   Rose  ');
   const buy=page.getByRole('button',{name:labels[locale],exact:true});
   await buy.waitFor();
-  expect(await buy.evaluate(button=>({height:button.getBoundingClientRect().height,color:getComputedStyle(button).backgroundColor}))).toEqual({height:44,color:'rgb(173, 18, 100)'});
+  expect(await buy.evaluate(button=>({height:button.getBoundingClientRect().height,color:getComputedStyle(button).backgroundColor}))).toEqual({height:52,color:'rgb(198, 0, 115)'});
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   await buy.evaluate(button=>{(button as HTMLButtonElement).click();(button as HTMLButtonElement).click();(button.closest('form') as HTMLFormElement).requestSubmit()});
   await page.waitForURL('http://127.0.0.1/checkout');
@@ -128,9 +128,22 @@ it.skipIf(!enabled)('disables both purchase actions for unavailable stock even a
  }finally{await fixture.context.close()}
 });
 
+it.skipIf(!enabled)('requires a deliberate choice when there are several sizes or colours',async()=>{
+ const fixture=await open(),{page}=fixture;
+ try{
+  const options=page.locator('.product-purchase select');
+  expect(await options.inputValue()).toBe('');
+  await page.getByRole('button',{name:labels.en,exact:true}).click();
+  expect(await options.evaluate(field=>(field as HTMLSelectElement).validity.valueMissing)).toBe(true);
+  expect(await fixture.cart()).toEqual([]);
+  expect(page.url()).toBe('http://127.0.0.1/shop/fixture');
+ }finally{await fixture.context.close()}
+});
+
 it.skipIf(!enabled)('applies native quantity validity before direct buy can save a fractional item',async()=>{
  const fixture=await open(),{page}=fixture;
  try{
+  await page.locator('.product-purchase select').selectOption('Black / M');
   await page.locator('.product-purchase input[type="number"]').fill('1.5');
   await page.getByRole('button',{name:labels.en,exact:true}).click();
   expect(page.url()).toBe('http://127.0.0.1/shop/fixture');expect(await fixture.cart()).toEqual([]);
@@ -145,6 +158,7 @@ it.skipIf(!enabled)('applies native quantity validity before direct buy can save
 it.skipIf(!enabled)('keeps a failed cart write inline and permits a valid retry once storage recovers',async()=>{
  const fixture=await open(),{page}=fixture;
  try{
+  await page.locator('.product-purchase select').selectOption('Black / M');
   await page.evaluate(()=>{
    const write=Storage.prototype.setItem;window.restoreCartStorage=()=>{Storage.prototype.setItem=write};
    Storage.prototype.setItem=function(key,value){if(key==='ugt-live-cart-v1')throw new Error('Fixture storage full');write.call(this,key,value)};
@@ -192,6 +206,7 @@ it.skipIf(!enabled)('restores usable purchase controls after browser Back withou
   });
   const page=await context.newPage();page.setDefaultTimeout(5000);
   await page.goto(origin+'/shop/fixture');
+  await page.locator('.product-purchase select').selectOption('Black / M');
   await page.getByRole('button',{name:labels.en,exact:true}).click();await page.waitForURL(origin+'/checkout');
   await page.goBack({waitUntil:'commit'});await page.waitForFunction(()=>window.fixturePageRestored===true);
   await page.waitForFunction(()=>document.querySelector('.product-purchase')?.getAttribute('aria-busy')==='false');

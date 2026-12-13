@@ -32,9 +32,12 @@ const CLOSED_MARKETPLACE = `'cancelled','completed','rejected'`;
 // Legacy tour tickets may reference a catalog row that no longer exists, so a
 // tour ticket is only refused for an explicitly closed event; a marketplace
 // ticket requires its (always DB-backed) event row to exist and be open.
-const TICKET_EVENT_OPEN_SQL = `(CASE WHEN tickets.marketplace_event_id IS NOT NULL
-  THEN EXISTS (SELECT 1 FROM marketplace_events m WHERE m.id=tickets.marketplace_event_id AND m.status NOT IN (${CLOSED_MARKETPLACE}))
-  ELSE NOT EXISTS (SELECT 1 FROM tour_events e WHERE e.id=tickets.event_id AND e.status IN (${CLOSED_TOUR})) END)`;
+// PostgreSQL resolves every table referenced in a CASE, even for a branch
+// it won't execute. A tour-only installation has no marketplace table.
+const OPEN_TOUR_SQL = `tickets.marketplace_event_id IS NULL
+  AND NOT EXISTS (SELECT 1 FROM tour_events e WHERE e.id=tickets.event_id AND e.status IN (${CLOSED_TOUR}))`;
+const OPEN_MARKETPLACE_SQL = `tickets.marketplace_event_id IS NOT NULL
+  AND EXISTS (SELECT 1 FROM marketplace_events m WHERE m.id=tickets.marketplace_event_id AND m.status NOT IN (${CLOSED_MARKETPLACE}))`;
 type EventRef = { kind: 'tour' | 'marketplace'; id: string };
 
 async function ticketEventOpen(t: { event_id: string; marketplace_event_id?: string | null }): Promise<boolean> {
@@ -115,13 +118,16 @@ export async function POST(req: Request) {
       await audit('invalid', { reason: 'event_not_open' });
       return NextResponse.json({ result: 'invalid', reason: 'event_not_open' });
     }
+    // Use the lookup only to choose a query. The update independently
+    // checks the ticket kind, event status and payment in the same statement.
+    const marketplace = selected ? selected.kind === 'marketplace' : (await getTicket(code))?.marketplace_event_id != null;
     // Atomic single-use flip: only succeeds while unused, the order is paid,
     // the ticket's event is still open and (when named) is the scanned event.
     const rows = await q(
       `UPDATE tickets SET used_at=now(), used_by='gate'
         WHERE code=$1 AND used_at IS NULL AND voided_at IS NULL
           AND EXISTS (SELECT 1 FROM orders o WHERE o.id=tickets.order_id AND (o.status IN ('paid','fulfilled') OR (o.status='partially_refunded' AND to_jsonb(o)->>'ticket_refund_policy'='allocated')))
-          AND ${TICKET_EVENT_OPEN_SQL}
+          AND ${marketplace ? OPEN_MARKETPLACE_SQL : OPEN_TOUR_SQL}
           AND ($2::text IS NULL OR ($3::text='marketplace' AND tickets.marketplace_event_id=$2) OR ($3::text='tour' AND tickets.marketplace_event_id IS NULL AND tickets.event_id=$2))
         RETURNING *`,
       [code, selected?.id ?? null, selected?.kind ?? null]

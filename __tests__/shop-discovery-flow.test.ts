@@ -63,8 +63,8 @@ it.skipIf(!enabled)('navigates category cards and pills to category-only pages a
   await page.waitForURL('**/shop');await page.locator('[data-shop-product="alpha"]').waitFor();await page.locator('[data-shop-product="beta"]').waitFor();
   await page.setViewportSize({width:1440,height:900});
   const desktopRows=await page.locator('#shop-product-grid > article').evaluateAll(cards=>cards.slice(0,6).map(card=>card.getBoundingClientRect().top));
-  expect(desktopRows.slice(0,5).every(top=>Math.abs(top-desktopRows[0])<1)).toBe(true);
-  expect(desktopRows[5]).toBeGreaterThan(desktopRows[0]);
+  expect(desktopRows.slice(0,4).every(top=>Math.abs(top-desktopRows[0])<1)).toBe(true);
+  expect(desktopRows[4]).toBeGreaterThan(desktopRows[0]);
   expect(posts).toEqual([]);expect(errors).toEqual([]);
  }finally{await context.close()}
 },20000);

@@ -263,6 +263,12 @@ def same_news_event(a, b):
         return True
     if set(event_urls(a.get('urls'))) & set(event_urls(b.get('urls'))):
         return True
+    # Mirror differentWorks in lib/shared/news-event-key.ts. After strong
+    # matches, similar chart wording cannot merge distinct tracks or albums.
+    if ids_a['tracks'] and ids_b['tracks']:
+        return False
+    if ids_a['albums'] and ids_b['albums'] and not (ids_a['tracks'] or ids_b['tracks']):
+        return False
     when_a, when_b = _millis(a.get('publishedAt')), _millis(b.get('publishedAt'))
     if when_a is None or when_b is None or when_a // BUCKET_MS != when_b // BUCKET_MS:
         return False

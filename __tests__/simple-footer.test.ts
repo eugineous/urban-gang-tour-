@@ -103,6 +103,15 @@ describe('premium public footer',()=>{
    expect(await footer.getByRole('combobox').locator('option').count()).toBe(6);
    for(const width of [320,768,1440]){
     await page.setViewportSize({width,height:1000});
+    const toggles=footer.locator('[data-footer-group] button');
+    if(width===320){
+     await toggles.first().waitFor();
+     for(const toggle of await toggles.all()){
+      expect(await toggle.getAttribute('aria-expanded')).toBe('false');
+      await toggle.click();
+      expect(await toggle.getAttribute('aria-expanded')).toBe('true');
+     }
+    }else await toggles.first().waitFor({state:'detached'});
     expect(await footer.evaluate(element=>element.scrollWidth<=element.clientWidth)).toBe(true);
     expect(await footer.locator('a,button,select').evaluateAll(elements=>elements.every(element=>{const bounds=element.getBoundingClientRect();return bounds.height>=44&&bounds.width>=44}))).toBe(true);
     expect((await contact.boundingBox())!.width).toBeLessThan(240);

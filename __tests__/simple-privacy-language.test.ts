@@ -66,7 +66,7 @@ describe('two-choice cookie panel',()=>{
  });
  it('keeps choices equally styled, at least 44px tall and within a smaller scrollable panel',()=>{
   const css=readFileSync('app/_components/PrivacyChoices.module.css','utf8');
-  expect(values(css,'.banner','width')).toEqual(['min(360px,calc(100% - 24px))']);
+  expect(values(css,'.banner','width')).toEqual(['min(344px,calc(100% - 24px))','min(344px,calc(100vw / var(--ugt-phone-zoom,1) - max(12px,var(--phone-safe-left)) - max(12px,var(--phone-safe-right))))']);
   expect(values(css,'.banner','overflow-y')).toEqual(['auto']);
   expect(values(css,'.actions','grid-template-columns')).toEqual(['repeat(2,minmax(0,1fr))']);
   expect(values(css,'.actions button','min-height')).toEqual(['44px']);

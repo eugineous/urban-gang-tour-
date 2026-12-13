@@ -58,3 +58,20 @@ it('#49 snapshot health reports which source answered and never the bundled copy
  kv.copies.set(newsSnapshotKey('latest-briefs.json'),JSON.stringify([live]));
  expect(await getNewsSnapshotHealth()).toMatchObject({snapshotReadable:true,snapshotSource:'kv'});
 });
+
+it('backs off failed public feeds while keeping health checks independent and recovering promptly', async () => {
+ const fetch = vi.fn(async () => new Response(null, {status:503}));
+ vi.stubGlobal('fetch',fetch);
+ await getBriefArchive();
+ await getBriefArchive();
+ expect(fetch).toHaveBeenCalledTimes(2); // one each for latest and archive
+ expect((await getNewsSnapshotHealth()).snapshotReadable).toBe(false);
+ expect(fetch).toHaveBeenCalledTimes(3);
+ vi.setSystemTime(Date.now()+30001);
+ fetch.mockImplementation(async()=>Response.json([]));
+ vi.mocked(console.warn).mockClear();
+ await getPublisherBriefs();
+ await getBriefArchive();
+ expect(fetch).toHaveBeenCalledTimes(5);
+ expect(console.warn).not.toHaveBeenCalled();
+});

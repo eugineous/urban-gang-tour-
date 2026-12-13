@@ -86,6 +86,7 @@ describe.skipIf(!container)('isolated Postgres guarded legacy merchandise retire
   // The deployed ops schema references these historic tables before their
   // own CREATE statements; mirror the existing deployment prerequisites.
   await sql(`CREATE TABLE orders(id TEXT PRIMARY KEY,items JSONB,total INT,status TEXT);
+   CREATE TABLE paystack_checkout_attempts(order_id TEXT PRIMARY KEY,context JSONB);
    CREATE TABLE merch_suppliers(id SERIAL PRIMARY KEY,name TEXT,status TEXT);
    CREATE TABLE merch_supplier_quotes(id SERIAL PRIMARY KEY,supplier_id INT,product_id TEXT,status TEXT);`);
   await ensureOpsSchema();await sql('ALTER TABLE products ADD COLUMN fixture_opaque JSONB;');
