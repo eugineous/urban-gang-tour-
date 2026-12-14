@@ -11,5 +11,5 @@ console.log(`Database: ${state('DATABASE_URL')} (required to save content)`);
 console.log(`Session signing: ${state('SESSION_SECRET')} (required for authenticated admin)`);
 console.log(`Cron authorization: ${state('UGT_CRON_SECRET')} (required for scheduled work)`);
 console.log('Provider keys are optional for manual editing; owner-managed keys are checked in Control Room → Urban News.');
-console.log('Run npm run dev:news for the news UI, or npm run dev for the configured lane. No credentials are printed or created.');
+console.log('Run npm run dev:app for mobile, trivia and news, or npm run dev for Next.js only. No credentials are printed or created.');
 if(!supported||!dependencies)process.exitCode=1;

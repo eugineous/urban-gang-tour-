@@ -75,7 +75,9 @@ html[data-focus-view=true] main[data-public-surface] .button:active{transform:no
  :where(button){transition:transform var(--dur-fast,150ms) var(--ease,cubic-bezier(.4,0,.2,1))}
  :where(button:not(:disabled):active){transform:scale(.98)}
 }
-/* Cross-document view transitions (same-origin navigations crossfade). */
-@view-transition{navigation:auto}
-@media (prefers-reduced-motion:reduce){@view-transition{navigation:none}}
+/* A skipped document transition can stall the first tap after Home → Trivia.
+   Keep crossfades on fine pointers and leave in-page motion independent. */
+@media (pointer:fine) and (prefers-reduced-motion:no-preference){
+ @view-transition{navigation:auto}
+}
 html[data-focus-view=true]::view-transition-group(*),html[data-focus-view=true]::view-transition-old(*),html[data-focus-view=true]::view-transition-new(*){animation:none!important}
