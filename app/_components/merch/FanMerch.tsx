@@ -3,6 +3,7 @@ import {getOfficialMerchImage} from '@/data/official-merch';
 import {MessageText} from '@/ui/i18n/MessageText';
 import {commerceMessages} from '@/ui/i18n/catalogues/commerce';
 import OfficialMerchGallery from './OfficialMerchGallery';
+import {LaunchRequest} from './LaunchRequest';
 import styles from './OfficialMerchShop.module.css';
 
 export function FanMerchShelf() {
@@ -30,14 +31,16 @@ export function FanMerchShelf() {
 
 export function FanMerchPreview({product}: {product: FanMerch}) {
   return <div className={styles.page}>
-    <nav className={styles.topline}><a href="/shop#fan-merch"><MessageText catalogue={commerceMessages} message="design.back"/></a></nav>
+    <nav className={styles.topline}><a href="/shop/lookbook#fan-merch"><MessageText catalogue={commerceMessages} message="design.back"/></a></nav>
     <div className={styles.detail}>
       <OfficialMerchGallery id={product.id} name={product.name} colour={product.colours[2]} colours={product.colours}/>
       <section className={styles.info}>
         <h1 lang="en-KE">{product.name}</h1>
         <p className={styles.description} lang="en-KE">{product.description}</p>
         <p><MessageText catalogue={commerceMessages} message="fan.pending"/></p>
-        <a className={styles.primary} href="/events"><MessageText catalogue={commerceMessages} message="fan.events"/></a>
+        <LaunchRequest product={product} className={styles.primary}/>
+        <p><MessageText catalogue={commerceMessages} message="design.send"/></p>
+        <a href="/events"><MessageText catalogue={commerceMessages} message="fan.events"/></a>
       </section>
     </div>
   </div>;

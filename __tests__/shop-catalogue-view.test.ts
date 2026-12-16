@@ -153,6 +153,8 @@ describe('current collection shop presentation',()=>{
   expect(html).toContain('data-shop-product="original tee"');expect(html).toContain('src="/uploads/original-tee.jpg"');
   expect(html).toContain('href="/shop/original%20tee"');expect(html).toContain('KES 1,700');
   expect(html).toMatch(/<option[^>]*value="Black \/ M"[^>]*disabled=""/);
+  expect(html).toContain('4 available');expect(html).not.toContain('8 available');
+  expect(html).toContain('href="/refund-policy"');
   expect(html).toContain('aria-label="Variation for Original Tour Tee"');
   expect(html).toContain('aria-label="Printed name for Original Tour Tee"');
   expect(html).toContain('maxLength="24"');expect(html).toContain('value="Amina"');
@@ -182,7 +184,10 @@ describe('current collection shop presentation',()=>{
  it('keeps design previews clearly separate from live stock and purchase actions',()=>{
   const design=buildShopCatalogue([])[0];const html=renderToStaticMarkup(createElement(ShopDesignCard,{product:design}));
   expect(html).toContain('data-shop-design="'+design.id+'"');expect(html).toContain('Design · not on sale');
-  expect(html).toContain('Proposed KES');
+  expect(html).not.toContain('KES');
+  expect(html).toContain('Notify me at launch');
+  expect(html).toContain('mailto:admin@urbangangtour.co.ke?subject=');
+  expect(html).toContain(encodeURIComponent('/shop/'+design.id));
   expect(html).toContain('href="/shop/'+design.id+'"');expect(html).not.toContain('href="/shop/design-bag"');
   expect(html).not.toContain('Add to cart');expect(html).not.toContain('/checkout');expect(html).not.toContain('<button');
  });
@@ -195,8 +200,10 @@ describe('current collection shop presentation',()=>{
   expect(html.match(/data-design-collection-note/g)).toHaveLength(1);
   expect(html.match(/href="\/shop\/design-bag"/g)).toHaveLength(1);
   expect(html).toContain('Designs are not on sale. Samples, final prices and stock are unconfirmed.');
-  expect(html.match(/Design · not on sale/g)).toHaveLength(38);expect(html.match(/Proposed KES/g)).toHaveLength(23);
-  expect(html.match(/Price to be confirmed/g)).toHaveLength(15);
+  expect(html.match(/Design · not on sale/g)).toHaveLength(38);expect(html).not.toContain('Proposed KES');
+  expect(html.match(/Price to be confirmed/g)).toHaveLength(38);
+  expect(html.lastIndexOf('data-shop-product=')).toBeLessThan(html.indexOf('data-design-collection-note'));
+  expect(html.indexOf('data-design-collection-note')).toBeLessThan(html.indexOf('data-shop-design='));
   expect(html).toContain('id="merchandise-catalogue"');expect(html).toContain('52 items');
   expect(html).toContain('Merchandise categories');expect(html).toContain('All merchandise &amp; designs');
   expect(html).toContain('Price: low to high');expect(html).toContain('Price: high to low');

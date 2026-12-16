@@ -41,6 +41,8 @@ describe('design and checkout copy clarity',()=>{
    expect(html).toContain('Save design <span>Proposed '+money(product.price)+'</span>');
    for(const label of ['Not on sale. Production and stock await confirmation. No payment is taken.','Product details','Care','Fit &amp; fulfilment','supplier sample','Delivery costs and collection details will be confirmed before orders open.','Related designs.'])expect(html).toContain(label);
    expect(html).toContain('max="20"');
+   expect(html).toContain('Notify me at launch');
+   expect(html).toContain(encodeURIComponent('/shop/'+product.id));
    expect(html).not.toContain('Add to cart');
    expect(html).not.toContain('Keep the colour going.');
   }

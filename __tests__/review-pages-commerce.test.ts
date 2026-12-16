@@ -130,14 +130,17 @@ it('still opens the status page for a terminal earlier order even when the cart 
  const page=await checkout();page.method('card');await page.submit();
  expect(assign).toHaveBeenCalledWith('/pay/success?ref=ORD-CARD');expect(paystackStarted()).toBe(false);page.cleanup();
 });
-it('keeps the shop grid select controlled: it adds exactly the in-stock option it shows, or the one chosen',async()=>{
+it('requires an explicit choice before adding a multi-variant product',async()=>{
  const multi={...product,variants:[{label:'Black / XS',priceAdjustment:0,stock:0},{label:'Black / M',priceAdjustment:0,stock:null},{label:'Black / 2XL',priceAdjustment:0,stock:null}]};
  replies['/api/site-data/products']=async()=>response({ok:true,products:[multi]});
  data.set('ugt-live-cart-v1','[]');
  const page=await checkout(undefined,'shop');
  const grid=()=>nodes(page.tree()).find(node=>typeof node.type==='function'&&node.type.name==='ShopCatalogueView')!;
  // Never undefined for a product with options: an undefined value would leave the select uncontrolled.
- expect((grid().props.variationFor as (p:unknown)=>unknown)(multi)).toBe('Black / M');
+ expect((grid().props.variationFor as (p:unknown)=>unknown)(multi)).toBe('');
+ (grid().props.onAdd as (p:unknown)=>void)(multi);page.rerender();
+ expect(JSON.parse(data.get('ugt-live-cart-v1')!)).toEqual([]);
+ (grid().props.onVariation as (id:string,value:string)=>void)('cb-fixture','Black / M');page.rerender();
  (grid().props.onAdd as (p:unknown)=>void)(multi);page.rerender();
  expect(JSON.parse(data.get('ugt-live-cart-v1')!)).toEqual([{id:'cb-fixture',qty:1,variant:'Black / M'}]);
  (grid().props.onVariation as (id:string,value:string)=>void)('cb-fixture','Black / 2XL');page.rerender();

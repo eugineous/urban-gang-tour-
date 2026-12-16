@@ -8,6 +8,7 @@ import {shopCategoryLinks} from '@/lib/shop-categories';
 import type {LiveShopProduct, ShopCatalogueProduct} from '@/lib/shop-discovery';
 import {PRINTABLE_NAME_MAX_LENGTH} from '@/lib/shared/merch-personalization';
 import {ArrowDownRight, ArrowUpRight, Plus} from '@phosphor-icons/react';
+import {LaunchRequest} from './merch/LaunchRequest';
 import GeneratedProductImage from './merch/GeneratedProductImage';
 import ProductImage from './merch/ProductImage';
 import {getOfficialMerchDesign,officialMerchProducts} from '@/data/official-merch';
@@ -71,13 +72,15 @@ export function ShopLiveProductCard({product, variation, full, printableName = '
 }) {
  const t=useMessages(commerceMessages);const {locale}=useInterfaceLanguage();const money=(amount:number)=>formatKes(amount,locale)??'';
   const chosen = product.variants.find(variant => variant.label === variation);
-  const soldOut = product.stock === 0 || chosen?.stock === 0;
+  const needsChoice = !!product.variants.length && !chosen;
+  const soldOut = product.stock === 0 || chosen?.stock === 0 || (needsChoice && product.variants.every(v => v.stock === 0));
+  const available = Math.min(product.stock ?? Infinity, chosen?.stock ?? Infinity);
   const href = productHref(product.id);
-  const hasOptions = !!product.variants.length || product.name_on_back_enabled;
+  const hasOptions = product.name_on_back_enabled || product.description;
   return <article className={styles.productCard} data-shop-product={product.id}>
     <a className={styles.productImage} href={href} aria-label={t('product.view',{name:product.name})}>
       {product.image || getOfficialMerchDesign(product.id) ? <ProductImage product={product} variant={variation} fit="cover"/> : <span className={styles.imageEmpty}>{t('product.photoSoon')}</span>}
-      {soldOut && <span className={styles.imageStatus}>{t('stock.out')}</span>}
+      {soldOut ? <span className={styles.imageStatus}>{t('stock.out')}</span> : getOfficialMerchDesign(product.id) && <span className={styles.imageStatus}>{t('image.mockup')}</span>}
     </a>
     <div className={styles.productInfo}>
       <p className={styles.productCategory}>{product.category?<span lang="en-KE">{product.category}</span>:t('shop.official')}</p>
@@ -85,33 +88,33 @@ export function ShopLiveProductCard({product, variation, full, printableName = '
       <p className={styles.productPrice}>{money(product.price + (chosen?.priceAdjustment ?? 0))}</p>
     </div>
     <div className={styles.productPurchase}>
+          {!!product.variants.length && <div className={styles.optionsBody}><label>{t('product.sizeColour')}
+            <select aria-label={t('product.variation',{name:product.name})} required value={chosen?.label ?? ''} onChange={event => onVariation(event.target.value)}>
+              {(!chosen || product.variants.length > 1) && <option value="" disabled>{t('product.chooseOptions')}</option>}
+              {product.variants.map(variant => <option value={variant.label} key={variant.label} disabled={variant.stock === 0}>{variant.label}{variant.stock === 0 ? ' · '+t('stock.out') : ''}{variant.priceAdjustment ? ' · ' + (variant.priceAdjustment > 0 ? '+' : '') + money(variant.priceAdjustment) : ''}</option>)}
+            </select>
+          </label></div>}
       {hasOptions && <details className={styles.productOptions}>
         <summary>{t('product.options')} <span aria-hidden="true"><Plus size={14} weight="bold" /></span></summary>
         <div className={styles.optionsBody}>
-          {!!product.variants.length && <label>{t('product.sizeColour')}
-            <select aria-label={t('product.variation',{name:product.name})} value={variation} onChange={event => onVariation(event.target.value)}>
-              {product.variants.map(variant => <option value={variant.label} key={variant.label} disabled={variant.stock === 0}>{variant.label}{variant.stock === 0 ? ' · '+t('stock.out') : ''}{variant.priceAdjustment ? ' · ' + (variant.priceAdjustment > 0 ? '+' : '') + money(variant.priceAdjustment) : ''}</option>)}
-            </select>
-          </label>}
           {product.name_on_back_enabled && <label>{t('personalization.freeLabel')}
             <input aria-label={t('personalization.for',{name:product.name})} maxLength={PRINTABLE_NAME_MAX_LENGTH} value={printableName} onChange={event => onName(event.target.value)} placeholder={t('personalization.placeholder')} />
           </label>}
           {product.description && <p className={styles.description} lang="en-KE">{product.description}</p>}
         </div>
       </details>}
-      {variation && <p className={styles.selectedOption} lang="en-KE">{variation}</p>}
-      <p className={styles.stockNote}>{product.made_to_order?t('stock.madeToOrder'):typeof product.stock === 'number' ? product.stock > 0 ? t('stock.available',{count:product.stock}) : t('stock.out') : ''}{full && !soldOut ? t('stock.cartFull') : ''}</p>
+       {chosen && <p className={styles.selectedOption} lang="en-KE">{chosen.label}</p>}
+      <p className={styles.stockNote}>{soldOut ? t('stock.out') : product.made_to_order ? t('stock.madeToOrder') : Number.isFinite(available) ? t('stock.available',{count:available}) : t('stock.check')}{full && !soldOut ? t('stock.cartFull') : ''}</p>
       <div className={styles.cardActions}>
-        {/* Image and title already link to the product page; the extra
-            "details" link was a third copy that only made cards taller. */}
-        <button type="button" disabled={full} onClick={onAdd}>{soldOut ? t('stock.out') : full ? t('stock.inCart') : t('cart.add')}</button>
+        <a href="/refund-policy" className={styles.policyLink}>{t('purchase.policy')}</a>
+        <button type="button" disabled={full || soldOut || needsChoice} onClick={onAdd}>{soldOut ? t('stock.out') : full ? t('stock.inCart') : t('cart.add')}</button>
       </div>
     </div>
   </article>;
 }
 
 export function ShopDesignCard({product}: {product: ShopCatalogueProduct}) {
- const t=useMessages(commerceMessages);const {locale}=useInterfaceLanguage();const money=(amount:number)=>formatKes(amount,locale)??'';
+ const t=useMessages(commerceMessages);
   const href = productHref(product.id);
   return <article className={styles.productCard} data-shop-design={product.id}>
     <a className={styles.productImage} href={href} aria-label={t('design.viewName',{name:product.name})}>
@@ -121,11 +124,11 @@ export function ShopDesignCard({product}: {product: ShopCatalogueProduct}) {
     <div className={styles.productInfo}>
       <p className={styles.productCategory} lang="en-KE">{product.category}</p>
       <h2><a href={href} lang="en-KE">{product.name}</a></h2>
-      <p className={styles.productPrice}>{product.price===null?t('fan.pricePending'):t('design.proposed',{amount:money(product.price)})}</p>
+      <p className={styles.productPrice}>{t('fan.pricePending')}</p>
     </div>
     <div className={styles.productPurchase}>
       <div className={styles.cardActions}>
-        <a className={styles.designLink} href={href}>{t('design.explore')} <span aria-hidden="true"><ArrowUpRight size={14} weight="bold" /></span></a>
+        <LaunchRequest className={styles.designLink} product={product}/>
       </div>
     </div>
   </article>;
@@ -160,6 +163,8 @@ export default function ShopCatalogueView(props: ShopCatalogueProps) {
   if(props.onResetDiscovery){props.onResetDiscovery();return}
   props.onSearch('');props.onCategory('');props.onAvailability('all');props.onSort('featured');
  };
+ const live = props.products.filter(product => !product.preview);
+ const previews = props.products.filter(product => product.preview);
  const categoryLinks=shopCategoryLinks(props.categories);
  const collections=categoryLinks.map(category=>({...category,product:props.products.find(product=>product.category===category.name)||officialMerchProducts.find(product=>product.category===category.name)})).filter(collection=>collection.product).slice(0,3);
   return <div className={styles.catalogue} id="merchandise-catalogue">
@@ -173,7 +178,6 @@ export default function ShopCatalogueView(props: ShopCatalogueProps) {
       </div>
     </section>}
     <div className={styles.catalogueHeading}><h2>{props.categoryPage?<span lang="en-KE">{props.categoryPage}</span>:t('shop.all')}</h2><div className={styles.catalogueSummary}><p role="status">{t('items.count',{count:props.products.length})}</p>{hasActiveDiscovery&&<button type="button" onClick={resetDiscovery}>{t('design.reset')}</button>}</div></div>
-    {props.products.some(product=>product.preview)&&<p className={styles.designNote} data-design-collection-note>{t('design.warning')} <a href="/shop/design-bag">{t('bag.saved')} <span aria-hidden="true"><ArrowUpRight size={14}/></span></a></p>}
     <div className={styles.catalogueTools}>
       <label className={styles.search}>{t('search')}<input type="search" value={props.search} onChange={event => props.onSearch(event.target.value)} placeholder={t('search.merch')} /></label>
       <label>{t('collection')}<select value={props.availability} onChange={event => props.onAvailability(event.target.value)}><option value="all">{t('collection.all')}</option><option value="available">{t('collection.products')}</option><option value="designs">{t('design.filter')}</option></select></label>
@@ -184,7 +188,15 @@ export default function ShopCatalogueView(props: ShopCatalogueProps) {
       {categoryLinks.map(({name,href}) => <a key={name} lang="en-KE" href={href} aria-current={props.categoryPage===name?'page':undefined}>{name}</a>)}
     </div>
     <div className={styles.productGrid} id="shop-product-grid">
-      {props.products.map(product => product.preview ? <ShopDesignCard key={product.id} product={product} /> : <ShopLiveProductCard key={product.id} product={product} variation={props.variationFor(product)} full={props.selectionFull(product)} printableName={props.printableNames[product.id]} onVariation={value => props.onVariation(product.id, value)} onName={value => props.onName(product.id, value)} onAdd={() => props.onAdd(product)} />)}
+      {live.map(product => <ShopLiveProductCard key={product.id} product={product} variation={props.variationFor(product)} full={props.selectionFull(product)} printableName={props.printableNames[product.id]} onVariation={value => props.onVariation(product.id, value)} onName={value => props.onName(product.id, value)} onAdd={() => props.onAdd(product)} />)}
+      {!!previews.length && <>
+        <div className={styles.designNote} data-design-collection-note>
+          <h2>{t('design.heading')}</h2>
+          <p>{t('design.warning')} {t('design.send')}</p>
+          <a href="/shop/design-bag">{t('bag.saved')} <span aria-hidden="true"><ArrowUpRight size={14}/></span></a>
+        </div>
+        {previews.map(product => <ShopDesignCard key={product.id} product={product}/>)}
+      </>}
     </div>
   </div>;
 }

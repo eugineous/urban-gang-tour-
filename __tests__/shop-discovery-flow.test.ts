@@ -62,7 +62,7 @@ it.skipIf(!enabled)('navigates category cards and pills to category-only pages a
   await page.getByRole('link',{name:'All merchandise',exact:true}).first().click();
   await page.waitForURL('**/shop');await page.locator('[data-shop-product="alpha"]').waitFor();await page.locator('[data-shop-product="beta"]').waitFor();
   await page.setViewportSize({width:1440,height:900});
-  const desktopRows=await page.locator('#shop-product-grid > article').evaluateAll(cards=>cards.slice(0,6).map(card=>card.getBoundingClientRect().top));
+  const desktopRows=await page.locator('#shop-product-grid > [data-shop-design]').evaluateAll(cards=>cards.slice(0,6).map(card=>card.getBoundingClientRect().top));
   expect(desktopRows.slice(0,4).every(top=>Math.abs(top-desktopRows[0])<1)).toBe(true);
   expect(desktopRows[4]).toBeGreaterThan(desktopRows[0]);
   expect(posts).toEqual([]);expect(errors).toEqual([]);
@@ -103,8 +103,9 @@ it.skipIf(!enabled)('keeps two complete, usable merchandise cards on narrow phon
    expect(await page.locator('[data-shop-product="beta"]').count()).toBe(0);
    await page.getByRole('button',{name:'Reset filters',exact:true}).click();
    await page.locator('[data-shop-product="beta"]').waitFor();
-   await alpha.locator('summary').click();
+   expect(await add.isDisabled()).toBe(true);
    const variation=alpha.getByRole('combobox');
+   expect(await variation.inputValue()).toBe('');
    expect(await variation.evaluate(select=>getComputedStyle(select).fontSize)).toBe('16px');
    await variation.selectOption('White / L');expect(await alpha.innerText()).toContain('KES 1,200');
    await add.click();
