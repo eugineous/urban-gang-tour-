@@ -61,7 +61,7 @@ function buildSources(posts:readonly BlogPost[],briefs:readonly Brief[]){
         section:cleanNewsText(brief.topic),categories:brief.categories,kind:brief.kind,
         datePublished:brief.publishedAt,newsCountry:brief.country,sourceDate:brief.sourceDate,
         newsVerification:'attributed' as const,sourceCount:sourceCount([brief.url,...(brief.references??[]).map(source=>source.url)]),
-        authorSlug:newsByline({section:brief.topic,categories:brief.categories,newsCountry:brief.country}).slug,
+        authorSlug:undefined,
         urls:[brief.url,...(brief.references??[]).map(source=>source.url)],chart:false,
       }];
     }),
@@ -70,7 +70,7 @@ function buildSources(posts:readonly BlogPost[],briefs:readonly Brief[]){
 
 /**
  * Every public story (owned posts and compiled briefs) as clean card data with
- * its host byline. Stories without a photo carry their Urban News card, so
+ * its saved author credit, if any. Stories without a photo carry their Urban News card, so
  * nothing public is hidden from the fronts. List reads skip manuscripts and
  * are capped (getBlogPosts list mode). Memoised on the two cached inputs.
  */

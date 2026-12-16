@@ -70,6 +70,7 @@ export function getNewsListSelect():string{
   to_jsonb(posts)->'urban_news_public'->>'publishedAt' AS publication_time,
   to_jsonb(posts)->'urban_news_public'->>'modifiedAt' AS modification_time,
   to_jsonb(posts)->'urban_news_public'->>'author' AS author,
+  to_jsonb(posts)->'urban_news_public'->>'disclosure' AS disclosure,
   jsonb_build_object('alt',to_jsonb(posts)->'urban_news_public'->>'imageAlt') AS public_asset,
   to_jsonb(posts)->'urban_news_public'->'sources' AS public_sources,
   to_jsonb(posts)->'urban_news_public'->>'verification' AS public_verification,

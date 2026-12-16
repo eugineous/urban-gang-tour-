@@ -175,9 +175,10 @@ export const NEWS_AUTHOR_SAME_AS: Record<NewsAuthorSlug, readonly string[]> = {
   'lucy-ogunde': [],
 };
 
-/** schema.org Person for a story's byline (name only, never "By …"), linking to the host's author page. */
+/** Keep the structured author identical to the visible credit. */
 export function newsAuthorJsonLd(story: Parameters<typeof newsByline>[0]) {
   const byline = newsByline(story);
+  if (byline.compiled) return [{ '@type': 'Organization', name: byline.name, url: SITE.domain + byline.href }];
   const sameAs = NEWS_AUTHOR_SAME_AS[byline.slug] ?? [];
   return [{ '@type': 'Person', name: byline.name, url: SITE.domain + byline.href, ...(sameAs.length ? { sameAs } : {}) }];
 }
@@ -204,8 +205,6 @@ export function articleJsonLd(post: BlogPost) {
     isAccessibleForFree: true,
     mainEntityOfPage: { '@type': 'WebPage', '@id': url },
     url,
-    // Only the two Urban News hosts are ever named as authors (owner rule). A
-    // compiled story carries the deterministic host byline from newsByline().
     author: newsAuthorJsonLd(post),
     publisher: newsPublisher(),
     ...(post.newsSources?.length?{citation:post.newsSources.map(source=>({'@type':'CreativeWork',url:source.url,name:source.title,publisher:{'@type':'Organization',name:source.publisher},...(source.publishedAt?{datePublished:source.publishedAt}:{})}))}:{}),

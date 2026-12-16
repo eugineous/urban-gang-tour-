@@ -71,7 +71,7 @@ describe('story image crops',()=>{
 
 describe('NewsArticle JSON-LD',()=>{
  it('carries three crops, +03:00 dates, a host Person author and the publisher with its logo',()=>{
-  const schema=articleJsonLd(post());
+  const schema=articleJsonLd(post({author:'Eugine Micah'}));
   expect(schema['@type']).toBe('NewsArticle');
   expect(schema.image).toEqual([crop(1200,675),crop(1200,900),crop(1200,1200)]);
   expect(schema.datePublished).toBe('2026-12-01T09:30:00+03:00');
@@ -80,10 +80,10 @@ describe('NewsArticle JSON-LD',()=>{
   expect(schema.publisher).toMatchObject({'@id':NEWS_PUBLISHER_ID,'@type':'NewsMediaOrganization',name:'Urban News',logo:{'@type':'ImageObject',url:expect.stringMatching(/^https:\/\/urbangangtour\.co\.ke\//)}});
   expect(schema.mainEntityOfPage).toEqual({'@type':'WebPage','@id':'https://urbangangtour.co.ke/news/fixture-story'});
  });
- it('only ever names Eugine Micah or Lucy Ogunde as author',()=>{
+ it('reserves Person credits for saved host names',()=>{
   for(const author of [undefined,'Urban News','Some Wire Service','Lucy Ogunde']){
    const names=(articleJsonLd(post({author})).author as {name:string}[]).map(person=>person.name);
-   expect(names.every(name=>['Eugine Micah','Lucy Ogunde'].includes(name))).toBe(true);
+   expect(names).toEqual([author==='Lucy Ogunde'?author:'Urban News Desk']);
   }
  });
  it('links the publisher to the ownership, editorial and corrections pages',()=>{

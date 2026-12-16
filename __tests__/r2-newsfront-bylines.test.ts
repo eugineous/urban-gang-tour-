@@ -23,44 +23,39 @@ beforeEach(()=>{vi.stubEnv('URBAN_NEWS_ENABLED','true');state.posts=[]});
 afterEach(()=>vi.unstubAllEnvs());
 
 describe('host bylines',()=>{
- it('assigns compiled stories deterministically to one of the two hosts',()=>{
-  expect(newsByline({section:'music',newsCountry:'UG'})).toMatchObject({slug:'eugine-micah',compiled:true});
-  expect(newsByline({section:'Sport',newsCountry:'US'}).slug).toBe('eugine-micah');
-  expect(newsByline({section:'screen',newsCountry:'KE'}).slug).toBe('lucy-ogunde');
-  expect(newsByline({section:'style'}).slug).toBe('lucy-ogunde');
-  expect(newsByline({section:'culture',newsCountry:'KE'}).slug).toBe('lucy-ogunde');
-  expect(newsByline({section:'celebrity',newsCountry:'KE'}).slug).toBe('eugine-micah');
-  expect(newsByline({section:'celebrity',newsCountry:'TZ'}).slug).toBe('lucy-ogunde');
-  expect(newsByline({section:'creators',newsCountry:'GB'}).slug).toBe('lucy-ogunde');
-  expect(newsByline({section:'creators',newsCountry:'GB'})).toEqual(newsByline({section:'creators',newsCountry:'GB'}));
+ it('never infers authorship from section, country or a partial name',()=>{
+  for(const author of [undefined,'Lucy M.', 'Urban News','Eugine Micah and Lucy Ogunde']){
+    expect(newsByline({section:'music',newsCountry:'KE',author})).toMatchObject({name:'Urban News Desk',compiled:true});
+  }
  });
  it('keeps a saved host author and never accepts anyone else',()=>{
   expect(newsByline({author:'Lucy Ogunde',section:'music',newsCountry:'KE'})).toEqual({slug:'lucy-ogunde',name:'Lucy Ogunde',href:'/author/lucy-ogunde',compiled:false});
   expect(newsAuthorSlug('Urban Gang Tour Newsroom')).toBeUndefined();
-  expect(newsByline({author:'Urban News',section:'music'}).name).toBe('Eugine Micah');
+  expect(newsByline({author:'Urban News',section:'music'}).name).toBe('Urban News Desk');
  });
- it('emits a Person author linking to the author page, never the newsroom',()=>{
+ it('credits the desk as an Organization',()=>{
   const schema=articleJsonLd(post('studio',{author:'Urban News'}));
-  expect(schema.author).toEqual([{'@type':'Person',name:'Eugine Micah',url:'https://urbangangtour.co.ke/author/eugine-micah'}]);
+  expect(schema.author).toEqual([{'@type':'Organization',name:'Urban News Desk',url:'https://urbangangtour.co.ke/editorial-policy'}]);
   expect(JSON.stringify(schema)).not.toContain('Newsroom');
  });
  it('shows the byline and the compiled-from-sources line on a compiled story',async()=>{
   state.posts=[post('compiled-story',{section:'screen',newsSources:sources,newsVerification:'confirmed',author:'Urban Gang Tour Newsroom'})];
   const html=renderToStaticMarkup(await StoryPage({params:Promise.resolve({slug:'compiled-story'})}));
-  expect(html).toContain('href="/author/lucy-ogunde" rel="author">Lucy Ogunde</a>');
+  expect(html).toContain('href="/editorial-policy" rel="author">Urban News Desk</a>');
   expect(html).toContain(COMPILED_LINE);
   expect(html).not.toContain('Newsroom');
-  expect(html).toContain('"@type":"Person","name":"Lucy Ogunde"');
+  expect(html).toContain('"@type":"Organization","name":"Urban News Desk"');
  });
  it('treats an engine story saved under a host as compiled and shows the line exactly once',async()=>{
   const engine=COMPILED_LINE+' Written with AI assistance from the facts in these reports.';
-  expect(newsByline({author:'Lucy Ogunde',section:'screen',disclosure:engine})).toMatchObject({slug:'lucy-ogunde',compiled:true});
+  expect(newsByline({author:'Lucy Ogunde',section:'screen',disclosure:engine})).toMatchObject({name:'Urban News Desk',compiled:true});
   expect(compiledDisclosure(engine)).toEqual({compiled:true,rest:'Written with AI assistance from the facts in these reports.'});
   expect(compiledDisclosure(COMPILED_LINE)).toEqual({compiled:true});
   expect(compiledDisclosure('Corrected on 2 December.')).toEqual({compiled:false,rest:'Corrected on 2 December.'});
   state.posts=[post('engine-story',{author:'Eugine Micah',newsSources:sources,disclosure:engine})];
   let html=renderToStaticMarkup(await StoryPage({params:Promise.resolve({slug:'engine-story'})}));
-  expect(html).toContain('rel="author">Eugine Micah</a>');
+  expect(html).not.toContain('rel="author">Eugine Micah</a>');
+  expect(html).toContain('Desk brief');
   expect(html.split(COMPILED_LINE)).toHaveLength(2);
   expect(html).toContain('data-compiled-story');
   expect(html).toContain('Written with AI assistance from the facts in these reports.');
@@ -75,11 +70,11 @@ describe('host bylines',()=>{
   expect(html).not.toContain(COMPILED_LINE);
  });
  it('lists each host’s stories on their author page, newest first',async()=>{
-  state.posts=[post('older-music',{datePublished:'2026-11-01T09:00:00Z'}),post('newer-music',{datePublished:'2026-12-02T09:00:00Z'}),post('screen-story',{section:'screen'})];
+  state.posts=[post('engine',{author:'Eugine Micah',disclosure:COMPILED_LINE}),post('ai',{author:'Lucy Ogunde',disclosure:'AI-assisted reporting.'}),post('older-music',{author:'Eugine Micah',datePublished:'2026-11-01T09:00:00Z'}),post('newer-music',{author:'Eugine Micah',datePublished:'2026-12-02T09:00:00Z'}),post('screen-story',{author:'Lucy Ogunde',section:'screen'})];
   const eugine=renderToStaticMarkup(await AuthorStories({author:'eugine-micah'}));
   expect([...eugine.matchAll(/<a href="(\/news\/[^"]+)"/g)].map(match=>match[1])).toEqual(['/news/newer-music','/news/older-music']);
   expect(eugine).toContain('Stories by Eugine Micah');
   const lucy=renderToStaticMarkup(await AuthorStories({author:'lucy-ogunde'}));
-  expect(lucy).toContain('href="/news/screen-story"');expect(lucy).not.toContain('older-music');
+  expect(lucy).toContain('href="/news/screen-story"');expect(lucy).not.toContain('older-music');expect(lucy).not.toContain('/news/ai');
  });
 });

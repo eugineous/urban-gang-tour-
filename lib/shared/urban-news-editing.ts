@@ -1,5 +1,5 @@
 import exclusions from '@/data/urban-news-exclusions.json';
-import {editionFor,type NewsEditionId} from './news-preferences';
+import type {NewsEditionId} from './news-preferences';
 
 /**
  * Owner rule: no gambling, betting or adult material anywhere; Tushinde Bingo never appears.
@@ -122,7 +122,9 @@ export const NEWS_AUTHORS={
   'lucy-ogunde':{slug:'lucy-ogunde',name:'Lucy Ogunde',href:'/author/lucy-ogunde'},
 } as const;
 export type NewsAuthorSlug=keyof typeof NEWS_AUTHORS;
-export type NewsByline={slug:NewsAuthorSlug;name:string;href:string;compiled:boolean};
+export const NEWS_DESK={name:'Urban News Desk',href:'/editorial-policy'} as const;
+export type NewsByline={slug:NewsAuthorSlug;name:string;href:string;compiled:false}
+  | typeof NEWS_DESK & {slug:undefined;compiled:true};
 export const COMPILED_LINE='Compiled by Urban News from the sources listed below.';
 
 /**
@@ -140,28 +142,15 @@ export function compiledDisclosure(disclosure?:string):{compiled:boolean;rest?:s
 export function newsAuthorSlug(value:unknown):NewsAuthorSlug|undefined{
   if(typeof value!=='string')return undefined;
   const text=value.normalize('NFKC').toLowerCase().replace(/[^a-z]+/g,' ').trim();
-  if(/\beugine\b/.test(text)&&!/\blucy\b/.test(text))return 'eugine-micah';
-  if(/\blucy\b/.test(text)&&!/\beugine\b/.test(text))return 'lucy-ogunde';
+  if(text==='eugine micah')return 'eugine-micah';
+  if(text==='lucy ogunde')return 'lucy-ogunde';
   return undefined;
 }
 
-/**
- * Only Eugine Micah and Lucy Ogunde ever appear as authors. A story whose saved
- * author is one of them keeps it. Any other story was compiled from sources and
- * is assigned deterministically: Music/Sport go to Eugine and Screen/Style/
- * Culture to Lucy; any other topic follows the edition (Kenya -> Eugine,
- * East Africa or Global -> Lucy).
- * A story is compiled when it has no host author, or when its disclosure opens
- * with COMPILED_LINE: the automatic engine saves a host as author and marks
- * the story that way.
- */
+/** Older automated snapshots sometimes stored a host even on desk copy. */
 export function newsByline(story:{author?:string;section?:string;categories?:readonly string[];newsCountry?:string;edition?:NewsEditionId;disclosure?:string}):NewsByline{
   const named=newsAuthorSlug(story.author);
-  if(named)return {...NEWS_AUTHORS[named],compiled:compiledDisclosure(story.disclosure).compiled};
-  const topics=[story.section,...(story.categories??[])].map(value=>(value??'').toLowerCase().trim());
-  const edition=story.edition??editionFor(story.newsCountry);
-  const slug:NewsAuthorSlug=topics.some(topic=>/^(?:music|sport|sports)$/.test(topic))?'eugine-micah'
-    :topics.some(topic=>/^(?:screen|style|culture|film|tv|fashion)$/.test(topic))?'lucy-ogunde'
-    :edition==='ke'?'eugine-micah':'lucy-ogunde';
-  return {...NEWS_AUTHORS[slug],compiled:true};
+  const compiled=/\b(?:compiled by|urban news desk|ai[- ]assist(?:ed|ance)|with ai assistance)\b/i.test(story.disclosure??'');
+  if(named&&!compiled)return {...NEWS_AUTHORS[named],compiled:false};
+  return {...NEWS_DESK,slug:undefined,compiled:true};
 }
