@@ -39,7 +39,7 @@ function ColourGallery({id, name, colours, orderColours, colour}: GalleryProps) 
   const [zoom, setZoom] = useState(false);
   const defaultColour = orderColours?.find(option => getOfficialMerchImage(id, option)) || colours[0];
   const active = (preview || (colour ? getOfficialMerchImage(id, colour)?.colour : undefined) || defaultColour);
-  const note = t('gallery.previewNote');
+  const note = orderColours ? t('image.mockup') : t('gallery.previewNote');
   const previewOnly = orderColours && !orderColours.some(option => option.toLowerCase() === active.toLowerCase());
   const renderImage = (priority = false) => <GeneratedProductImage id={id} colour={active} priority={priority}/>;
 

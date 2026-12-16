@@ -51,5 +51,15 @@ describe('approved product detail flow',()=>{
   const html=renderToStaticMarkup(await ProductPage({params:Promise.resolve({id:'ugt-hoodie'})}));
   expect(html).toContain('Approved production hoodie');expect(html).toContain('Add to cart');expect(html).not.toContain('Save to design bag');
  });
+ it('shows owner photographs alongside labelled mockups and the sizing and return terms before purchase',async()=>{
+  vi.mocked(q).mockImplementation(async(sql:string)=>sql.includes('product_reviews')?[]:[{id:'ugt-hoodie',name:'Approved hoodie',price:3700,image:'/merch/official/hoodie/black.webp',photos:['/uploads/actual-hoodie.jpg'],size_guide:'Chest 98 cm',category:'Apparel',variants:[{label:'Medium',stock:2}],stock:5}]);
+  const html=renderToStaticMarkup(await ProductPage({params:Promise.resolve({id:'ugt-hoodie'})}));
+  for(const label of ['src="/uploads/actual-hoodie.jpg"','studio mockup','Chest 98 cm','within 7 days of delivery','href="/refund-policy"','2 available']){
+   expect(html).toContain(label);
+   expect(html.indexOf(label)).toBeLessThan(html.indexOf('Buy now'));
+  }
+  expect(html).not.toContain('Sample pending');
+  expect(html).not.toContain('Notify me at launch');
+ });
  it('renders selectable server-provided prices without the retired design or extra logo',async()=>{vi.mocked(q).mockImplementation(async(sql:string)=>sql.includes('product_reviews')?[]:[{id:'test-product',name:'Real product',price:800,image:'/assets/ugt-logo.png',description:'Published product.',category:'Apparel',variants:[{label:'L',priceAdjustment:200}]}]);const html=renderToStaticMarkup(await ProductPage({params:Promise.resolve({id:'test-product'})}));expect(html).toContain('product-detail wrap');expect(html).toContain('Product options');expect(html).toContain('Add to cart · KES 1,000');expect(html).not.toContain('Choose options · Add to cart');expect(html).not.toContain('8px 8px 0');expect(html).toContain('"@type":"Product"')});
 });

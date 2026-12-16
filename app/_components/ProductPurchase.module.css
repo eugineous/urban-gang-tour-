@@ -7,3 +7,8 @@
 .actions.actions button:disabled{background:rgba(10,10,10,.08);color:var(--ink-3,#777);border-color:transparent;cursor:not-allowed}
 @media(prefers-reduced-motion:no-preference){.actions button:not(:disabled):active{transform:scale(.98)}}
 @media(min-width:420px){.actions{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+.policy{font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.policy p{margin:0}
+.policy a{display:flex;align-items:center;min-height:44px;padding-block:6px;text-decoration:underline;text-underline-offset:3px}
+.guide{white-space:pre-line;overflow-wrap:anywhere}

@@ -1,5 +1,4 @@
 'use client';
-import {MessageText} from '@/ui/i18n/MessageText';
 import {useMessages,useInterfaceLanguage} from '@/ui/i18n/LanguageProvider';
 import {commerceMessages,type CommerceIssue} from '@/ui/i18n/catalogues/commerce';
 import {directBuyMessages} from '@/ui/i18n/catalogues/direct-buy';
@@ -14,11 +13,11 @@ import purchaseStyles from './ProductPurchase.module.css';
 
 type Variant={label:string;priceAdjustment:number;stock?:number|null};
 
-type PurchaseProps={id:string;price:number;variants:Variant[];stock?:number|null;nameOnBackEnabled?:boolean;madeToOrder?:boolean};
+type PurchaseProps={id:string;sizeGuide?:string;price:number;variants:Variant[];stock?:number|null;nameOnBackEnabled?:boolean;madeToOrder?:boolean};
 export function ProductPurchase(props:PurchaseProps){
  return <ProductPurchaseForm {...props} stock={props.madeToOrder?null:props.stock} variants={props.madeToOrder?props.variants.map(variant=>({...variant,stock:null})):props.variants}/>;
 }
-function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,madeToOrder=false}:PurchaseProps){
+function ProductPurchaseForm({id,sizeGuide,price,variants,stock,nameOnBackEnabled=false,madeToOrder=false}:PurchaseProps){
  const t=useMessages(commerceMessages),buyText=useMessages(directBuyMessages);const {locale}=useInterfaceLanguage();const money=(amount:number)=>formatKes(amount,locale)??'';
  // Several colour/size options need an explicit choice: a preselected first
  // option silently ordered the wrong made-to-order size.
@@ -34,7 +33,8 @@ function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,ma
  const option=variants.find(value=>value.label===variant);
  const unit=price+(option?.priceAdjustment||0);
  const total=unit*qty;
- const unavailable=stock===0||option?.stock===0;
+ const available=Math.min(stock??Infinity,option?.stock??Infinity);
+ const unavailable=available<=0||(variants.length>0&&variants.every(value=>value.stock===0));
  function resetNotice(){setAdded(false);setNotice(null);setError(null)}
  function add(event:React.FormEvent<HTMLFormElement>){
   event.preventDefault();
@@ -64,10 +64,18 @@ function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,ma
  }
  return <form className={`product-purchase ${styles.purchase}`} onSubmit={add} aria-busy={checkingOut}>
   <p className={styles.purchaseTotal}>{money(unit)} <span className={styles.availability}>{qty>1?t('each'):''}</span></p>
+  {sizeGuide&&<details><summary>{t('sizeGuide')}</summary><p className={purchaseStyles.guide} lang="en-KE">{sizeGuide}</p></details>}
   <div className={styles.optionRow}>{!!variants.length&&<label>{t('product.chooseOptions')}<select aria-label={t('product.optionsLabel')} required value={variant} onChange={event=>{setVariant(event.target.value);merchOrder?.setVariant(event.target.value);resetNotice()}}>{variants.length>1&&<option value="" disabled>{t('product.chooseOptions')}</option>}{variants.map(value=><option key={value.label} value={value.label} disabled={value.stock===0}>{value.label}{value.stock===0?' · '+t('stock.out'):''}{value.priceAdjustment?' · '+(value.priceAdjustment>0?'+':'')+money(value.priceAdjustment):''}</option>)}</select></label>}<label>{t('quantity')}<input aria-label={t('quantity.product')} type="number" min={1} max={Math.max(1,Math.min(20,stock??20,option?.stock??20))} value={qty} onChange={event=>{setQty(Math.max(1,Math.min(20,Number(event.target.value)||1)));resetNotice()}}/></label></div>
+  {option&&<p className={styles.purchaseNote} lang="en-KE">{option.label}</p>}
   {nameOnBackEnabled&&<div className={styles.personalization}><label htmlFor={'printed-name-'+id}>{t('personalization.printFree')}<input id={'printed-name-'+id} aria-describedby={'printed-name-help-'+id} maxLength={PRINTABLE_NAME_MAX_LENGTH} autoComplete="off" placeholder={t('personalization.placeholder')} value={printedName} onChange={event=>{setPrintedName(event.target.value);resetNotice()}}/></label><p id={'printed-name-help-'+id} className={styles.purchaseNote}>{t('personalization.help')}</p>{printedName.trim()&&<div className={styles.namePreview} aria-label={t('personalization.preview')}><span>{t('personalization.label')}</span><strong lang="">{printedName.trim()}</strong><small>{t('personalization.spelling')}</small></div>}</div>}
-  <p className={styles.availability} data-unavailable={unavailable}>{madeToOrder?t('stock.madeToOrder'):unavailable?t('stock.optionOut'):typeof stock==='number'?t('stock.available',{count:stock}):t('stock.check')}</p>
+  <p className={styles.availability} data-unavailable={unavailable}>{madeToOrder?t('stock.madeToOrder'):unavailable?t('stock.optionOut'):Number.isFinite(available)?t('stock.available',{count:available}):t('stock.check')}</p>
   {madeToOrder&&<p className={styles.purchaseNote}>{t('purchase.madeToOrder')}</p>}
+  <div className={purchaseStyles.policy}>
+   <p>{t('purchase.note')}</p>
+   <a href="/contact-us">{t('purchase.timing')}</a>
+   <p>{t('purchase.exchange')}</p>
+   <a href="/refund-policy">{t('purchase.policy')}</a>
+  </div>
   <div className={purchaseStyles.actions}>
    <button className={`button ${purchaseStyles.buyNow}`} disabled={unavailable||checkingOut} type="button" onClick={event=>{if(event.currentTarget.form?.reportValidity())saveSelection(true)}}>{checkingOut?buyText('opening'):buyText('buyNow')}</button>
    <button className="button secondary" disabled={unavailable||checkingOut} type="submit">{unavailable?t('stock.out'):t('cart.addAmount',{amount:money(total)})}</button>
@@ -75,7 +83,5 @@ function ProductPurchaseForm({id,price,variants,stock,nameOnBackEnabled=false,ma
   {error&&<p className={styles.error} role="alert">{t(error.key,error.values)}</p>}
   {notice&&<p className={styles.addedStatus} role="status">{t(notice.key,notice.values)}</p>}
   {added&&<a className="button secondary" href="/cart">{t('cart.review')}</a>}
-  <p className={styles.purchaseNote}>{t('purchase.note')}</p>
-  <details><summary>{t('purchase.returns')}</summary><p><MessageText catalogue={commerceMessages} message="purchase.reviewPolicy" values={{policy:<a href="/refund-policy">{t('refund')}</a>}}/></p></details>
  </form>;
 }

@@ -161,7 +161,10 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
   const cover=getOfficialMerchCover(product.id, variants.map(option => option.label))?.src||product.image;
   const description=officialDesign?.description||product.description;
   const extra=Array.isArray(product.photos)?product.photos.filter((x):x is string=>typeof x==='string'&&(/^(https?:\/\/|\/(?!\/))/.test(x))):[];
-  const photos=[...new Set([product.image,...extra].filter(Boolean))].map((url,i)=>({id:product.id+'-'+i,url,kind:'productPhotograph' as const,ordinal:i+1}));
+  // The official cover is a generated illustration. Only additional owner
+  // photographs can be labelled as photographs for these products.
+  const sources=officialDesign?extra.filter(url=>!url.startsWith('/merch/official/')):[product.image,...extra];
+  const photos=[...new Set(sources.filter(Boolean))].map((url,i)=>({id:product.id+'-'+i,url,kind:'productPhotograph' as const,ordinal:i+1}));
   const path = `/shop/${product.id}`;
   // The page shows the newest three reviews; the rating summary covers every
   // approved review so structured data matches the real totals.
@@ -217,15 +220,17 @@ export default async function ProductPage({ params }: { params: Promise<{ id: st
     }));
   }
 
-  // Phone order: photo, name, price/options/buy, then the longer description,
-  // size guide and share actions, so buying never needs a long scroll.
+
   return <section className={`product-page ${styles.productPage} ${detailStyles.detail}`}>
     <JsonLd data={productJsonLd} />
     <div className={`wrap breadcrumbs ${detailStyles.crumbs}`}><a href="/shop"><MessageText catalogue={commerceMessages} message="shop"/></a><span aria-hidden="true">/</span><span lang="en-KE">{product.name}</span></div>
     <MerchOrderVariantProvider>
     <section className={`product-detail wrap ${styles.productDetail}`}>
-      {officialDesign ? <OfficialMerchOrderGallery id={product.id} name={product.name} variants={variants}/> : <ProductGallery photos={photos} name={product.name}/>}
-      <div className={`product-info ${styles.productInformation} ${detailStyles.info}`}><p className="eyebrow">{product.category?<span lang="en-KE">{product.category}</span>:<MessageText catalogue={commerceMessages} message="shop.official"/>}</p><h1 lang="en-KE">{product.name}</h1><ProductPurchase id={product.id} price={Number(product.price)} variants={variants} stock={product.stock} madeToOrder={product.made_to_order} nameOnBackEnabled={product.name_on_back_enabled===true||product.name_on_back_enabled==='true'}/>{description&&<p className={`${styles.description} ${detailStyles.about}`} lang="en-KE">{description}</p>}{product.size_guide&&<details><summary><MessageText catalogue={commerceMessages} message="sizeGuide"/></summary><p lang="en-KE">{product.size_guide}</p></details>}<ShareActions title={product.name} path={'/shop/'+product.id}/></div>
+      {officialDesign ? <div>
+        {photos.length>0&&<ProductGallery photos={photos} name={product.name}/>}
+        <OfficialMerchOrderGallery id={product.id} name={product.name} variants={variants}/>
+      </div> : <ProductGallery photos={photos} name={product.name}/>}
+      <div className={`product-info ${styles.productInformation} ${detailStyles.info}`}><p className="eyebrow">{product.category?<span lang="en-KE">{product.category}</span>:<MessageText catalogue={commerceMessages} message="shop.official"/>}</p><h1 lang="en-KE">{product.name}</h1><ProductPurchase sizeGuide={product.size_guide} id={product.id} price={Number(product.price)} variants={variants} stock={product.stock} madeToOrder={product.made_to_order} nameOnBackEnabled={product.name_on_back_enabled===true||product.name_on_back_enabled==='true'}/>{description&&<p className={`${styles.description} ${detailStyles.about}`} lang="en-KE">{description}</p>}<ShareActions title={product.name} path={'/shop/'+product.id}/></div>
     </section>
     </MerchOrderVariantProvider>
     {reviews.length>0&&<section className={`wrap product-reviews ${styles.reviewSection}`}><p className="eyebrow"><MessageText catalogue={commerceMessages} message="review.community"/></p><h2><MessageText catalogue={commerceMessages} message="review.heading"/></h2><div className={styles.reviewGrid}>{reviews.map((review,i)=><article key={i}><h3 lang="">{review.author}</h3><p className={styles.rating}>{review.rating} / 5</p><p lang="">{review.body}</p></article>)}</div></section>}
