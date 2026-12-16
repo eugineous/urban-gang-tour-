@@ -70,6 +70,14 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled booking and login fo
   await page.goto('http://127.0.0.1/fixture');await page.addScriptTag({content:bundle.outputFiles[0].text});
   await page.locator('#account input[type="password"]').waitFor();
   for(const [name,value]of Object.entries({name:'Original Buyer',org:'Original School',email:'buyer@example.test',message:'Original event brief retained.'}))await page.locator('#booking [name="'+name+'"]').fill(value);
+  for (const [offer,service,slug] of [['Book the hosts','Event hosts','tibs-campus'],['Brand activations','Brand activations','tecno-uon'],['Book the tour','','school-loreto']]) {
+   await page.locator('#booking nav').getByText(offer,{exact:true}).click();
+   expect(await page.locator('#booking form select').first().inputValue()).toBe(service?'Media':'School Booking');
+   if(service)expect(await page.locator('#booking form select').last().inputValue()).toBe(service);
+   expect(await page.locator('#booking a[href="/gallery/'+slug+'"]').count()).toBe(1);
+   expect(await page.locator('#booking textarea').inputValue()).toBe('Original event brief retained.');
+   expect(posts).toHaveLength(0);
+  }
   await page.locator('#booking input[type="checkbox"]').nth(0).check();await page.locator('#booking input[type="checkbox"]').nth(1).check();
   await page.locator('#account input[type="password"]').fill('OriginalPassword8');
   await page.locator('#booking button[type="submit"]').click();await page.locator('#booking [role="alert"]').waitFor();

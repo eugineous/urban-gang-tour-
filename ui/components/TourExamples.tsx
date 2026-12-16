@@ -1,3 +1,5 @@
+import {marketingMessages} from '@/ui/i18n/catalogues/marketing';
+import {MessageText} from '@/ui/i18n/MessageText';
 import Link from 'next/link';
 import styles from './TourExamples.module.css';
 
@@ -31,9 +33,10 @@ const examples = [
 ];
 
 export function TourExamples() {
-  return <section className={`wrap ${styles.examples}`} lang="en-KE" aria-labelledby="tour-examples">
-    <h2 id="tour-examples">From the tour archive</h2>
-    <div className={styles.stories}>
+  return <section className={`wrap ${styles.examples}`} aria-labelledby="tour-examples">
+    <p className="eyebrow"><MessageText catalogue={marketingMessages} message="aboutPortfolio.bring"/></p>
+    <h2 lang="en-KE" id="tour-examples">From the tour archive</h2>
+    <div className={styles.stories} lang="en-KE">
       {examples.map(example => <article key={example.album}>
         <p className="eyebrow">{example.kind}</p>
         <h3><Link href={example.album}>{example.title}</Link></h3>

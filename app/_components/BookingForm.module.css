@@ -1,0 +1,12 @@
+.booking>div,.booking form,.booking label{min-width:0;overflow-wrap:anywhere}
+.offers{display:grid;margin-block:18px}
+.offers a{display:grid;gap:4px;border-top:1px solid var(--line);padding-block:12px;min-height:44px}
+.offers strong,.example a{color:var(--action);text-decoration:underline;text-underline-offset:4px}
+.offers span{line-height:1.45}
+.example{border-left:3px solid var(--action);padding-left:16px;margin-block:18px}
+.example h2{font-size:20px;line-height:1.3;margin:0 0 6px}
+.example p{margin:0 0 8px;line-height:1.55}
+.example a,.process summary{display:flex;align-items:center;min-height:44px;font-weight:600;cursor:pointer}
+.process summary{display:list-item;padding-block:10px}
+.booking form :is(input,textarea,select){font-size:max(1rem,16px);min-width:0;max-width:100%;scroll-margin-bottom:110px}
+.booking form button{white-space:normal;max-width:100%}

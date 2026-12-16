@@ -3,6 +3,13 @@ import {defineCatalogue} from '@/lib/i18n/messages';
 // Each row is an owned interface message: key, English, Swahili, French,
 // Simplified Chinese, Russian, Spanish. Source records never enter this table.
 const rows = [
+ ['tour.book','Book the tour','Alika timu ya ziara','Réserver la tournée','预约巡演','Заказать тур','Reserva la gira'],
+ ['tour.hosts','Book the hosts','Alika watangazaji','Réserver les présentateurs','预约主持人','Пригласить ведущих','Reserva a los presentadores'],
+ ['tour.brands','Brand activations','Matukio ya chapa','Activations de marque','品牌推广','Продвижение брендов','Activaciones de marca'],
+ ['tour.sample','Sample programme','Mfano wa ratiba','Exemple de programme','活动流程示例','Пример программы','Programa de ejemplo'],
+ ['tour.recap','View recap','Tazama muhtasari','Voir le reportage','查看回顾','Посмотреть обзор','Ver resumen'],
+ ['tour.service','Service','Huduma','Service','服务','Услуга','Servicio'],
+
  ['whatWeDo','What we do','Tunachofanya','Nos activités','我们的服务','Что мы делаем','Qué hacemos'],
  ['bookTeam','Book the team','Weka nafasi ya timu','Réserver l’équipe','预约团队','Заказать команду','Reserva al equipo'],
  ['events','Events','Matukio','Événements','活动','События','Eventos'],
