@@ -16,21 +16,17 @@ const money=(value:number)=>'KES '+value.toLocaleString('en-KE');
 describe('design and checkout copy clarity',()=>{
  it('names the lookbook and its design-only status without generic slogans',()=>{
   const html=renderToStaticMarkup(createElement(OfficialMerchShop));
-  for(const label of ['Design lookbook','Merchandise designs','View all 23 designs','All designs.','Search designs','Not on sale','no payment is taken.','The source<br/>artwork.'])expect(html).toContain(label);
+  for(const label of ['Design lookbook','Merchandise designs','View all 23 designs','All designs.','Search designs','These are studio mockups.','The source<br/>artwork.'])expect(html).toContain(label);
   for(const phrase of ['Wear the movement.','Your artwork. Your style.','Wear it. Carry it.','The original.<br/>Reimagined.'])expect(html).not.toContain(phrase);
-  expect(html).toContain('proposed starting price');
+  expect(html).not.toContain('Not on sale');
   expect(html).not.toContain('Add to cart');
  });
 
- it('qualifies retail and event prices on every lookbook card',()=>{
+ it('links lookbook designs to current detail pages without conflicting prices or blanket availability claims',()=>{
   const html=renderToStaticMarkup(createElement(OfficialMerchShop));
-  expect(html.match(/Proposed event price · /g)).toHaveLength(23);
-  expect(html.match(/<strong>Proposed KES /g)).toHaveLength(23);
-  for(const product of merchProducts){
-   expect(html).toContain('<strong>Proposed '+money(product.price)+'</strong>');
-   expect(html).toContain('Proposed event price · '+money(product.eventPrice));
-   expect(html).toContain('href="/shop/'+product.id+'"');
-  }
+  expect(html).not.toContain('KES');
+  expect(html).toContain('current price and availability');
+  for(const product of merchProducts)expect(html).toContain('href="/shop/'+product.id+'"');
  });
 
  it('labels detail and selection prices as proposed while retaining specifications and no-payment boundaries',()=>{

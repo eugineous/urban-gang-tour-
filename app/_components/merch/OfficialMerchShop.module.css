@@ -59,3 +59,6 @@
  .card h2{font-size:14px}
 }
 @media(prefers-reduced-motion:reduce){.card,.cardImage>img,.cardImage>svg{transition:none}.card:hover .cardImage>img,.card:hover .cardImage>svg{transform:none}}
+
+.tools>label:only-child{grid-column:1/-1;max-width:42rem}
+.previewNote a{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline}
