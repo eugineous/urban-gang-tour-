@@ -197,7 +197,7 @@ function EngineSettingsPanel({busy,send}:{busy:boolean;send:Send}){
  };
  return <section className={styles.panel} aria-labelledby="news-engine-title">
   <h3 id="news-engine-title">News engine</h3>
-  <p>The engine turns corroborated stories into drafts on the scheduled runs. It publishes on its own only what the existing policy allows: at least two independent newsrooms, a host byline, and no gambling or adult material. Deaths and sensitive stories always wait for a host.</p>
+  <p>Scheduled runs compile reports under the Urban News Desk byline. Automatic publication requires a disclosure and source checks. Sensitive stories and reports of a death require at least three independent sources. Gambling and adult material are excluded.</p>
   {state==='loading'&&!form&&<p className={styles.help}>Loading engine settings…</p>}
   {state==='error'&&<div className={styles.inlineProblem}><p>Engine settings could not load.</p><button type="button" className={styles.quiet} disabled={busy} onClick={load}>Retry</button></div>}
   {form&&saved&&<>

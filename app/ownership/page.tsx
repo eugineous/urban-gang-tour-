@@ -46,7 +46,7 @@ export default function Ownership(){return <>
    <section className={styles.card} aria-labelledby="own-newsroom">
     <h2 id="own-newsroom">The newsroom</h2>
     <p><a href="/news">Urban News</a> covers entertainment, music, screen, style, creators, sport and culture in three editions: Kenya, East Africa and Global.</p>
-    <p>Every story carries the name of Eugine Micah or Lucy Ogunde, who answer for it. Only these two names appear as Urban News bylines, and there is no anonymous desk byline.</p>
+    <p>Our hosts sign the stories they write. The Urban News Desk takes credit for briefs compiled from linked reports.</p>
    </section>
    <section className={styles.card} aria-labelledby="own-business">
     <h2 id="own-business">How Urban News relates to the events business</h2>
