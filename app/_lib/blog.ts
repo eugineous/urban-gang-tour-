@@ -1,3 +1,4 @@
+import {correctPublicEdition} from './news-errata';
 import {blockedNewsMaterial,cleanNewsParagraph,cleanNewsText,newsByline,realNewsImage,type NewsAuthorSlug} from '@/lib/shared/urban-news-editing';
 import { SITE } from '@/lib/site';
 import {publicImageUrl} from '@/lib/public-image-url';
@@ -36,7 +37,7 @@ export type BlogPost = {
 
 export type BlogPostSummary = Pick<BlogPost,'slug'|'headline'|'datePublished'|'section'|'image'|'description'|'imageAlt'|'newsCountry'|'newsVerification'>;
 type BlogPostSummaryRow = {
-  slug:string;headline:string;date:string|Date;publication_time?:string|null;
+  slug:string;headline:string;date:string|Date;modification_time?:string|null;publication_time?:string|null;
   section?:string|null;image?:string|null;dek?:string|null;public_asset?:{alt?:string}|null;
   public_country?:string|null;public_verification?:NewsVerification|null;
 };
@@ -60,7 +61,7 @@ export async function getBlogPostSummaries(throwOnError=false): Promise<BlogPost
       const key='blog-published-post-summaries'+(urbanNewsEnabled()?':urban-news':'');
       const sql=getPublicPostSummarySelect();
       const rows = await cached(key, 1_000, () => q<BlogPostSummaryRow>(sql), false);
-      return rows.filter(row=>!urbanNewsEnabled()||!blockedNewsMaterial(row.headline,row.dek??undefined)).map(postSummary);
+      return rows.filter(row=>!urbanNewsEnabled()||!blockedNewsMaterial(row.headline,row.dek??undefined)).map(row=>correctPublicEdition(postSummary(row),row.modification_time));
     }
   } catch(error) { if(throwOnError)throw error; }
   return [];
@@ -136,7 +137,7 @@ export async function getBlogPosts(throwOnError=false,options:BlogPostReadOption
       const shared=list?listPosts.get(rows):undefined;
       if (shared) return shared;
       if (rows.length) {
-        const posts:BlogPost[] = rows.filter((row)=>!urbanNewsEnabled()||!blockedNewsMaterial(row.headline,row.dek,...(Array.isArray(row.body)?row.body:[]))).map((r: any) => ({
+        const posts:BlogPost[] = rows.filter((row)=>!urbanNewsEnabled()||!blockedNewsMaterial(row.headline,row.dek,...(Array.isArray(row.body)?row.body:[]))).map((r: any) => correctPublicEdition<BlogPost>({
           ...postSummary(r),
           dateModified: r.modification_time||r.updated_at ? new Date(Math.max(new Date(r.modification_time||r.updated_at).getTime(),r.publication_time?new Date(r.publication_time).getTime():0)).toISOString() : iso(r.date),
           body: Array.isArray(r.body) ? r.body.map(cleanNewsParagraph).filter(Boolean) : [],
@@ -144,7 +145,7 @@ export async function getBlogPosts(throwOnError=false,options:BlogPostReadOption
           imageCaption:r.public_asset?.caption?cleanNewsText(r.public_asset.caption):undefined,imageIllustration:r.public_asset?.illustration===true,ogImage:r.public_asset?.og,disclosure:r.disclosure||undefined,
           ...(r.public_revision?{newsSources:Array.isArray(r.public_sources)?r.public_sources:[],newsVerification:r.public_verification,newsCorrection:r.public_correction||undefined,newsRevision:Number(r.public_revision)}:{}),
           ...((context)=>context?{context}:{})(publicStoryContext(r.public_context)),
-        }));
+        },r.modification_time));
         if (list) listPosts.set(rows, posts);
         return posts;
       }

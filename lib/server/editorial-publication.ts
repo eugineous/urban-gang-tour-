@@ -81,6 +81,7 @@ export function getPublicPostSummarySelect():string{
  if(!urbanNewsEnabled())return PUBLIC_POST_SUMMARY_SELECT;
  return `SELECT slug,headline,section,image,dek,date,
   to_jsonb(posts)->'urban_news_public'->>'publishedAt' AS publication_time,
+  to_jsonb(posts)->'urban_news_public'->>'modifiedAt' AS modification_time,
   to_jsonb(posts)->'urban_news_public'->>'verification' AS public_verification,
   to_jsonb(posts)->'urban_news_public'->>'country' AS public_country,
   jsonb_build_object('alt',to_jsonb(posts)->'urban_news_public'->>'imageAlt') AS public_asset
