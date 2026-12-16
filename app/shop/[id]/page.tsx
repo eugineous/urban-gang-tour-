@@ -104,7 +104,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const url = `${SITE.domain}/shop/${id}`;
     const image = productShareImageUrl(getOfficialMerchCover(id, [fanPreview.colours[2]])?.src) || SITE.defaultOg;
     return {
-      title, description, alternates: {canonical: url},
+      title, description, alternates: {canonical: url}, robots: {index: false, follow: true},
       openGraph: {type: 'website', siteName: SITE.name, title, description, url, images: [{url: image, alt: fanPreview.name}]},
       twitter: {card: 'summary_large_image', title, description, images: [image]},
     };
@@ -115,7 +115,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
     const url = `${SITE.domain}/shop/${encodeURIComponent(id)}`;
     const image = productShareImageUrl(getOfficialMerchCover(id, preview.variants.map(option => option.label))?.src || preview.image) || SITE.defaultOg;
     return {
-      title, description, alternates: {canonical: url},
+      title, description, alternates: {canonical: url}, robots: {index: false, follow: true},
       openGraph: {type: 'website', siteName: SITE.name, title, description, url, images: [{url: image, alt: preview.name}]},
       twitter: {card: 'summary_large_image', title, description, images: [image]},
     };

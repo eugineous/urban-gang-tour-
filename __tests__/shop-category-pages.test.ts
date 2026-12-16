@@ -77,3 +77,10 @@ it('preserves an unavailable live-only category source instead of inventing a na
  readProducts.mockRejectedValue(new Error('catalog_unavailable'));
  await expect(CategoryPage({params:Promise.resolve({slug:'limited-run'})})).rejects.toThrow('catalog_unavailable');
 });
+
+it('excludes only confirmed preview-only categories from indexing',async()=>{
+ const params=Promise.resolve({slug:'apparel'});
+ expect((await generateMetadata({params})).robots).toBeUndefined();
+ readProducts.mockResolvedValue([]);
+ expect((await generateMetadata({params})).robots).toEqual({index:false,follow:true});
+});

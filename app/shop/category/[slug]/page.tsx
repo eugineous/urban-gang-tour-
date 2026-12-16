@@ -33,6 +33,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
  const url=SITE.domain+category.href,image=productShareImageUrl(category.image)||SITE.defaultOg;
  return {
   title,description,alternates:{canonical:url},
+  ...(category.products && !category.products.some(p=>p.category===category.name) ? {robots:{index:false,follow:true}} : {}),
   openGraph:{type:'website',siteName:SITE.name,locale:'en_KE',title,description,url,images:[{url:image,alt:category.name}]},
   twitter:{card:'summary_large_image',title,description,images:[image]},
  };

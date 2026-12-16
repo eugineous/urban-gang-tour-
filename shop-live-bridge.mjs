@@ -41,21 +41,22 @@ export function wrapLiveWorker(live, homepageChunk) {
           'X-Content-Type-Options': 'nosniff',
         }});
       }
-      const shop = path === '/shop' || path.startsWith('/shop/') || path === '/cart' ||
-        (path === '/checkout' && !url.searchParams.has('event')) ||
-        path.startsWith('/merch/official/') || path.startsWith('/__ugt_shop/_next/static/');
-      if (read && url.origin === 'https://urbangangtour.co.ke' && shop) {
+      // Render all HTML and RSC with the main app so the header, catalogue
+      // and checkout share one release. Keep older open tabs' assets working.
+      const shopAsset = path.startsWith('/merch/official/') || path.startsWith('/__ugt_shop/_next/static/');
+      if (read && url.origin === 'https://urbangangtour.co.ke' && shopAsset) {
         try {
           const response = await env.SHOP_RENDERER.fetch(request);
-          if (response.status < 500) {
-            if (path !== '/cart' && path !== '/checkout') return response;
-            const headers = new Headers(response.headers);
-            headers.set('Cache-Control', 'private, no-store');
-            headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
-            return new Response(response.body, {status: response.status, headers});
-          }
+          if (response.status < 500) return response;
           console.warn('[shop-renderer] response status', response.status);
         } catch { console.warn('[shop-renderer] unavailable'); }
+      }
+      if (read && url.origin === 'https://urbangangtour.co.ke' && (path === '/cart' || path === '/checkout')) {
+        const response = await live.fetch(request, env, ctx);
+        const headers = new Headers(response.headers);
+        headers.set('Cache-Control', 'private, no-store');
+        headers.set('Cloudflare-CDN-Cache-Control', 'no-store');
+        return new Response(response.body, {status: response.status, headers});
       }
       return live.fetch(request, env, ctx);
     },

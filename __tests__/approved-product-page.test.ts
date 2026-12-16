@@ -41,6 +41,7 @@ describe('approved product detail flow',()=>{
  it('retains public metadata for a design-only preview without claiming sale inventory',async()=>{
   vi.mocked(q).mockResolvedValue([]);
   const metadata=await generateMetadata({params:Promise.resolve({id:'ugt-hoodie'})});
+  expect(metadata.robots).toEqual({index:false,follow:true});
   expect(metadata.title).toContain('Design Preview');
   expect(metadata.description).toContain('samples and stock unconfirmed');
  });
