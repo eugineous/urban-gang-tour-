@@ -109,3 +109,42 @@
   // Next client navigation replaces the header or updates document metadata.
   new MutationObserver(sync).observe(document.head,{subtree:true,childList:true,characterData:true});
 })();
+
+// Older deployed shells can mount a membership invitation four seconds after
+// entry. Only let it appear after the visitor reaches the end of a story.
+(() => {
+  let article, start, read = false, pending = false;
+  function update(){
+    pending = false;
+    const prompt = document.querySelector('[data-membership-prompt]');
+    const current = /^\/news\//.test(location.pathname) && document.querySelector('article.news-article .article-body');
+    if (article !== current) {
+      article = current;
+      read = false;
+      start = performance.now();
+    }
+    if (!prompt) return;
+    if (!article || document.hidden) {
+      prompt.removeAttribute('data-after-reading');
+      return;
+    }
+    const heading = prompt.querySelector('h2');
+    if (heading && !heading.textContent.includes('30 days')) {
+      heading.append(' for 30 days');
+    }
+    if (!read && performance.now() - start >= 15000 && scrollY > 0 &&
+        article.getBoundingClientRect().bottom <= innerHeight - 40) read = true;
+    prompt.toggleAttribute('data-after-reading',read);
+  }
+  function schedule(){
+    if (!pending) {
+      pending = true;
+      requestAnimationFrame(update);
+    }
+  }
+  addEventListener('scroll',schedule,{passive:true});
+  addEventListener('pageshow',schedule);
+  document.addEventListener('visibilitychange',schedule);
+  new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true});
+  schedule();
+})();

@@ -41,5 +41,22 @@ export function GoogleAnalytics() {
     w.gtag('config', ID);
   }, [consent,pathname]);
 
+  // Measure intent, never send the share URL, message or customer details.
+  useEffect(()=>{
+    if(!ID||!consent||!pathname?.startsWith('/news/'))return;
+    const clicked=(event:MouseEvent)=>{
+      if(event.defaultPrevented||location.pathname!==pathname||!hasOptionalReportingConsent())return;
+      const target=event.target instanceof Element?event.target.closest('a,button'):null;
+      if(!target||!document.querySelector('article.news-article'))return;
+      if(target.closest('.share-actions')){
+        window.gtag?.('event','story_share_click',{method:target.matches('a[href^="https://wa.me/"]')?'whatsapp':'share_control'});
+      }else if(target.matches('a[href="/events"],a[href^="/events/"],a[href^="/events?"]')){
+        window.gtag?.('event','story_to_events');
+      }
+    };
+    document.addEventListener('click',clicked,true);
+    return ()=>document.removeEventListener('click',clicked,true);
+  },[consent,pathname]);
+
   return null;
 }

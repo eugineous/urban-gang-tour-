@@ -1,4 +1,5 @@
 "use client";
+import {trafficSummary} from '@/lib/shared/traffic-summary';
 import {ContactEmail,ContactPhone} from './ContactActions';
 import {fetchWithTimeout} from '@/lib/client/fetch-with-timeout';
 import ContentTab from './StoryDesk';
@@ -2388,24 +2389,17 @@ function PeopleTab({ load }: { load: (v: string) => Promise<any[]> }) {
 }
 
 function TrafficTab({ rows }: { rows: any[] }) {
-  const byDay: Record<string, number> = {};
-  const byPath: Record<string, number> = {};
-  rows.forEach((r) => {
-    const d = String(r.day).slice(0, 10);
-    byDay[d] = (byDay[d] || 0) + r.hits;
-    byPath[r.path] = (byPath[r.path] || 0) + r.hits;
-  });
-  const days = Object.entries(byDay).sort();
+  const {days,paths,recent,previous,change}=trafficSummary(rows);
   const max = Math.max(1, ...days.map(([, v]) => v));
-  const paths = Object.entries(byPath)
-    .sort((a, b) => b[1] - a[1])
-    .slice(0, 12);
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <div style={card}>
         <h3 style={{ fontFamily: "inherit", marginTop: 0 }}>
-          VIEWS — LAST 30 DAYS
+          Page views · Last 30 complete days
         </h3>
+        <p><strong>{recent.toLocaleString('en-KE')}</strong> views · {previous.toLocaleString('en-KE')} in the previous 30 days
+          {change!==null&&<> ({change>0?'+':''}{change}%)</>}</p>
+        <p>Counts include visits with reporting consent. Days follow Nairobi time. Repeat views count separately.</p>
         <div
           style={{
             display: "flex",

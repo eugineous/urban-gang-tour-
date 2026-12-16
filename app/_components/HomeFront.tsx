@@ -5,6 +5,7 @@ import {getBlogPostSummaries} from '@/app/_lib/blog';
 import {readPublicEvents} from '@/lib/server/public-events';
 import {readPublicProducts} from '@/lib/server/public-products';
 import {requestTime} from '@/lib/server/request-time';
+import {selectNewsFront} from '@/lib/shared/news-ranking';
 import {newestPublishedFirst} from '@/lib/shared/newsroom-chronology';
 import {cfImage,cfSrcSet} from '@/lib/img';
 import {FallbackImage} from '@/app/_components/FallbackImage';
@@ -24,7 +25,10 @@ const text=(value:unknown)=>typeof value==='string'?value.trim():'';
 const UPCOMING_CAP=12;
 
 async function latestStories(newsMode:boolean):Promise<HomeStoryInput[]>{
-  if(newsMode)return readNewsDesk({q:'',category:'all',page:1,edition:'ke'}).then(desk=>desk.visible as HomeStoryInput[],()=>[]);
+  if(newsMode)return readNewsDesk({q:'',category:'all',page:1,edition:'ke'}).then(desk=>{
+    const lead=selectNewsFront(desk.visible,true,requestTime(),'ke').top[0];
+    return (lead?[lead,...desk.visible.filter(row=>row.href!==lead.href)]:desk.visible) as HomeStoryInput[];
+  },()=>[]);
   // Legacy mode: the owned blog, newest first, as plain card data.
   const posts=await getBlogPostSummaries().catch(()=>[]);
   return newestPublishedFirst(posts).slice(0,12).map(post=>({href:'/news/'+encodeURIComponent(post.slug),headline:post.headline,summary:post.description,
@@ -92,12 +96,12 @@ function RailCard({event,now,current,upcoming}:{event:OwnedEvent;now:number;curr
   const price=current&&view.sellable?minPrice(event):null;
   const status=!current?'Check latest availability':price!==null?(price===0?'Free tickets':'from KES '+price.toLocaleString('en-KE')):view.label;
   return <article className={styles.railCard}>
-    <Link href={view.href} className={styles.railLink}>
+    <Link href={view.recapHref||view.href} className={styles.railLink}>
       <span className={styles.railPoster}>
         {image?<FallbackImage src={cfImage(image,480)} srcSet={cfSrcSet(image)} sizes="(max-width:639px) 70vw, (max-width:1023px) 40vw, 280px" original={image}
           fallback={<span className={styles.brandTile} aria-hidden="true"><span>Urban Gang Tour</span></span>} alt={'Event image: '+name} width={600} height={800} loading="lazy" decoding="async"/>
           :<span className={styles.brandTile} aria-hidden="true"><img src="/assets/ugt-logo.png" alt="" width={72} height={54}/><span>Urban Gang Tour</span></span>}
-        {upcoming&&<EventCountdown dateTime={view.dateTime} now={now}/>}
+        {upcoming&&event.kind!=='partner'&&<EventCountdown dateTime={view.dateTime} now={now}/>}
       </span>
       <span className={styles.railBody}>
         <span className={styles.railDate}>{view.dateTime?<time dateTime={view.dateTime}>{view.dateLabel}</time>:view.dateLabel}</span>
@@ -142,10 +146,11 @@ export default async function HomeFront({newsMode}:{newsMode:boolean}){
   const products=readPublicProducts().then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
   const events=await readPublicEvents().then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
   const featured=homeHeroEvent(events.rows,now);
+  const rail=homeEventRail(events.rows,now,8);
   const facts=homeHeroFacts(events.rows,now,events.current);
   return <div className={styles.front} data-home-front>
     <HomeHero featured={featured} now={now} current={events.current} chips={facts.chips} proof={facts.proof} queries={facts.queries}/>
-    <HomeUpcoming rail={homeEventRail(events.rows,now,8)} now={now} current={events.current}/>
+    {rail.events.length!==1&&<HomeUpcoming rail={{...rail,events:rail.events.filter(event=>event.slug!==featured?.event.slug)}} now={now} current={events.current}/>}
     <Suspense fallback={<HomeNews stories={[]} loading/>}>
       <HomeNewsSection stories={stories}/>
     </Suspense>

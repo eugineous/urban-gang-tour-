@@ -201,3 +201,14 @@ html[data-ugt-phone-chrome] #home-front-title [data-highlight=yellow]{--home-mar
 html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"] :is([class*="HomeFront_chips__"],[class*="HomeFront_search__"]){display:none}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"] a:is([href="/book"],[href="/apply"]){display:none}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"] [class*="HomeFront_primaryAction__"]{grid-column:auto}
+
+/* Do not cover the lead or overlap a decision, keyboard or error. */
+[data-membership-prompt]:not([data-after-reading]),
+body:has([data-privacy-preferences],dialog[open],[aria-modal="true"],[data-install-banner],.fan-trivia-invite,form:focus-within) [data-membership-prompt],
+html[data-focus-view=true] [data-membership-prompt]{display:none!important}
+[data-membership-prompt][data-after-reading]{
+ max-block-size:min(300px,40dvh);overflow-y:auto;overscroll-behavior:contain;
+ max-inline-size:min(360px,calc(100vw - 32px));box-sizing:border-box
+}
+/* Direct readers to the current plan terms instead of promising perks here. */
+[data-membership-prompt] ul{display:none}

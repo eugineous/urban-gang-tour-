@@ -69,7 +69,7 @@
 .heroEvent{border-radius:var(--home-radius);background:var(--home-surface);border:1px solid var(--home-line);overflow:hidden}
 .heroEventLink{display:grid;grid-template-columns:minmax(0,112px) minmax(0,1fr);gap:14px;padding:12px;color:var(--home-ink);text-decoration:none}
 .heroPoster{position:relative;display:block;aspect-ratio:3/4;border-radius:14px;overflow:hidden;background:#1b0b14}
-.heroPoster img{width:100%;height:100%;object-fit:cover}
+.heroPoster img{width:100%;height:100%;object-fit:contain}
 .heroEventBody{display:grid;align-content:start;gap:6px;min-width:0}
 .heroEventTop{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
 .heroEventName{font-family:var(--home-display);font-size:20px;line-height:1.1;letter-spacing:-.02em;overflow-wrap:anywhere}
@@ -209,10 +209,10 @@
  :global(html:not([data-phone-viewport=wide])) .hero{padding-top:128px}
  /* The BREAKING bar rides inside the fixed header (navigation.css --breaking-h). */
  :global(html:not([data-phone-viewport=wide])) .hero{padding-top:calc(128px + var(--breaking-h,0px))}
- /* The poster column is capped at 340px so the H1 text stays the largest (LCP) element. */
- :global(html:not([data-phone-viewport=wide])) .heroGrid{grid-template-columns:minmax(0,1fr) minmax(280px,340px);align-items:start;gap:16px}
- :global(html:not([data-phone-viewport=wide])) .heroPanel{padding:clamp(40px,4.4vw,56px) clamp(36px,4.9vw,70px)}
- :global(html:not([data-phone-viewport=wide])) .heroEventLink{grid-template-columns:1fr;padding:10px 10px 16px}
+ /* Balance the headline and the campus footage. */
+ :global(html:not([data-phone-viewport=wide])) .heroGrid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:20px}
+ :global(html:not([data-phone-viewport=wide])) .heroPanel{padding:clamp(20px,2.3vw,36px)}
+ :global(html:not([data-phone-viewport=wide])) .heroEventLink{grid-template-columns:124px minmax(0,1fr);padding:10px}
  :global(html:not([data-phone-viewport=wide])) .heroPoster{border-radius:var(--home-radius)}
  :global(html:not([data-phone-viewport=wide])) .heroEventBody{padding:0 6px}
  :global(html:not([data-phone-viewport=wide])) .heroEventName{font-size:24px}
@@ -290,7 +290,49 @@
 
 @media(max-width:700px),(max-device-width:600px) and (pointer:coarse){
  .heroPanel .highlight[data-highlight=yellow]{--home-mark:#f7c9e0}
- .heroPanel :is(.search,.chips),.heroActions a:is([href="/apply"],[href="/news"]){display:none}
- .heroActions a[href="/play"]{display:inline-flex}
  .heroActions .primaryAction{grid-column:auto}
+}
+
+/* The show comes first. Keep discovery tools available without a wall of links. */
+.heroGrid .heroTitle{max-width:19ch;font-size:clamp(34px,3.75vw,62px);line-height:1.04;text-wrap:balance}
+.moment{display:block;width:100%;height:auto;aspect-ratio:16/9;border-radius:var(--home-panel-radius);background:#271b25}
+.momentLinks{display:flex;justify-content:space-between;flex-wrap:wrap;gap:0 12px;padding-inline:6px}
+.momentLinks a,.explore summary{display:flex;align-items:center;min-height:44px;font-weight:600;color:var(--home-accent);font-size:14px}
+.heroAside{gap:0}
+.featuredRow,.explore{grid-column:1/-1;min-width:0}
+.featuredRow{display:grid;align-items:center;gap:12px}
+.featuredRow .heroEventLink[data-text-only]{grid-template-columns:1fr}
+.explore{border-block:1px solid var(--home-line)}
+.explore summary{cursor:pointer;justify-content:space-between;list-style:none}
+.explore summary::after{content:"+";font-size:20px}
+.explore[open] summary::after{content:"−"}
+.explore .search{margin-top:4px}
+.explore .chip{color:var(--home-ink);background:var(--home-surface)}
+@media(min-width:760px){
+ .featuredRow{grid-template-columns:minmax(0,1fr) auto}
+ .featuredRow .proof{display:flex;flex-wrap:wrap}
+ .featuredRow .proof>div{max-width:150px}
+ .newsStrip .newsCard:first-child{grid-column:1/-1}
+}
+@media(min-width:1024px){
+ .news .newsStrip{grid-template-columns:minmax(0,1.6fr) minmax(0,1fr)}
+ .newsStrip .newsCard:first-child{grid-column:1;grid-row:span 2;aspect-ratio:auto;min-height:322px}
+ .newsStrip .newsCard:first-child .newsTitle{font-size:clamp(26px,2.6vw,38px)}
+}
+@media(max-width:700px){
+ .heroGrid{gap:10px}
+ .heroPanel .heroActions{grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr))}
+ .heroPanel .heroActions a{font-size:14px;padding:10px 5px}
+ .heroPanel .heroActions .primaryAction{grid-column:auto}
+ .heroGrid .heroPanel .heroTitle{font-size:clamp(29px,7.5vw,46px)}
+ .heroPanel .host small{display:none}
+ .heroPanel .host{padding:0;gap:6px;border:0}
+ .heroPanel .host strong{font-size:13px}
+ .heroPanel .host img{width:34px;height:34px}
+ .heroPanel .hosts{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .heroGrid .heroPanel{padding:16px 14px}
+ .momentLinks a{font-size:13px}
+ .heroGrid .proof{display:flex;flex-wrap:wrap}
+ .heroGrid .proof>div{flex-direction:row-reverse;align-items:baseline;padding:3px 0;gap:4px;border:0}
+ .heroGrid .proof dd{font-size:16px}
 }

@@ -11,7 +11,7 @@ export const ONBOARDING_KEY='ugt:onboarded:v1';
 /** The visitor must have been idle this long before the sheet appears. */
 export const ONBOARDING_IDLE_MS=1200;
 /** Anything already asking for the visitor's attention: consent, a modal, the site menu. */
-const BLOCKERS='[data-privacy-preferences],dialog[open],[aria-modal="true"]';
+const BLOCKERS='[data-install-banner],[data-membership-prompt][data-after-reading],.fan-trivia-invite,[data-privacy-preferences],dialog[open],[aria-modal="true"]';
 
 export const onboardingMessages=defineCatalogue({
  en:{
@@ -100,7 +100,10 @@ export default function Onboarding({path}:{path:string}){
  const pushAfterClose=useRef(false);
 
  useEffect(()=>{
-  if(!onboardingEligible(path))return;
+  // A shared story, guest support request or first visit should open directly.
+  // Offer the introduction only on a later visit to About.
+  if(path!=='/about'||!onboardingEligible(path))return;
+  try{if(!sessionStorage.getItem('ugt-browsed-public'))return}catch{return}
   let timer=0,idle=0,done=false;
   const idleApi=window as Window&{requestIdleCallback?:(cb:()=>void,o?:{timeout:number})=>number;cancelIdleCallback?:(id:number)=>void};
   // Watches only while something blocks; disconnects as soon as the way is clear.

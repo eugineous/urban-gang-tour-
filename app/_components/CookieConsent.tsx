@@ -15,6 +15,12 @@ export function CookieConsent() {
   const [manualPath, setManualPath] = useState<string | null>(null);
   const automaticAllowed = typeof pathname === 'string' && campaignsAllowedOn(pathname);
   const resolved = useRef(false);
+  const dismissed = useRef(false);
+  function close(){
+    dismissed.current=true;
+    try{sessionStorage.setItem('ugt-privacy-closed','1')}catch{}
+    setShow(false);
+  }
   const analytics=process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?'Google Analytics':'';
   const advertising=process.env.NEXT_PUBLIC_ADSENSE_CLIENT?t('consent.advertising'):'';
   const optionalServices=analytics&&advertising?t('consent.serviceJoin',{analytics,advertising}):analytics||advertising;
@@ -27,7 +33,11 @@ export function CookieConsent() {
     resolved.current=hasConsentChoice();
     setManualPath(null);
     setCleanup(false);
-    setShow(automaticAllowed && !resolved.current);
+    try{
+      dismissed.current ||= sessionStorage.getItem('ugt-privacy-closed')==='1';
+      if(automaticAllowed&&pathname!=='/about')sessionStorage.setItem('ugt-browsed-public','1');
+    }catch{/* Closing remains available when storage is blocked. */}
+    setShow(automaticAllowed && !resolved.current && !dismissed.current);
   }, [pathname, automaticAllowed]);
   useEffect(()=>{const sync=()=>{resolved.current=hasConsentChoice();if(resolved.current)setShow(false)};addEventListener(CONSENT_EVENT,sync);addEventListener('storage',sync);return()=>{removeEventListener(CONSENT_EVENT,sync);removeEventListener('storage',sync)}},[]);
   useEffect(() => {const open = () => {setManualPath(pathname);setShow(true);setCleanup(false)}; addEventListener('ugt-open-cookie-settings',open); return () => removeEventListener('ugt-open-cookie-settings',open)}, [pathname]);
@@ -43,11 +53,11 @@ export function CookieConsent() {
   // before effects run. Deliberate preferences belong only to their opener's page.
   if (!show || (manualPath !== null ? manualPath !== pathname : !automaticAllowed)) return null;
   return <aside className={styles.banner} data-privacy-preferences aria-label={t('consent.label')}>
-    <div><strong>{t('consent.title')}</strong><button className={styles.close} type="button" onClick={()=>setShow(false)} aria-label={t('consent.close')}>×</button></div>
+    <div><strong>{t('consent.title')}</strong><button className={styles.close} type="button" onClick={close} aria-label={t('consent.close')}>×</button></div>
     {cleanup ? <><p role="status">{t('consent.cleanup')}</p><div className={styles.actions}><button type="button" onClick={()=>location.reload()}>{t('consent.reload')}</button><button type="button" onClick={()=>setShow(false)}>{t('consent.keepBrowsing')}</button></div></> : <>
       <p>{t('consent.disclosure',{services:optionalServices?t('consent.services',{names:optionalServices}):''})}</p>
       <div className={styles.actions}><button type="button" onClick={()=>decide(false)}>{t('consent.reject')}</button><button type="button" onClick={()=>decide(true)}>{t('consent.accept')}</button></div>
-      <p className={styles.links}><a href="/cookie-policy">{t('consent.cookiePolicy')}</a><a href="/privacy-policy">{t('consent.privacyPolicy')}</a><span>{t('consent.revisit')}</span></p>
+      <details><summary>{t('consent.cookiePolicy')} · {t('consent.privacyPolicy')}</summary><p className={styles.links}><a href="/cookie-policy">{t('consent.cookiePolicy')}</a><a href="/privacy-policy">{t('consent.privacyPolicy')}</a><span>{t('consent.revisit')}</span></p></details>
     </>}
   </aside>;
 }

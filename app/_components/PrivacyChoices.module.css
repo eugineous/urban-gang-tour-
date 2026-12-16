@@ -18,3 +18,9 @@
  }
 }
 @media(max-width:360px){.actions{gap:5px}.actions button{padding-inline:5px}}
+
+.banner summary{font-size:12px;line-height:1.4;min-height:32px;padding:8px 0 2px;cursor:pointer;color:#70405c}
+.banner>div:first-child{padding-top:0}
+.banner .close{border:0;color:inherit}
+.banner p{margin-top:0}
+@media(max-height:520px){.banner{max-height:42dvh}}

@@ -3,6 +3,7 @@ import {ownedEventPresentation,type OwnedEvent} from '@/ui/lib/owned-event-prese
 import {HOME_ARCHIVE_FALLBACK,HOME_PRESENTERS,type HomeHeroEvent} from './HomeFrontData';
 import {cfImage,cfSrcSet} from '@/lib/img';
 import {FallbackImage} from '@/app/_components/FallbackImage';
+import CampusMoment from './CampusMoment';
 import {EventCountdown} from './EventProgress';
 import styles from './HomeFront.module.css';
 
@@ -22,14 +23,14 @@ function BrandTile({label}:{label:string}){
 function HeadlineEvent({featured,now,current}:{featured:HomeHeroEvent;now:number;current:boolean}){
   const {event,past,image}=featured,view=ownedEventPresentation(event,now),name=text(event.name),where=place(event);
   return <article className={styles.heroEvent} data-home-hero-event={text(event.slug)} data-past={past||undefined}>
-    <Link href={view.href} className={styles.heroEventLink}>
-      <span className={styles.heroPoster}>{image?<FallbackImage src={cfImage(image,480)} srcSet={cfSrcSet(image)} sizes="(min-width: 1024px) 340px, 120px" original={image} fallback={<BrandTile label="Urban Gang Tour"/>} alt={'Event image: '+name} width={600} height={800} loading="eager" fetchPriority="high" decoding="async"/>:<BrandTile label="Urban Gang Tour"/>}</span>
+    <Link href={view.recapHref||view.href} className={styles.heroEventLink} data-text-only={!image||undefined}>
+      {image&&<span className={styles.heroPoster}><FallbackImage src={cfImage(image,480)} srcSet={cfSrcSet(image)} sizes="(min-width: 1024px) 340px, 120px" original={image} fallback={<BrandTile label="Urban Gang Tour"/>} alt={'Event image: '+name} width={600} height={800} loading="eager" fetchPriority="high" decoding="async"/></span>}
       <span className={styles.heroEventBody}>
-        <span className={styles.heroEventTop}><span className={styles.kicker}>{past?'Most recent event':'Next event'}</span>{!past&&<EventCountdown dateTime={view.dateTime} now={now}/>}</span>
+        <span className={styles.heroEventTop}><span className={styles.kicker}>{past?'Most recent event':'Next event'}</span>{!past&&event.kind!=='partner'&&<EventCountdown dateTime={view.dateTime} now={now}/>}</span>
         <strong className={styles.heroEventName}>{name}</strong>
         <span className={styles.heroEventMeta}>{view.dateTime?<time dateTime={view.dateTime}>{view.dateLabel}</time>:view.dateLabel}{where&&<> · {where}</>}</span>
-        <span className={styles.heroEventStatus}>{past?'See the event record':current?view.label:'Check latest availability'}</span>
-        <span className={styles.heroEventAction}>{past?'View event':view.action} <span aria-hidden="true">→</span></span>
+        <span className={styles.heroEventStatus}>{past?'From the archive':current?view.label:'Check latest availability'}</span>
+        <span className={styles.heroEventAction}>{view.recapHref?'Watch recap':past?'View event':view.action} <span aria-hidden="true">→</span></span>
       </span>
     </Link>
   </article>;
@@ -70,13 +71,6 @@ function HeroSearch({queries}:{queries:readonly string[]}){
   </form>;
 }
 
-/**
- * Release 3 desktop hero (MOOKH text-led, inside a Nixtio white card): the
- * Cabinet Grotesk headline with server-rendered pastel highlighter blobs, a
- * real search form, a scrolling chip row of real links (counts only from real
- * data), the hosts, and on the right the headline event poster with a proof
- * row of figures computed from repository data. Never empty.
- */
 export default function HomeHero({featured,now,current,chips=[],proof=[],queries=[]}:{featured:HomeHeroEvent|null;now:number;current:boolean;chips?:HomeHeroChip[];proof?:HomeHeroProof[];queries?:readonly string[]}){
   const shownProof=proof.filter(item=>Number.isSafeInteger(item.value)&&item.value>0);
   return <section className={styles.hero} data-section="hero" data-home-front-hero aria-labelledby="home-front-title">
@@ -84,22 +78,12 @@ export default function HomeHero({featured,now,current,chips=[],proof=[],queries
       <div className={styles.heroPanel}>
         <p className={styles.eyebrow}>Urban Gang Tour <span aria-hidden="true">×</span> Urban News</p>
         <h1 id="home-front-title" className={styles.heroTitle}>
-          <span className={styles.highlight} data-highlight="yellow">Live</span> events, <span className={styles.highlight} data-highlight="purple">tickets</span> and entertainment <span className={styles.highlight} data-highlight="green">news</span>.
+          Kenya’s <span className={styles.highlight} data-highlight="yellow">next wave</span>, live from the <span className={styles.highlight} data-highlight="purple">school hall</span> to the <span className={styles.highlight} data-highlight="green">main stage</span>.
         </h1>
-        <p className={styles.heroSummary}>School, campus and city shows across Kenya, and the stories behind the music, sport, screen and style.</p>
-        <HeroSearch queries={queries}/>
-        {chips.length>0&&<nav className={styles.chips} aria-label="Browse by type">
-          <ul>{chips.map((chip,index)=><li key={chip.href}><Link href={chip.href} className={styles.chip} data-active={index===0||undefined}>
-            {chip.label}{typeof chip.count==='number'&&chip.count>0&&<span className={styles.chipCount}><span className={styles.visuallyHidden}>, </span>{chip.count}</span>}
-          </Link></li>)}</ul>
-        </nav>}
         <div className={styles.heroFoot}>
           <nav className={styles.heroActions} aria-label="Start here">
-            <Link className={styles.primaryAction} href="/events">Get tickets <span aria-hidden="true">→</span></Link>
-            <Link className={styles.secondaryAction} href="/news">Read the news</Link>
-            {/* Trivia is a standalone Worker document, outside the Next router. */}
-            <a className={styles.secondaryAction} href="/play">Play TV trivia</a>
-            <Link className={styles.secondaryAction} href="/apply">Book Us</Link>
+            <Link className={styles.primaryAction} href="/events">See what’s on <span aria-hidden="true">→</span></Link>
+            <Link className={styles.secondaryAction} href="/apply">Book the tour</Link>
           </nav>
           <ul className={styles.hosts} aria-label="Your hosts">
             {HOME_PRESENTERS.map(host=><li key={host.href}><Link href={host.href} className={styles.host}>
@@ -110,11 +94,27 @@ export default function HomeHero({featured,now,current,chips=[],proof=[],queries
         </div>
       </div>
       <div className={styles.heroAside}>
+        <CampusMoment/>
+        <div className={styles.momentLinks}>
+          <Link href="/gallery?type=videos">Campus Rave · More clips</Link>
+          <a href="/play">Play TV trivia</a>
+        </div>
+      </div>
+      <div className={styles.featuredRow}>
         {featured?<HeadlineEvent featured={featured} now={now} current={current}/>:<ArchiveCard/>}
         {shownProof.length>0&&<dl className={styles.proof} data-home-proof>
           {shownProof.map(item=><div key={item.label}><dt>{item.label}</dt><dd>{item.value.toLocaleString('en-KE')}</dd></div>)}
         </dl>}
       </div>
+      <details className={styles.explore}>
+        <summary>Search events, artists and news</summary>
+        <HeroSearch queries={queries}/>
+        {chips.length>0&&<nav className={styles.chips} aria-label="Browse by type">
+          <ul>{chips.map((chip,index)=><li key={chip.href}><Link href={chip.href} className={styles.chip} data-active={index===0||undefined}>
+            {chip.label}{typeof chip.count==='number'&&chip.count>0&&<span className={styles.chipCount}><span className={styles.visuallyHidden}>, </span>{chip.count}</span>}
+          </Link></li>)}</ul>
+        </nav>}
+      </details>
     </div>
   </section>;
 }
