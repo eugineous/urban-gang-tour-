@@ -10,6 +10,7 @@ export const SITE = {
   locale: 'en-KE',
   themeColor: '#E6218C',
   email: 'admin@urbangangtour.co.ke',
+  whatsapp: '254799886247',
 } as const;
 
 export type RouteDef = {
@@ -156,6 +157,12 @@ export const ROUTES: RouteDef[] = [
     title: 'Ticket Terms — Urban Gang Tour',
     description: 'Entry conditions, age guidance and refund rules for Urban Gang Tour events.',
     changefreq: 'monthly', priority: 0.3,
+  },
+  {
+    path: '/support', page: 'support',
+    title: 'Ticket and order support — Urban Gang Tour',
+    description: 'Open a ticket, get help at the gate, track a merch order or contact Urban Gang Tour about refunds and delivery.',
+    changefreq: 'monthly', priority: 0.6,
   },
   {
     path: '/faq', page: 'legal',

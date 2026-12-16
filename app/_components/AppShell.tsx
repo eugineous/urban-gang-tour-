@@ -85,7 +85,7 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
  // 200 before a page's notFound() ran, so missing pages answered 200. Pages own
  // any boundary they need (useSearchParams users already wrap themselves).
  if(operational||/^\/(t|tickets|receipt|verify)(\/|$)/.test(path))return <><InteractionCraft/><main id="main-content" tabIndex={-1}>{children}</main></>;
- const critical=/^\/(shop|checkout|pay|book|account|my-tickets|organizer|cart|orders|receipt|tickets|t|verify)(\/|$)/.test(path);
+ const critical=/^\/(support|corrections|accessibility|faq|shop|checkout|pay|book|account|my-tickets|organizer|cart|orders|receipt|tickets|t|verify)(\/|$)/.test(path);
  const preview=newsMode&&/^\/(events|shop|author|about|experience|partners|clients|gallery|watch|portfolio|proof|faq|ticketing)(?:\/|$)/.test(path);
  const HomeLink=newsMode&&!critical?ReaderLink:'a';
  return <>
@@ -104,7 +104,7 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
     <a className="mobile-search" href={HEADER_SEARCH_HREF} aria-label={discovery('search')} aria-current={path===HEADER_SEARCH_HREF?'page':undefined}><MagnifyingGlass size={22} aria-hidden="true"/></a>
     {/* The badge only shows with something in the basket (navigation.css hides data-empty). */}
     <a className="cart-link" href="/cart" aria-label={t('nav.cartCount',{count:cartCount})} aria-current={isNavigationCurrent(path,'/cart')?'page':undefined}><ShoppingCart size={21} aria-hidden="true"/><span className="cart-count" data-empty={cartCount===0||undefined} aria-hidden="true">{cartCount}</span></a>
-    <a className="tickets-link" href="/my-tickets" aria-current={isNavigationCurrent(path,'/my-tickets')?'page':undefined}><Ticket size={18} aria-hidden="true"/><span>{t('nav.tickets')}</span></a>
+    <a className="tickets-link" href="/my-tickets" aria-current={isNavigationCurrent(path,'/my-tickets')?'page':undefined}><Ticket size={18} aria-hidden="true"/><span>{t('nav.findTicket')}</span></a>
     {/* Nixtio 3D label flip: the duplicate label is decorative; navigation.css gates the flip on hover:hover and motion preference. */}
     <a className="start-link" href={HEADER_CTA.href} data-header-cta><span className="header-rolling-label"><span>{t('nav.getTickets')}</span><span aria-hidden="true">{t('nav.getTickets')}</span></span><ArrowUpRight size={18} aria-hidden="true"/></a>
    </div>
@@ -132,8 +132,8 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
    })}</div>
    {/* 2. The reader's own things, then 3. everything else, collapsed. */}
    <div className="menu-bottom"><nav className="menu-account-links" aria-label={t('nav.accountHelp')}>
-    <p className="menu-heading">{t('nav.account')}</p>
-    {utilityLinks.map(([label,href])=>{const RowIcon=ACCOUNT_ICONS[href];return <a key={href} className="menu-row" href={href} onClick={closeMenu} aria-current={menuCurrent(path,href)}>{RowIcon&&<span className="menu-icon" aria-hidden="true"><RowIcon size={20}/></span>}<span className="menu-link-copy">{navLabel(label,href)}</span></a>})}
+    <p className="menu-heading">{t('nav.help')}</p>
+    {utilityLinks.map(([label,href])=>{const RowIcon=ACCOUNT_ICONS[href];return <a key={href} className="menu-row" href={href} onClick={closeMenu} aria-current={menuCurrent(path,href)}>{RowIcon&&<span className="menu-icon" aria-hidden="true"><RowIcon size={20}/></span>}<span className="menu-link-copy">{href==='/my-tickets'?t('nav.findTicket'):navLabel(label,href)}</span></a>})}
     {/* Phones' path to Breaking News alerts (the header bell is desktop/tablet only): client-only, renders nothing until push is configured. */}
     <PushMenuEntry path={path} onOpen={closeMenu}/>
     <details className="menu-more"><summary><span>{t('nav.aboutHelp')}</span><CaretDown className="menu-more-caret" size={18} aria-hidden="true"/></summary>
@@ -143,7 +143,7 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
   </dialog>
   <main id="main-content" data-public-surface={path.startsWith('/organizer')?undefined:critical?'transaction':'editorial'} inert={open} className={`application-content ${/^\/(news|events)\/.+/.test(path)?'detail-offset':''}`} tabIndex={-1}>{preview&&<NewsPreviewStrip/>}{children}</main>
   {!critical&&path!=='/'&&path!=='/reels'&&path!=='/offline'&&path!=='/apply'&&<EventPlacements events={events} initialNow={initialNow} path={path}/>}
-  {path!=='/apply'&&<CampaignDisplays path={path} paused={open||focus}/>}
+  {!['/my-tickets','/support','/accessibility','/corrections','/faq','/apply'].includes(path)&&<CampaignDisplays path={path} paused={open||focus}/>}
   {!critical&&path!=='/apply'&&<BookingInvitation paused={open||focus}/>}
   <MobileAppNavigation path={path} newsMode={newsMode}/>
   {!critical&&path!=='/reels'&&path!=='/apply'&&path!=='/contact-us'&&!path.startsWith('/events')&&!open&&!focus&&<FloatingTalk/>}

@@ -60,7 +60,7 @@ export const HEADER_SEARCH_HREF='/search';
  * documents, the gate scanner, the private dashboards and every cart, account,
  * booking and order-tracking flow (AppShell's transaction routes plus /apply).
  */
-export const ONBOARDING_EXCLUDED=/^\/(admin|checkout|pay|verify|tickets|t|receipt|organizer|offline|cart|account|my-tickets|book|orders|apply)(\/|$)/;
+export const ONBOARDING_EXCLUDED=/^\/(admin|checkout|pay|verify|tickets|t|receipt|organizer|offline|cart|account|my-tickets|support|corrections|accessibility|faq|book|orders|apply)(\/|$)/;
 /** Focused flows where the phone dock never shows (payment, admin, ticket documents, the gate scanner). */
 export const DOCK_EXCLUDED=/^\/(checkout|pay|admin|organizer|receipt|tickets|t|verify|reels)(\/|$)/;
 /**

@@ -112,3 +112,6 @@
 .panel{box-sizing:border-box;width:100%;max-width:1200px;margin:0 auto;padding:var(--space-5,24px) 16px var(--space-6,40px)}
 .panel .card{padding:clamp(24px,5vw,56px) clamp(20px,5vw,70px);border-radius:var(--radius-bento,25px)}
 .panel h2{font-family:var(--font-display,'Cabinet Grotesk','Cabinet Grotesk Fallback',system-ui,sans-serif);font-weight:500;font-size:clamp(28px,1rem + 3vw,48px);line-height:1;letter-spacing:var(--tracking-display,-.04em)}
+
+.card[id]{scroll-margin-block-start:calc(100px + var(--breaking-h,0px))}
+.actions :is(.button,.ghost){max-width:100%;padding-block:10px;text-align:center;line-height:1.4}
