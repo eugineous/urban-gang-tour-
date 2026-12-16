@@ -148,15 +148,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
 }
 
 /** Event entity for any event page (no offers): name, date, place, organiser and every image we hold for it. */
-function eventEntityJsonLd(event:{name:string;slug:string;description?:string|null;image?:string|null;venue?:string|null;city?:string|null;status?:string|null;gallery?:unknown},path:string,startDate:string|null|undefined):Record<string,unknown>|null{
+function eventEntityJsonLd(event:{kind:string;partner_details:unknown;name:string;slug:string;description?:string|null;image?:string|null;venue?:string|null;city?:string|null;status?:string|null;gallery?:unknown},path:string,startDate:string|null|undefined):Record<string,unknown>|null{
   if(!event.name||!startDate)return null;
+  const organiser=event.kind==='partner'?publicPartnerDetails(event.partner_details)?.organizer:undefined;
   const images=[event.image,...(Array.isArray(event.gallery)?event.gallery:[])].map(value=>discoveryImageUrl(value)).filter((value,index,all):value is string=>!!value&&all.indexOf(value)===index).slice(0,12);
   return {'@context':'https://schema.org','@type':'Event','@id':`${SITE.domain}${path}#event`,name:event.name,description:event.description||undefined,url:`${SITE.domain}${path}`,startDate,
     eventStatus:event.status==='completed'?undefined:event.status==='cancelled'?'https://schema.org/EventCancelled':event.status==='postponed'?'https://schema.org/EventPostponed':'https://schema.org/EventScheduled',
     eventAttendanceMode:'https://schema.org/OfflineEventAttendanceMode',
     ...(event.venue?{location:{'@type':'Place',name:event.venue,address:{'@type':'PostalAddress',addressLocality:event.city||undefined,addressCountry:'KE'}}}:{}),
-    ...(images.length?{image:images}:{}),organizer:{'@id':`${SITE.domain}/#org`},
-    performer:{'@type':'PerformingGroup',name:'Urban Gang Tour',url:SITE.domain}};
+    ...(images.length?{image:images}:{}),
+    organizer:organiser?{'@type':'Organization',name:organiser}:event.kind==='ticketed'?{'@id':`${SITE.domain}/#org`}:undefined};
 }
 
 export default async function EventPage({ params }: { params: Promise<{ slug: string }> }) {
@@ -171,7 +172,9 @@ export default async function EventPage({ params }: { params: Promise<{ slug: st
   // A published event whose day has passed is presented as completed.
   const status = effectiveEventStatus(event.status || 'published', event.event_date, requestTime());
   const completed = status === 'completed';
-  const archiveLd = eventEntityJsonLd({...event,status:event.kind==='past'?'completed':status}, `/events/${event.slug}`, dateTime(event));
+  // Active partner pages already emit their organiser's Event schema.
+  // Completed work also has a portfolio CreativeWork in PartnerEventDetails.
+  const archiveLd = event.kind==='partner'&&!completed?null:eventEntityJsonLd({...event,status:event.kind==='past'?'completed':status}, `/events/${event.slug}`, dateTime(event));
   if(event.kind==='partner')return <>{archiveLd&&<JsonLd data={archiveLd}/>}<PartnerEventDetails event={event}/></>;
   if(event.kind==='school'||event.kind==='past')return <>{archiveLd&&<JsonLd data={archiveLd}/>}<InformationalEventDetails event={event}/></>;
   const truth = await resolveEventTruth(event.slug);

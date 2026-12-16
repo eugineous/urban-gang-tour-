@@ -15,7 +15,7 @@ export function partnerEventSchema(row:{name:string;slug:string;status:string;im
   if(!date||!/^\d{4}-\d{2}-\d{2}$/.test(date)||!row.venue)return null;
   const m=/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i.exec(row.event_time||'');
   const time=m&&+m[1]>=1&&+m[1]<=12&&+m[2]<60?`T${String(+m[1]%12+(/pm/i.test(m[3])?12:0)).padStart(2,'0')}:${m[2]}:00+03:00`:'';
-  return {'@context':'https://schema.org','@type':'Event',...common,startDate:date+time,
+  return {'@context':'https://schema.org','@type':'Event','@id':url+'#event',...common,startDate:date+time,
     ...(row.status==='rescheduled'&&row.previous_start_at?{previousStartDate:row.previous_start_at.slice(0,10)}:{}),
     eventStatus:eventSchemaStatus(row.status),eventAttendanceMode:'https://schema.org/OfflineEventAttendanceMode',
     location:{'@type':'Place',name:row.venue,address:{'@type':'PostalAddress',addressLocality:row.city||undefined,addressCountry:'KE'}},

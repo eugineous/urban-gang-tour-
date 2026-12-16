@@ -122,6 +122,8 @@ describe('ticket panel markup',()=>{
   it('starts with a disabled Select Tickets CTA, a zero summary and the hold note',()=>{
     expect(html).toMatch(/<button[^>]*disabled[^>]*>Select Tickets<\/button>/);
     expect(html).not.toContain('Continue to Checkout');
+    expect(html).toContain('href="/ticket-terms">Ticket terms');
+    expect(html).toContain('href="/refund-policy">Refund policy');
     // No unconditional hold promise: the Held pill appears only for a real server hold.
     expect(html).toContain('Nothing is charged yet.</p>');expect(html).not.toContain('held for');expect(HOLD_MINUTES).toBe(10);
     expect(html).toContain('<dt>Tickets</dt><dd>0</dd>');

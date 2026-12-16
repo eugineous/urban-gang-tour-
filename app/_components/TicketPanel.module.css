@@ -73,7 +73,7 @@
 .panel .cta[aria-busy=true]{opacity:.8;cursor:progress}
 .panel .note{margin:-8px 0 0;font-size:var(--text-14);line-height:var(--leading-14);color:var(--ink-2);text-align:center}
 
-.panel .footer{text-align:center;font-size:var(--text-14)}
+.panel .footer{display:flex;justify-content:center;flex-wrap:wrap;column-gap:16px;text-align:center;font-size:var(--text-14)}
 .panel .footer a{display:inline-flex;align-items:center;min-height:44px;color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 
 .panel :is(.step,.cta,.close,a):focus-visible{outline:3px solid var(--primary);outline-offset:3px}

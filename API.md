@@ -899,8 +899,10 @@ company’s event never enables local payment collection or marketplace splits.
 Public `GET /api/site-data/events?kind=partner` returns `partnerDetails`
 (with the private `client` field omitted across public listings) and
 canonical `/events/[slug]` links. Event pages show the original poster gallery,
-organiser and team credits, admission and the external seller when active;
-past, paused, postponed and sold-out records never show a buy link. Completed
+organiser and team credits, admission and an external availability link for
+dated announcements and active listings with a supplied HTTPS seller URL.
+These links do not certify inventory or activate local checkout.
+Past, paused, postponed and sold-out records never show a buy link. Completed
 partner pages remain indexable portfolio work (CreativeWork), not live offers.
 Upcoming Event schema credits the actual organiser and does not invent seller
 stock. Published matching news slugs provide bidirectional event/story links.

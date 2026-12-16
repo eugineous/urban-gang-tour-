@@ -1,5 +1,5 @@
 import {describe,expect,it} from 'vitest';
-import {EMPTY_PARTNER,externalTicketUrl,parsePartnerDetails,partnerPublicationError,partnerTicketAction,partnerAdmission} from '@/lib/partner-events';
+import {EMPTY_PARTNER,externalTicketUrl,parsePartnerDetails,publicPartnerDetails,partnerPublicationError,partnerTicketAction,partnerAdmission} from '@/lib/partner-events';
 import {partnerEventSchema} from '@/lib/partner-event-schema';
 import {PARTNER_EVENT_DRAFTS} from '@/lib/partner-event-drafts';
 import {isEventSellable} from '@/lib/server/event-lifecycle';
@@ -13,6 +13,16 @@ const schemaRow={...event,event_date:event.eventDate,event_time:'4:00 PM',partne
 
 describe('partner event validation',()=>{
   it('roundtrips a strict public metadata object',()=>{expect(parsePartnerDetails(JSON.stringify(details))).toEqual(details)});
+  it('retains the admin client while keeping public snapshots, notes and signatures private',()=>{
+    const snapshot=publicPartnerDetails(details);
+    expect(snapshot).not.toHaveProperty('client');
+    expect(publicPartnerDetails(snapshot)).toEqual(snapshot);
+    expect(snapshot?.organizer).toEqual(details.organizer);
+    expect(ownedEventPresentation(event,now).note).not.toContain(details.client);
+    expect(ownedEventSignature([event])).not.toContain(details.client);
+    expect(publicPartnerDetails({...details,privateField:'private'})).toBeNull();
+    expect(parsePartnerDetails(details)?.client).toBe(details.client);
+  });
   it('rejects unknown fields, malformed data and excessive arrays',()=>{
     for(const invalid of [{...details,internalNotes:'private'},null,[],{...details,institutions:['']},{...details,posters:[{url:'/ok.jpg',caption:'',extra:true}]},{...details,posters:Array(9).fill({url:'/ok.jpg',caption:'Poster'})},{...details,admission:'paid'},{...details,newsSlug:'../admin'}])expect(parsePartnerDetails(invalid)).toBeNull();
   });

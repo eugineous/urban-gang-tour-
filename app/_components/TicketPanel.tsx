@@ -385,6 +385,10 @@ export function TicketPanel({eventId,eventSlug,eventName,dateLine,tiers,footer}:
         ?<a className={styles.cta} href={checkoutHref(eventId,selection)} onClick={proceed} aria-busy={busy||undefined} aria-describedby={noteId}>{busy?t('opening'):t('continue')}</a>
         :<button type="button" className={styles.cta} disabled aria-describedby={noteId}>{t('select')}</button>}
       <p id={noteId} className={styles.note}>{t('note')}</p>
+      <div className={styles.footer}>
+        <a href="/ticket-terms">{d('details.ticketTerms')}</a>
+        <a href="/refund-policy">{d('details.refunds')}</a>
+      </div>
       {footer&&<div className={styles.footer}>{footer}</div>}
     </section>
     <div className={styles.bar} data-ticket-bar="" aria-hidden={sheetOpen||undefined}>
