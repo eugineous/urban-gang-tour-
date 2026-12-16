@@ -14,3 +14,24 @@ it.skipIf(!enabled).each([320,390,1440])('keeps guest access readable, above the
 it.skipIf(!enabled)('stacks guest access above the account card in the Android wide-viewport fallback',async()=>{const{context,page}=await open(980,true);try{await page.evaluate(script=>{const node=document.createElement('script');node.textContent=script;document.head.append(node)},VIEWPORT_BOOTSTRAP);const boxes=await page.locator('[data-guest-ticket-access]>div').evaluate(node=>[...node.children].map(child=>{const r=child.getBoundingClientRect();return{top:r.top,bottom:r.bottom}}));expect(boxes[1].top).toBeGreaterThan(boxes[0].bottom);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true)}finally{await context.close()}},20000);
 it.skipIf(!enabled)('rejects an external link, focuses the field and leaves the open control stationary',async()=>{const{context,page}=await open();try{const input=page.getByLabel('Ticket link or order reference');await input.fill('https://evil.invalid/t/TKT-ABC');const before=await page.getByRole('button',{name:'Open tickets',exact:true}).boundingBox();await input.press('Enter');await page.getByRole('alert').waitFor();expect(await input.getAttribute('aria-invalid')).toBe('true');expect(await input.evaluate(node=>node===document.activeElement)).toBe(true);expect(new URL(page.url()).pathname).toBe('/my-tickets');const after=await page.getByRole('button',{name:'Open tickets',exact:true}).boundingBox();expect(Math.abs(before!.y-after!.y)).toBeLessThan(1)}finally{await context.close()}},20000);
 it.skipIf(!enabled)('opens the existing order entitlement URL on Enter without authentication, query data or persistent reference storage',async()=>{const{context,page,requests}=await open();try{const id='ORD-A1B2C3D4E5F60718293A4B5C6D7E8F90';await page.getByLabel('Ticket link or order reference').fill(id);expect(await page.evaluate(value=>Object.values(localStorage).some(item=>item.includes(value)),id)).toBe(false);await page.getByLabel('Ticket link or order reference').press('Enter');await page.waitForURL('http://127.0.0.1/tickets/'+id);expect(new URL(page.url()).search).toBe('');expect(requests.some(request=>request.includes('/api/auth'))).toBe(false)}finally{await context.close()}},20000);
+
+it.skipIf(!enabled)('changes recovery actions and an active validation error in all six languages',async()=>{
+ const {formatMessage}=await import('@/lib/i18n/messages');
+ const {INTERFACE_LOCALES}=await import('@/lib/i18n/locale');
+ const {ticketAccessMessages}=await import('@/ui/i18n/catalogues/ticket-access');
+ const {shellMessages}=await import('@/ui/i18n/catalogues/shell');
+ const {context,page,requests}=await open(320);
+ try{
+  const input=page.locator('#guest-ticket-reference');
+  await input.fill('invalid');
+  await input.press('Enter');
+  for(const locale of INTERFACE_LOCALES){
+   await page.getByRole('combobox').selectOption(locale);
+   await page.getByRole('heading',{name:formatMessage(shellMessages,locale,'nav.findTicket').text,exact:true}).waitFor();
+   expect(await page.getByRole('alert').innerText()).toBe(formatMessage(ticketAccessMessages,locale,'invalid').text);
+   expect(await page.getByRole('link',{name:formatMessage(ticketAccessMessages,locale,'gate').text,exact:true}).getAttribute('href')).toBe('/support#gate');
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),locale).toBe(true);
+  }
+  expect(requests.some(request=>request.startsWith('POST '))).toBe(false);
+ }finally{await context.close()}
+},20000);

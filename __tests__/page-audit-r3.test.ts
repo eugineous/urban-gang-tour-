@@ -41,6 +41,7 @@ it('server-renders the policy rules and real links',()=>{
  expect(corrections).toContain('id="correction-subject"');
  expect(corrections).toContain('value="Correction request"');
  expect(corrections).not.toContain('Open the contact form');
- for(const topic of ['Interviews.', 'Firsthand coverage.', 'Primary documents.'])expect(policy).toContain(topic);
+ for(const topic of ['Interviews.', 'Firsthand coverage.', 'Primary documents.', 'Urban News Desk'])expect(policy).toContain(topic);
+ expect(policy).not.toContain('on every byline');
  expect(policy+corrections).not.toMatch(/opacity:\s*0/);
 });

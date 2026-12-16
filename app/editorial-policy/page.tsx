@@ -4,7 +4,7 @@ import styles from './policy.module.css';
 
 const PATH='/editorial-policy';
 const title='Editorial policy — Urban News';
-const description='How Urban News reports: original multi-source stories, two named host bylines, host review for deaths and sensitive stories, no copying, AI disclosure and corrections.';
+const description='How Urban News credits hosts and the Urban News Desk, checks sources, reviews sensitive stories, discloses AI assistance and corrects errors.';
 const url=SITE.domain+PATH;
 
 export const metadata:Metadata={
@@ -17,7 +17,7 @@ export const metadata:Metadata={
 
 // The rules below describe what the newsroom code actually enforces
 // (lib/server/news-engine/policy.ts and lib/shared/urban-news-editing.ts):
-// two or more independent reports (three for a death), a host byline, deaths
+// two or more independent reports (three for a death), desk and host credits, deaths
 // and sensitive topics held for a host, and the gambling/adult exclusions.
 export default function EditorialPolicy(){return <article className={styles.page} lang="en-KE">
  <header className={styles.hero}>
@@ -42,8 +42,8 @@ export default function EditorialPolicy(){return <article className={styles.page
    </ul>
   </section>
   <section className={styles.card} aria-labelledby="ep-bylines">
-   <h2 id="ep-bylines">Two named hosts, on every byline</h2>
-   <p>Every published story carries the name of one of the two Urban News hosts, who answer for it. We do not publish under an anonymous desk name.</p>
+   <h2 id="ep-bylines">Who wrote the story?</h2>
+   <p>The <strong>Urban News Desk</strong> byline covers compiled reports, AI-assisted briefs and stories without an individual author credit. We name Eugine Micah or Lucy Ogunde when a story credits that host as its author. Reviewing a desk brief alone does not earn a personal byline.</p>
    <ul className={styles.hosts}>
     <li><a className={styles.host} href="/author/eugine-micah"><strong>Eugine Micah</strong><span>Host, Urban News</span></a></li>
     <li><a className={styles.host} href="/author/lucy-ogunde"><strong>Lucy Ogunde</strong><span>Host, Urban News</span></a></li>
@@ -61,7 +61,7 @@ export default function EditorialPolicy(){return <article className={styles.page
   </section>
   <section className={styles.card} aria-labelledby="ep-ai">
    <h2 id="ep-ai">Automation and AI assistance</h2>
-   <p>Some routine updates are compiled from the listed reports with automated help. Those stories carry the line “Compiled by Urban News from the sources listed below.” When AI helped write a story, the story carries a disclosure line. AI output is a draft, not a source, and it cannot approve a story.</p>
+   <p>Some routine updates are compiled from the listed reports with automated help. When sources are listed below a desk brief, the byline includes the line “Compiled by Urban News from the sources listed below.” When AI helped write a story, the story carries a disclosure line. AI output is a draft, not a source, and it cannot approve a story.</p>
    <p>Breaking News alerts are never sent automatically. A host approves each breaking alert before it reaches readers who turned alerts on.</p>
   </section>
   <section className={styles.card} aria-labelledby="ep-ownership">
