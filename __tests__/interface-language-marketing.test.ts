@@ -142,3 +142,10 @@ it('relocalizes an existing shelf wrap announcement without resetting scroll or 
  expect(hooks.states).toEqual([true,'start']);expect(hooks.refs[0].current).toBe(row);expect(scrollTo).not.toHaveBeenCalled();
  expect(nodes(second).find(node=>node.props.role==='region')!.props.id).toBe('stable-shelf-items');
 });
+
+it('groups FAQ actions by task even with published questions',()=>{
+ for(const content of [null,WEBSITE_DEFAULTS['/faq']]){
+  const html=site('/faq',content);
+  for(const value of ['>Tickets</h2>','>Merch</h2>','>Booking the tour</h2>','href="/my-tickets"','href="/orders/track"','href="/apply"','href="/support#gate"','href="/support#merch"','href="/refund-policy"'])expect(html).toContain(value);
+ }
+});

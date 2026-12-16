@@ -115,3 +115,9 @@
 
 .card[id]{scroll-margin-block-start:calc(100px + var(--breaking-h,0px))}
 .actions :is(.button,.ghost){max-width:100%;padding-block:10px;text-align:center;line-height:1.4}
+
+.card h3{font-size:17px;line-height:1.4;margin:18px 0 4px}
+.card summary{padding-block:12px;min-height:44px;cursor:pointer;font-weight:600;line-height:1.45}
+.card summary:focus-visible{outline:2px solid var(--primary,#c60073);outline-offset:3px}
+.card :global(.contact-compose){padding:0;grid-template-columns:minmax(0,1fr)}
+.card :global(.contact-compose) :is(input,textarea,label){min-width:0}
