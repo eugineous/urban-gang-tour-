@@ -4,7 +4,7 @@ import {URBAN_NEWS_PUBLIC_PREDICATE} from '@/lib/server/editorial-publication';
 import {canonicalNewsUrl} from '@/lib/server/urban-news-policy';
 import {ensureUrbanNewsSchema} from '@/lib/server/urban-news-store';
 import {storyContextOf,validSourceImage,type NewsSourceImage,type UrbanNewsItem} from '@/lib/shared/urban-news';
-import {BYLINES,editionFor} from './editions';
+import {NEWS_DESK,isDeskBrief,editionFor} from './editions';
 import {normalizeNewsUrl,sourceEventKeys} from './event-keys';
 import type {EngineImage} from './images';
 
@@ -137,9 +137,8 @@ export async function publishEngineStory(input:EnginePublication):Promise<string
  await ensureEngineSchema();
  const slug=item.slug||slugFor(draft.headline,item.id);
  const edition=editionFor(draft.country);
- const byline=Object.values(BYLINES).find(value=>value.name===draft.author);
- if(!byline)return null;
- const snapshot={...engineSnapshot(item,image,byline),...(!image&&input.sourceImage&&validSourceImage(input.sourceImage)?{sourceImage:input.sourceImage}:{}),
+ if(!isDeskBrief(draft))return null;
+ const snapshot={...engineSnapshot(item,image,NEWS_DESK),...(!image&&input.sourceImage&&validSourceImage(input.sourceImage)?{sourceImage:input.sourceImage}:{}),
   publicationMethod:'automatic_cluster',...(input.breaking?{breaking:{active:true,expiresAt:input.breaking.expiresAt,reason:input.breaking.reason}}:{})};
  const rows=await q<{slug:string}>(`WITH allowance AS MATERIALIZED (
   SELECT clock.day FROM (${clock}) clock JOIN urban_news_provider_lease lease ON lease.id AND lease.token=$1 AND lease.expires_at>clock_timestamp()
@@ -179,10 +178,9 @@ export type EngineUpdate={item:UrbanNewsItem;clusterKey:string;image:EngineImage
 export async function updateEngineStory(input:EngineUpdate):Promise<string|null>{
  const {item,image}=input,draft=item.draft;
  if(!item.slug||item.liveRevision===null)return null;
- const byline=Object.values(BYLINES).find(value=>value.name===draft.author);
- if(!byline)return null;
+ if(!isDeskBrief(draft))return null;
  await ensureEngineSchema();
- const snapshot=engineSnapshot(item,image,byline);
+ const snapshot=engineSnapshot(item,image,NEWS_DESK);
  const rows=await q<{candidate_id:string}>(`WITH fence AS MATERIALIZED (
   SELECT 1 FROM urban_news_provider_lease lease WHERE lease.id AND lease.token=$1 AND lease.expires_at>clock_timestamp() FOR SHARE
  ), eligible AS MATERIALIZED (

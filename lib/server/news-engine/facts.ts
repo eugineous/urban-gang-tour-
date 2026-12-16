@@ -2,7 +2,7 @@ import type {NewsEvidence,NewsStoryType,UrbanNewsDraft} from '@/lib/shared/urban
 import type {EngineHeadline} from '@/lib/server/urban-news-market-sources';
 import {canonicalNewsUrl} from '@/lib/server/urban-news-policy';
 import {sharedEntities,type NewsCluster} from './cluster';
-import {bylineFor,COMPILED_LINE,editionFor} from './editions';
+import {NEWS_DESK,COMPILED_LINE,editionFor} from './editions';
 import {cleanReaderText,DEATH_BLOCKERS,EVENT_PATTERNS,hasFormattingResidue,headlineKinds,longestSharedRun,subjectDies,subjectOutcome,type HeadlineKind} from './text';
 
 /**
@@ -228,7 +228,7 @@ export function buildFactBrief(cluster:NewsCluster):FactBrief|null{
    {text:p3,evidenceIds:allIds},
   ],
   image:'',imageAlt:'',imageRights:'none',
-  author:bylineFor(cluster.country,cluster.category).name,
+  author:NEWS_DESK.name,
   disclosure:COMPILED_LINE,
   ...(cluster.eventKey?{eventKey:cluster.eventKey}:{}),
   ...context,
@@ -247,5 +247,5 @@ export function evidenceDraft(cluster:NewsCluster):UrbanNewsDraft{
  const subject=cluster.entities[0]??cleanReaderText(cluster.items[0].title);
  return {headline:subject,dek:'',body:[],category:cluster.category,country:/^[A-Z]{2}$/.test(cluster.country)?cluster.country:'Global',
   verification:'attributed',subjectKind:'public_figure',risk:'routine',evidence:clusterEvidence(cluster),claims:[],image:'',imageAlt:'',imageRights:'none',
-  author:bylineFor(cluster.country,cluster.category).name,disclosure:COMPILED_LINE};
+  author:NEWS_DESK.name,disclosure:COMPILED_LINE};
 }

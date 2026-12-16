@@ -4,7 +4,7 @@ import {createUrbanNewsCandidate,getUrbanNewsItem,saveUrbanNewsDraft} from '@/li
 import {candidateRef,claimEvent,findEvent,postRef,slugFromRef,touchEvent,type NewsEvent} from '@/lib/server/news-events';
 import {clusterHeadlines,type NewsCluster} from './cluster';
 import {contextDecision,sanitizeContext} from './context';
-import {bylineFor,COMPILED_LINE,isHostByline} from './editions';
+import {NEWS_DESK,COMPILED_LINE} from './editions';
 import {clusterClaimKeys,clusterLookupKeys,normalizeNewsUrl} from './event-keys';
 import {buildFactBrief,clusterEvidence,corroboratingReports,evidenceDraft} from './facts';
 import {libraryImageFor} from './images';
@@ -133,7 +133,7 @@ export function followUpDraft(current:UrbanNewsDraft,method:'fact_brief'|'ai_dra
  if(!newOutlets.length)return null;
  const merged=mergedCluster(cluster,current,clusterKey);
  const line=updateLine(newOutlets.map(item=>item.publisher),merged.outlets.length,now);
- const keep={author:current.author,...(current.eventKey?{eventKey:current.eventKey}:{}),...(current.relatedSlugs?{relatedSlugs:current.relatedSlugs}:{})};
+ const keep={author:NEWS_DESK.name,...(current.eventKey?{eventKey:current.eventKey}:{}),...(current.relatedSlugs?{relatedSlugs:current.relatedSlugs}:{})};
  let draft:UrbanNewsDraft;
  if(method==='fact_brief'){
   const brief=buildFactBrief(merged);
@@ -149,7 +149,7 @@ export function followUpDraft(current:UrbanNewsDraft,method:'fact_brief'|'ai_dra
    const id='src-'+(++next);evidence.push({...source,id});added.push(id);
   }
   if(!added.length)return null;
-  draft={...current,evidence,body:[...current.body,line],claims:[...current.claims,{text:line,evidenceIds:added}]};
+  draft={...current,...keep,evidence,body:[...current.body,line],claims:[...current.claims,{text:line,evidenceIds:added}]};
  }
  return {draft,merged};
 }
@@ -288,7 +288,7 @@ export async function runNewsEngine(snapshot:NewsConfigState,lease:string,window
     result.aiDrafted++;
     // The provider that actually wrote it (Release 5 failover may differ from the saved primary).
     draftedBy=typeof generated.provider==='string'?generated.provider:null;
-    const author=isHostByline(item.draft.author)?item.draft.author:bylineFor(item.draft.country,item.draft.category).name;
+    const author=NEWS_DESK.name;
     // Model quick facts survive only with an evidence id or one of our archive slugs (checked before policy).
     draft=withContext({...item.draft,author,disclosure:COMPILED_LINE+' Written with AI assistance from the facts in these reports.'});
     method='ai_draft';

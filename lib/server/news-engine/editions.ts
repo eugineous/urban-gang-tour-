@@ -1,4 +1,4 @@
-import type {NewsCategory} from '@/lib/shared/urban-news';
+import {COMPILED_LINE,NEWS_DESK} from '@/lib/shared/urban-news-editing';
 
 /** Owner decision (Release 2): exactly three editions. */
 export type NewsEdition='kenya'|'east-africa'|'global';
@@ -11,26 +11,9 @@ export function editionFor(country:string):NewsEdition{
  return 'global';
 }
 
-export const BYLINES={
- eugine:{name:'Eugine Micah',href:'/author/eugine-micah'},
- lucy:{name:'Lucy Ogunde',href:'/author/lucy-ogunde'},
-} as const;
-export type Byline=typeof BYLINES[keyof typeof BYLINES];
+export {COMPILED_LINE,NEWS_DESK};
 
-/** Shown on every automatically compiled story, beside the source list. */
-export const COMPILED_LINE='Compiled by Urban News from the sources listed below.';
-
-/**
- * Deterministic byline. A desk named in the owner rule decides first
- * (Music/Sport -> Eugine Micah; Screen/Style/Culture -> Lucy Ogunde); the
- * remaining desks (celebrity, creators) follow the edition (Kenya -> Eugine
- * Micah; East Africa and Global -> Lucy Ogunde).
- */
-export function bylineFor(country:string,category:NewsCategory):Byline{
- if(category==='music'||category==='sport')return BYLINES.eugine;
- if(category==='screen'||category==='style'||category==='culture')return BYLINES.lucy;
- return editionFor(country)==='kenya'?BYLINES.eugine:BYLINES.lucy;
+/** Automated copy must credit the desk and identify its sources. */
+export function isDeskBrief(draft:{author:string;disclosure:string}){
+ return draft.author===NEWS_DESK.name&&draft.disclosure?.startsWith(COMPILED_LINE)===true;
 }
-
-const AUTHORS=new Set<string>([BYLINES.eugine.name,BYLINES.lucy.name]);
-export const isHostByline=(name:unknown)=>typeof name==='string'&&AUTHORS.has(name);

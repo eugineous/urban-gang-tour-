@@ -1,7 +1,7 @@
 import {describe,expect,it} from 'vitest';
 import type {EngineHeadline} from '@/lib/server/urban-news-market-sources';
 import {clusterHeadlines} from '@/lib/server/news-engine/cluster';
-import {bylineFor,editionFor,COMPILED_LINE} from '@/lib/server/news-engine/editions';
+import {isDeskBrief,editionFor,COMPILED_LINE} from '@/lib/server/news-engine/editions';
 import {cleanReaderText,hasFormattingResidue,longestSharedRun,namedEntities} from '@/lib/server/news-engine/text';
 
 describe('reader text cleaning',()=>{
@@ -21,20 +21,16 @@ describe('reader text cleaning',()=>{
  });
 });
 
-describe('editions and bylines (owner rule)',()=>{
+describe('editions and bylines',()=>{
  it('maps exactly three editions',()=>{
   expect(editionFor('KE')).toBe('kenya');
   for(const code of ['UG','TZ','RW','BI','SS','SO','ET'])expect(editionFor(code)).toBe('east-africa');
   for(const code of ['NG','US','GB','ZA','Global'])expect(editionFor(code)).toBe('global');
  });
- it('assigns Eugine Micah or Lucy Ogunde deterministically and never Newsroom',()=>{
-  expect(bylineFor('KE','celebrity').name).toBe('Eugine Micah');
-  expect(bylineFor('US','music').name).toBe('Eugine Micah');
-  expect(bylineFor('UG','sport').name).toBe('Eugine Micah');
-  expect(bylineFor('UG','celebrity').name).toBe('Lucy Ogunde');
-  expect(bylineFor('KE','screen').name).toBe('Lucy Ogunde');
-  expect(bylineFor('GB','style').href).toBe('/author/lucy-ogunde');
-  expect(bylineFor('KE','music').href).toBe('/author/eugine-micah');
+ it('requires desk credit and a disclosure for automatic publication',()=>{
+  expect(isDeskBrief({author:'Urban News Desk',disclosure:COMPILED_LINE})).toBe(true);
+  expect(isDeskBrief({author:'Eugine Micah',disclosure:COMPILED_LINE})).toBe(false);
+  expect(isDeskBrief({author:'Urban News Desk',disclosure:''})).toBe(false);
   expect(COMPILED_LINE).toBe('Compiled by Urban News from the sources listed below.');
  });
 });
@@ -103,7 +99,7 @@ describe('fact briefs (no AI key)',()=>{
   expect(draft.body[0]).toContain('Khaligraph Jones');
   expect(draft.body[1]).toMatch(/^Tuko reported it first, at \d{1,2}:\d{2} [ap]m East Africa Time\. Capital FM reported it at /);
   expect(draft.body.join(' ')).toContain('Ghafla Kenya');
-  expect(draft.author).toBe('Eugine Micah');
+  expect(draft.author).toBe('Urban News Desk');
   expect(draft.disclosure).toBe('Compiled by Urban News from the sources listed below.');
   expect(draft.evidence.map(e=>e.independenceKey)).toEqual(['tuko','capital-group','ghafla']);
   for(const text of [draft.headline,draft.dek,...draft.body]){
@@ -158,13 +154,13 @@ describe('automatic publication policy',()=>{
   ];
   const two=clusterHeadlines(death)[0];
   const twoBrief=buildFactBrief(two)!;
-  expect(twoBrief.draft.author).toBe('Eugine Micah');
+  expect(twoBrief.draft.author).toBe('Urban News Desk');
   expect(autoPublishDecision(two,twoBrief.draft)).toEqual({publish:false,reason:'death_needs_three_outlets'});
   const three=clusterHeadlines([...death,headline({title:'Tributes as Jose Chameleone dies',url:'https://nilepost.co.ug/x',owner:'nile-post',publisher:'Nile Post',country:'UG',minutesAgo:20})])[0];
   // Autonomous newsroom (owner decision, 3 Dec 2026): three independent outlets and a public figure are the gate; no host step.
   expect(autoPublishDecision(three,buildFactBrief(three)!.draft)).toEqual({publish:true});
  });
- it('rejects drafts with a non-host byline or raw formatting',()=>{
+ it('rejects drafts with a non-desk byline or raw formatting',()=>{
   const cluster=clusterHeadlines(KHALIGRAPH)[0];
   const draft=buildFactBrief(cluster)!.draft;
   expect(autoPublishDecision(cluster,{...draft,author:'Newsroom'})).toEqual({publish:false,reason:'byline_required'});

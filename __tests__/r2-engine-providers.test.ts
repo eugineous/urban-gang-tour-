@@ -29,7 +29,7 @@ describe('new drafting providers',()=>{
    expect(result.usage).toEqual({inputTokens:120,outputTokens:80});
    expect(result.draft.headline).toBe('Khaligraph Jones has a new album out');
    expect(result.draft.dek).toBe('Three outlets covered the release & its timing.');
-   expect(result.draft.author).toBe('Eugine Micah');
+   expect(result.draft.author).toBe('Urban News Desk');
    expect(result.draft.body).toHaveLength(3);
    const headers=calls[0][1].headers as Record<string,string>;
    const body=JSON.parse(String(calls[0][1].body));

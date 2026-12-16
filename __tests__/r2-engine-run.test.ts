@@ -49,7 +49,7 @@ describe('news engine run',()=>{
   expect(result).toMatchObject({ok:true,published:1,factBriefs:1,aiDrafted:0,breaking:1,corroborated:1});
   expect(d.generateDraft).not.toHaveBeenCalled();
   const saved=s.save.mock.calls[0][2] as UrbanNewsDraft;
-  expect(saved.author).toBe('Eugine Micah');
+  expect(saved.author).toBe('Urban News Desk');
   expect(saved.disclosure).toBe('Compiled by Urban News from the sources listed below.');
   expect(saved.evidence).toHaveLength(3);
   const publication=s.publish.mock.calls[0][0];

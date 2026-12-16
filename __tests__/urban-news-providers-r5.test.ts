@@ -39,7 +39,7 @@ describe('all nine provider adapters',()=>{
   expect(calls[0][1].method).toBe('POST');
   expect(result.usage).toEqual({inputTokens:120,outputTokens:80});
   expect({headline:result.draft.headline,dek:result.draft.dek,body:result.draft.body,claims:result.draft.claims,author:result.draft.author,evidence:result.draft.evidence})
-   .toEqual({headline:output.headline,dek:output.dek,body:output.body,claims:output.claims,author:'Eugine Micah',evidence:[evidence]});
+   .toEqual({headline:output.headline,dek:output.dek,body:output.body,claims:output.claims,author:'Urban News Desk',evidence:[evidence]});
   // The key travels only in the vendor's own header, never in the URL or body.
   expect(calls[0][0]).not.toContain(KEYS[provider]);
   expect(String(calls[0][1].body)).not.toContain(KEYS[provider]);

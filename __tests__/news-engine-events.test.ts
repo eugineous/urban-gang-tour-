@@ -137,8 +137,8 @@ describe('follow-ups update the same story',()=>{
  });
 });
 
-describe('story context (C3) and the unchanged policy',()=>{
- it('autoPublishDecision reads exactly the draft fields it always has',async()=>{
+describe('story context (C3) and publication gates',()=>{
+ it('autoPublishDecision checks disclosure alongside its publication inputs',async()=>{
   const {clusterHeadlines}=await import('@/lib/server/news-engine/cluster');
   const {buildFactBrief}=await import('@/lib/server/news-engine/facts');
   const {autoPublishDecision}=await import('@/lib/server/news-engine/policy');
@@ -154,6 +154,7 @@ describe('story context (C3) and the unchanged policy',()=>{
       "body",
       "claims",
       "dek",
+      "disclosure",
       "evidence",
       "headline",
       "image",

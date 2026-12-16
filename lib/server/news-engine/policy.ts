@@ -2,7 +2,7 @@ import {blockedNewsMaterial} from '@/lib/shared/urban-news-editing';
 import type {UrbanNewsDraft} from '@/lib/shared/urban-news';
 import {ENGINE_BLOCKED,ENGINE_SENSITIVE} from '@/lib/server/urban-news-market-sources';
 import type {NewsCluster} from './cluster';
-import {isHostByline} from './editions';
+import {isDeskBrief} from './editions';
 import {analyseEvent,corroboratingReports,highSignalEvent} from './facts';
 import {hasFormattingResidue} from './text';
 
@@ -24,7 +24,7 @@ export type PublishDecision={publish:true}|{publish:false;reason:string};
  * Automatic publication policy (owner decision, Release 2):
  * corroborated by >= 2 independent newsrooms (3 for deaths), clear of the
  * editorial exclusions, the gambling/adult filter and the sensitive-topic filter,
- * a host byline, reader-clean text, and either a library image or the placeholder.
+ * a desk byline and disclosure, reader-clean text, and either a library image or the placeholder.
  * Corroboration counts only outlets whose own headline states the agreed event,
  * and bereavement coverage that is not a confirmed death of the subject
  * (mourning, a relative's funeral, a hoax) always goes to the desk.
@@ -50,7 +50,7 @@ export function autoPublishDecision(cluster:NewsCluster,draft:UrbanNewsDraft):Pu
   if(reports.length<3)return {publish:false,reason:'sensitive_needs_three_outlets'};
   if(draft.subjectKind!=='public_figure'&&draft.subjectKind!=='organization')return {publish:false,reason:'private_person_protected'};
  }
- if(!isHostByline(draft.author))return {publish:false,reason:'byline_required'};
+ if(!isDeskBrief(draft))return {publish:false,reason:'byline_required'};
  if(!draft.headline.trim()||!draft.body.length||draft.body.length<3||text.some(value=>hasFormattingResidue(value)))return {publish:false,reason:'incomplete_or_unclean'};
  if(draft.verification==='developing'||draft.subjectKind==='unknown'||draft.risk==='unknown')return {publish:false,reason:'needs_review'};
  if(!draft.claims.length||draft.claims.some(claim=>!claim.evidenceIds.length))return {publish:false,reason:'claims_need_evidence'};
