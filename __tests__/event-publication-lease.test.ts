@@ -14,5 +14,5 @@ it('never advertises an indefinitely stale lifecycle during a DB outage',async()
 it('does not disguise missing database configuration as an empty successful feed',async()=>{state.configured=false;expect((await GET(request())).status).toBe(503)});
 it('exposes partner metadata without letting forged tiers become checkout inventory',async()=>{
  state.q.mockResolvedValue([{id:'partner',slug:'partner',kind:'partner',name:'Partner',status:'published',tiers:[{price:100}],partner_details:{...EMPTY_PARTNER,organizer:'Real organiser',client:'Real client',role:'Hosting'}}]);
- const response=await GET(request());expect(response.status).toBe(200);expect((await response.json()).events[0]).toMatchObject({kind:'partner',sellable:false,tiers:[],partnerDetails:{organizer:'Real organiser'}});
+ const response=await GET(request());expect(response.status).toBe(200);const [event]=(await response.json()).events;expect(event.partnerDetails).not.toHaveProperty('client');expect(event).toMatchObject({kind:'partner',sellable:false,tiers:[],partnerDetails:{organizer:'Real organiser'}});
 });

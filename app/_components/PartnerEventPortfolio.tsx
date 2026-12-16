@@ -21,7 +21,7 @@ export default async function PartnerEventPortfolio({newsSlug,excludeSchool=fals
    const view=ownedEventPresentation(event,now),partner=event.partnerDetails;
    return <article key={event.id}><a href={'/events/'+event.slug} tabIndex={-1} aria-hidden="true"><EventArtwork name={event.name} image={event.image} labelMessage="details.fromArchive"/></a>
     <p className={styles.status}><EventStatus event={event} now={now}/></p><h3 lang="en-KE"><a href={'/events/'+event.slug}>{event.name}</a></h3>
-    <p><EventDay day={view.dateTime} postponed={event.status==='postponed'}/></p>{partner?.role&&<p lang="en-KE">{partner.role}</p>}{partner?.institutions.length? <p lang="en-KE">{partner.institutions.join(' · ')}</p>:null}{partner?.client&&<p><MessageText catalogue={discoveryMessages} message="details.for" values={{client:<span lang="en-KE">{partner.client}</span>}}/></p>}
+    <p><EventDay day={view.dateTime} postponed={event.status==='postponed'}/></p>{partner?.role&&<p lang="en-KE">{partner.role}</p>}{partner?.institutions.length? <p lang="en-KE">{partner.institutions.join(' · ')}</p>:null}
     <a className={styles.action} href={'/events/'+event.slug}><MessageText catalogue={discoveryMessages} message="details.viewRecord"/></a>
    </article>;
   })}</div>

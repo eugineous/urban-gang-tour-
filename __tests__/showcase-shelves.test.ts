@@ -81,7 +81,7 @@ describe('portfolio library shelves', () => {
     const live=shelf(html,'live-work');
     for (const kind of ['ticketed','partner','past']) expect(live).toContain('href="/events/completed-'+kind+'"');
     for (const credit of ['Live hosting','Recorded institution']) expect(live).toContain(credit);
-    expect(live).toContain('<span lang="en">For <span lang="en-KE">Recorded client</span></span>');
+    expect(live).not.toContain('Recorded client');
     for (const name of ['Completed school record','Elapsed published partner','Private public event','Postponed public event']) expect(live).not.toContain(name);
   });
 

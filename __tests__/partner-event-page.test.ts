@@ -20,7 +20,7 @@ it('renders the contracted-event branch without asking UGT inventory for prices'
  expect(parts.map((part:{type:unknown})=>part.type)).toContain(PartnerEventDetails);expect(state.truth).not.toHaveBeenCalled();
  const ld=renderToStaticMarkup(parts.find((part:{type:unknown})=>part.type!==PartnerEventDetails));expect(ld).toContain('"@type":"Event"');expect(ld).not.toContain('"offers"');
  const html=renderToStaticMarkup(await PartnerEventDetails({event:row}));
- expect(html).toContain('https://official.example/event');expect(html).toContain('noopener noreferrer');expect(html).toContain('Actual institution &amp; promoter');expect(html).toContain('Sherehe Vibes Africa');expect(html).toContain('Original vendor call');expect(html).toContain('/media/admin-events/original.jpg');
+ expect(html).toContain('https://official.example/event');expect(html).toContain('noopener noreferrer');expect(html).toContain('Actual institution &amp; promoter');expect(html).not.toContain('Sherehe Vibes Africa');expect(html).not.toContain('Contracting company');expect(html).toContain('Original vendor call');expect(html).toContain('/media/admin-events/original.jpg');
  expect(html).not.toContain('Get tickets');expect(html).not.toContain('/events?event=');expect(html).not.toContain('/news/real-story');expect(html).not.toContain('InStock');
 });
 it('only links a related news story once it actually exists publicly',async()=>{

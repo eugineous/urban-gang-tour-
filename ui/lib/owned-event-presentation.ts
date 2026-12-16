@@ -55,7 +55,7 @@ export function ownedEventPresentation(event: OwnedEvent, now: number) {
     sellable,
     onlineCheckoutAvailable,
     label: partner && partnerDetails && status === 'published' && !past ? partnerAdmission(partnerDetails) : labels[status] || 'Event update',
-    note: partner && partnerDetails ? [past?'Past event':'Partner listing',partnerDetails.client?`For ${partnerDetails.client}`:'',partnerDetails.role].filter(Boolean).join(' · ') : notes[status] || 'Check the latest event details.',
+    note: partner && partnerDetails ? [past?'Past event':'Partner listing',partnerDetails.role].filter(Boolean).join(' · ') : notes[status] || 'Check the latest event details.',
     dateLabel: status === 'postponed' ? 'New date to be confirmed' : date ? new Intl.DateTimeFormat('en-KE', {day:'numeric', month:'short', year:'numeric', timeZone:'Africa/Nairobi'}).format(date.date) : text(event.dateLabel) || 'Date to be confirmed',
     dateTime: status !== 'postponed' ? date?.value : undefined,
     href: detailAvailable ? '/events/' + slug : school ? '/tour-stops' : '/contact-us',
@@ -72,7 +72,7 @@ export function publicOwnedEvents(events: OwnedEvent[], now: number) {
 
 export function ownedEventSignature(events: OwnedEvent[]) {
   return events.filter(event => event && isPubliclyVisible(event.status))
-    .map(event => [event.id, event.kind, event.slug, event.status, event.sellable, event.onlineCheckoutAvailable, event.eventDate, event.name, event.venue, JSON.stringify(event.partnerDetails || null),JSON.stringify(publicEventCategory(event.category))].join('|'))
+    .map(event => [event.id, event.kind, event.slug, event.status, event.sellable, event.onlineCheckoutAvailable, event.eventDate, event.name, event.venue, JSON.stringify(publicPartnerDetails(event.partnerDetails)),JSON.stringify(publicEventCategory(event.category))].join('|'))
     .sort().join('\n');
 }
 
@@ -81,7 +81,7 @@ export function filterOwnedEvents(events:OwnedEvent[],filters:{kind:string;perio
   return publicOwnedEvents(events,now).filter(event=>(filters.kind==='all'||event.kind===filters.kind)&&
     (!filters.category||filters.category==='all'||publicEventCategory(event.category)?.id===filters.category)&&
     (filters.period==='all'||ownedEventPresentation(event,now).past===(filters.period==='past'))&&
-    [event.name,event.venue,event.city,publicEventCategory(event.category)?.name,JSON.stringify(event.partnerDetails||{})].join(' ').toLowerCase().includes(query));
+    [event.name,event.venue,event.city,publicEventCategory(event.category)?.name,JSON.stringify(publicPartnerDetails(event.partnerDetails)||{})].join(' ').toLowerCase().includes(query));
 }
 export function publicEventCategories(events:OwnedEvent[],now:number){
  const categories=new Map<string,{id:string;name:string}>();

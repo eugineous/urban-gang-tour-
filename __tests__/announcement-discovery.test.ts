@@ -35,7 +35,7 @@ beforeEach(()=>{
 });
 it('shares a public-only whitelisted snapshot without inventing absent details',async()=>{
  state.rows.push({...announcement(),id:'hidden',status:'draft'});
- const rows=await readPublicEvents();expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({status:'announced',eventDate:null,image:'',venue:'',sellable:false,partnerDetails:{organizer:'',client:'',role:'',admission:'unconfirmed'}});
+ const rows=await readPublicEvents();expect(rows).toHaveLength(1);expect(rows[0]).toMatchObject({status:'announced',eventDate:null,image:'',venue:'',sellable:false,partnerDetails:{organizer:'',role:'',admission:'unconfirmed'}});
  expect(JSON.stringify(rows)).not.toContain('private@example.invalid');expect(JSON.stringify(rows)).not.toContain('hidden');
  const response=await GET(new Request('https://urbangangtour.co.ke/api/site-data/events'));expect(response.headers.get('cache-control')).toBe('no-store');expect((await response.json()).events).toEqual(JSON.parse(JSON.stringify(rows)));expect(state.q).toHaveBeenCalledTimes(1);
 });

@@ -896,9 +896,10 @@ outcome unconfirmed, not labelled as definitely failed or successful.
 Partner tiers are always empty and `sellable` is always false: listing another
 company’s event never enables local payment collection or marketplace splits.
 
-Public `GET /api/site-data/events?kind=partner` returns `partnerDetails` and
+Public `GET /api/site-data/events?kind=partner` returns `partnerDetails`
+(with the private `client` field omitted across public listings) and
 canonical `/events/[slug]` links. Event pages show the original poster gallery,
-presenter/client/team credits, admission and the external seller when active;
+organiser and team credits, admission and the external seller when active;
 past, paused, postponed and sold-out records never show a buy link. Completed
 partner pages remain indexable portfolio work (CreativeWork), not live offers.
 Upcoming Event schema credits the actual organiser and does not invent seller

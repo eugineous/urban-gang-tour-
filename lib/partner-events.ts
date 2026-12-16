@@ -13,8 +13,15 @@ export type PartnerDetails = {
 
 export const EMPTY_PARTNER: PartnerDetails = {organizer:'',client:'',role:'',admission:'external',ticketUrl:'',institutions:[],posters:[],newsSlug:'',posterCaption:''};
 /** Missing legacy metadata is unknown, not an invented organiser or seller. */
-export function publicPartnerDetails(value:unknown):PartnerDetails|null{
-  return value==null?{...EMPTY_PARTNER,admission:'unconfirmed'}:parsePartnerDetails(value);
+export type PublicPartnerDetails = Omit<PartnerDetails,'client'>;
+export function publicPartnerDetails(value:unknown):PublicPartnerDetails|null{
+  // Accept our own redacted snapshot on subsequent renders. Admin writes
+  // still use the full, strict parser including the contracting company.
+  const row=value==null?{...EMPTY_PARTNER,admission:'unconfirmed'}:partnerObject(value);
+  const parsed=row&&parsePartnerDetails({client:'',...row});
+  if(!parsed)return null;
+  const {organizer,role,admission,ticketUrl,institutions,posters,newsSlug,posterCaption}=parsed;
+  return {organizer,role,admission,ticketUrl,institutions,posters,newsSlug,posterCaption};
 }
 const plain = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
@@ -125,11 +132,11 @@ export function partnerPublicationIssues(details:unknown,row:PartnerPublicationR
   return [];
 }
 
-export function partnerAdmission(details: PartnerDetails) {
+export function partnerAdmission(details: PublicPartnerDetails) {
   return details.admission === 'free' ? 'Free admission' : details.admission === 'invitation' ? 'By invitation' : details.admission === 'unconfirmed' ? 'Entry details to be confirmed' : 'Tickets via organiser';
 }
 
-export function partnerTicketAction(details: PartnerDetails, status: string, date: string | null, now: number) {
+export function partnerTicketAction(details: PublicPartnerDetails, status: string, date: string | null, now: number) {
   const active = ['published','ongoing','rescheduled'].includes(status) && !!date && Date.parse(date+'T23:59:59+03:00') >= now;
   return active && details.admission === 'external' ? externalTicketUrl(details.ticketUrl) : null;
 }

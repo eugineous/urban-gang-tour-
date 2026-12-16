@@ -39,7 +39,7 @@ function eventItem(event:OwnedEvent, now:number,t:Translate):ShowcaseItem {
   const image=normalizePosterUrl(text(event.image));
   const partner=event.kind==='partner' ? publicPartnerDetails(event.partnerDetails) : null;
   const venue=[text(event.venue),text(event.city)].filter((value,index,values) => value && values.indexOf(value)===index).join(', ');
-  const parts=[partner?.role&&<OriginalContent inline>{partner.role}</OriginalContent>,partner?.institutions.length&&<OriginalContent inline>{partner.institutions.join(' · ')}</OriginalContent>,partner?.client&&<MessageText catalogue={marketingMessages} message="item.client" values={{client:<OriginalContent inline>{partner.client}</OriginalContent>}}/>,venue&&<OriginalContent inline>{venue}</OriginalContent>].filter(Boolean);
+  const parts=[partner?.role&&<OriginalContent inline>{partner.role}</OriginalContent>,partner?.institutions.length&&<OriginalContent inline>{partner.institutions.join(' · ')}</OriginalContent>,venue&&<OriginalContent inline>{venue}</OriginalContent>].filter(Boolean);
   const description=parts.map((part,index)=><Fragment key={index}>{index>0&&' · '}{part}</Fragment>);
   return {id:'event-'+String(event.id || event.slug),title:text(event.name),href:view.href,label:view.label+' · '+view.dateLabel,description,image:posterUrl(image)?image:undefined,imageAlt:t('item.eventImage',{name:text(event.name)}),action:t('item.record')};
 }

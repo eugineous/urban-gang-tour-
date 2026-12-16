@@ -151,7 +151,6 @@ const rows = [
  ['details.archive','Event archive.','Kumbukumbu ya tukio.','Archives de l’événement.','活动档案。','Архив события.','Archivo del evento.'],
  ['details.entry','Entry details.','Maelezo ya kuingia.','Conditions d’entrée.','入场详情。','Условия входа.','Detalles de acceso.'],
  ['details.organizer','Organiser / presenters','Mratibu / watangazaji','Organisation / présentation','主办方／主持人','Организатор / ведущие','Organizador / presentadores'],
- ['details.company','Contracting company','Kampuni inayoajiri','Entreprise mandante','委托公司','Компания-заказчик','Empresa contratante'],
  ['details.venue','Venue','Ukumbi','Lieu','场地','Место','Lugar'],
  ['details.time','Time','Saa','Heure','时间','Время','Hora'],
  ['details.date','Date','Tarehe','Date','日期','Дата','Fecha'],
