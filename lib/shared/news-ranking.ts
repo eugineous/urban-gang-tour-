@@ -1,4 +1,4 @@
-import type {NewsPreferences} from './news-preferences';
+import type {NewsEditionId,NewsPreferences} from './news-preferences';
 export type NewsRankReason='home_market'|'followed_market'|'topic'|'global'|'confirmed'|'recent'|'latest'|'diversity';
 export type RankableNews={slug?:string;id?:string;headline:string;section?:string;newsCountry?:string;newsVerification?:string;datePublished?:string;date?:string;published?:boolean;status?:string};
 
@@ -110,23 +110,43 @@ export const LEAD_MAX_SOURCE_AGE=7*24*HOUR;
 /** Chart stories allowed in Top Stories. */
 export const TOP_CHART_LIMIT=1;
 
-/**
- * Top Stories: ranked by freshness of publication (24-hour decay) with a
- * smaller weight for the age of the reported event, features last. The lead
- * must report something from the past week and is not a chart story when
- * anything else qualifies; at most TOP_CHART_LIMIT chart story; a mix of desks
- * is preferred. `now` defaults to the newest publication in the list.
- */
-export function selectNewsFront<T extends Pick<RankableStory,'href'|'section'|'kind'|'sourceDate'|'datePublished'|'chart'>>(stories:readonly T[],feature=true,now?:number){
+// A pick changes placement only. Match an already-public story, never fetch
+// a record by slug or revive one filtered out of the edition.
+export function kenyaLeadPick(story:{slug?:string;datePublished?:unknown;sourceDate?:string;chart?:boolean;kind?:string;newsVerification?:string},now:number){
+  if(story.slug!=='nikita-kering-skips-wizkid-show-after-soundcheck-snub-ad2dcce0'||story.chart||story.kind==='feature'||story.newsVerification==='developing')return false;
+  const published=Date.parse(String(story.datePublished));
+  const source=story.sourceDate?Date.parse(story.sourceDate):published;
+  return published>=Date.parse('2026-12-15T05:00:00Z')&&published<=now&&source<=now&&now-source<=LEAD_MAX_SOURCE_AGE
+    &&now<Date.parse('2026-12-17T00:00:00+03:00');
+}
+
+type FrontStory=Pick<RankableStory,'href'|'section'|'kind'|'sourceDate'|'datePublished'|'chart'|'slug'|'newsVerification'>
+  & {headline?:string;summary?:string;authorSlug?:string};
+const cultureDesk=/^(music|culture|screen|style|creators|celebrity|events?|entertainment)$/i;
+const localAngle=/\b(?:kenya(?:n|ns)?|nairobi|eldoret|kisumu|nakuru|mombasa|naivasha|machakos|kiambu|thika|malindi|kilifi|kakamega|detty dezemba)\b/i;
+
+/** Kenya gives recent local culture priority over a country tag alone.
+ * A saved, non-compiled host credit takes precedence within that group.
+ * Unselected items stay in the chronological list, including other desks. */
+export function selectNewsFront<T extends FrontStory>(stories:readonly T[],feature=true,now?:number,edition?:NewsEditionId){
   if(!feature||!stories.length)return {top:[],latest:stories};
   const limit=Math.min(4,Math.max(1,Math.floor(stories.length/2)));
-  const published=(story:T)=>Date.parse(story.datePublished)||0;
-  const sourceTime=(story:T)=>Date.parse(story.sourceDate||story.datePublished)||published(story);
-  const clock=now??Math.max(...stories.map(published));
-  const score=(story:T)=>Math.exp(-Math.max(0,clock-published(story))/(24*HOUR))+0.5*Math.exp(-Math.max(0,clock-sourceTime(story))/(72*HOUR));
-  const candidates=[...stories].sort((a,b)=>Number(a.kind==='feature')-Number(b.kind==='feature')||score(b)-score(a)||published(b)-published(a));
-  const canLead=(story:T)=>clock-sourceTime(story)<=LEAD_MAX_SOURCE_AGE&&story.kind!=='feature';
-  const lead=candidates.find(story=>canLead(story)&&!story.chart)??candidates.find(canLead)??candidates.find(story=>!story.chart)??candidates[0];
+  const published=(story:T)=>Date.parse(story.datePublished);
+  const sourceTime=(story:T)=>Date.parse(story.sourceDate||story.datePublished);
+  const clock=now??Math.max(...stories.map(story=>published(story)||0));
+  const score=(story:T)=>Math.exp(-(clock-published(story))/(24*HOUR))+0.5*Math.exp(-(clock-sourceTime(story))/(72*HOUR));
+  const priority=(story:T)=>{
+    if(edition!=='ke'||clock-published(story)>72*HOUR)return 0;
+    const local=localAngle.test([story.headline,story.summary].join(' '));
+    return (local?2:0)+(story.authorSlug?1:0);
+  };
+  const candidates=stories.filter(story=>story.kind!=='feature'&&story.newsVerification!=='developing'
+    &&published(story)<=clock&&sourceTime(story)<=clock&&clock-Math.min(sourceTime(story),published(story))<=LEAD_MAX_SOURCE_AGE
+    &&(edition!=='ke'||cultureDesk.test(story.section)||kenyaLeadPick(story,clock)))
+    .sort((a,b)=>priority(b)-priority(a)||score(b)-score(a)||published(b)-published(a));
+  const picked=edition==='ke'?candidates.find(story=>kenyaLeadPick(story,clock)):undefined;
+  const lead=picked??candidates.find(story=>!story.chart)??candidates[0];
+  if(!lead)return {top:[],latest:stories};
   let charts=lead.chart?1:0;
   const topics=new Set([lead.section.toLowerCase()]);
   const top=[lead];
@@ -134,6 +154,7 @@ export function selectNewsFront<T extends Pick<RankableStory,'href'|'section'|'k
     if(top.length>=limit)break;
     const topic=story.section.toLowerCase();
     if(story===lead||topics.has(topic)||story.chart&&charts>=TOP_CHART_LIMIT)continue;
+    if(edition==='ke'&&priority(story)<priority(candidates[0]))break;
     topics.add(topic);
     if(story.chart)charts++;
     top.push(story);

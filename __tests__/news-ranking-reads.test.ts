@@ -3,6 +3,7 @@ import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 vi.mock('next/navigation',()=>({usePathname:()=>'/news',useRouter:()=>({push(){},replace(){},refresh(){}}),useSearchParams:()=>new URLSearchParams()}));
 import {rankTrending,selectNewsFront,TRENDING_MIN_READS} from '@/lib/shared/news-ranking';
+import {newsArchive} from '@/lib/shared/news-archive';
 import UrbanNewsFrontPage,{editionFrontLayout} from '@/app/_components/UrbanNewsFrontPage';
 
 const NOW=Date.parse('2026-12-03T12:00:00Z');
@@ -57,5 +58,36 @@ describe('edition front: no story twice',()=>{
     const trending=/<section id="trending"[\s\S]*?<\/section>/.exec(html)?.[0]??'';
     for(const row of top)expect(trending).not.toContain(`href="${row.href}"`);
     expect(html).toContain('no cookie, IP address or account is recorded');
+  });
+});
+
+describe('Kenya culture desk',()=>{
+  const pick='nikita-kering-skips-wizkid-show-after-soundcheck-snub-ad2dcce0';
+  const today=Date.parse('2026-12-16T20:59:00Z');
+  const nikita=story(pick,0,{datePublished:'2026-12-15T05:00:00Z'});
+  const concert=story('concert',0,{headline:'Festival opens in Nairobi',datePublished:'2026-12-16T12:00:00Z'});
+  it('uses the editor’s pick while it is live, expiring at Nairobi midnight',()=>{
+    expect(selectNewsFront([concert,nikita],true,today,'ke').top[0]).toBe(nikita);
+    expect(selectNewsFront([concert,nikita],true,today+60_000,'ke').top[0]).toBe(concert);
+    expect(selectNewsFront([concert,nikita],true,today,'global').top[0]).toBe(concert);
+    expect(selectNewsFront([concert],true,today,'ke').top[0]).toBe(concert);
+    for(const extra of [{sourceDate:'2026-12-02'},{datePublished:'2026-12-17'},{newsVerification:'developing'},{chart:true}]){
+      expect(selectNewsFront([concert,{...nikita,...extra}],true,today,'ke').top[0]).toBe(concert);
+    }
+  });
+  it('brings the pick forward without skipping or repeating stories on the next page',()=>{
+    const rows=[...Array.from({length:14},(_,i)=>({...concert,slug:'concert-'+i})),nikita];
+    const page=(page:number,category='all')=>newsArchive(rows,{q:'',category,page,edition:'ke'},{newsMode:true,now:today}).visible;
+    expect(page(1)[0]).toBe(nikita);
+    expect(page(1,'music')).not.toContain(nikita);
+    expect(new Set([...page(1),...page(2)])).toEqual(new Set(rows));
+    expect(page(2)).toHaveLength(3);
+  });
+  it('gives local culture space ahead of an unsupported country tag and technology updates',()=>{
+    const rows=[story('devices',0,{section:'Tech'}),story('singer',1,{section:'Celebrity'}),story('tour',5,{headline:'A festival returns to Kisumu'}),story('album',8,{headline:'New Kenyan music',authorSlug:'lucy-ogunde'})];
+    const {top,latest}=selectNewsFront(rows,true,NOW,'ke');
+    expect(top.map(row=>row.slug)).toEqual(['album','tour']);
+    expect(latest.map(row=>row.slug)).toEqual(['devices','singer']);
+    expect(selectNewsFront([story('old',169)],true,NOW,'ke').top).toEqual([]);
   });
 });

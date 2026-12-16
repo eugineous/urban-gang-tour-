@@ -1,3 +1,4 @@
+import {requestTime} from '@/lib/server/request-time';
 import {blockedNewsMaterial,cleanNewsText,newsByline,realNewsImage,type NewsAuthorSlug} from '@/lib/shared/urban-news-editing';
 import {getBlogPosts,type BlogPost} from './blog';
 import {briefPhoto,getBriefArchive,publisherBriefHref} from '@/lib/server/urban-news-briefs';
@@ -87,7 +88,7 @@ export type NewsDeskSource=Awaited<ReturnType<typeof newsDeskSources>>['sources'
 export async function readNewsDesk(query:NewsArchiveQuery) {
   const {sources,current}=await newsDeskSources();
   const edition=queryEdition(query);
-  return {...newsArchive(sources,{q:query.q,category:query.category,page:query.page,edition},{newsMode:true}),current};
+  return {...newsArchive(sources,{q:query.q,category:query.category,page:query.page,edition},{newsMode:true,now:requestTime()}),current};
 }
 
 /**

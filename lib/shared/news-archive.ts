@@ -1,3 +1,4 @@
+import {kenyaLeadPick} from './news-ranking';
 import {NEWS_CATEGORIES} from './urban-news';
 import categories from '@/ui/data/news-categories.json';
 import {newestPublishedFirst} from './newsroom-chronology';
@@ -9,7 +10,7 @@ export const NEWS_PAGE_SIZE=12;
 /** In news mode `edition` selects the page; `country` is only a legacy single-market filter kept for older callers. */
 export type NewsArchiveQuery={q:string;category:string;page:number;edition?:NewsEditionId;country?:string};
 export type NewsArchiveParams=Record<string,string|string[]|undefined>;
-export type NewsArchiveOptions={newsMode?:boolean;edition?:NewsEditionId};
+export type NewsArchiveOptions={now?:number;newsMode?:boolean;edition?:NewsEditionId};
 type Story={id?:string;slug?:string;href?:string;headline:string;section?:string;dek?:string;description?:string;date?:unknown;datePublished?:unknown;newsCountry?:string;categories?:string[];
   /** Source URLs for event identity (C1). Stories without them are never collapsed. */
   urls?:readonly string[];
@@ -156,6 +157,13 @@ export function newsArchive<T extends Story>(posts:readonly T[],query:NewsArchiv
  const search=query.q.toLowerCase();
  const found=published.filter(story=>(query.category==='all'||newsStoryCategory(story,options)?.id===query.category||story.categories?.includes(query.category))&&(!options.newsMode||inEdition(story,query))&&`${story.headline} ${story.dek??story.description??''} ${story.section||''} ${(story.slug??story.id??'').replaceAll('-',' ')}`.toLowerCase().includes(search));
  const pageSize=options.newsMode&&query.category!=='all'&&!query.q?10:NEWS_PAGE_SIZE;
+ // Bring an active pick into the first window before chart limits and
+ // pagination. Do not reorder searches, category views or publishedNews.
+ const now=options.now;
+ if(options.newsMode&&query.edition==='ke'&&query.category==='all'&&!query.q&&now!==undefined){
+   const index=found.findIndex(story=>kenyaLeadPick(story,now));
+   if(index>0)found.unshift(...found.splice(index,1));
+ }
  // Search shows every match; browsing applies the chart guard.
  const matches=options.newsMode&&!query.q?guardChartStories(found,pageSize):found;
  const pageCount=Math.max(1,Math.ceil(matches.length/pageSize));

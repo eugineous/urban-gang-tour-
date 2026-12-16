@@ -39,7 +39,7 @@ export function EditionSwitcher({query}:{query:NewsArchiveQuery}){
  * screen, which Trending must not repeat.
  */
 export function editionFrontLayout<T extends NewsDeskStory>(stories:readonly T[],query:NewsArchiveQuery,now:number){
-  const {top,latest}=selectNewsFront(stories,!query.q&&query.category==='all'&&query.page===1,now);
+  const {top,latest}=selectNewsFront(stories,!query.q&&query.category==='all'&&query.page===1,now,queryEdition(query));
   const strip=newestPublishedFirst(latest.length?latest:stories).slice(0,5);
   return {top,latest,strip,shown:new Set([...top,...strip].map(story=>story.href))};
 }
