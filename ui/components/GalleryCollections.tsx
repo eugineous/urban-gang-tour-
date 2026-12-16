@@ -85,8 +85,27 @@ export function GalleryIndex({extra = []}:{extra?:ExtraCollection[]}) {
   </div>;
 }
 
+const enquiry = {
+  'High schools': ['school', 'Book the tour'],
+  Campus: ['campus', 'Plan a campus show'],
+  'Brand activation': ['commercial', 'Plan a brand activation'],
+  'Live events': ['public', 'Plan a live event'],
+  Hosts: ['hosts', 'Book the hosts'],
+  'From the archive': ['school', 'Book the tour'],
+} as const;
+
+// Existing owned episodes only. An album with no verified film gets its
+// photo recap, never an unrelated school's episode or a guessed URL.
+const episodes: Record<string,string> = {
+  'school-loreto': 'yt-P7a9iFNE33g',
+  'school-koinange': 'yt-JSMflLGKaAw',
+};
+
 export function GalleryCollectionView({collection}:{collection:GalleryCollection}) {
   const meta = galleryMeta(collection);
+  const [intent, action] = enquiry[collection.category];
+  const episode = episodes[collection.slug];
+  const recap = episode ? `/gallery?type=videos#video-${episode}` : collection.films.length ? '#collection-films' : '#collection-photos';
   const related = GALLERY_COLLECTIONS.filter(other => other.category === collection.category && other.slug !== collection.slug).slice(0, 3);
   const more = related.length ? related : GALLERY_COLLECTIONS.filter(other => other.slug !== collection.slug).slice(0, 3);
   return <div className={styles.page}>
@@ -95,7 +114,14 @@ export function GalleryCollectionView({collection}:{collection:GalleryCollection
       <p className="eyebrow"><span lang="en-KE">{collection.category}</span>{meta && <> · <span lang="en-KE">{meta}</span></>}</p>
       <h1 lang="en-KE">{collection.title}</h1>
       <p lang="en-KE">{collection.description}</p>
-      <p className={styles.source} lang="en-KE">{collection.source}</p>
+      <p className={styles.source} lang="en-KE">
+        {collection.category === 'High schools' ? 'School visit by Urban Gang Tour. ' : ''}
+        Photos{collection.films.length ? ' and films' : ''} from the Urban Gang Tour archive. {collection.source}
+      </p>
+      <div className={styles.actions} lang="en-KE">
+        <a href={recap}>{episode ? 'Watch the full episode' : collection.films.length ? 'Watch recap' : 'View photo recap'}</a>
+        <Link href={`/book?type=${intent}`}>{action} →</Link>
+      </div>
       <ShareActions title={collection.title} path={`/gallery/${collection.slug}`} labelMessage="share.collection"/>
     </header>
     <section className={`wrap ${styles.section}`} aria-labelledby="collection-photos">

@@ -24,13 +24,13 @@
 .more{display:inline-flex;align-items:center;min-height:44px;font-weight:600;color:var(--primary,#c60073);text-underline-offset:4px}
 
 /* Featured film: full-width cocoon with the text beside it on wide screens. */
-.featured{display:grid;gap:var(--space-4,16px);margin-top:var(--space-5,24px);padding:var(--space-3,12px);border-radius:var(--radius-bento,25px);background:var(--dark,#0a0a0a);color:#fff}
+.featured{display:grid;margin-inline:0;overflow-wrap:anywhere;gap:var(--space-4,16px);margin-top:var(--space-5,24px);padding:var(--space-3,12px);border-radius:var(--radius-bento,25px);background:var(--dark,#0a0a0a);color:#fff}
 .featured .meta{color:rgba(255,255,255,.72)}
 .featured .title{font-size:clamp(20px,1rem + 1.6vw,30px);-webkit-line-clamp:3;line-clamp:3}
 .featuredText{display:grid;align-content:center;gap:8px;padding:0 var(--space-2,8px) var(--space-2,8px)}
 .featuredText .eyebrow{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;color:var(--hl-pink,#ffb8de)}
 .featuredText p{margin:0;font-size:15px;line-height:1.55;color:rgba(255,255,255,.8)}
-.external{display:inline-flex;align-items:center;min-height:44px;width:fit-content;color:#fff;font-weight:600;text-underline-offset:4px}
+.external{display:inline-flex;align-items:center;min-height:44px;width:fit-content;color:inherit;font-weight:600;max-width:100%;text-underline-offset:4px}
 @media (min-width:900px){
  .featured{grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);padding:var(--space-4,16px)}
 }
@@ -51,7 +51,7 @@
 .play svg{width:22px;height:22px;margin-left:3px}
 .badge{position:absolute;z-index:1;right:10px;bottom:10px;padding:3px 8px;border-radius:var(--radius-pill,999px);background:rgba(10,10,10,.78);color:#fff;font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
 .source{position:absolute;z-index:1;left:10px;top:10px;padding:3px 8px;border-radius:var(--radius-pill,999px);background:rgba(255,255,255,.92);color:var(--ink,#0a0a0a);font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase}
-.title{margin:0;font-size:16px;line-height:1.35;font-weight:650;letter-spacing:-.01em;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.title{margin:0;font-size:16px;line-height:1.35;font-weight:650;letter-spacing:-.01em;overflow-wrap:anywhere}
 .meta{margin:0;font-size:13px;line-height:1.4;color:var(--muted,#625c67)}
 .reels .title{font-size:14px}
 

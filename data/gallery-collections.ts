@@ -15,6 +15,7 @@
 // and any duplicate of a file already listed. Captions name an event, place
 // or year only when the repository records it; people are never named except
 // the two hosts in their own host collections.
+import {formatVideoDate} from '@/lib/shared/video-library';
 import library from '@/ui/data/media-library.json';
 import timeline from '@/ui/data/tour-timeline.json';
 import focus from '@/ui/data/image-focus.json';
@@ -47,6 +48,7 @@ export type GalleryCollection = {
   category: GalleryCategory;
   place?: string;
   year?: number;
+  date?: string;
   description: string;
   cover: GalleryImage;
   images: GalleryImage[];
@@ -85,12 +87,12 @@ function libraryImage(asset: LibraryAsset, index: number, total: number, title: 
   };
 }
 
-type LibraryCollection = { slug: string; title: string; category: GalleryCategory; place?: string; year?: number; description: string; coverId: string; source: string };
+type LibraryCollection = { slug: string; title: string; category: GalleryCategory; place?: string; year?: number; date?: string; description: string; coverId: string; source: string };
 
 // Titles, places and years come from the event's own poster text, the
 // collection record or tour-timeline.json; anything not recorded is left out.
 const LIBRARY_COLLECTIONS: LibraryCollection[] = [
-  { slug: 'tibs-campus', title: 'Campus Rave 2 at Thika Institute of Business Studies', category: 'Campus', place: 'Thika', year: 2023, description: 'Performances, DJ sets and the crowd at Campus Rave 2 on the Thika Institute of Business Studies (TIBS) campus.', coverId: 'M120', source: 'Event details from the original Campus Rave 2 poster (10 March 2023).' },
+  { slug: 'tibs-campus', title: 'Campus Rave 2 at Thika Institute of Business Studies', category: 'Campus', place: 'Thika', year: 2023, date: '2023-03-10', description: 'Performances, DJ sets and the crowd at Campus Rave 2 on the Thika Institute of Business Studies (TIBS) campus.', coverId: 'M120', source: 'Event details from the original Campus Rave 2 poster (10 March 2023).' },
   { slug: 'kips-campus-rave', title: 'Campus Rave at KIPS Technical College', category: 'Campus', year: 2023, description: 'Campus Rave at KIPS Technical College: the stage, the audience and the original line-up artwork.', coverId: 'M025', source: 'Event details from the original KIPS Campus Rave posters (2023).' },
   { slug: 'machakos-campus', title: 'Campus Rave 3 at Machakos University', category: 'Campus', place: 'Machakos', description: 'Night-time performances and a packed crowd at Campus Rave 3, Machakos University.', coverId: 'M049', source: 'Event name and venue from the original Campus Rave 3 poster.' },
   { slug: 'uon-mr-miss-2022', title: 'Mr & Miss University of Nairobi 2022', category: 'Campus', place: 'University of Nairobi', year: 2022, description: 'The runway, live hosting and arena setting of Mr & Miss University of Nairobi 2022.', coverId: 'M073', source: 'Event name and year from the archive collection record.' },
@@ -111,7 +113,7 @@ function fromLibrary(def: LibraryCollection): GalleryCollection {
   const cover = images.find(item => item.id === def.coverId) || images[0];
   // The chosen cover leads the grid so the card and the first lightbox frame match.
   return {
-    slug: def.slug, title: def.title, category: def.category, place: def.place, year: def.year, description: def.description,
+    slug: def.slug, title: def.title, category: def.category, place: def.place, year: def.year, date: def.date, description: def.description,
     cover, images: [cover, ...images.filter(item => item !== cover)], posters: posterImages,
     films: rows.filter(asset => asset.kind === 'video').map(asset => asset.id), source: def.source,
   };
@@ -128,7 +130,7 @@ function fromTimeline(id: string): GalleryCollection | null {
   const caption = [`Urban Gang Tour at ${stop.name}`, place, year].filter(Boolean).join(' · ');
   const cover = image(`S-${id}`, stop.image, SCHOOL_DIMENSIONS.width, SCHOOL_DIMENSIONS.height, `Urban Gang Tour at ${stop.name}`, caption);
   return {
-    slug: `school-${id}`, title: stop.name, category: 'High schools', place, year,
+    slug: `school-${id}`, title: stop.name, category: 'High schools', place, year, date: stop.date || undefined,
     description: `A completed Urban Gang Tour school stop at ${stop.name}.`, cover, images: [cover], posters: [], films: [],
     source: 'Tour stop and date from the recorded tour timeline.',
   };
@@ -199,8 +201,8 @@ export function galleryCollectionsByCategory(): Array<{ category: GalleryCategor
 }
 
 /** "Thika · 2023" style line for cards and headers. */
-export function galleryMeta(collection: Pick<GalleryCollection, 'place' | 'year'>): string {
-  return [collection.place, collection.year].filter(Boolean).join(' · ');
+export function galleryMeta(collection: Pick<GalleryCollection, 'place' | 'year' | 'date'>): string {
+  return [collection.place, collection.date ? formatVideoDate(collection.date) : collection.year].filter(Boolean).join(' · ');
 }
 
 export function galleryCounts() {

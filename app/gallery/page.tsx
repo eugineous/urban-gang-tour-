@@ -15,6 +15,7 @@ import {
   VIDEO_CATEGORIES, type GalleryType, type LibraryVideo,
 } from '@/lib/shared/video-library';
 import { instagramGallery } from './instagram-collections';
+import media from '@/ui/data/media-library.json';
 import { VideoCard } from './VideoCard';
 import styles from './gallery.module.css';
 
@@ -95,8 +96,20 @@ export default async function Page({ searchParams }: Props) {
   const library = libraryVideos();
   const titles = new Set(library.map(video => video.title.toLowerCase().slice(0, 40)));
   const videos = byNewest([...library, ...instagram.videos.filter(video => !titles.has(video.title.toLowerCase().slice(0, 40)))]);
-  const featured = featuredVideo(library);
-  const rest = videos.filter(video => video.id !== featured?.id);
+  // This already published campus film has no recorded upload date. Keep
+  // it out of the chronological feed and dated VideoObject metadata.
+  const clip = media.assets.find(a => a.id === 'M068' && a.collection === 'machakos-campus' && a.kind === 'video' && !a.adult);
+  const episode = featuredVideo(library);
+  const featured = clip?.poster ? {
+    id: clip.id, title: 'Campus Rave 3 at Machakos University',
+    description: 'From the stage, the camera follows the crowd as the front rows wave back.',
+    source: {type: 'file' as const, src: clip.src}, poster: clip.poster,
+    width: clip.width, height: clip.height, duration: clip.duration,
+    category: 'Event films' as const, collection: clip.collection, origin: 'media-library',
+  } : episode;
+  const rest = videos.filter(video => video.id !== episode?.id);
+  // Keep the full episode in reach even when new imports fill the grid.
+  if (episode && featured !== episode) rest.unshift(episode);
   const films = rest.filter(video => !isReel(video)), reels = rest.filter(isReel);
 
   const groups = galleryCollectionsByCategory();
@@ -106,12 +119,12 @@ export default async function Page({ searchParams }: Props) {
 
   const chips: Array<{ type: GalleryType; label: string; count?: number }> = [
     { type: 'all', label: 'All' },
-    { type: 'videos', label: 'Videos', count: videos.length + managed.length },
+    { type: 'videos', label: 'Videos', count: videos.length + managed.length + (clip?.poster ? 1 : 0) },
     { type: 'photos', label: 'Photos', count: photoCount },
     { type: 'events', label: 'Events', count: eventCollections.length },
   ];
 
-  const shownVideos = type === 'videos' ? videos : type === 'all' ? [featured, ...films.slice(0, 6), ...reels.slice(0, 6)].filter((v): v is LibraryVideo => !!v) : [];
+  const shownVideos = type === 'videos' ? videos : type === 'all' ? [featured === episode ? episode : undefined, ...films.slice(0, 6), ...reels.slice(0, 6)].filter((v): v is LibraryVideo => !!v) : [];
   const videoLd = shownVideos.map(video => videoObjectJsonLd(video, SITE.domain)).filter(Boolean);
   const heading = type === 'all' ? 'Gallery' : VIEW_META[type].label;
 
@@ -140,7 +153,7 @@ export default async function Page({ searchParams }: Props) {
           <p className="eyebrow">Photos &amp; films</p>
           <h1>{heading}</h1>
           <p lang="en-KE">{type === 'all'
-            ? 'Every film and photograph from the Urban Gang Tour: school tour episodes, campus nights, live events and the hosts behind them.'
+            ? 'Explore school tour episodes, campus nights and live shows with Urban Gang Tour.'
             : VIEW_META[type].description}</p>
           <ul className={styles.chips} aria-label="Gallery views">
             {chips.map(chip => <li key={chip.type}>
@@ -151,11 +164,11 @@ export default async function Page({ searchParams }: Props) {
           </ul>
         </header>
 
-        {(type === 'all' || type === 'videos') && featured && <section className="wrap" aria-label="Featured film"><VideoCard video={featured} featured eager/></section>}
+        {(type === 'all' || type === 'videos') && featured && <section className="wrap" aria-label="Featured film"><VideoCard video={featured} featured eager episode={featured === episode ? undefined : episode}/></section>}
 
         {type === 'all' && <>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-films">
-            <SectionHead id="gallery-latest-films" title="Latest films" more={{ href: `${PATH}?type=videos`, label: `All ${videos.length + managed.length} videos` }}/>
+            <SectionHead id="gallery-latest-films" title="Latest films" more={{ href: `${PATH}?type=videos`, label: `All ${videos.length + managed.length + (clip?.poster ? 1 : 0)} videos` }}/>
             <VideoGrid videos={films.slice(0, 6)}/>
           </section>
           {reels.length > 0 && <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-reels">

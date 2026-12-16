@@ -5,6 +5,7 @@
 // playing with sound on its own. Only one card plays at a time.
 import {useEffect, useState, type MouseEvent} from 'react';
 import {durationLabel, formatVideoDate, isReel, videoHref, youtubeEmbed, youtubeThumbnail, type LibraryVideo} from '@/lib/shared/video-library';
+import {useMediaCaptions, VideoCaptionTrack, VideoTranscript} from '@/ui/components/MediaCaptions';
 import styles from './gallery.module.css';
 
 const PLAY_EVENT = 'ugt-media-play';
@@ -13,8 +14,11 @@ function PlayIcon() {
   return <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path fill="currentColor" d="M7 4.5v15a1 1 0 0 0 1.5.86l12.5-7.5a1 1 0 0 0 0-1.72L8.5 3.64A1 1 0 0 0 7 4.5Z"/></svg>;
 }
 
-export function VideoCard({video, featured = false, eager = false}:{video:LibraryVideo;featured?:boolean;eager?:boolean}) {
+type CardVideo = Omit<LibraryVideo,'date'> & {date?:string};
+export function VideoCard({video, featured = false, eager = false, episode}:{video:CardVideo;featured?:boolean;eager?:boolean;episode?:LibraryVideo}) {
   const [playing, setPlaying] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const captions = useMediaCaptions(video.origin === 'media-library' ? video.id : undefined, playing);
   const key = 'video-' + video.id;
   useEffect(() => {
     if (!playing) return;
@@ -28,13 +32,14 @@ export function VideoCard({video, featured = false, eager = false}:{video:Librar
   const poster = s.type === 'youtube' ? youtubeThumbnail(s.id, featured ? 'hq' : 'mq') : video.poster;
   const [w, h] = s.type === 'youtube' ? (featured ? [480, 360] : [320, 180]) : [video.width, video.height];
   const duration = durationLabel(video.duration);
-  const date = formatVideoDate(video.date);
+  const date = formatVideoDate(video.date || '');
   const label = s.type === 'youtube' ? 'YouTube' : s.type === 'instagram' ? 'Reel' : reel ? 'Reel' : 'Film';
 
   const start = (event:MouseEvent<HTMLAnchorElement>) => {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0) return;
     event.preventDefault();
     window.dispatchEvent(new CustomEvent(PLAY_EVENT, {detail: key}));
+    setFailed(false);
     setPlaying(true);
   };
 
@@ -45,7 +50,7 @@ export function VideoCard({video, featured = false, eager = false}:{video:Librar
         ? s.type === 'youtube'
           ? <iframe src={youtubeEmbed(s.id)} title={video.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>
           // A tap is the visitor's own play request, so the file may start with sound.
-          : <video src={s.src} poster={video.poster} controls autoPlay playsInline preload="none" aria-label={video.title}/>
+          : <video src={s.src} poster={video.poster} controls autoPlay playsInline preload="none" aria-label={video.title} onError={() => setFailed(true)}><VideoCaptionTrack captions={captions}/></video>
         : <a className={styles.frameLink} href={videoHref(video)} onClick={start} aria-label={`Play ${video.title}${duration ? ` (${duration})` : ''}`} {...(s.type === 'youtube' ? {rel: 'noopener noreferrer'} : {})}>
             <img src={poster} alt="" width={w} height={h} loading={eager ? 'eager' : 'lazy'} decoding="async" {...(eager ? {fetchPriority: 'high' as const} : {})}/>
             <span className={styles.source} aria-hidden="true">{label}</span>
@@ -58,6 +63,10 @@ export function VideoCard({video, featured = false, eager = false}:{video:Librar
       <Title className={styles.title} lang="en-KE">{video.title}</Title>
       <p className={styles.meta}>{date && <time dateTime={video.date}>{date}</time>}{date && ' · '}<span lang="en-KE">{video.category}</span></p>
       {featured && video.description && <p lang="en-KE">{video.description}</p>}
+      {playing && failed && <p role="alert">Playback failed. <a className={styles.external} href={videoHref(video)}>Open the film directly</a></p>}
+      {playing && <VideoTranscript captions={captions}/>}
+      {featured && video.collection && <a className={styles.external} href={`/gallery/${video.collection}`}>Explore the album →</a>}
+      {episode && <a className={styles.external} href={`#video-${episode.id}`}>Full tour episode · {durationLabel(episode.duration)} ↓</a>}
       {featured && s.type === 'youtube' && <a className={styles.external} href={videoHref(video)} target="_blank" rel="noopener noreferrer">Watch on YouTube ↗</a>}
     </figcaption>
   </figure>;
