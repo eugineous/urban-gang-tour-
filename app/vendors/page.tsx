@@ -70,22 +70,7 @@ export default function VendorsPage() {
         <Link className="text-link" href="/privacy-policy"><T id="privacyLink"/> <span aria-hidden="true">↗</span></Link>
       </section>
 
-      <section className={`wrap ${styles.sponsors}`} aria-labelledby="sponsor-title">
-        <div className={styles.sponsorIntro}>
-          <p className="eyebrow"><T id="sponsorEyebrow"/></p>
-          <h2 id="sponsor-title"><T id="sponsorTitle"/></h2>
-          <p><T id="sponsorIntro"/></p>
-        </div>
-        <div>
-          <ul className={styles.opportunities}>{(['principal','activation','community','media'] as const).map((id,i) => <li key={id}><span aria-hidden="true">0{i+1}</span><T id={id}/></li>)}</ul>
-          <p className={styles.sponsorTerms}><T id="quoteOnly"/></p>
-        </div>
-        <div className={styles.sponsorActions}>
-          <DocumentLink className="button light" href="/downloads/sponsorship-partnership-pack.pdf" download><T id="downloadSponsor"/><span aria-hidden="true">↓</span></DocumentLink>
-          <p className={styles.documentNote}><T id="pdfNote"/></p>
-          <div><Link className="text-link" href="/book?type=sponsorship"><T id="enquireSponsor"/> <span aria-hidden="true">↗</span></Link><Link className="text-link" href="/book?type=partnership"><T id="enquirePartnership"/> <span aria-hidden="true">↗</span></Link></div>
-        </div>
-      </section>
+
     </div>
   </>;
 }

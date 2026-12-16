@@ -38,7 +38,7 @@
 .privacy{padding-block:22px 50px;border-top:1px solid #d8cfc3}
 .privacy>p{font-size:13px;line-height:1.65;color:#625b55;max-width:890px;letter-spacing:0}
 .privacy>a{font-size:13px;margin-top:6px}
-.sponsors{background:#1b1918;color:#fffcf6;border-radius:24px;padding:44px;display:grid;grid-template-columns:1fr 1fr;gap:40px 65px}
+.sponsors{overflow-wrap:anywhere;background:#1b1918;color:#fffcf6;border-radius:24px;padding:44px;display:grid;grid-template-columns:1fr 1fr;gap:40px 65px}
 .sponsorIntro .eyebrow{color:#e9bd46;font-size:13px;letter-spacing:.02em;margin-bottom:18px}
 .sponsorIntro h2{font-size:clamp(33px,3.8vw,50px);line-height:1.08}
 .sponsorIntro>p:last-child{font-size:16px;line-height:1.65;margin-top:24px;color:#d2c7bb}
@@ -47,7 +47,7 @@
 .opportunities li>span:first-child{font-size:11px;color:#e9bd46;letter-spacing:.04em;min-width:20px}
 .sponsorTerms{font-size:12px;line-height:1.65;letter-spacing:0;color:#cfc6bd;margin-top:20px}
 .sponsorActions{grid-column:1/-1;border-top:1px solid #ffffff2d;padding-top:26px}
-.sponsorActions .documentNote{color:#cfc6bd}
+.sponsorActions a{min-height:44px;max-width:100%;white-space:normal;display:inline-flex;align-items:center}.sponsorActions .documentNote{color:#cfc6bd}
 .sponsorActions>div{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:15px;font-size:14px}
 @media(max-width:900px){.hero{gap:30px;grid-template-columns:1.1fr .9fr}.sheet{padding:20px}.fees{padding:30px}.feeGrid{gap:22px}.feeGrid>div+div{padding-left:22px}.application{gap:38px}.sponsors{padding:32px;gap:32px}}
 @media(max-width:650px){.page{padding-block:120px 55px}.hero{grid-template-columns:1fr;gap:35px;padding-bottom:45px}.hero h1{font-size:clamp(43px,10.4vw,64px)}.intro{font-size:17px;margin-block:20px 24px}.preview{width:min(340px,calc(100% - 14px));margin:0 auto;padding:14px}.sheet{min-height:310px}.fees{padding:25px 22px}.feeGrid{grid-template-columns:1fr;gap:24px;margin-block:26px 22px}.feeGrid>div+div{border-left:0;border-top:1px solid #dfd6ca;padding-left:0;padding-top:23px}.feeGrid dd{font-size:34px}.feeNote{font-size:12px}.application{grid-template-columns:1fr;gap:36px;padding-block:45px 32px}.preparation{margin-top:20px}.sponsors{grid-template-columns:1fr;padding:28px 22px;gap:30px}.sponsorIntro h2{font-size:36px}.sponsorActions{grid-column:auto}.sponsorActions>div{gap:6px}.sponsorActions>div>a{width:100%}.privacy{padding-bottom:36px}}
