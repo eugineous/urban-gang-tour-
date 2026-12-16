@@ -15,30 +15,35 @@ const css=readFileSync('ui/components/ContactChrome.module.css','utf8');
 function values(selector:string,property:string){const result:string[]=[];postcss.parse(css).walkRules(selector,rule=>rule.walkDecls(property,decl=>{result.push(decl.value)}));return result;}
 
 describe('premium public footer',()=>{
- it('restores the contact invitation before the genuine discovery and help destinations',()=>{
+ it('offers one booking invitation before the genuine discovery and help destinations',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,props()));
   expect(FOOTER_NAVIGATION).toHaveLength(3);
-  // Release 7: Explore, Newsroom (the trust pages together) and Help.
-  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([7,6,7]);
+  // Release 7: Explore, Urban News (the trust pages together) and Help.
+  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([8,7,7]);
   // Phones: one accordion per group, each a real <h2> holding a disclosure
   // button; the links stay in the server HTML while collapsed.
   expect(html.match(/<div[^>]*data-footer-group/g)).toHaveLength(3);
   expect(html).not.toContain('<details');
-  expect(html.match(/<h2><button type="button" aria-expanded="false" aria-controls="[^"]+-footer-group-\d"><span>(Explore|Newsroom|Help)<\/span>/g)).toHaveLength(3);
-  expect(html.match(/<nav id="[^"]+-footer-group-\d" aria-label="(Explore|Newsroom|Help)" hidden="">/g)).toHaveLength(3);
+  expect(html.match(/<h2><button type="button" aria-expanded="false" aria-controls="[^"]+-footer-group-\d"><span>(Explore|Urban News|Help)<\/span>/g)).toHaveLength(3);
+  expect(html.match(/<nav id="[^"]+-footer-group-\d" aria-label="(Explore|Urban News|Help)" hidden="">/g)).toHaveLength(3);
   for(const href of ['/about','/contact-us','/editorial-policy','/corrections','/ownership'])expect(html).toContain('href="'+href+'"');
-  expect(html).toContain('<h2>Let’s talk</h2>');
+  expect(html).toContain('<h2>Work with UGT</h2>');
   expect(html).toContain('Events, hosting &amp; production');
-  expect(html.indexOf('<h2>Let’s talk</h2>')).toBeLessThan(html.indexOf('aria-label="Explore"'));
+  expect(html.indexOf('<h2>Work with UGT</h2>')).toBeLessThan(html.indexOf('aria-label="Explore"'));
   expect(html).not.toContain('<form');expect(html).not.toContain('<video');
   expect(html).toContain('data-site-footer');
-  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(33);
+  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(35);
   expect(html).toContain('href="/app"');
-  expect(html).toContain('href="/apply"');
+  expect(html.match(/href="\/apply"/g)).toHaveLength(1);
+  expect(html).toContain('Follow Urban News Gang');
+  expect(html).toContain('Display settings');
+  expect(html).toContain('href="/support">Ticket and order support');
+  expect(html).toContain('href="/organizer/signup">Sell tickets');
+  expect(html).toContain('href="/organizer/login">Organizer sign-in');
  });
  it('honours the existing invitation visibility choice on focused customer pages',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,{...props(),form:false,path:'/contact-us'}));
-  expect(html).not.toContain('<h2>Let’s talk</h2>');
+  expect(html).not.toContain('<h2>Work with UGT</h2>');
   expect(html).toContain('aria-label="Contact Urban Gang Tour"');
   expect(html).toContain('data-language-control');
  });
@@ -97,9 +102,9 @@ describe('premium public footer',()=>{
    await page.addStyleTag({content:bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text});
    await page.addScriptTag({content:bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text});
    const footer=page.locator('[data-site-footer]');
-   await footer.getByRole('heading',{name:'Let’s talk',exact:true}).waitFor();
-   const contact=footer.getByRole('link',{name:'Let’s talk',exact:true});
-   expect(await contact.getAttribute('href')).toBe('/contact-us');
+   await footer.getByRole('heading',{name:'Work with UGT',exact:true}).waitFor();
+   const contact=footer.getByRole('link',{name:'Book the tour',exact:true});
+   expect(await contact.getAttribute('href')).toBe('/apply');
    expect(await footer.getByRole('combobox').locator('option').count()).toBe(6);
    for(const width of [320,768,1440]){
     await page.setViewportSize({width,height:1000});
@@ -118,7 +123,7 @@ describe('premium public footer',()=>{
    }
    for(const locale of INTERFACE_LOCALES){
     await footer.getByRole('combobox').selectOption(locale);
-    const labels={en:'Let’s talk',sw:'Tuzungumze',fr:'Parlons-en','zh-Hans':'聊一聊',ru:'Давайте поговорим',es:'Hablemos'};
+    const labels={en:'Work with UGT',sw:'Fanya kazi na UGT',fr:'Travailler avec UGT','zh-Hans':'与 UGT 合作',ru:'Сотрудничество с UGT',es:'Trabaja con UGT'};
     await footer.getByRole('heading',{name:labels[locale],exact:true}).waitFor();
     expect(await page.evaluate(()=>localStorage.getItem('ugt-interface-language-v1'))).toBe(locale);
    }

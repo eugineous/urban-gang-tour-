@@ -62,3 +62,6 @@
    container cannot style itself, so the extra top space goes on .inner. */
 @container site-footer (min-width:700px){.inner{width:calc(100% - 64px);padding-top:4px}.linkGroup nav[hidden]{display:grid}.linkGroup h2{margin-bottom:6px}.linkGroup h2>button{min-height:0;padding:0;cursor:default;pointer-events:none}.caret{display:none}.invitation{flex-direction:row;align-items:center;justify-content:space-between;gap:32px;margin-bottom:32px;padding-bottom:32px}.columns{grid-template-columns:minmax(220px,1.4fr) minmax(0,3fr);gap:32px}.brand{grid-template-columns:minmax(0,1fr);gap:12px}.contactLinks{display:flex;flex-wrap:wrap;gap:0 20px}.contactLinks>a{justify-content:flex-start;padding:0;border:0;border-radius:0;text-decoration:underline;text-underline-offset:4px}.groups{grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;border-top:0}.linkGroup{border-bottom:0}.linkGroup nav{grid-template-columns:minmax(0,1fr);gap:2px;padding-bottom:0}}
 @container site-footer (max-width:300px){.columns{gap:16px}.brand{grid-template-columns:64px minmax(0,1fr)}.brand>a>img{width:64px;height:48px}.linkGroup nav{grid-template-columns:minmax(0,1fr)}.linkGroup nav>a{font-size:13px}.legal,.preferences{gap:0 12px}}
+
+.brand .socialTitle{grid-column:1/-1;color:#fff;font-weight:600;margin-top:8px}
+.preferences strong{flex-basis:100%;color:#fff}

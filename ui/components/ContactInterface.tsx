@@ -1,4 +1,5 @@
 'use client';
+import {SITE} from '@/lib/site';
 import {shellMessages,navigationMessageKey,navigationGroupKey,type ShellMessageKey} from '@/ui/i18n/catalogues/shell';
 import {privacyMessages} from '@/ui/i18n/catalogues/privacy';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
@@ -9,7 +10,7 @@ import {CaretDown} from '@phosphor-icons/react';
 import {InlineArrow} from './InlineArrow';import Link from './DocumentLink';import {useEffect,useId,useRef,useState,type FormEvent} from 'react';import {MediaImage} from './MediaLibrary';
 import {fetchWithTimeout} from '@/lib/client/fetch-with-timeout';
 import LanguageChooser from '@/app/_components/LanguageChooser';
-const phone='254799886247';const email='admin@urbangangtour.co.ke';
+const phone=SITE.whatsapp,email=SITE.email;
 type ContactDraft={name:string;email:string;subject:string;message:string};
 const emptyContact:ContactDraft={name:'',email:'',subject:'',message:''};
 export function ContactForm({id='contact'}:{id?:string}){
@@ -77,9 +78,9 @@ export function ContactFooter({onCookies,focusView,onFocus,form=true,path='/'}:{
  },[]);
  const toggleGroup=(title:string)=>setOpenGroups(current=>{const next=new Set(current);if(!next.delete(title))next.add(title);return next});
  return <footer ref={footer} className={chrome.footer} data-site-footer aria-label={t('footer.label')}><div className={chrome.inner}>
-  {form&&<section className={chrome.invitation} aria-label={t('contact.label')}><div><p>{t('contact.services')}</p><h2>{t('contact.talk')}</h2></div><Link className={chrome.contactButton} href="/contact-us">{t('contact.talk')} <InlineArrow/></Link></section>}
+  {form&&<section className={chrome.invitation} aria-label={t('contact.label')}><div><p>{t('contact.services')}</p><h2>{t('footer.work')}</h2></div><Link className={chrome.contactButton} href="/apply">{t('nav.bookTour')} <InlineArrow/></Link></section>}
   <div className={chrome.columns}>
-   <div className={chrome.brand}><Link href="/" aria-label={t('brand.home')}><img src="/assets/ugt-logo.png" alt="Urban Gang Tour" width="72" height="54"/></Link><p>{t('footer.summary')}</p><nav className={chrome.contactLinks} aria-label={t('contact.label')}><a href={'mailto:'+email}>{t('contact.email')}</a><a href={'https://wa.me/'+phone} target="_blank" rel="noopener noreferrer">WhatsApp</a></nav><div className={chrome.socials} aria-label={t('footer.follow')}>{[['Instagram','https://www.instagram.com/urban_newsgang'],['YouTube','https://www.youtube.com/@urban_newsgang'],['TikTok','https://www.tiktok.com/@urban_newsgang'],['Facebook','https://www.facebook.com/profile.php?id=61572771956199'],['X','https://x.com/urban_newsgang']].map(([label,url])=><a key={label} href={url} target="_blank" rel="noopener noreferrer" aria-label={label}><img src={`/design-assets/social/${label.toLowerCase()}.svg`} width="22" height="22" alt=""/><span>{label}</span></a>)}</div></div>
+   <div className={chrome.brand}><Link href="/" aria-label={t('brand.home')}><img src="/assets/ugt-logo.png" alt="Urban Gang Tour" width="72" height="54"/></Link><p>{t('footer.summary')}</p><nav className={chrome.contactLinks} aria-label={t('contact.label')}><a href={'mailto:'+email}>{t('contact.email')}</a><a href={'https://wa.me/'+phone} target="_blank" rel="noopener noreferrer">WhatsApp</a></nav><p className={chrome.socialTitle}>{t('footer.follow')}</p><div className={chrome.socials} role="group" aria-label={t('footer.follow')}>{[['Instagram','https://www.instagram.com/urban_newsgang'],['YouTube','https://www.youtube.com/@urban_newsgang'],['TikTok','https://www.tiktok.com/@urban_newsgang'],['Facebook','https://www.facebook.com/profile.php?id=61572771956199'],['X','https://x.com/urban_newsgang']].map(([label,url])=><a key={label} href={url} target="_blank" rel="noopener noreferrer" aria-label={label}><img src={`/design-assets/social/${label.toLowerCase()}.svg`} width="22" height="22" alt=""/><span>{label}</span></a>)}</div></div>
    <div className={chrome.groups} data-columns={columns||undefined}>{FOOTER_NAVIGATION.map((group,index)=>{
     const label=groupLabel(group.title),panel=`${groupId}-footer-group-${index}`,expanded=columns||openGroups.has(group.title);
     // Every link stays in the server HTML whether collapsed or not; the <h2> is
@@ -91,6 +92,6 @@ export function ContactFooter({onCookies,focusView,onFocus,form=true,path='/'}:{
    })}</div>
   </div>
   <div className={chrome.language}><LanguageChooser path={path}/></div>
-  <div className={chrome.bottom}><p>© {new Date().getFullYear()} Urban Gang Tour</p><nav className={chrome.legal} aria-label={t('footer.policies')}>{FOOTER_POLICIES.map(([label,href])=><Link key={href} href={href}>{navLabel(label,href)}</Link>)}</nav><div className={chrome.preferences}><button type="button" onClick={onCookies}>{p('consent.settings')}</button><button type="button" aria-pressed={focusView} onClick={onFocus}>{p('focus.prefix')}{p(focusView?'focus.on':'focus.off')}</button></div></div>
+  <div className={chrome.bottom}><p>© {new Date().getFullYear()} Urban Gang Tour</p><nav className={chrome.legal} aria-label={t('footer.policies')}>{FOOTER_POLICIES.map(([label,href])=><Link key={href} href={href}>{navLabel(label,href)}</Link>)}</nav><div className={chrome.preferences} role="group" aria-label={t('footer.display')}><strong>{t('footer.display')}</strong><button type="button" onClick={onCookies}>{p('consent.settings')}</button><button type="button" aria-pressed={focusView} onClick={onFocus}>{p('focus.prefix')}{p(focusView?'focus.on':'focus.off')}</button></div></div>
  </div></footer>
 }

@@ -45,9 +45,9 @@ export function menuGroupsFor(newsMode:boolean):NavigationGroup[]{
  return newsMode?SITE_MENU_GROUPS:SITE_MENU_GROUPS.map(group=>({...group,items:group.items.filter(([,href])=>!NEWSROOM_ONLY.has(href))}));
 }
 /** Drawer account rows (the alerts entry renders beside them once push is configured). */
-export const SITE_UTILITY_NAVIGATION:NavigationItem[]=[['My tickets','/my-tickets'],['Track an order','/orders/track']];
+export const SITE_UTILITY_NAVIGATION:NavigationItem[]=[['My tickets','/my-tickets'],['Track merch order','/orders/track']];
 /** Drawer 'About & help': collapsed by default; trust and legal pages stay one tap away. */
-export const SITE_HELP_NAVIGATION:NavigationItem[]=[['About','/about'],['Contact','/contact-us'],['Advertise','/advertise'],['Partners','/partners'],['Sell tickets','/organizer/login'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Privacy','/privacy-policy'],['Terms','/terms']];
+export const SITE_HELP_NAVIGATION:NavigationItem[]=[['About','/about'],['Contact','/contact-us'],['Advertise','/advertise'],['Partners','/partners'],['Sell tickets','/organizer/signup'],['Organizer sign-in','/organizer/login'],['Support','/support'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Privacy','/privacy-policy'],['Terms','/terms']];
 /**
  * Desktop header call to action: the magenta 'Get Tickets' pill. It opens the
  * ticketed events filter so it never repeats the Events link beside it.
@@ -63,17 +63,12 @@ export const HEADER_SEARCH_HREF='/search';
 export const ONBOARDING_EXCLUDED=/^\/(admin|checkout|pay|verify|tickets|t|receipt|organizer|offline|cart|account|my-tickets|support|corrections|accessibility|faq|book|orders|apply)(\/|$)/;
 /** Focused flows where the phone dock never shows (payment, admin, ticket documents, the gate scanner). */
 export const DOCK_EXCLUDED=/^\/(checkout|pay|admin|organizer|receipt|tickets|t|verify|reels)(\/|$)/;
-/**
- * Footer groups: accordions on phones, open columns on wider screens. The
- * newsroom trust pages Google News looks for (About, Contact, Editorial policy,
- * Corrections, Ownership) sit together under Newsroom and are in the server
- * HTML on every page, collapsed or not. Notifications (/settings/notifications,
- * noindex) stays under Help as the lasting route to change or stop alerts.
- */
+// Entries stay in the server HTML, with disclosure buttons on narrow screens.
+// The booking invitation is the only /apply action in the footer.
 export const FOOTER_NAVIGATION:NavigationGroup[]=[
- {title:'Explore',items:[['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['Book Us','/apply'],['Partners','/partners']]},
- {title:'Newsroom',items:[['About','/about'],['Contact','/contact-us'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]},
- {title:'Help',items:[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Notifications','/settings/notifications'],['FAQ','/faq'],['Sell tickets','/organizer/login'],['Get the app','/app'],['Accessibility','/accessibility']]},
+ {title:'Explore',items:[['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['About','/about'],['Partners','/partners'],['Sell tickets','/organizer/signup'],['Organizer sign-in','/organizer/login']]},
+ {title:'Urban News',items:[['News','/news'],['Breaking news alerts','/settings/notifications'],['Email updates','/settings/notifications#alerts-email'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]},
+ {title:'Help',items:[['My tickets','/my-tickets'],['Track merch order','/orders/track'],['Ticket and order support','/support'],['FAQ','/faq'],['Contact','/contact-us'],['Get the app','/app'],['Accessibility','/accessibility']]},
 ];
 /** The policy row under the footer columns, always visible. */
 export const FOOTER_POLICIES:NavigationItem[]=[['Privacy','/privacy-policy'],['Cookies','/cookie-policy'],['Terms','/terms'],['Refunds','/refund-policy']];
@@ -87,7 +82,7 @@ export const REMOVED_NAVIGATION=[
  {label:'Our work',href:'/portfolio',reason:'Duplicate: past events are listed on /events and their photos on /gallery.',reachableFrom:'/partners'},
  {label:'Clients',href:'/clients',reason:'Duplicate: a logo wall that repeats the partner and past-work pages.',reachableFrom:'/partners'},
  {label:'Book',href:'/book',reason:'Duplicate: "Book Us" (/apply) offers the booking form and the contact message in one place.',reachableFrom:'/apply'},
- {label:'Vendors & partners',href:'/vendors',reason:'Duplicate entry for sellers: "Sell tickets" (/organizer/login) is the seller journey.',reachableFrom:'/partners'},
+ {label:'Vendors & partners',href:'/vendors',reason:'Duplicate entry for sellers: "Sell tickets" (/organizer/signup) is the seller journey.',reachableFrom:'/partners'},
  {label:'For you',href:'/for-you',reason:'Duplicate of the News front page with saved preferences.',reachableFrom:'/news'},
  {label:'Reading preferences',href:'/news-preferences',reason:'A settings page, not a destination; opened from the news pages.',reachableFrom:'/news'},
 ] as const;
