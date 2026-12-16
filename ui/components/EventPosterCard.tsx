@@ -40,7 +40,7 @@ export function eventCardPrice(event:OwnedEvent, now:number, availabilityCurrent
   if (view.past || !['published','ongoing'].includes(text(event.status))) return view.label;
   if (event.kind==='partner') {
     const details=publicPartnerDetails(event.partnerDetails);
-    return details ? partnerAdmission(details) : 'Entry details to be confirmed';
+    return details ? partnerAdmission(details,!!view.dateTime) : 'Entry details to be confirmed';
   }
   if (event.kind==='school') return 'School tour stop';
   if (!availabilityCurrent) return 'Check latest availability';
@@ -67,14 +67,14 @@ export function EventPosterCard({event, now, availabilityCurrent=true, featured=
   const statusMessage=eventStatusMessage(event,now);
   const partner=event.kind==='partner'?publicPartnerDetails(event.partnerDetails):null;
   const prices=Array.isArray(event.tiers)?event.tiers.filter((tier:unknown):tier is Record<string,unknown>=>!!tier&&typeof tier==='object'&&!Array.isArray(tier)).filter(tier=>tier.sellable===true&&typeof tier.price==='number'&&Number.isFinite(tier.price)&&tier.price>=0).map(tier=>tier.price as number):[];
-  const price=view.past||!['published','ongoing'].includes(text(event.status))?t(statusMessage):event.kind==='partner'?t(partner?admissionMessage[partner.admission]:'card.entry'):view.school?t('status.school'):!availabilityCurrent?t('card.check'):view.sellable&&prices.length?(Math.min(...prices)===0?t('card.free'):t('card.from',{amount:formatKes(Math.min(...prices),locale)!})):t(view.sellable?'card.ticketOptions':statusMessage);
+  const price=view.past||!['published','ongoing'].includes(text(event.status))?t(statusMessage):event.kind==='partner'?t(event.status==='ongoing'&&partner?admissionMessage[partner.admission]:statusMessage):view.school?t('status.school'):!availabilityCurrent?t('card.check'):view.sellable&&prices.length?(Math.min(...prices)===0?t('card.free'):t('card.from',{amount:formatKes(Math.min(...prices),locale)!})):t(view.sellable?'card.ticketOptions':statusMessage);
   const action=!availabilityCurrent?'card.latest':!/^\/events\//.test(view.href)?view.school?'action.school':'action.ask':view.onlineCheckoutAvailable?'action.tickets':'action.details';
   const label=t(!availabilityCurrent&&view.onlineCheckoutAvailable?'card.check':statusMessage);
   const venue=[text(event.venue),text(event.city)].filter((value,index,values) => !!value && values.indexOf(value)===index).join(', ');
   // The poster sits whole (contain) in a fixed 4:5 rounded frame over a small
   // blurred copy of itself, so poster text is never cropped and no card shows
   // letterbox bars. Copy sits under the frame, never on top of the artwork.
-  return <Link href={view.href} className={styles.card} data-featured={featured || undefined} data-has-artwork={hasImage} aria-label={name+' — '+t(action)}>
+  const card=<Link href={view.href} className={styles.card} data-featured={featured || undefined} data-has-artwork={hasImage} aria-label={name+' — '+t(action)}>
     <div className={styles.frame}>
       {hasImage && <img className={styles.backdrop} src={cfImage(image,64)} alt="" aria-hidden="true" loading="lazy" decoding="async" onError={event => {event.currentTarget.hidden=true}}/>}
       {hasImage && <FallbackImage key={image} className={styles.poster} src={cfImage(image,480)} srcSet={cfSrcSetWidths(image,POSTER_WIDTHS)} sizes={featured?POSTER_SIZES_FEATURED:POSTER_SIZES} original={image} alt={t('card.image',{name})} width={600} height={750} loading={featured?'eager':'lazy'} decoding="async" onFallback={() => setFailedImage(image)}/>}
@@ -88,19 +88,23 @@ export function EventPosterCard({event, now, availabilityCurrent=true, featured=
       {price!==label && <small className={styles.status}>{label}</small>}
     </div>
   </Link>;
+  return view.recapHref
+    ? <article className={styles.archive}>{card}<Link className={styles.recap} href={view.recapHref} aria-label={t('action.recap')+' — '+name}>{t('action.recap')}</Link></article>
+    : card;
 }
 
 export const admissionMessage={free:'admission.free',invitation:'admission.invitation',unconfirmed:'card.entry',external:'admission.external'} as const;
 /** Finite semantic display binding. Authored records are never lookup keys. */
 export function eventStatusMessage(event:OwnedEvent,now:number):keyof typeof discoveryMessages.en {
  const view=ownedEventPresentation(event,now),status=String(event.status);
+ if(view.past)return status==='completed'?view.school?'status.completedSchool':'status.completed':'details.archiveLabel';
+ if(event.kind==='partner'&&(status==='published'||status==='announced'&&view.dateTime)){
+  const partner=publicPartnerDetails(event.partnerDetails);
+  if(partner)return partner.admission==='unconfirmed'&&view.dateTime?'status.entryPending':admissionMessage[partner.admission];
+ }
  if(status==='published'){
-  const partner=event.kind==='partner'?publicPartnerDetails(event.partnerDetails):null;
-  if(partner&&!view.past)return admissionMessage[partner.admission];
-  if(view.past)return view.dateTime&&Date.parse(view.dateTime+'T23:59:59+03:00')<now?'status.datePassed':'status.previousWork';
   return view.school?'status.school':view.sellable?view.onlineCheckoutAvailable?'status.onSale':'status.onlineUnavailable':'status.published';
  }
- if(status==='completed')return view.school?'status.completedSchool':'status.completed';
  const keys={announced:'status.announced',ongoing:'status.ongoing',sales_paused:'status.sales_paused',sold_out:'status.sold_out',postponed:'status.postponed',rescheduled:'status.rescheduled'} as const;
  return keys[status as keyof typeof keys]||'status.update';
 }

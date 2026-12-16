@@ -34,7 +34,7 @@ describe('published event calendar',()=>{
  });
  it('retains every supported public event kind and distinguishes elapsed dates from completion',()=>{
   const entries=calendarViewEntries([event('school'),event('partner',{kind:'partner',partnerDetails:null}),event('ticketed',{kind:'ticketed'}),event('archive',{kind:'past',status:'completed',eventDate:'2026-09-25'}),event('elapsed',{eventDate:'2026-01-01'})],now);
-  expect(entries).toHaveLength(5);expect(entries.find(entry=>entry.id==='elapsed')).toMatchObject({past:true,status:'published',label:'Date passed'});expect(entries.find(entry=>entry.id==='archive')?.status).toBe('completed');
+  expect(entries).toHaveLength(5);expect(entries.find(entry=>entry.id==='elapsed')).toMatchObject({past:true,status:'published',label:'Event archive'});expect(entries.find(entry=>entry.id==='archive')?.status).toBe('completed');
  });
  it('opens the next actual scheduled month when the current month has no records',()=>{
   const entries=calendarViewEntries([event('past',{status:'completed',eventDate:'2026-06-01'}),event('next')],now);

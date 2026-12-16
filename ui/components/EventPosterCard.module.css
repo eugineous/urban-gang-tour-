@@ -26,3 +26,7 @@
 @media(prefers-reduced-motion:reduce){.card,.poster{transition:none}.card:hover .poster{transform:none}}
 :global(html[data-focus-view=true]) .poster{transition:none}
 :global(html[data-focus-view=true]) .card:hover .poster{transform:none}
+
+.archive{display:flex;flex-direction:column;min-width:0}
+.archive .card{height:auto;flex:1}
+.recap{display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--primary,#c60073);font-size:14px;font-weight:700;text-underline-offset:4px}

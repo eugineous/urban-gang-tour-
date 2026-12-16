@@ -132,7 +132,8 @@ export function partnerPublicationIssues(details:unknown,row:PartnerPublicationR
   return [];
 }
 
-export function partnerAdmission(details: PublicPartnerDetails) {
+export function partnerAdmission(details: PublicPartnerDetails, dated=false) {
+  if(dated && details.admission==='unconfirmed')return 'Date announced · entry pending';
   return details.admission === 'free' ? 'Free admission' : details.admission === 'invitation' ? 'By invitation' : details.admission === 'unconfirmed' ? 'Entry details to be confirmed' : 'Tickets via organiser';
 }
 

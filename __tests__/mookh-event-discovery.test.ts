@@ -39,19 +39,19 @@ describe('Mookh-shaped directory preserves Urban Gang event truth',()=>{
   });
   it('does not advertise a price or active sales for past, paused or postponed events',()=>{
     expect(eventCardPrice({...event,status:'completed'},now)).toBe('Event completed');
-    expect(eventCardPrice({...event,eventDate:'2026-09-01'},now)).toBe('Date passed');
+    expect(eventCardPrice({...event,eventDate:'2026-09-01'},now)).toBe('Event archive');
     expect(eventCardPrice({...event,status:'sales_paused'},now)).toBe('Ticket sales paused');
     expect(eventCardPrice({...event,status:'postponed'},now)).toBe('Postponed');
   });
   it('keeps free, external and unknown partner admission distinct, without creating checkout links',()=>{
-    for(const [admission,label] of [['free','Free admission'],['external','Tickets via organiser'],['invitation','By invitation'],['unconfirmed','Entry details to be confirmed']] as const){
+    for(const [admission,label] of [['free','Free admission'],['external','Tickets via organiser'],['invitation','By invitation'],['unconfirmed','Date announced · entry pending']] as const){
       const partner={...event,kind:'partner',sellable:false,partnerDetails:{...EMPTY_PARTNER,admission}};
       expect(eventCardPrice(partner,now)).toBe(label);
       const html=renderToStaticMarkup(createElement(EventPosterCard,{event:partner,now}));
       expect(html).toContain('href="/events/test-event"');
       expect(html).not.toContain('/checkout');
     }
-    expect(eventCardPrice({...event,kind:'partner',partnerDetails:null},now)).toBe('Entry details to be confirmed');
+    expect(eventCardPrice({...event,kind:'partner',partnerDetails:null},now)).toBe('Date announced · entry pending');
   });
   it('uses confirmed Nairobi dates and never puts the old date on postponed artwork',()=>{
     expect(eventDateBadge(event,now)).toEqual({dateTime:'2026-11-06',day:'6',month:'Nov',weekday:'Fri'});

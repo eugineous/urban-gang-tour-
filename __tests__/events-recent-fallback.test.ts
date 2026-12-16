@@ -44,3 +44,23 @@ it('does not replace an explicit search that finds nothing',()=>{
  const html=renderToStaticMarkup(createElement(EventDiscovery,{events:past,initialNow:now,initialFilters:{q:'zzz'}}));
  expect(html).not.toContain('Here are our recent events');
 });
+
+
+it('pairs only the documented school visits with their published videos and keeps the event links',async()=>{
+ const {libraryVideos}=await import('@/lib/shared/video-library');
+ const {ownedEventPresentation}=await import('@/ui/lib/owned-event-presentation');
+ const {default:timeline}=await import('@/ui/data/tour-timeline.json');
+ const stops=timeline.entries.filter(stop=>['loreto','koinange'].includes(stop.id)).map(stop=>({...stop,kind:'school',slug:stop.id,eventDate:stop.date}));
+ const html=renderToStaticMarkup(createElement(EventDiscovery,{events:stops,initialNow:now}));
+ expect(stops).toHaveLength(2);
+ for(const stop of stops){
+   const video=libraryVideos().find(video=>video.category==='Tour episodes'&&video.title.includes(stop.name));
+   expect(video).toBeDefined();
+   expect(html).toContain('href="/events/'+stop.id+'"');
+   expect(html).toContain('href="/gallery?type=videos#video-'+video?.id+'"');
+   expect(html).toContain('Watch recap — '+stop.name);
+   for(const override of [{eventDate:'2026-12-01'},{kind:'partner'},{status:'draft'},{status:'postponed'}]){
+     expect(ownedEventPresentation({...stop,...override},now).recapHref).toBeUndefined();
+   }
+ }
+});

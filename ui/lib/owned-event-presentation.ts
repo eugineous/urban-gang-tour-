@@ -14,6 +14,15 @@ function eventDate(event: OwnedEvent) {
   return {value, date};
 }
 
+// Exact school visits in ui/data/tour-timeline.json with full episodes in
+// data/video-library.json. A return visit must never inherit an earlier film.
+function schoolRecap(event: OwnedEvent, day: string | undefined): string | undefined {
+  const name=text(event.name).toLowerCase();
+  if(day==='2026-05-30' && name==='senior chief koinange girls')return '/gallery?type=videos#video-yt-JSMflLGKaAw';
+  if(day==='2026-06-01' && name==='loreto kiambu girls')return '/gallery?type=videos#video-yt-P7a9iFNE33g';
+  return undefined;
+}
+
 /** The API owns commercial availability; this helper only presents its truth. */
 export function ownedEventPresentation(event: OwnedEvent, now: number) {
   const school = event.kind === 'school';
@@ -28,7 +37,7 @@ export function ownedEventPresentation(event: OwnedEvent, now: number) {
   const onlineCheckoutAvailable = sellable && event.onlineCheckoutAvailable === true;
   const labels: Record<string, string> = {
     announced: 'Announced · details to follow',
-    published: past ? datePassed?'Date passed':'Previous work' : school ? 'School tour stop' : sellable ? onlineCheckoutAvailable?'Tickets on sale':'Online ticket payments unavailable' : 'Details published',
+    published: school ? 'School tour stop' : sellable ? onlineCheckoutAvailable?'Tickets on sale':'Online ticket payments unavailable' : 'Details published',
     ongoing: 'Happening now',
     sales_paused: 'Ticket sales paused',
     sold_out: 'Sold out',
@@ -50,12 +59,15 @@ export function ownedEventPresentation(event: OwnedEvent, now: number) {
   const detailAvailable = /^[a-z0-9-]{1,80}$/.test(slug);
   return {
     publicEvent,
+    recapHref: publicEvent && past && school ? schoolRecap(event,date?.value) : undefined,
     school,
     past,
     sellable,
     onlineCheckoutAvailable,
-    label: partner && partnerDetails && status === 'published' && !past ? partnerAdmission(partnerDetails) : labels[status] || 'Event update',
-    note: partner && partnerDetails ? [past?'Past event':'Partner listing',partnerDetails.role].filter(Boolean).join(' · ') : notes[status] || 'Check the latest event details.',
+    label: past && status!=='completed' ? 'Event archive'
+      : partnerDetails && (status==='published'||status==='announced'&&date) ? partnerAdmission(partnerDetails,!!date)
+      : labels[status] || 'Event update',
+    note: past && status!=='completed' ? 'View the event archive.' : partner && partnerDetails ? [past?'Past event':'Partner listing',partnerDetails.role].filter(Boolean).join(' · ') : notes[status] || 'Check the latest event details.',
     dateLabel: status === 'postponed' ? 'New date to be confirmed' : date ? new Intl.DateTimeFormat('en-KE', {day:'numeric', month:'short', year:'numeric', timeZone:'Africa/Nairobi'}).format(date.date) : text(event.dateLabel) || 'Date to be confirmed',
     dateTime: status !== 'postponed' ? date?.value : undefined,
     href: detailAvailable ? '/events/' + slug : school ? '/tour-stops' : '/contact-us',
