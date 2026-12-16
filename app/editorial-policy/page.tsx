@@ -27,10 +27,19 @@ export default function EditorialPolicy(){return <article className={styles.page
  </header>
  <div className={styles.grid}>
   <section className={styles.card} aria-labelledby="ep-sources">
-   <h2 id="ep-sources">Original reporting from more than one source</h2>
-   <p>We write every story in our own words. A story is published only when at least two independent newsrooms report the same event, and at least three when the story is about a death. One report on its own is treated as a lead, not a fact.</p>
+   <h2 id="ep-sources">Cross-checking published reports</h2>
+   <p>We write every story in our own words. For coverage compiled from other outlets, we require that at least two independent newsrooms report the same event, and at least three when the story is about a death. One report on its own is treated as a lead, not a fact.</p>
    <p>Each story links the sources it relied on, so you can read the original evidence. A source’s publication time and ours do not establish when an event happened.</p>
    <p><strong>Confirmed</strong> means the report was checked against the evidence listed. <strong>Attributed</strong> means claims are credited to named sources and independent confirmation may be limited. <strong>Developing</strong> means details are incomplete and may change. These labels describe our review; they do not guarantee accuracy.</p>
+  </section>
+  <section className={styles.card} aria-labelledby="ep-original">
+   <h2 id="ep-original">Checking original reporting</h2>
+   <p>When we report directly, the host should identify what they verified and credit the source of each claim. These checks add context to our publication rules.</p>
+   <ul>
+    <li><strong>Interviews.</strong> Confirm the speaker’s identity and role. Check quotes against the recording or notes, name the speaker and identify who conducted the interview.</li>
+    <li><strong>Firsthand coverage.</strong> Name the reporter, place and date. Separate what the reporter witnessed from what others said and check disputed details with independent sources.</li>
+    <li><strong>Primary documents.</strong> Check the issuer, date and version against the original record. Name the issuer and link the public record where safe. Explain what it establishes and what remains uncertain.</li>
+   </ul>
   </section>
   <section className={styles.card} aria-labelledby="ep-bylines">
    <h2 id="ep-bylines">Two named hosts, on every byline</h2>

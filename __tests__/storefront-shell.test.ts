@@ -100,7 +100,7 @@ it('keeps phone, tablet and zoomed-phone navigation light with one usable menu',
    expect(await page.locator('.desktop-nav').isVisible()).toBe(false);
    const controls=await page.locator('.site-header :is(.menu-toggle,.brand,.mobile-search,.cart-link)').evaluateAll(links=>links.map(link=>link.getBoundingClientRect().width));
    expect(controls).toHaveLength(4);
-   expect(controls.every(width=>width>=44)).toBe(true);
+   expect(controls.every(width=>width>=44),JSON.stringify({width,controls})).toBe(true);
    await page.locator('#site-menu').evaluate((dialog:HTMLDialogElement)=>dialog.showModal());
    await expectLight(page,'#site-menu');await expectLight(page,'.menu-dialog-heading');
    expect(await page.locator('#site-menu .menu-groups a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual(menuGroupsFor(false).flatMap(group=>group.items.map(([,href])=>href)));

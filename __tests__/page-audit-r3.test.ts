@@ -38,5 +38,9 @@ it('server-renders the policy rules and real links',()=>{
  expect(policy).toMatch(/do not republish another publisher/);
  const corrections=renderToStaticMarkup(createElement(Corrections));
  for(const href of ['/contact-us','mailto:admin@urbangangtour.co.ke?subject=Correction%20request','/editorial-policy'])expect(corrections).toContain(`href="${href}"`);
+ expect(corrections).toContain('id="correction-subject"');
+ expect(corrections).toContain('value="Correction request"');
+ expect(corrections).not.toContain('Open the contact form');
+ for(const topic of ['Interviews.', 'Firsthand coverage.', 'Primary documents.'])expect(policy).toContain(topic);
  expect(policy+corrections).not.toMatch(/opacity:\s*0/);
 });

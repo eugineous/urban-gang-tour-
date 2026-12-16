@@ -1,3 +1,4 @@
+import {ContactForm} from '@/ui/components/ContactInterface';
 import type {Metadata} from 'next';
 import {SITE} from '@/lib/site';
 import styles from '../editorial-policy/policy.module.css';
@@ -15,9 +16,6 @@ export const metadata:Metadata={
  twitter:{card:'summary_large_image',title,description,images:[SITE.defaultOg]},
 };
 
-// Contact details are the same public ones the site footer and /contact-us
-// already show (SITE.email and the business WhatsApp line in ContactInterface).
-const WHATSAPP='254799886247';
 const subject=encodeURIComponent('Correction request');
 
 export default function Corrections(){return <article className={styles.page} lang="en-KE">
@@ -28,12 +26,12 @@ export default function Corrections(){return <article className={styles.page} la
  </header>
  <div className={styles.grid}>
   <section className={styles.card} aria-labelledby="c-how">
-   <h2 id="c-how">How to reach us</h2>
-   <p>Use the contact form, email or WhatsApp. Put “Correction” in the subject or first line so it reaches the newsroom quickly.</p>
+   <h2 id="c-how">Send a correction</h2>
+   <p>Include the story link, the exact error and the evidence for your correction. This form labels your message as a correction request.</p>
+   <ContactForm id="correction"/>
    <div className={styles.actions}>
-    <a className={styles.button} href="/contact-us">Open the contact form</a>
     <a className={styles.ghost} href={`mailto:${SITE.email}?subject=${subject}`}>Email {SITE.email}</a>
-    <a className={styles.ghost} href={`https://wa.me/${WHATSAPP}`} target="_blank" rel="noopener noreferrer">WhatsApp us</a>
+    <a className={styles.ghost} href={`https://wa.me/${SITE.whatsapp}?text=${subject}`} target="_blank" rel="noopener noreferrer">WhatsApp us</a>
    </div>
   </section>
   <section className={styles.card} aria-labelledby="c-include">
@@ -57,7 +55,7 @@ export default function Corrections(){return <article className={styles.page} la
   </section>
   <section className={styles.card} aria-labelledby="c-other">
    <h2 id="c-other">Other requests</h2>
-   <p>A news tip is welcome through the same contact page, but it is not a promise to publish. Questions about personal data we hold go under our <a href="/privacy-policy">privacy policy</a>. For how we choose, source and review stories, read the <a href="/editorial-policy">editorial policy</a>. To see who founded and runs Urban News, read <a href="/ownership">ownership</a>.</p>
+   <p>A news tip is welcome through our <a href="/contact-us">general contact page</a>, but it is not a promise to publish. Questions about personal data we hold go under our <a href="/privacy-policy">privacy policy</a>. For how we choose, source and review stories, read the <a href="/editorial-policy">editorial policy</a>. To see who founded and runs Urban News, read <a href="/ownership">ownership</a>.</p>
   </section>
  </div>
 </article>}

@@ -15,14 +15,16 @@ type ContactDraft={name:string;email:string;subject:string;message:string};
 const emptyContact:ContactDraft={name:'',email:'',subject:'',message:''};
 export function ContactForm({id='contact'}:{id?:string}){
  const t=useMessages(shellMessages),p=useMessages(privacyMessages);
- const [draft,setDraft]=useState<ContactDraft>(emptyContact),[busy,setBusy]=useState(false),[error,setError]=useState<ShellMessageKey|''>(''),[reference,setReference]=useState('');
+ const correction=id==='correction',subject=correction?'Correction request':'';
+ const draftKey=correction?'ugt-correction-draft':'ugt-contact-draft',attemptKey=correction?'ugt-correction-attempt':'ugt-contact-attempt';
+ const [draft,setDraft]=useState<ContactDraft>({...emptyContact,subject}),[busy,setBusy]=useState(false),[error,setError]=useState<ShellMessageKey|''>(''),[reference,setReference]=useState('');
  const sending=useRef(false),attempt=useRef<{snapshot:string;requestId:string}|null>(null);
- useEffect(()=>{try{const stored=JSON.parse(localStorage.getItem('ugt-contact-draft')||'null');if(stored&&typeof stored.name==='string'&&typeof stored.email==='string'&&typeof stored.message==='string')setDraft({name:stored.name,email:stored.email,subject:typeof stored.subject==='string'?stored.subject:'',message:stored.message});const saved=JSON.parse(localStorage.getItem('ugt-contact-attempt')||'null');if(saved&&typeof saved.snapshot==='string'&&typeof saved.requestId==='string')attempt.current=saved;}catch{}},[]);
- function update(key:keyof ContactDraft,value:string){const next={...draft,[key]:value};setDraft(next);setError('');try{localStorage.setItem('ugt-contact-draft',JSON.stringify(next))}catch{}}
+ useEffect(()=>{try{const stored=JSON.parse(localStorage.getItem(draftKey)||'null');if(stored&&typeof stored.name==='string'&&typeof stored.email==='string'&&typeof stored.message==='string')setDraft({name:stored.name,email:stored.email,subject:subject||(typeof stored.subject==='string'?stored.subject:''),message:stored.message});const saved=JSON.parse(localStorage.getItem(attemptKey)||'null');if(saved&&typeof saved.snapshot==='string'&&typeof saved.requestId==='string')attempt.current=saved;}catch{}},[draftKey,attemptKey,subject]);
+ function update(key:keyof ContactDraft,value:string){const next={...draft,[key]:value};setDraft(next);setError('');try{localStorage.setItem(draftKey,JSON.stringify(next))}catch{}}
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(sending.current||reference)return;
   const form=event.currentTarget,snapshot=JSON.stringify(draft);
-  if(attempt.current?.snapshot!==snapshot){attempt.current={snapshot,requestId:crypto.randomUUID()};try{localStorage.setItem('ugt-contact-attempt',JSON.stringify(attempt.current))}catch{}}
+  if(attempt.current?.snapshot!==snapshot){attempt.current={snapshot,requestId:crypto.randomUUID()};try{localStorage.setItem(attemptKey,JSON.stringify(attempt.current))}catch{}}
   sending.current=true;setBusy(true);setError('');
   try{
    const response=await fetchWithTimeout('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...draft,requestId:attempt.current!.requestId,privacyAccepted:true,website:String(new FormData(form).get('website')||'')})},15000);
@@ -32,16 +34,16 @@ export function ContactForm({id='contact'}:{id?:string}){
     const key=typeof data.error==='string'&&Object.prototype.hasOwnProperty.call(messages,data.error)?messages[data.error]:'contact.error.unconfirmed';
     setError(key);return;
    }
-   setReference(data.id);try{localStorage.removeItem('ugt-contact-draft');localStorage.removeItem('ugt-contact-attempt')}catch{}
+   setReference(data.id);try{localStorage.removeItem(draftKey);localStorage.removeItem(attemptKey)}catch{}
   }catch{setError('contact.error.network')}
   finally{sending.current=false;setBusy(false)}
  }
- function startNew(){setDraft(emptyContact);setReference('');setError('');attempt.current=null;}
+ function startNew(){setDraft({...emptyContact,subject});setReference('');setError('');attempt.current=null;}
  return <form className="contact-compose" onSubmit={submit} aria-busy={busy}>
-  <h3>{t('contact.formTitle')}</h3>
+  {!subject&&<h3>{t('contact.formTitle')}</h3>}
   <label htmlFor={id+'-name'}>{t('contact.name')}<input id={id+'-name'} name="name" required minLength={2} autoComplete="name" maxLength={100} value={draft.name} disabled={busy||!!reference} onChange={event=>update('name',event.target.value)}/></label>
   <label htmlFor={id+'-email'}>{t('contact.emailLabel')}<input id={id+'-email'} name="email" required type="email" autoComplete="email" maxLength={254} value={draft.email} disabled={busy||!!reference} onChange={event=>update('email',event.target.value)} placeholder="you@example.com"/></label>
-  <label htmlFor={id+'-subject'}>{t('contact.subject')}<input id={id+'-subject'} name="subject" required minLength={2} maxLength={150} value={draft.subject} disabled={busy||!!reference} onChange={event=>update('subject',event.target.value)} placeholder={t('contact.subjectPlaceholder')}/></label>
+  <label htmlFor={id+'-subject'}>{t('contact.subject')}<input id={id+'-subject'} name="subject" readOnly={!!subject} required minLength={2} maxLength={150} value={draft.subject} disabled={busy||!!reference} onChange={event=>update('subject',event.target.value)} placeholder={t('contact.subjectPlaceholder')}/></label>
   <label htmlFor={id+'-message'}>{t('contact.message')}<textarea id={id+'-message'} name="message" required minLength={10} rows={4} maxLength={3000} value={draft.message} disabled={busy||!!reference} onChange={event=>update('message',event.target.value)}/></label>
   <div aria-hidden="true" style={{position:'absolute',left:-10000,width:1,height:1,overflow:'hidden'}}><label>{t('contact.honeypot')}<input name="website" tabIndex={-1} autoComplete="off"/></label></div>
   {!reference&&<label className="checkbox"><input type="checkbox" required disabled={busy}/><span>{p('contact.noticePrefix')}<Link href="/privacy-policy">{p('contact.privacyPolicy')}</Link>{p('contact.noticeSuffix')}</span></label>}
