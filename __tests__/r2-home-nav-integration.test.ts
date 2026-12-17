@@ -27,7 +27,8 @@ describe('Release 2 menus in production news mode',()=>{
       expect(menuLinks.length).toBeGreaterThan(0);
       expect(new Set(menuLinks).size).toBe(menuLinks.length);
       // Newsroom-only shortcuts (editions, Trending) are left out while the newsroom is off.
-      expect(menuLinks).toEqual(menuGroupsFor(newsMode).flatMap(group=>group.items.map(([,href])=>href)));
+      expect(menuLinks).toEqual([...menuGroupsFor(newsMode).flatMap(group=>group.items.map(([,href])=>href)),
+        '/experiences','/impact','/media','/partnerships','/our-work']);
       expect(menu).not.toMatch(/href="\/(?:for-you|news-preferences|book)"/);
       const desktopStart=html.indexOf('<nav class="desktop-nav"');
       const desktop=html.slice(desktopStart,html.indexOf('</nav>',desktopStart));

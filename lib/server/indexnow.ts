@@ -1,3 +1,4 @@
+import {programmePaths} from '@/lib/programmes';
 import { ROUTES, SITE } from '@/lib/site';
 import publicRoutes from '@/data/public-page-routes.json';
 
@@ -11,7 +12,7 @@ const INDEXNOW_KEY_LOCATION = `${SITE.domain}/${INDEXNOW_KEY}.txt`;
 const origin = new URL(SITE.domain).origin;
 const privateOrRetired = new Set(['/admin', '/account', '/the-gang', '/shop/available']);
 const publicPaths = new Set([
-  ...ROUTES.map(route => route.path), ...publicRoutes,
+  ...ROUTES.map(route => route.path), ...publicRoutes, ...programmePaths,
   '/ticketing', '/marketplace', '/ownership', '/news/east-africa', '/news/global',
   '/sitemap.xml', '/news-sitemap.xml', '/image-sitemap.xml', '/video-sitemap.xml', '/feed.xml',
 ].filter(path => !privateOrRetired.has(path)));

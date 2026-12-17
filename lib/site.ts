@@ -34,9 +34,9 @@ export const ROUTES: RouteDef[] = [
   { path: '/tour-stops', page: 'stops', nav: 'Tour Stops', title: 'Tour Stops — Upcoming Visits & Tour History', description: 'Explore published Urban Gang Tour school and campus stops, upcoming dates and tour history across Kenya.', changefreq: 'daily', priority: 0.8 },
   {
     path: '/', page: 'home', nav: 'Home',
-    title: 'Urban Gang Tour — Events, Merchandise & Live Hosting',
+    title: 'Urban Gang Tour Africa — Events, Media & Youth Programmes',
     description:
-      'Explore upcoming events, shop Urban Gang Tour merchandise and book Eugine and Lucy for school, campus and brand experiences in Kenya.',
+      'Find tickets, read Urban News, shop tour merchandise or partner with Urban Gang Tour Africa on school tours, campus events and youth programmes in Kenya.',
     changefreq: 'weekly', priority: 1.0,
   },
   {

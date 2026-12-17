@@ -336,3 +336,9 @@
  .heroGrid .proof>div{flex-direction:row-reverse;align-items:baseline;padding:3px 0;gap:4px;border:0}
  .heroGrid .proof dd{font-size:16px}
 }
+.heroPanel .heroSummary a{color:#a30059;text-decoration:underline;text-underline-offset:3px}
+@media(min-width:1024px){
+ .news .newsStrip:has(> :nth-child(4)){grid-template-columns:repeat(3,minmax(0,1fr))}
+ .news .newsStrip:has(> :nth-child(4)) .newsCard:first-child{grid-row:auto;min-height:0;aspect-ratio:16/9}
+ .news .newsStrip:has(> :nth-child(4)) .newsCard:first-child .newsTitle{font-size:clamp(18px,1.6vw,24px)}
+}

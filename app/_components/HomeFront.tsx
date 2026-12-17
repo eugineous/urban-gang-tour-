@@ -14,6 +14,7 @@ import {homepageUpcomingEvents} from '@/ui/lib/home-discovery';
 import {ownedEventPresentation,type OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import tourTimeline from '@/ui/data/tour-timeline.json';
 import {homeEventRail,homeHeroEvent,safePoster,homeStories,type HomeEventRail,type HomeStoryInput} from './HomeFrontData';
+import {Divisions,Band} from './Programmes';
 import HomeHero,{type HomeHeroChip,type HomeHeroProof} from './HomeHero';
 import HomeNews from './HomeNews';
 import HomeSubscribe from './HomeSubscribe';
@@ -42,7 +43,7 @@ async function latestStories(newsMode:boolean):Promise<HomeStoryInput[]>{
  */
 export async function HomeNewsSection({stories}:{stories:Promise<HomeStoryInput[]>}){
   const rows=await stories.catch(()=>[] as HomeStoryInput[]);
-  return <HomeNews stories={homeStories(rows,3)}/>;
+  return <HomeNews stories={homeStories(rows,6)}/>;
 }
 
 /** School tour stops recorded as played in the repository timeline (ui/data/tour-timeline.json). */
@@ -122,6 +123,7 @@ export function HomeUpcoming({rail,now,current}:{rail:HomeEventRail;now:number;c
       <div><p className={styles.eyebrow}>{upcoming?'Next on the calendar':'New dates are announced here first'}</p><h2 id="home-upcoming">{title}</h2></div>
       <Link className={styles.headLink} href="/events">All events <span aria-hidden="true">→</span></Link>
     </header>
+    <Divisions/>
     {rail.events.length?<ul className={styles.railTrack} aria-label={title}>
       {rail.events.map(event=><li key={text(event.id)||text(event.slug)} className={styles.railItem} data-home-rail-event={text(event.slug)}>
         <RailCard event={event} now={now} current={current} upcoming={upcoming}/>
@@ -146,14 +148,16 @@ export default async function HomeFront({newsMode}:{newsMode:boolean}){
   const products=readPublicProducts().then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
   const events=await readPublicEvents().then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
   const featured=homeHeroEvent(events.rows,now);
-  const rail=homeEventRail(events.rows,now,8);
+  const rail=homeEventRail(events.rows,now,6);
   const facts=homeHeroFacts(events.rows,now,events.current);
   return <div className={styles.front} data-home-front>
     <HomeHero featured={featured} now={now} current={events.current} chips={facts.chips} proof={facts.proof} queries={facts.queries}/>
     {rail.events.length!==1&&<HomeUpcoming rail={{...rail,events:rail.events.filter(event=>event.slug!==featured?.event.slug)}} now={now} current={events.current}/>}
+    <Band/>
     <Suspense fallback={<HomeNews stories={[]} loading/>}>
       <HomeNewsSection stories={stories}/>
     </Suspense>
+    <Band partner/>
     <div data-section="shop">
       <Suspense fallback={<section className={`wrap ${styles.empty}`}><Link className={styles.headLink} href="/shop">Browse the shop</Link></section>}>
         <HomeMerchSection products={products}/>

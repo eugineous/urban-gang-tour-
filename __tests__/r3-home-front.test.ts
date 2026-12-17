@@ -160,12 +160,12 @@ describe('page order',()=>{
   it('server-renders hero, upcoming, news and shop in that order',async()=>{
     vi.mocked(readPublicEvents).mockResolvedValue(events as never);
     vi.mocked(readPublicProducts).mockResolvedValue([]);
-    vi.mocked(readNewsDesk).mockResolvedValue({visible:[story(1),story(2),story(3),story(4)],current:true} as never);
+    vi.mocked(readNewsDesk).mockResolvedValue({visible:[story(1),story(2),story(3),story(4),story(5),story(6),story(7)],current:true} as never);
     const html=await renderAll(await HomeFront({newsMode:true}));
     const order=['hero','upcoming','news','shop'].map(name=>html.indexOf('data-section="'+name+'"'));
     expect(order.every(index=>index>=0)).toBe(true);
     expect([...order].sort((a,b)=>a-b)).toEqual(order);
-    expect(html.match(/data-home-story=/g)).toHaveLength(3);
+    expect(html.match(/data-home-story=/g)).toHaveLength(6);
     // Only one eager image on the page: the hero poster.
     expect((html.match(/loading="eager"/g)||[]).length).toBe(1);
   });

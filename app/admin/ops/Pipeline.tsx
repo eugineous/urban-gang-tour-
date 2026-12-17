@@ -5,6 +5,8 @@
 // (or -> lost, with a reason). Kanban-style columns that scroll horizontally
 // on a phone; move buttons instead of drag and drop so it works one-handed.
 
+import {milestones,planFields,type Plan} from '@/lib/shared/partnership';
+import {programmes} from '@/lib/programmes';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   OC, card, btn, btnDark, btnMagenta, btnSmall, inp, label, h3,
@@ -23,11 +25,12 @@ const STAGE_COLORS: Record<Stage, string> = {
 const LOST_REASONS = ['Budget too low', 'Chose another provider', 'Date clash', 'School cancelled', 'No response', 'Other'];
 
 interface Lead {
+  partnership?:Plan;
   id: number; name: string; org: string; phone: string; email: string;
   note: string; stage: Stage; lost_reason: string; event_id: number | null; updated_at: string;
 }
 
-const EMPTY = { id: null as number | null, name: '', org: '', phone: '', email: '', note: '', stage: 'new' as Stage };
+const EMPTY = { partnership:undefined as Plan|undefined, id: null as number | null, name: '', org: '', phone: '', email: '', note: '', stage: 'new' as Stage };
 
 export default function Pipeline() {
   const [rows, setRows] = useState<Lead[]>([]);
@@ -45,7 +48,9 @@ export default function Pipeline() {
   }, [say]);
   useEffect(() => { reload(); }, [reload]);
 
-  const visibleRows = useSearch(rows, qy);
+  const [milestone,filterBy]=useState('');
+  const matches=useSearch(rows,qy);
+  const visibleRows=matches.filter(row=>!milestone||row.partnership?.milestone===milestone);
 
   const byStage = useMemo(() => {
     const m = new Map<Stage, Lead[]>();
@@ -105,6 +110,7 @@ export default function Pipeline() {
   };
 
   const save = async () => {
+    if(edit?.partnership&&!edit.partnership.programme?.trim()){say('Enter the programme name');return;}
     if (!edit || !edit.name.trim()) { say('Name is required'); return; }
     setBusy(true);
     const { data } = await opsPost('lead.save', edit);
@@ -120,6 +126,20 @@ export default function Pipeline() {
       <div style={card}>
         <Toast msg={toast} />
         <h3 style={h3}>{edit.id ? 'EDIT LEAD' : 'NEW LEAD'}</h3>
+        {edit.partnership?<fieldset style={{minWidth:0,...card,padding:14}}>
+          <legend>Private partnership plan</legend>
+          <p>Planning notes only. Record approvals and payments separately. Do not include participant names or health information.</p>
+          <label>Milestone<select style={inp} value={edit.partnership.milestone} onChange={e=>setEdit({...edit,partnership:{...edit.partnership!,milestone:e.target.value}})}>
+            {milestones.map(step=><option key={step}>{step}</option>)}
+          </select></label>
+          <datalist id="programme-options">{programmes.map(p=><option key={p[0]} value={p[5]}/>)}</datalist>
+          <div style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(240px,100%),1fr))',gap:10}}>
+            {Object.entries(planFields).map(([key,title])=><label key={key}>{title}
+              <input style={inp} list={key==='programme'?'programme-options':undefined} maxLength={500} value={edit.partnership?.[key as keyof Plan]||''}
+                onChange={e=>setEdit({...edit,partnership:{...edit.partnership!,[key]:e.target.value}})}/>
+            </label>)}
+          </div>
+        </fieldset>:<button style={btnSmall} onClick={()=>setEdit({...edit,partnership:{milestone:milestones[0]}})}>Add partnership plan</button>}
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
           <div><span style={label}>Contact name *</span><input style={inp} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} /></div>
           <div><span style={label}>School / org</span><input style={inp} value={edit.org} onChange={(e) => setEdit({ ...edit, org: e.target.value })} /></div>
@@ -145,6 +165,10 @@ export default function Pipeline() {
         <h3 style={{ ...h3, marginBottom: 0 }}>BOOKING PIPELINE ({rows.length})</h3>
         <div style={{ flex: 1 }} />
         <SearchBox value={qy} onChange={setQy} placeholder="Search leads..." />
+        <select style={{...inp,width:'auto',maxWidth:'100%'}} aria-label="Partnership milestone" value={milestone} onChange={e=>filterBy(e.target.value)}>
+          <option value="">All leads</option>{milestones.map(step=><option key={step}>{step}</option>)}
+        </select>
+        <button style={btnMagenta} onClick={()=>setEdit({...EMPTY,partnership:{milestone:milestones[0]}})}>+ Partnership</button>
         <button style={btn} onClick={() => setEdit({ ...EMPTY })}>+ New lead</button>
       </div>
 
@@ -173,6 +197,7 @@ export default function Pipeline() {
                   <b>{l.org || l.name}</b>
                   {l.org && <div style={{ fontSize: 12, color: '#666' }}>{l.name}</div>}
                   {l.phone && <div style={{ marginTop: 2 }}><a href={waLink(l.phone)} target="_blank" rel="noopener" style={{ color: OC.green, fontWeight: 700, fontSize: 12 }}>{l.phone}</a></div>}
+                  {l.partnership&&<p style={{fontSize:13,overflowWrap:'anywhere'}}><strong>{l.partnership.programme}</strong> · {l.partnership.milestone}<br/>{l.partnership.next}</p>}
                   {l.note && <div style={{ fontSize: 11, color: '#888', marginTop: 2 }}>{l.note.slice(0, 90)}</div>}
                   {stage === 'lost' && l.lost_reason && <div style={{ marginTop: 4 }}><Chip text={l.lost_reason} bg="#FBE9E7" color={OC.red} /></div>}
                   {l.event_id && <div style={{ marginTop: 4 }}><Chip text={'event #' + l.event_id} bg="#EFE7EC" color={OC.magenta} /></div>}
@@ -185,7 +210,7 @@ export default function Pipeline() {
                     {stage !== 'lost' && stage !== 'completed' && (
                       <button style={{ ...btnSmall, padding: '3px 7px', background: '#FBE9E7', color: OC.red }} onClick={() => { setLosing(l); setLostReason(LOST_REASONS[0]); }}>Lost</button>
                     )}
-                    <button style={{ ...btnSmall, padding: '3px 7px', background: '#fff' }} onClick={() => setEdit({ id: l.id, name: l.name, org: l.org, phone: l.phone, email: l.email, note: l.note, stage: l.stage })}>Edit</button>
+                    <button style={{ ...btnSmall, padding: '3px 7px', background: '#fff' }} onClick={() => setEdit({ partnership:l.partnership,id: l.id, name: l.name, org: l.org, phone: l.phone, email: l.email, note: l.note, stage: l.stage })}>Edit</button>
                     <button style={{ ...btnSmall, padding: '3px 7px', background: '#111', color: '#fff' }} onClick={async () => {
                       if (!confirm('Delete this lead?')) return;
                       const { data } = await opsPost('lead.delete', { id: l.id });

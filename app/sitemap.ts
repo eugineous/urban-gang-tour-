@@ -1,3 +1,4 @@
+import {programmePaths} from '@/lib/programmes';
 import type { MetadataRoute } from 'next';
 import publicDesignRoutes from '@/data/public-page-routes.json';
 import { ROUTES, SITE } from '@/lib/site';
@@ -110,6 +111,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  const newPages = [...publicDesignRoutes.filter(path=>!['/the-gang','/editorial-policy','/corrections','/ownership'].includes(path)),'/ticketing','/app',...Object.keys(WELCOME_LANGUAGES).map(code=>'/welcome/'+code)].map(path=>({url:SITE.domain+(path==='/'?'':path),changeFrequency:'monthly' as const,priority:0.6}));
+  const newPages = [...programmePaths,...publicDesignRoutes.filter(path=>!['/the-gang','/editorial-policy','/corrections','/ownership'].includes(path)),'/ticketing','/app',...Object.keys(WELCOME_LANGUAGES).map(code=>'/welcome/'+code)].map(path=>({url:SITE.domain+(path==='/'?'':path),changeFrequency:'monthly' as const,priority:0.6}));
   return [...new Map([...pages,...authors,...posts,...products,...ticketedEvents,...newPages].map(page=>[page.url,page])).values()];
 }

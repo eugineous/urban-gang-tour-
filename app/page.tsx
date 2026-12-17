@@ -14,8 +14,8 @@ export async function generateMetadata(): Promise<Metadata> {
   return metadataForPathDynamic(PATH);
 }
 
-// Release 2 front: hosts + headline event, Urban News, events rail, merch,
-// newsletter/app. Server-rendered so every section is in the first HTML.
+// The public front connects the programme hubs to existing news and commerce.
+
 export default async function Page() {
   return (
     <>

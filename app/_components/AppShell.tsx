@@ -16,7 +16,7 @@ import {usePathname} from 'next/navigation';
 import {ContactFooter,FloatingTalk} from '@/ui/components/ContactInterface';
 import CampaignDisplays from './CampaignDisplays';
 import {BookingInvitation} from '@/ui/components/BookingInvitation';
-import {PRIMARY_NAVIGATION as links,SITE_UTILITY_NAVIGATION as utilityLinks,SITE_HELP_NAVIGATION as helpLinks,HEADER_CTA,HEADER_SEARCH_HREF,ONBOARDING_EXCLUDED,isNavigationCurrent,menuCurrent,menuGroupsFor} from '@/lib/site-navigation';
+import {PROGRAMME_NAVIGATION,PRIMARY_NAVIGATION as links,SITE_UTILITY_NAVIGATION as utilityLinks,SITE_HELP_NAVIGATION as helpLinks,HEADER_CTA,HEADER_SEARCH_HREF,ONBOARDING_EXCLUDED,isNavigationCurrent,menuCurrent,menuGroupsFor} from '@/lib/site-navigation';
 import {FOCUS_VIEW_KEY,setFocusView} from '@/lib/client/display-preferences';
 import {installPageEntryScroll} from '@/lib/client/page-entry-scroll';
 import {EventPlacements} from '@/ui/components/EventPlacements';
@@ -98,6 +98,12 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
    <MobileMenuToggle buttonRef={trigger} open={open} onClick={toggleMenu}/>
    <HomeLink className="brand" href="/" aria-label={t('brand.home')}><img src="/assets/ugt-logo.png" alt="Urban Gang Tour"/></HomeLink>
    <nav className="desktop-nav" aria-label={t('nav.main')}>{links.map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
+   <details className="ugt-divisions" onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))e.currentTarget.open=false}} onKeyDown={e=>{
+     if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus()}
+   }}>
+    <summary>{t('nav.explore')} <CaretDown size={15} aria-hidden/></summary>
+    <nav aria-label={t('nav.explore')}>{PROGRAMME_NAVIGATION.map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
+   </details>
    <div className="header-actions">
     {/* Breaking News alerts bell: client-only, renders nothing until push is configured. */}
     <PushBell path={path}/>
@@ -131,6 +137,7 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
     </nav>;
    })}</div>
    {/* 2. The reader's own things, then 3. everything else, collapsed. */}
+   <nav className="menu-chips" aria-label={t('nav.explore')}>{PROGRAMME_NAVIGATION.map(([label,href])=><a key={href} href={href} onClick={closeMenu}>{navLabel(label,href)}</a>)}</nav>
    <div className="menu-bottom"><nav className="menu-account-links" aria-label={t('nav.accountHelp')}>
     <p className="menu-heading">{t('nav.help')}</p>
     {utilityLinks.map(([label,href])=>{const RowIcon=ACCOUNT_ICONS[href];return <a key={href} className="menu-row" href={href} onClick={closeMenu} aria-current={menuCurrent(path,href)}>{RowIcon&&<span className="menu-icon" aria-hidden="true"><RowIcon size={20}/></span>}<span className="menu-link-copy">{href==='/my-tickets'?t('nav.findTicket'):navLabel(label,href)}</span></a>})}

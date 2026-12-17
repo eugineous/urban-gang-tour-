@@ -10,3 +10,4 @@
 .process summary{display:list-item;padding-block:10px}
 .booking form :is(input,textarea,select){font-size:max(1rem,16px);min-width:0;max-width:100%;scroll-margin-bottom:110px}
 .booking form button{white-space:normal;max-width:100%}
+.booking :global(#booking-enquiry){scroll-margin-top:calc(116px + var(--breaking-h,0px))}

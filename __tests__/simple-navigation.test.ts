@@ -50,8 +50,8 @@ it('links the header search to /search whether or not the newsroom is on',()=>{
 it('keeps a compact footer with newsroom trust, support and seller entry without deleting canonical routes',()=>{
  expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Explore','Urban News','Help']);
  const footer=FOOTER_NAVIGATION.flatMap(group=>group.items);
- expect(footer).toHaveLength(22);
- for(const href of ['/events','/shop','/gallery','/watch','/news','/about','/partners','/advertise','/my-tickets','/support','/organizer/signup','/settings/notifications#alerts-email','/organizer/login','/contact-us','/editorial-policy','/corrections','/ownership','/settings/notifications','/accessibility','/app','/orders/track','/faq'])expect(footer.some(([,target])=>target===href)).toBe(true);
+ expect(footer).toHaveLength(27);
+ for(const href of ['/experiences','/impact','/media','/our-work','/partnerships','/events','/shop','/gallery','/watch','/news','/about','/partners','/advertise','/my-tickets','/support','/organizer/signup','/settings/notifications#alerts-email','/organizer/login','/contact-us','/editorial-policy','/corrections','/ownership','/settings/notifications','/accessibility','/app','/orders/track','/faq'])expect(footer.some(([,target])=>target===href)).toBe(true);
 });
 
 it('routes the cart symbol to the basket and preserves canonical discovery links',()=>{
@@ -66,7 +66,7 @@ it('routes the cart symbol to the basket and preserves canonical discovery links
  expect(header).toContain('class="cart-count" data-empty="true"');
  const menu=html.slice(html.indexOf('<div class="menu-groups">'),html.indexOf('<div class="menu-bottom">'));
  // Newsroom off (the default here): News, Events + 3 event types, Gallery + Watch, Shop, Book Us.
- expect(menu.match(/<a\s/g)).toHaveLength(9);
+ expect(menu.match(/<a\s/g)).toHaveLength(14);
  expect(menu).toContain('href="/gallery"');
  const desktop=html.slice(html.indexOf('<nav class="desktop-nav"'),html.indexOf('</nav>',html.indexOf('<nav class="desktop-nav"')));
  expect(desktop.match(/<a\s/g)).toHaveLength(5);

@@ -31,6 +31,9 @@ export const PRIMARY_NAVIGATION:NavigationItem[]=[['News','/news'],['Events','/e
  * and Trending, event types, videos). Shortcuts that only exist while the
  * Urban News newsroom is on are listed in NEWSROOM_ONLY.
  */
+export const PROGRAMME_NAVIGATION:NavigationItem[]=[
+ ['Experiences','/experiences'],['Impact','/impact'],['Media','/media'],['Partnerships','/partnerships'],['Our work','/our-work'],
+];
 export const SITE_MENU_GROUPS:NavigationGroup[]=[
  {title:'News',items:[['News','/news'],['East Africa','/news/east-africa'],['Global','/news/global'],['Trending','/news#trending']]},
  {title:'Events',items:[['Events','/events'],['Ticketed','/events?kind=ticketed'],['School shows','/events?kind=school'],['Past events','/events?period=past']]},
@@ -66,7 +69,7 @@ export const DOCK_EXCLUDED=/^\/(checkout|pay|admin|organizer|receipt|tickets|t|v
 // Entries stay in the server HTML, with disclosure buttons on narrow screens.
 // The booking invitation is the only /apply action in the footer.
 export const FOOTER_NAVIGATION:NavigationGroup[]=[
- {title:'Explore',items:[['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['About','/about'],['Partners','/partners'],['Sell tickets','/organizer/signup'],['Organizer sign-in','/organizer/login']]},
+ {title:'Explore',items:[...PROGRAMME_NAVIGATION,['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Watch','/watch'],['About','/about'],['Partners','/partners'],['Sell tickets','/organizer/signup'],['Organizer sign-in','/organizer/login']]},
  {title:'Urban News',items:[['News','/news'],['Breaking news alerts','/settings/notifications'],['Email updates','/settings/notifications#alerts-email'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]},
  {title:'Help',items:[['My tickets','/my-tickets'],['Track merch order','/orders/track'],['Ticket and order support','/support'],['FAQ','/faq'],['Contact','/contact-us'],['Get the app','/app'],['Accessibility','/accessibility']]},
 ];

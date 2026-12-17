@@ -1,3 +1,4 @@
+import {parsePlan} from '@/lib/shared/partnership';
 import {isRetiredColorBlastProduct} from '@/data/official-merch';
 import {ensureProductPresentationSchema,productPresentation,isProductImageUrl} from '@/lib/server/product-presentation';
 import {ensureCheckoutFulfillmentSchema} from '@/lib/server/checkout-fulfillment';
@@ -1374,6 +1375,9 @@ export async function POST(req: Request) {
 
       // ---- Leads (booking pipeline) ----
       case "lead.save": {
+        const plan = parsePlan(d.partnership);
+        if (d.partnership != null && !plan) return bad("invalid_partnership");
+        const payload = plan ? JSON.stringify(plan) : null;
         const id = intOrNull(d.id);
         const name = s(d.name, 200);
         if (!name) return bad("missing_name");
@@ -1390,13 +1394,13 @@ export async function POST(req: Request) {
             // Stage changes must use lead.move below. Keeping ordinary edits
             // out of that path prevents a forged form request from skipping
             // the qualification and contracting workflow.
-            `UPDATE ops_leads SET name=$1, org=$2, phone=$3, email=$4, note=$5, updated_at=now() WHERE id=$6 RETURNING *`,
-            [...fields, id],
+            `UPDATE ops_leads SET name=$1, org=$2, phone=$3, email=$4, note=$5, partnership=COALESCE($7::jsonb,partnership), updated_at=now() WHERE id=$6 RETURNING *`,
+            [...fields, id, payload],
           );
         else
           row = await q(
-            `INSERT INTO ops_leads (name, org, phone, email, note, stage, lost_reason) VALUES ($1,$2,$3,$4,$5,'new','') RETURNING *`,
-            fields,
+            `INSERT INTO ops_leads (name, org, phone, email, note, stage, lost_reason, partnership) VALUES ($1,$2,$3,$4,$5,'new','',$6::jsonb) RETURNING *`,
+            [...fields, payload],
           );
         if (!row.length && id) return bad("not_found", 404);
         await opsAudit("ops.lead.save", {

@@ -27,7 +27,7 @@
     ['Shop','/shop','shop',/^\/(?:shop|cart|orders\/track)(?:\/|$)/],
     ['Tickets','/my-tickets','tickets',/^\/(?:my-tickets|account)(?:\/|$)/],
   ];
-  const menuLinks = [['Play TV trivia','/play'],['Book Us','/apply'],['Contact','/contact-us']];
+  const menuLinks = [['Experiences','/experiences'],['Impact','/impact'],['Media','/media'],['Partnerships','/partnerships'],['Our work','/our-work'],['Play TV trivia','/play'],['Book Us','/apply'],['Contact','/contact-us']];
   const helpLinks = [['Track an order','/orders/track'],['Account','/account'],['Help centre','/faq']];
   const renderLinks = entries => entries.map(([label,href]) => `<a href="${href}">${label}</a>`).join('');
   const container = document.createElement('div');

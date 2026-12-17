@@ -76,14 +76,15 @@ export default function HomeHero({featured,now,current,chips=[],proof=[],queries
   return <section className={styles.hero} data-section="hero" data-home-front-hero aria-labelledby="home-front-title">
     <div className={`wrap ${styles.heroGrid}`}>
       <div className={styles.heroPanel}>
-        <p className={styles.eyebrow}>Urban Gang Tour <span aria-hidden="true">×</span> Urban News</p>
+        <p className={styles.eyebrow}>Urban Gang Tour Africa</p>
         <h1 id="home-front-title" className={styles.heroTitle}>
-          Kenya’s <span className={styles.highlight} data-highlight="yellow">next wave</span>, live from the <span className={styles.highlight} data-highlight="purple">school hall</span> to the <span className={styles.highlight} data-highlight="green">main stage</span>.
+          <span className={styles.highlight} data-highlight="purple">More</span> <span className={styles.highlight} data-highlight="green">than</span> <span className={styles.highlight} data-highlight="yellow">entertainment.</span>
         </h1>
+        <p className={styles.heroSummary}>From school talent days to campus festivals, we put young voices on stage and on screen. <Link href="/events">Find tickets</Link>, <Link href="/apply">book us</Link> or catch up with <Link href="/news">Urban News</Link>.</p>
         <div className={styles.heroFoot}>
           <nav className={styles.heroActions} aria-label="Start here">
-            <Link className={styles.primaryAction} href="/events">See what’s on <span aria-hidden="true">→</span></Link>
-            <Link className={styles.secondaryAction} href="/apply">Book the tour</Link>
+            <Link className={styles.primaryAction} href="/experiences">Experiences <span aria-hidden="true">→</span></Link>
+            <Link className={styles.secondaryAction} href="/partnerships">Partner with us</Link>
           </nav>
           <ul className={styles.hosts} aria-label="Your hosts">
             {HOME_PRESENTERS.map(host=><li key={host.href}><Link href={host.href} className={styles.host}>

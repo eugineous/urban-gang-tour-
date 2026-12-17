@@ -138,6 +138,7 @@ CREATE TABLE IF NOT EXISTS ops_leads (
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()
 );
+ALTER TABLE ops_leads ADD COLUMN IF NOT EXISTS partnership JSONB;
 CREATE TABLE IF NOT EXISTS ops_promos (
   id SERIAL PRIMARY KEY,
   name TEXT NOT NULL,

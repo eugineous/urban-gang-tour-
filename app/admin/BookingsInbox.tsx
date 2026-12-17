@@ -42,6 +42,7 @@ export default function BookingsInbox({
   say: (message: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState('');
+  const [category,setCategory]=useState('');
   const [query, setQuery] = useState('');
   const [status, setStatus] = useState('open');
   const [replies, setReplies] = useState<any[]>([]);
@@ -55,8 +56,8 @@ export default function BookingsInbox({
     const matchesQuery = !query || JSON.stringify(row).toLowerCase().includes(query.toLowerCase());
     const matchesStatus = status === 'all'
       || (status === 'open' ? !['confirmed', 'closed'].includes(row.status) : row.status === status);
-    return matchesQuery && matchesStatus;
-  }).sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)||String(a.id).localeCompare(String(b.id))), [rows, query, status]);
+    return matchesQuery && matchesStatus && (!category||row.type===category);
+  }).sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)||String(a.id).localeCompare(String(b.id))), [rows, query, status, category]);
   const selected = shown.find((row) => row.id === selectedId) || shown[0] || null;
   const details=selected?[
     selected.preferred_date?`Preferred date: ${formatPlainDate(selected.preferred_date)}`:'',
@@ -143,6 +144,10 @@ export default function BookingsInbox({
       <div className="admin-split">
         <section style={{ ...card, overflow: 'hidden' }}>
           <div style={{ padding: 12, borderBottom: '3px solid #111', display: 'grid', gap: 8 }}>
+            <select aria-label="Enquiry type" style={field} value={category} onChange={e=>setCategory(e.target.value)}>
+              <option value="">All enquiries</option>
+              {Array.from(new Set(rows.map(row=>row.type).filter(Boolean))).sort().map(type=><option key={type}>{type}</option>)}
+            </select>
             <input aria-label="Search bookings" style={field} placeholder="Search bookings" value={query} onChange={(event) => setQuery(event.target.value)} />
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {['open', 'new', 'review', 'replied', 'confirmed', 'closed', 'all'].map((value) => (
@@ -157,7 +162,7 @@ export default function BookingsInbox({
                   <strong style={{ flex: 1, fontSize: 14 }}>{row.name}</strong>
                   <span style={{ fontSize: 10, fontWeight: 800, textTransform: 'uppercase', background: row.status === 'new' ? C.yellow : '#eee', borderRadius: 999, padding: '3px 7px' }}>{row.status}</span>
                 </div>
-                <div style={{ fontSize: 12, fontWeight: 700, color: C.pink, marginTop: 3 }}>{row.type}{row.org ? ` · ${row.org}` : ''}</div>
+                <div style={{ fontSize: 12, fontWeight: 700, color: C.pink, marginTop: 3 }}>{row.type}{row.event_brief?' · '+row.event_brief.split(' | ')[0].slice(0,60):''}{row.org ? ` · ${row.org}` : ''}</div>
                 {(row.preferred_date || row.expected_attendance) && (
                   <div style={{ fontSize: 11, color: '#555', marginTop: 4 }}>
                     {[formatPlainDate(row.preferred_date), formatAttendance(row.expected_attendance) ? `${formatAttendance(row.expected_attendance)} expected` : ''].filter(Boolean).join(' · ')}

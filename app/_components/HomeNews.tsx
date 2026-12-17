@@ -21,6 +21,7 @@ function StoryCard({story}:{story:HomeStory}){
       <span className={styles.newsKicker}>{homeSectionName(story.section)} · {story.edition}</span>
       <span className={styles.newsText}>
         <strong className={styles.newsTitle}>{story.headline}</strong>
+        {story.byline&&<span className={styles.newsDate}>{story.byline.name}</span>}
         {date&&<time className={styles.newsDate} dateTime={story.datePublished}>{date}</time>}
       </span>
     </Link>
@@ -36,12 +37,12 @@ function NewsLoading(){
 }
 
 /**
- * Release 3 home news strip: the three latest full-length stories as 16:9
+ * Release 3 home news strip: the six latest full-length stories as 16:9
  * rounded cards with top and bottom scrims and white type over the image.
  * Server-rendered; images are below the fold, so all of them load lazily.
  */
 export default function HomeNews({stories,loading=false}:{stories:HomeStory[];loading?:boolean}){
-  const cards=stories.slice(0,3);
+  const cards=stories.slice(0,6);
   return <section className={`wrap ${styles.news}`} data-section="news" aria-labelledby="home-latest-news" aria-busy={loading||undefined}>
     <header className={styles.sectionHead}>
       <div><p className={styles.eyebrow}>Urban News</p><h2 id="home-latest-news">Latest stories</h2></div>

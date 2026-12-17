@@ -25,6 +25,7 @@ export default function Page() {
     <>
       <JsonLd data={structuredDataForPath(PATH)} />
       <section className="page-intro wrap"><div><p className="eyebrow"><MessageText catalogue={marketingMessages} message="partners.eyebrow"/></p><h1><MessageText catalogue={marketingMessages} message="partners.title"/></h1></div><p><MessageText catalogue={marketingMessages} message="partners.summary"/></p></section>
+      <div className="wrap"><Link className="button" href="/partnerships">Explore partnerships →</Link></div>
       <section className="wrap current-grid">
         {[
           {title:<MessageText catalogue={marketingMessages} message="partners.school.title"/>,copy:<MessageText catalogue={marketingMessages} message="partners.school.text"/>,href:'/book?type=school',action:<MessageText catalogue={marketingMessages} message="planEvent"/>},
