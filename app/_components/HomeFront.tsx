@@ -15,7 +15,7 @@ import {homepageUpcomingEvents} from '@/ui/lib/home-discovery';
 import {ownedEventPresentation,type OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import tourTimeline from '@/ui/data/tour-timeline.json';
 import {homeEventRail,homeHeroEvent,safePoster,homeStories,type HomeEventRail,type HomeStoryInput} from './HomeFrontData';
-import {Divisions,Band} from './Programmes';
+import {Divisions,TourWork} from './Programmes';
 import HomeHero,{type HomeHeroChip,type HomeHeroProof} from './HomeHero';
 import HomeNews from './HomeNews';
 import HomeSubscribe from './HomeSubscribe';
@@ -155,11 +155,10 @@ export default async function HomeFront({newsMode}:{newsMode:boolean}){
     <HomeHero featured={featured} now={now} current={events.current} chips={facts.chips} proof={facts.proof} queries={facts.queries}/>
     <Divisions/>
     {rail.events.length!==1&&<HomeUpcoming rail={{...rail,events:rail.events.filter(event=>event.slug!==featured?.event.slug)}} now={now} current={events.current}/>}
-    <Band/>
+    <TourWork/>
     <Suspense fallback={<HomeNews stories={[]} loading/>}>
       <HomeNewsSection stories={stories}/>
     </Suspense>
-    <Band partner/>
     <div data-section="shop">
       <Suspense fallback={<section className={`wrap ${styles.empty}`}><Link className={styles.headLink} href="/shop">Browse the shop</Link></section>}>
         <HomeMerchSection products={products}/>

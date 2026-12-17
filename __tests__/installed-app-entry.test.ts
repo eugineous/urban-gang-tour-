@@ -80,3 +80,11 @@ it('does not automatically restart a membership payment when its status page fai
   await app.focus();
   expect(app.reload).not.toHaveBeenCalled();
 });
+
+it('parses the complete installed stylesheet with membership and navigation rules at the top level',async()=>{
+  const {parse}=await import('postcss');
+  const sheet=parse(readFileSync('public/installed-app.css','utf8'));
+  const selectors=sheet.nodes.flatMap(node=>node.type==='rule'?[node.selector]:[]);
+  expect(selectors.some(selector=>selector.includes('membership_tier__'))).toBe(true);
+  expect(selectors).toContain('#ugt-phone-navigation .ugt-stage-tickets');
+});

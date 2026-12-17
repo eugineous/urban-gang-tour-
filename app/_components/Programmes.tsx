@@ -1,3 +1,4 @@
+import studio from './Studio.module.css';
 import Link from 'next/link';
 import {experiences,impact,enquiry} from '@/lib/programmes';
 import s from './Programmes.module.css';
@@ -16,7 +17,14 @@ export function Cards({entries,compact=false}:{entries:readonly Entry[],compact?
     <Link className={s.tile} key={href} href={href}><strong>{title}</strong><b aria-hidden>↗</b><span>{description}</span></Link>)}</div>;
 }
 export function Divisions(){
-  return <section className={'wrap '+s.block}><h2>Explore Urban Gang Tour</h2><Cards entries={divisions} compact/></section>;
+  return <section className={studio.services}>
+    <header><span>What we do</span><h2>Explore Urban Gang Tour</h2></header>
+    {divisions.map(([title,description,href],index)=>
+      <details key={href} name="tour-services" open={index===0}>
+        <summary><small>00{index+1}</small>{title}</summary>
+        <div><p>{description}</p><Link href={href}>Explore {title} ↗</Link></div>
+      </details>)}
+  </section>;
 }
 export function Band({partner=false}:{partner?:boolean}){
   return <section className={'wrap '+s.block}><div className={s.band}><div>
@@ -55,4 +63,20 @@ export function Detail({item,community}:{item:typeof experiences[number]|typeof 
       <Cards entries={experiences.filter(p=>['talent','inspire','discovery','campus'].includes(p[0])).map(p=>[p[5],p[4],'/experiences/'+p[0]])}/></section>}
     <Cards entries={[[community?'All impact programmes':'All experiences','Compare other formats.',community?'/impact':'/experiences'],['Our work','See past productions and watch the films.','/our-work'],[community?'Discuss this pilot':'Get a quote',item[5],enquiry(item)]]}/>
   </div>;
+}
+
+export function TourWork(){
+  const projects=[
+    ['School tours','loreto','/experiences/schools'],
+    ['Campus shows','campus-rave','/experiences/campus'],
+    ['Community programmes','g-trees','/impact'],
+    ['Partner with us','crew','/partnerships'],
+  ] as const;
+  return <section className={studio.work}>
+    <header><h2>On tour</h2><Link href="/our-work">All work ↗</Link></header>
+    {projects.map(([title,image,href])=><Link href={href} key={href}>
+      <div><img src={'/assets/gal/'+image+'.jpg'} alt="" loading="lazy" width="720" height="480"/></div>
+      <span>{title} <b aria-hidden>↗</b></span>
+    </Link>)}
+  </section>;
 }

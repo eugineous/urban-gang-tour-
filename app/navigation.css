@@ -339,3 +339,34 @@ html[data-focus-view=true] dialog.menu-panel .menu-more-caret{transition:none}
 .ugt-divisions a{display:flex;align-items:center;min-height:44px;padding:10px 14px;border-radius:10px;font-weight:600}
 .ugt-divisions a:is(:hover,:focus-visible,[aria-current]){background:#ffedf6;color:#a2005a}
 @media screen and (min-width:1024px){html:not([data-phone-viewport=wide]) .ugt-divisions{display:block}.site-header .desktop-nav{gap:clamp(4px,1vw,18px);padding-inline:10px}}
+
+/* Keep the first viewport continuous across browser and installed navigation. */
+body:has([data-tour-stage]) #main-content {padding-top:0!important;margin-top:0!important}
+body:has([data-tour-stage]) .site-header[data-public-surface] {
+ position:fixed;inset:0 0 auto;background:none!important;box-shadow:none!important;border:none!important;backdrop-filter:none!important
+}
+body:has([data-tour-stage]) .site-header:not([data-elevated=true]) :is(.desktop-nav,.ugt-divisions>summary) {
+ background:none!important;color:white!important;border:none!important;box-shadow:none!important
+}
+body:has([data-tour-stage]) .site-header:not([data-elevated=true]) .desktop-nav a {color:white!important}
+body:has([data-tour-stage]) .site-header:not([data-elevated=true]) .start-link {background:white!important;color:black!important;border-color:white!important}
+body:has([data-tour-stage]) .site-header .brand {margin-right:auto}
+body:has([data-tour-stage]) .site-header .header-actions {margin-left:auto}
+@media(max-width:1023px){
+ body:has([data-tour-stage]) .site-header .header-content {display:flex!important;gap:6px;padding:12px 16px;background:none!important;border:none!important}
+ body:has([data-tour-stage]) .site-header .menu-toggle {order:3;background:white;color:black}
+ body:has([data-tour-stage]) .site-header .header-actions {display:flex!important}
+ body:has([data-tour-stage]) .site-header .start-link {display:flex!important;border-radius:40px;background:black;color:white}
+ body:has([data-tour-stage]) .site-header:not([data-elevated=true]) .header-actions :is(.mobile-search,.cart-link:has([data-empty])) {display:none!important}
+ body:has([data-tour-stage]) .site-header[data-elevated=true] .start-link {display:none!important}
+ body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) [data-mobile-app-navigation] {visibility:hidden}
+ body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-bar {display:flex;gap:6px}
+ body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-brand {margin-right:auto}
+ body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-menu {order:3}
+ body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) #ugt-phone-navigation .ugt-phone-bar {background:none;border:0;box-shadow:none;backdrop-filter:none}
+ body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) .ugt-phone-tabs {visibility:hidden}
+}
+body:has([data-tour-preview]) [data-contact-launcher] {display:none!important}
+@media(max-width:1023px){
+ body:has([data-tour-stage]) .site-header[data-elevated=true] .header-content {background:#fff!important}
+}

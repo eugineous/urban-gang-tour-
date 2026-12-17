@@ -1,28 +1,36 @@
 'use client';
+import {useEffect,useRef,useState} from 'react';
+import s from './Studio.module.css';
 
-import {useEffect,useRef} from 'react';
-import styles from './HomeFront.module.css';
-
-/** Eight seconds of silent footage from the Campus Rave archive. */
 export default function CampusMoment(){
   const ref=useRef<HTMLVideoElement>(null);
+  const [playing,setPlaying]=useState(false);
+  const [failed,setFailed]=useState(false);
+  const manual=useRef<boolean|null>(null);
   useEffect(()=>{
-    const clip=ref.current;
-    if(!clip)return;
+    const film=ref.current!;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
-    const connection=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection;
-    const pause=()=>{if(motion.matches||document.hidden)clip.pause()};
-    if(!motion.matches&&!document.hidden&&!connection?.saveData&&document.documentElement.dataset.focusView!=='true'){
-      clip.muted=true;
-      void clip.play().catch(()=>{/* Native controls remain available in Low Power Mode. */});
-    }
-    motion.addEventListener('change',pause);
-    document.addEventListener('visibilitychange',pause);
-    return ()=>{motion.removeEventListener('change',pause);document.removeEventListener('visibilitychange',pause)};
+    const save=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData;
+    let visible=false;
+    const sync=()=>{
+      if(visible&&!document.hidden&&(manual.current??(!motion.matches&&!save&&document.documentElement.dataset.focusView!=='true'))){
+        void film.play().catch(()=>{});
+      }else film.pause();
+    };
+    const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()});
+    observer.observe(film);
+    motion.addEventListener('change',sync);
+    document.addEventListener('visibilitychange',sync);
+    return ()=>{observer.disconnect();motion.removeEventListener('change',sync);document.removeEventListener('visibilitychange',sync)};
   },[]);
-  return <video ref={ref} className={styles.moment} width={854} height={480} controls muted playsInline preload="none"
-    aria-label="Campus Rave highlights. Performers, the crowd and a runway walk. Silent video, eight seconds."
-    poster="/media-library/archive/v25-hero-main-poster.webp" src="/media-library/hero-lite-v2.mp4">
-    <a href="/gallery?type=videos">Watch tour highlights</a>
-  </video>;
+  return <>
+    <video ref={ref} className={s.film} loop muted playsInline preload="none" aria-hidden="true"
+      poster="/media-library/archive/v25-hero-main-poster.webp" src="/media-library/hero-lite-v2.mp4"
+      onPlaying={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onError={()=>setFailed(true)}/>
+    {!failed&&<button className={s.motion} type="button" aria-label={playing?'Pause highlights':'Play highlights'} onClick={()=>{
+      const film=ref.current!;
+      manual.current=film.paused;
+      if(film.paused)void film.play().catch(()=>{});else film.pause();
+    }}><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><path d={playing?'M6 4h4v16H6zm8 0h4v16h-4z':'M6 3l15 9-15 9z'}/></svg></button>}
+  </>;
 }

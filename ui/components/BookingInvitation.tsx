@@ -2,42 +2,41 @@
 import {useEffect,useRef,useState} from 'react';
 import {usePathname} from 'next/navigation';
 import {hasConsentChoice} from '@/lib/client/consent';
-import {automaticPopupWasShown,markAutomaticPopupShown} from '@/lib/client/automatic-popup';
+import {markAutomaticPopupShown} from '@/lib/client/automatic-popup';
 import {openCampaignDialog} from '@/lib/client/campaign-dialog';
 import {INVITATION_DISMISSED_KEY,invitationAllowedOn,invitationCanOpen,invitationWasDismissed} from '@/lib/client/booking-invitation';
 import styles from './BookingInvitation.module.css';
 
 export function BookingInvitation({paused=false}:{paused?:boolean}){
- const path=usePathname(),dialog=useRef<HTMLDialogElement>(null),player=useRef<HTMLVideoElement>(null),ownedAuto=useRef(false);
+ const path=usePathname(),dialog=useRef<HTMLDialogElement>(null),player=useRef<HTMLVideoElement>(null);
  const [open,setOpen]=useState(false),[videoPaused,setVideoPaused]=useState(false),[manualVideo,setManualVideo]=useState(false),[failed,setFailed]=useState(false),[autoplay,setAutoplay]=useState(false);
+ const [visible,setVisible]=useState(false),[expanded,setExpanded]=useState(false);
  const eligible=invitationAllowedOn(path);
  function dismiss(){
   try{localStorage.setItem(INVITATION_DISMISSED_KEY,String(Date.now()))}catch{}
-  setOpen(false);
+  setVisible(false);setOpen(false);
  }
  useEffect(()=>{
-  if(!eligible||paused)return;
-  let engaged=false,lastActivity=Date.now(),requested=false;
-  const started=Date.now();
+  setExpanded(false);
+  setVisible(false);
+  if(!eligible||paused||open)return;
   const consider=()=>{
-   if(requested||!engaged||Date.now()-started<12000||Date.now()-lastActivity<2500||automaticPopupWasShown())return;
-   const safe=invitationCanOpen({eligible,privacyReady:hasConsentChoice()&&!document.querySelector('aside[aria-label="Privacy preferences"]'),hidden:document.hidden,editing:!!document.activeElement?.closest('form,input,textarea,select,[contenteditable=true]'),otherOverlay:!!document.querySelector('dialog[open],.lightbox,.film-viewer,.modal-backdrop'),fullscreen:!!document.fullscreenElement,focusView:document.documentElement.dataset.focusView==='true',width:innerWidth});
-   if(!safe)return;
-   try{if(invitationWasDismissed(localStorage.getItem(INVITATION_DISMISSED_KEY),Date.now()))return}catch{}
-   requested=true;setOpen(true);
+   const safe=invitationCanOpen({eligible,privacyReady:hasConsentChoice()&&!document.querySelector('aside[aria-label="Privacy preferences"]'),hidden:document.hidden,editing:!!document.activeElement?.closest('form,input,textarea,select,[contenteditable=true]'),otherOverlay:!!document.querySelector('[data-install-banner],.fan-trivia-invite,[data-membership-prompt][data-after-reading],dialog[open],.lightbox,.film-viewer,.modal-backdrop'),fullscreen:!!document.fullscreenElement,focusView:document.documentElement.dataset.focusView==='true',width:innerWidth});
+   let dismissed=false;
+   try{dismissed=invitationWasDismissed(localStorage.getItem(INVITATION_DISMISSED_KEY),Date.now())}catch{}
+   setVisible(safe&&!dismissed);
   };
-  const activity=()=>{lastActivity=Date.now()};
-  const scroll=()=>{activity();if(scrollY>Math.min(400,innerHeight*.35))engaged=true};
-  const timer=setInterval(consider,500);
-  window.addEventListener('scroll',scroll,{passive:true});window.addEventListener('pointerdown',activity,{passive:true});window.addEventListener('keydown',activity);
-  return()=>{clearInterval(timer);window.removeEventListener('scroll',scroll);window.removeEventListener('pointerdown',activity);window.removeEventListener('keydown',activity)};
- },[eligible,path,paused]);
+  const collapse=()=>setExpanded(false);
+  consider();
+  const timer=setInterval(consider,1000);
+  window.addEventListener('scroll',collapse,{passive:true});
+  return()=>{clearInterval(timer);window.removeEventListener('scroll',collapse)};
+ },[eligible,path,paused,open]);
  useEffect(()=>{
   if(!open||paused||!dialog.current)return;
-  if(!ownedAuto.current&&automaticPopupWasShown()){setOpen(false);return}
   const close=openCampaignDialog(dialog.current);
   if(!close){setOpen(false);return}
-  ownedAuto.current=true;markAutomaticPopupShown();
+  markAutomaticPopupShown();
   return close;
  },[open,paused]);
  useEffect(()=>{if(paused)setOpen(false)},[paused]);
@@ -52,10 +51,22 @@ export function BookingInvitation({paused=false}:{paused?:boolean}){
   sync();document.addEventListener('visibilitychange',sync);return()=>document.removeEventListener('visibilitychange',sync);
  },[open,paused,autoplay,manualVideo,videoPaused,failed]);
  if(!eligible)return null;
- return <dialog ref={dialog} data-ugt-origin-policy="automatic" className={styles.dialog} data-host-invitation aria-labelledby="invitation-title" onCancel={event=>{event.preventDefault();dismiss()}} onClick={event=>{if(event.target!==event.currentTarget)return;const rect=event.currentTarget.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dismiss()}}>
+ return <>
+ {visible&&!paused&&!open&&<aside className={styles.teaser} data-tour-preview aria-label="Meet the hosts"
+   onPointerEnter={e=>{if(e.pointerType==='mouse')setExpanded(true)}}
+   onPointerLeave={e=>{if(e.pointerType==='mouse'&&!e.currentTarget.contains(document.activeElement))setExpanded(false)}}
+   onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setExpanded(false)}}
+   onKeyDown={e=>{if(e.key==='Escape')setExpanded(false)}}>
+   <button type="button" className={styles.preview} aria-label="Booking options" aria-expanded={expanded} onClick={e=>setExpanded(e.detail>0&&matchMedia('(hover:hover)').matches?true:!expanded)}>
+    {autoplay?<video autoPlay muted playsInline loop src="/media-library/contact-hosts-loop-v2.mp4" aria-hidden="true"/>:<img src="/media-library/hosts-booking-poster-v1.webp" alt=""/>}
+   </button>
+   {expanded&&<div><small>Event hosts</small><strong>Eugine &amp; Lucy</strong><button type="button" onClick={()=>setOpen(true)}>Let’s talk ↗</button></div>}
+   <button type="button" className={styles.closePreview} aria-label="Dismiss booking options" onClick={dismiss}>×</button>
+ </aside>}
+ <dialog ref={dialog} data-ugt-origin-policy="automatic" className={styles.dialog} data-host-invitation aria-labelledby="invitation-title" onCancel={event=>{event.preventDefault();dismiss()}} onClick={event=>{if(event.target!==event.currentTarget)return;const rect=event.currentTarget.getBoundingClientRect();if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dismiss()}}>
   {open&&!paused&&<><header className={styles.heading}><span>Meet the hosts</span><button type="button" autoFocus aria-label="Close booking invitation" onClick={dismiss}>Close <span aria-hidden="true">×</span></button></header>
   <div className={styles.film}><video ref={player} width={768} height={216} src="/media-library/hosts-booking-loop-v1.mp4" poster="/media-library/hosts-booking-poster-v1.webp" muted playsInline loop preload="metadata" onError={()=>setFailed(true)} aria-label="Eugine Micah and Lucy Ogunde together"/>{!failed&&<button type="button" onClick={()=>{setManualVideo(true);setVideoPaused(videoPaused||!autoplay&&!manualVideo?false:true)}}>{(autoplay||manualVideo)&&!videoPaused?'Pause video':'Play video'}</button>}</div>
   <div className={styles.copy}><p className={styles.eyebrow}>Live event hosting</p><h2 id="invitation-title">Book Us</h2><p>Hosting for school shows, campus concerts and live events.</p>
-  <a className={styles.primary} href="/book">Book Us <span aria-hidden="true">↗</span></a><a className={styles.secondary} href="/about">Meet the hosts</a><small>Your programme, quote and date are agreed before confirmation.</small><button className={styles.dismiss} type="button" onClick={dismiss}>Not now</button></div></>}
- </dialog>;
+  <a className={styles.primary} href="/book">Book Us <span aria-hidden="true">↗</span></a><a className={styles.secondary} href="/contact-us">Contact us</a><small>Your programme, quote and date are agreed before confirmation.</small><button className={styles.dismiss} type="button" onClick={dismiss}>Not now</button></div></>}
+ </dialog></>;
 }

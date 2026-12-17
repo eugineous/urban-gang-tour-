@@ -115,7 +115,7 @@ html[data-virtual-keyboard] .ugt-phone-tabs,html[data-focus-view=true] .ugt-phon
  display:flex;align-items:center;min-height:44px;padding:5px 4px;color:inherit;
  border-bottom:1px solid #eee7ec;font-weight:600;text-decoration:none;
 }
-html[data-ugt-phone-chrome] [data-home-front-hero]{padding-top:12px}
+html[data-ugt-phone-chrome] [data-home-front-hero]:not(:has([data-tour-stage])){padding-top:12px}
 html[data-ugt-phone-chrome] [data-home-front-hero] [class*="HomeFront_heroGrid__"]{width:calc(100% - 24px);gap:12px;grid-template-columns:minmax(0,1fr)}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"]{
  --home-ink:#271b25;--home-muted:#60535d;--home-faint:#71616e;--home-line:#ecdee8;--home-surface:#fff;
@@ -123,7 +123,7 @@ html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"]{
  border:1px solid #ecdee8;border-radius:28px;
 }
 html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"] [class*="HomeFront_eyebrow__"]{color:#a50062;margin-bottom:12px}
-html[data-ugt-phone-chrome] #home-front-title{font-size:clamp(34px,9.5vw / var(--ugt-phone-zoom,1),59px);line-height:.99;color:#271b25;font-weight:650}
+html[data-ugt-phone-chrome] :not([data-tour-stage] *)#home-front-title{font-size:clamp(34px,9.5vw / var(--ugt-phone-zoom,1),59px);line-height:.99;color:#271b25;font-weight:650}
 html[data-ugt-phone-chrome] #home-front-title [class*="HomeFront_highlight__"]{color:#241323}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroSummary__"]{margin-top:14px;font-size:16px}
 html[data-ugt-phone-chrome] [class*="HomeFront_heroPanel__"] [class*="HomeFront_search__"]{
@@ -141,7 +141,7 @@ html[data-ugt-phone-chrome] [class*="HomeFront_heroActions__"] [class*="HomeFron
 html[data-ugt-phone-chrome] [class*="HomeFront_hosts__"]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));width:100%;gap:8px}
 html[data-ugt-phone-chrome] [class*="HomeFront_host__"]{padding:4px 8px 4px 4px;min-height:48px;min-width:0;border-radius:14px;line-height:1.25}
 html[data-ugt-phone-chrome] [class*="HomeFront_host__"] :is(strong,small){white-space:normal}
-html[data-ugt-phone-chrome] [class*="HomeFront_host__"] small{color:#685762
+html[data-ugt-phone-chrome] [class*="HomeFront_host__"] small{color:#685762}
 @media(max-width:350px){html[data-ugt-phone-chrome] [class*="HomeFront_hosts__"]{grid-template-columns:1fr}}
 @media (orientation:landscape) and (max-height:500px){
  .ugt-phone-tabs a{display:flex;align-items:center;justify-content:center;gap:4px;min-height:44px}
@@ -212,3 +212,8 @@ html[data-focus-view=true] [data-membership-prompt]{display:none!important}
 }
 /* Direct readers to the current plan terms instead of promising perks here. */
 [data-membership-prompt] ul{display:none}
+#ugt-phone-navigation .ugt-stage-tickets {display:none}
+body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) #ugt-phone-navigation .ugt-stage-tickets {
+ display:flex;align-items:center;width:auto;padding:0 18px;border-radius:32px;background:white;color:#111;font-size:14px;font-weight:600
+}
+body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) #ugt-phone-navigation :is(a[href="/search"],.ugt-phone-cart:has(span[hidden])) {display:none}

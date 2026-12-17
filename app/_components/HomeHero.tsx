@@ -1,3 +1,4 @@
+import s from './Studio.module.css';
 import Link from 'next/link';
 import {ownedEventPresentation,type OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import {HOME_ARCHIVE_FALLBACK,HOME_PRESENTERS,type HomeHeroEvent} from './HomeFrontData';
@@ -73,33 +74,31 @@ function HeroSearch({queries}:{queries:readonly string[]}){
 
 export default function HomeHero({featured,now,current,chips=[],proof=[],queries=[]}:{featured:HomeHeroEvent|null;now:number;current:boolean;chips?:HomeHeroChip[];proof?:HomeHeroProof[];queries?:readonly string[]}){
   const shownProof=proof.filter(item=>Number.isSafeInteger(item.value)&&item.value>0);
-  return <section className={styles.hero} data-section="hero" data-home-front-hero aria-labelledby="home-front-title">
-    <div className={`wrap ${styles.heroGrid}`}>
-      <div className={styles.heroPanel}>
-        <p className={styles.eyebrow}>Urban Gang Tour Africa</p>
-        <h1 id="home-front-title" className={styles.heroTitle}>
-          <span className={styles.highlight} data-highlight="purple">More</span> <span className={styles.highlight} data-highlight="green">than</span> <span className={styles.highlight} data-highlight="yellow">entertainment.</span>
-        </h1>
-        <p className={styles.heroSummary}>From school talent days to campus festivals, we put young voices on stage and on screen. <Link href="/events">Find tickets</Link>, <Link href="/apply">book us</Link> or catch up with <Link href="/news">Urban News</Link>.</p>
-        <div className={styles.heroFoot}>
-          <nav className={styles.heroActions} aria-label="Start here">
-            <Link className={styles.primaryAction} href="/experiences">Experiences <span aria-hidden="true">→</span></Link>
-            <Link className={styles.secondaryAction} href="/partnerships">Partner with us</Link>
-          </nav>
-          <ul className={styles.hosts} aria-label="Your hosts">
+  return <section data-section="hero" data-home-front-hero aria-labelledby="home-front-title">
+    <div className={s.stage} data-tour-stage>
+      <CampusMoment/>
+      <div className={s.intro}>
+        <div className={s.lockup}>
+          <h1 id="home-front-title">Urban Gang Tour</h1>
+          <p>Live events, youth programmes<br/>and media across Kenya</p>
+        </div>
+        <nav aria-label="Start here">
+          <Link href="/events">Find tickets</Link>
+          <Link href="/news">Urban News</Link>
+          <Link href="/shop">Tour store</Link>
+        </nav>
+        <p><strong>More than entertainment.</strong> From school talent days to campus festivals, we put young voices on stage and on screen.</p>
+      </div>
+    </div>
+    <div className={`wrap ${styles.heroGrid} ${s.below}`}>
+      <div className={s.people}>
+        <ul className={styles.hosts} aria-label="Your hosts">
             {HOME_PRESENTERS.map(host=><li key={host.href}><Link href={host.href} className={styles.host}>
               <FallbackImage src={cfImage(host.image,120)} original={host.image} alt="" width={88} height={88} loading="lazy" decoding="async" style={{objectPosition:host.objectPosition}}/>
               <span><strong lang="en-KE">{host.name}</strong><small>{host.role}</small></span>
             </Link></li>)}
           </ul>
-        </div>
-      </div>
-      <div className={styles.heroAside}>
-        <CampusMoment/>
-        <div className={styles.momentLinks}>
-          <Link href="/gallery?type=videos">Campus Rave · More clips</Link>
-          <a href="/play">Play TV trivia</a>
-        </div>
+        <nav aria-label="On screen"><Link href="/apply">Book us ↗</Link><Link href="/gallery?type=videos">Watch highlights ↗</Link><a href="/play">Play TV trivia ↗</a></nav>
       </div>
       <div className={styles.featuredRow}>
         {featured?<HeadlineEvent featured={featured} now={now} current={current}/>:<ArchiveCard/>}

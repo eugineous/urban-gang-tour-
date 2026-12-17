@@ -38,6 +38,7 @@
       <button type="button" class="ugt-phone-menu" aria-label="Open menu" aria-controls="ugt-phone-menu" aria-expanded="false">${icons('menu')}</button>
       <a class="ugt-phone-brand" href="/" aria-label="Urban Gang Tour home"><img width="64" height="44" src="/assets/light-v1/ugt-logo.png.480.webp" alt=""></a>
       <div class="ugt-phone-actions">
+        <a class="ugt-stage-tickets" href="/events">Get Tickets</a>
         <a href="/search" aria-label="Search">${icons('search')}</a>
         <a href="/cart" aria-label="Cart" class="ugt-phone-cart">${icons('cart')}<span hidden aria-hidden="true"></span></a>
       </div>

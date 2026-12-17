@@ -25,3 +25,24 @@
 .dialog :focus-visible{outline:3px solid #087b98;outline-offset:3px}
 @media(max-width:380px){.copy>.primary,.copy>.secondary{grid-column:1/-1}.copy h2{font-size:24px}}
 @media(max-height:540px){.copy{gap:8px;padding:14px 16px}.copy h2{font-size:24px}.film video{max-height:min(100px,20dvh)}}
+
+.teaser {position:fixed;display:flex;right:16px;bottom:16px;z-index:49;filter:drop-shadow(0 3px 14px #0002)}
+.preview,.teaser>div {border:5px solid white;border-radius:20px;overflow:hidden;background:white;color:#111;padding:0}
+.preview {width:120px;aspect-ratio:3/4;cursor:pointer}
+.preview :is(video,img){width:100%;height:100%;object-fit:cover;display:block}
+.teaser>div {display:flex;flex-direction:column;justify-content:center;gap:6px;padding:12px;min-width:160px}
+.teaser>div button {margin-top:auto;border-radius:32px;padding:10px 16px;background:black;color:white;cursor:pointer}
+.closePreview {position:absolute;right:-6px;top:-9px;border-radius:50%;width:32px;height:32px;background:black;color:white;font-size:20px;cursor:pointer}
+@media(max-width:1023px){
+ .teaser {right:14px;bottom:calc(96px + env(safe-area-inset-bottom))}
+ .preview {width:76px}
+ .teaser>div {padding:6px;min-width:145px}
+ .teaser>div button {padding:7px}
+}
+@media(prefers-reduced-motion:no-preference){
+ .teaser>div {animation:unfold .26s ease-out}
+ @keyframes unfold {from{opacity:0;transform:translateX(16px)}}
+}
+@media(max-width:1023px){
+ :global(body:has(.site-header:not([data-elevated=true])):has([data-tour-stage])) .teaser {bottom:calc(24px + env(safe-area-inset-bottom))}
+}

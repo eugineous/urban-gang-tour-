@@ -71,11 +71,12 @@ describe('sales progress never fabricates',()=>{
 describe('hero',()=>{
   const facts=homeHeroFacts(events,now,true);
   const html=renderToStaticMarkup(createElement(HomeHero,{featured:homeHeroEvent(events,now),now,current:true,...facts}));
-  it('server-renders the H1 with three pastel highlighter words',()=>{
+  it('server-renders a single tour wordmark with a muted inline reel',()=>{
     expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
     const h1=html.slice(html.indexOf('<h1'),html.indexOf('</h1>'));
-    for(const colour of ['yellow','purple','green'])expect(h1).toContain('data-highlight="'+colour+'"');
-    expect(h1).toMatch(/class="[^"]*highlight/);
+    expect(h1).toContain('Urban Gang Tour');
+    expect(html).toContain('data-tour-stage');
+    expect(html).toMatch(/<video[^>]*loop[^>]*muted[^>]*playsInline/i);
   });
   it('has a real search form to /search with four cycling suggestions',()=>{
     expect(html).toMatch(/<form[^>]*action="\/search"[^>]*method="get"/);
