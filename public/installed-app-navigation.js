@@ -27,7 +27,7 @@
     ['Shop','/shop','shop',/^\/(?:shop|cart|orders\/track)(?:\/|$)/],
     ['Tickets','/my-tickets','tickets',/^\/(?:my-tickets|account)(?:\/|$)/],
   ];
-  const menuLinks = [['Experiences','/experiences'],['Impact','/impact'],['Media','/media'],['Partnerships','/partnerships'],['Our work','/our-work'],['Play TV trivia','/play'],['Book Us','/apply'],['Contact','/contact-us']];
+  const menuLinks = [['Experiences','/experiences'],['Impact','/impact'],['Media','/media'],['Partnerships','/partnerships'],['Our work','/our-work'],['About','/about'],['Membership','/membership'],['Play TV trivia','/play'],['Book Us','/apply'],['Contact','/contact-us']];
   const helpLinks = [['Track an order','/orders/track'],['Account','/account'],['Help centre','/faq']];
   const renderLinks = entries => entries.map(([label,href]) => `<a href="${href}">${label}</a>`).join('');
   const container = document.createElement('div');
@@ -60,6 +60,35 @@
   const cart = container.querySelector('.ugt-phone-cart');
   const count = cart.querySelector('span');
   const links = Array.from(dock.querySelectorAll('a'));
+  // Only opt public browsing routes into the shared tour layout. Payment,
+  // checkout, ticket validation, staff and account screens keep their own controls.
+  const sections = new Set('events news shop gallery about book apply contact-us experiences impact partnerships media our-work podcasts webinars search tour-stops membership my-tickets faq advertise watch hosts profile'.split(' '));
+  const action = container.querySelector('.ugt-stage-tickets');
+  const destinations = {
+    '/book':['Start enquiry','#booking-enquiry'],
+    '/apply':['Start enquiry','#booking-enquiry'],
+    '/shop':['Shop all','#merchandise-catalogue'],
+    '/events':['My tickets','/my-tickets'],
+    '/news':['Latest news','#latest'],
+    '/gallery':['Watch films','#gallery-latest-films']
+  };
+  function setSection(path,header){
+    const section=path.split('/')[1];
+    const transaction=/^\/(membership|my-tickets)\/.+|\/(checkout|pay|payment|receipt|success|verify|validate|confirmation)(\/|$)/.test(path);
+    const styled=Boolean(header)&&sections.has(section)&&!transaction;
+    if(styled)root.dataset.ugtSection=section;
+    else delete root.dataset.ugtSection;
+    const target=destinations[path.replace(/\/$/,'')];
+    const [label,href]=target && (!target[1].startsWith('#') || document.getElementById(target[1].slice(1)))
+      ? target : ['Get Tickets','/events'];
+    action.textContent=label;
+    action.setAttribute('href',href);
+    for(const link of dialog.querySelectorAll('.ugt-studio-menu a')){
+      if(link.pathname===path)link.setAttribute('aria-current','page');
+      else link.removeAttribute('aria-current');
+    }
+    return styled;
+  }
   let previousHeader;
   let previousPath;
   let previousPhone;
@@ -82,7 +111,8 @@
     const show = phone && Boolean(header?.querySelector('.header-content'));
     if ((!show || container.hidden === show) && dialog.open) dialog.close();
     container.hidden = !show;
-    dock.hidden = pending.test(path);
+    const styled = setSection(path,header);
+    dock.hidden = styled || pending.test(path);
     root.toggleAttribute('data-ugt-phone-chrome',show);
     root.toggleAttribute('data-ugt-phone-tabs',show && !dock.hidden);
     links.forEach((link,index) => {
@@ -94,6 +124,7 @@
     updateCount();
   }
   trigger.addEventListener('click',() => {
+    dialog.querySelectorAll('details[open]').forEach(item=>item.open=false);
     dialog.showModal();
     trigger.setAttribute('aria-expanded','true');
     trigger.dataset.opened = 'true';
