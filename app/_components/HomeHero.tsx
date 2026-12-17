@@ -72,25 +72,24 @@ function HeroSearch({queries}:{queries:readonly string[]}){
   </form>;
 }
 
-export default function HomeHero({featured,now,current,chips=[],proof=[],queries=[]}:{featured:HomeHeroEvent|null;now:number;current:boolean;chips?:HomeHeroChip[];proof?:HomeHeroProof[];queries?:readonly string[]}){
+export default function HomeHero({compact,featured,now,current,chips=[],proof=[],queries=[]}:{compact?:boolean;featured:HomeHeroEvent|null;now:number;current:boolean;chips?:HomeHeroChip[];proof?:HomeHeroProof[];queries?:readonly string[]}){
   const shownProof=proof.filter(item=>Number.isSafeInteger(item.value)&&item.value>0);
   return <section data-section="hero" data-home-front-hero aria-labelledby="home-front-title">
     <div className={s.stage} data-tour-stage>
       <CampusMoment/>
       <div className={s.intro}>
         <div className={s.lockup}>
-          <h1 id="home-front-title"><span className={styles.visuallyHidden}>Urban Gang Tour</span><span aria-hidden="true">UGT</span></h1>
-          <p>Urban Gang Tour<br/>Live events, youth programmes and media across Kenya</p>
+          <h1 id="home-front-title">Urban Gang Tour</h1>
         </div>
         <nav aria-label="Start here">
           <Link href="/events">Find tickets</Link>
-          <Link href="/news">Urban News</Link>
-          <Link href="/shop">Tour store</Link>
+          <Link href="/news">Read Urban News</Link>
+          <Link href="/shop">Shop</Link>
         </nav>
-        <p><strong>More than entertainment.</strong> From school talent days to campus festivals, we put young voices on stage and on screen.</p>
+        <p>From school talent days to campus festivals, we put young voices on stage and on screen.</p>
       </div>
     </div>
-    <div className={`wrap ${styles.heroGrid} ${s.below}`}>
+    {!compact&&<div className={`wrap ${styles.heroGrid} ${s.below}`}>
       <nav className={s.directory} aria-label="Explore Urban Gang Tour">
         {HOME_PRESENTERS.map(host=><Link href={host.href} key={host.href}>
           <FallbackImage src={cfImage(host.image,120)} original={host.image} alt="" width={88} height={88} loading="lazy" decoding="async" style={{objectPosition:host.objectPosition}}/>
@@ -114,6 +113,6 @@ export default function HomeHero({featured,now,current,chips=[],proof=[],queries
           </Link></li>)}</ul>
         </nav>}
       </details>
-    </div>
+    </div>}
   </section>;
 }

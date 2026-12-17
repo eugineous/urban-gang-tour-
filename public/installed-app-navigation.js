@@ -27,7 +27,8 @@
     ['Shop','/shop','shop',/^\/(?:shop|cart|orders\/track)(?:\/|$)/],
     ['Tickets','/my-tickets','tickets',/^\/(?:my-tickets|account)(?:\/|$)/],
   ];
-  const menuLinks = [['Experiences','/experiences'],['Impact','/impact'],['Media','/media'],['Partnerships','/partnerships'],['Our work','/our-work'],['About','/about'],['Membership','/membership'],['Play TV trivia','/play'],['Book Us','/apply'],['Contact','/contact-us']];
+  const primary=[['Read news','/news'],['Events','/events'],['Shop','/shop'],['About','/about'],['Explore','/explore'],['Book us','/book']];
+  const menuLinks=[...primary,['Search','/search'],['My tickets','/my-tickets'],['Cart','/cart']];
   const helpLinks = [['Track an order','/orders/track'],['Account','/account'],['Help centre','/faq']];
   const renderLinks = entries => entries.map(([label,href]) => `<a href="${href}">${label}</a>`).join('');
   const container = document.createElement('div');
@@ -49,8 +50,8 @@
     <dialog class="ugt-phone-drawer" id="ugt-phone-menu" aria-labelledby="ugt-phone-menu-title">
       <div class="ugt-phone-drawer-heading"><h2 id="ugt-phone-menu-title">Menu</h2><button type="button" aria-label="Close menu" autofocus>${icons('close')}</button></div>
       <nav class="ugt-studio-menu" aria-label="Main sections">
-        ${renderLinks([['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Book Us','/apply']])}
-        <details><summary>Explore</summary>${renderLinks([['Search','/search'],['My tickets','/my-tickets'],['Cart','/cart'],...menuLinks.filter(([,href])=>href!=='/apply'),...helpLinks])}</details>
+        ${renderLinks(primary)}
+        <div class="tour-tools">${renderLinks(menuLinks.slice(primary.length))}</div>
       </nav>
       <nav aria-label="Site pages">${renderLinks(menuLinks)}<details><summary>Help</summary>${renderLinks(helpLinks)}</details></nav>
     </dialog>`;
@@ -62,7 +63,7 @@
   const links = Array.from(dock.querySelectorAll('a'));
   // Only opt public browsing routes into the shared tour layout. Payment,
   // checkout, ticket validation, staff and account screens keep their own controls.
-  const sections = new Set('events news shop gallery about book apply contact-us experiences impact partnerships media our-work podcasts webinars search tour-stops membership my-tickets faq advertise watch hosts profile'.split(' '));
+  const sections = new Set('explore events news shop gallery about book apply contact-us experiences impact partnerships media our-work podcasts webinars search tour-stops membership my-tickets faq advertise watch hosts profile'.split(' '));
   const action = container.querySelector('.ugt-stage-tickets');
   const destinations = {
     '/book':['Start enquiry','#booking-enquiry'],
@@ -112,6 +113,25 @@
     if ((!show || container.hidden === show) && dialog.open) dialog.close();
     container.hidden = !show;
     const styled = setSection(path,header);
+    if(header && !pending.test(path)){
+      // Wait for HeaderScroll's effect before touching React-owned markup.
+      const mount=()=>{
+      if(!header.isConnected)return;
+      const nav=header.querySelector('.desktop-nav');
+      if(nav && !header.querySelector('.tour-main')){
+        nav.insertAdjacentHTML('afterend','<nav aria-label="Main navigation" class="desktop-nav tour-main">'+renderLinks(primary)+'</nav>');
+      }
+      for(const link of header.querySelectorAll('.tour-main a')){
+        if(path===link.pathname || path.startsWith(link.pathname+'/'))link.setAttribute('aria-current','page');
+        else link.removeAttribute('aria-current');
+      }
+      };
+      if(header.hasAttribute('data-elevated'))mount();
+      else {
+        const ready=new MutationObserver(()=>{ready.disconnect();mount()});
+        ready.observe(header,{attributes:true,attributeFilter:['data-elevated']});
+      }
+    }
     dock.hidden = styled || pending.test(path);
     root.toggleAttribute('data-ugt-phone-chrome',show);
     root.toggleAttribute('data-ugt-phone-tabs',show && !dock.hidden);
@@ -187,4 +207,74 @@
   document.addEventListener('visibilitychange',schedule);
   new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true});
   schedule();
+})();
+
+// The public site is served by several generations of the application.
+// Share one directory while keeping each shell's language and privacy controls.
+(() => {
+  const groups=[
+    ['Urban Gang Tour',[['About','/about'],['Explore','/explore'],['Book or contact us','/book'],['Partnerships','/partnerships'],['Media','/media']]],
+    ['Urban News',[['Latest stories','/news'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]],
+    ['Help',[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account'],['Support','/support'],['FAQ','/faq'],['Accessibility','/accessibility']]]
+  ];
+  const footerLinks=groups.map(([title,items])=>`<div><h2>${title}</h2>${items.map(([name,href])=>`<a href="${href}">${name}</a>`).join('')}</div>`).join('');
+  const privatePage=()=>/^\/(admin|organizer|account|pay|checkout|receipt|t|tickets|verify|orders)(\/|$)/.test(location.pathname);
+  function footer(){
+    const columns=document.querySelector('[data-site-footer] [class*="ContactChrome_columns__"]');
+    if(columns&&!columns.querySelector('.tour-footer')){
+      columns.insertAdjacentHTML('beforeend','<nav class="tour-footer" aria-label="Site directory">'+footerLinks+'</nav>');
+    }
+  }
+  // Expand editorial labels only. Never alter reference numbers, form values,
+  // customer input, payment IDs, URLs or the contents of scripts.
+  const labels='h1,h2,h3,h4,p,li,button,summary,a,option,figcaption,dt,dd,strong,small,label,span';
+  function expand(node){
+    if(node.nodeType===3 && node.data==='Past events' && node.parentElement?.closest('#past-events-title'))node.data='Recent events';
+    if(node.nodeType!==3 || !/\bUGT\b/.test(node.data))return;
+    const el=node.parentElement;
+    if(!el?.closest(labels)||el.closest('script,style,textarea,code,pre,[contenteditable],article.news-article,[data-order-reference],option:not([value])'))return;
+    node.data=node.data.replace(/\bUGT\b(?![-_\d])/g,'Urban Gang Tour');
+  }
+  function inspect(node){
+    if(privatePage())return;
+    if(node.nodeType===3)return expand(node);
+    if(node.nodeType!==1||node.matches('script,style,textarea'))return;
+    const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+    while(walker.nextNode())expand(walker.currentNode);
+    for(const el of [node,...node.querySelectorAll('[alt],[aria-label],[title]')]){
+      for(const attr of ['alt','aria-label','title']){
+        const value=el.getAttribute(attr);
+        if(value?.includes('UGT'))el.setAttribute(attr,value.replace(/\bUGT\b(?![-_\d])/g,'Urban Gang Tour'));
+      }
+    }
+  }
+  function start(){
+    footer();
+    inspect(document.body);
+    if(!privatePage() && /\bUGT\b/.test(document.title))document.title=document.title.replace(/\bUGT\b/g,'Urban Gang Tour');
+    new MutationObserver(records=>{
+      for(const record of records){
+        if(record.type==='characterData'&&!privatePage())expand(record.target);
+        for(const node of record.addedNodes){
+          inspect(node);
+          if(node.nodeType===1 && (node.matches('[data-site-footer]')||node.querySelector('[data-site-footer]')))footer();
+        }
+      }
+    }).observe(document.body,{childList:true,subtree:true,characterData:true});
+  }
+  const header=document.querySelector('.site-header');
+  if(header?.hasAttribute('data-elevated'))start();
+  else if(header){
+    const ready=new MutationObserver(()=>{ready.disconnect();start()});
+    ready.observe(header,{attributes:true,attributeFilter:['data-elevated']});
+  }
+  let previous=scrollY,frame=0;
+  function scroll(){
+    frame=0;
+    const y=Math.max(scrollY,0);
+    if(Math.abs(y-previous)<12&&y>110)return;
+    document.documentElement.toggleAttribute('data-tour-away',!privatePage()&&y>110&&y>previous);
+    previous=y;
+  }
+  addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(scroll)},{passive:true});
 })();

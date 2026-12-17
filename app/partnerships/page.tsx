@@ -4,7 +4,7 @@ import s from '../_components/Programmes.module.css';
 export const metadata={title:'Partner with Urban Gang Tour Africa',description:'Propose a school, community, media or brand partnership with Urban Gang Tour.',alternates:{canonical:'/partnerships'}};
 export default function Page(){
   return <div className={'wrap '+s.page}>
-    <Intro label="UGT Partnerships" title="What could we build together?" image="crew" body="Your organisation can introduce a community, offer a venue, contribute expertise or fund a programme. We handle creative planning, production and reporting." href="/book?type=partnership#booking-enquiry" cta="Discuss a partnership"/>
+    <Intro label="Urban Gang Tour Partnerships" title="What could we build together?" image="crew" body="Your organisation can introduce a community, offer a venue, contribute expertise or fund a programme. We handle creative planning, production and reporting." href="/book?type=partnership#booking-enquiry" cta="Discuss a partnership"/>
     <section className={s.block}><h2>Choose your role</h2>
       <Cards entries={[
         ['Institutional partner','Connect a school, campus or county team with a programme.','/book?type=partnership&role=institution#booking-enquiry'],
@@ -20,6 +20,6 @@ export default function Page(){
       <li>Agree on responsibilities, funding, safety, permissions and how we’ll measure the work.</li>
       <li>Run one pilot, review feedback with participants and decide together whether to expand.</li>
     </ol></section>
-    <Cards entries={[[ 'Community pilots','Review proposed UGT Impact programmes.','/impact'],['School tours','Compare formats and costs.','/experiences/schools'],['Our work','Watch the tour archive.','/our-work'],['Partner resources','Access existing documents and contact options.','/partners']]}/>
+    <Cards entries={[[ 'Community pilots','Review proposed Urban Gang Tour Impact programmes.','/impact'],['School tours','Compare formats and costs.','/experiences/schools'],['Our work','Watch the tour archive.','/our-work'],['Partner resources','Access existing documents and contact options.','/partners']]}/>
   </div>;
 }

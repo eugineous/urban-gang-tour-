@@ -167,12 +167,12 @@ describe('page order',()=>{
     expect(order.every(index=>index>=0)).toBe(true);
     expect([...order].sort((a,b)=>a-b)).toEqual(order);
     expect(html.match(/data-home-story=/g)).toHaveLength(6);
-    expect(html.match(/name="tour-services"/g)).toHaveLength(6);
+    expect(html).not.toContain('name="tour-services"');
     expect(html.match(/name="tour-questions"/g)).toHaveLength(5);
-    expect(html.indexOf('Featured projects')).toBeLessThan(html.indexOf('name="tour-services"'));
+    expect(html).not.toContain('Featured projects');
     expect(html).toContain('href="/my-tickets"');
     expect(html).toContain('href="/play"');
-    // Only one eager image on the page: the hero poster.
-    expect((html.match(/loading="eager"/g)||[]).length).toBe(1);
+    expect(html).toMatch(/<video[^>]*autoPlay[^>]*muted[^>]*playsInline/i);
+    expect((html.match(/loading="eager"/g)||[]).length).toBe(0);
   });
 });

@@ -1,9 +1,9 @@
 import {Cards,Intro} from '../_components/Programmes';
 import s from '../_components/Programmes.module.css';
-export const metadata={title:'UGT Media',alternates:{canonical:'/media'}};
+export const metadata={title:'Urban Gang Tour Media',alternates:{canonical:'/media'}};
 export default function Page(){
   return <div className={'wrap '+s.page}>
-    <Intro label="UGT Media" title="On screen and on stage" image="xp-dance" body="Read Urban News for music, culture and entertainment coverage. Watch our tour films or bring a production idea to the team." href="/news" cta="Read Urban News"/>
+    <Intro label="Urban Gang Tour Media" title="On screen and on stage" image="xp-dance" body="Read Urban News for music, culture and entertainment coverage. Watch our tour films or bring a production idea to the team." href="/news" cta="Read Urban News"/>
     <Cards entries={[
       ['Original productions','Watch performances and films from the tour.','/watch'],
       ['Podcasts','Explore proposed series and sponsorships.','/podcasts'],

@@ -1,5 +1,14 @@
+// Resolve legacy directory links in one hop. Preserve query filters and
+// campaign tags. Dedicated resources and transaction endpoints stay intact.
+const aliases=new Map([
+  ['/experience','/experiences'],['/tour','/experiences'],
+  ['/clients','/our-work'],['/work-with-us','/partnerships'],
+  ['/apply','/book'],['/contact','/book'],['/contact-us','/book'],
+  ['/portfolio','/gallery'],['/tour-stops','/events']
+]);
+
 export function frontPage(url){
-  return /^\/(?:experiences(?:\/[a-z-]+)?|impact(?:\/[a-z-]+)?|media|partnerships|our-work|podcasts|webinars|book)?$/.test(url.pathname);
+  return /^\/(?:explore|experiences(?:\/[a-z-]+)?|impact(?:\/[a-z-]+)?|media|partnerships|our-work|podcasts|webinars|book)?$/.test(url.pathname);
 }
 
 export function deskPage(url){
@@ -12,6 +21,10 @@ export function withFront(live) {
     async fetch(request,env,ctx) {
       const url=new URL(request.url);
       const read=request.method==='GET'||request.method==='HEAD';
+      if(read && url.protocol==='https:' && ['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname) && aliases.has(url.pathname)){
+        url.pathname=aliases.get(url.pathname);
+        return Response.redirect(url.href,308);
+      }
       const asset=url.pathname.startsWith('/__ugt_front/_next/static/')||url.pathname==='/events/mr-miss-uon-2026.jpg';
       const desk=deskPage(url);
       if(!read||url.protocol!=='https:'||!['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname)||

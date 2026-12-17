@@ -11,12 +11,16 @@ export default function CampusMoment(){
     const film=ref.current!;
     const motion=matchMedia('(prefers-reduced-motion: reduce)');
     const save=(navigator as Navigator & {connection?:{saveData?:boolean}}).connection?.saveData;
-    let visible=false;
+    film.muted=true;
+    setPlaying(!film.paused);
+    let visible=film.getBoundingClientRect().bottom>0;
+
     const sync=()=>{
       if(visible&&!document.hidden&&(manual.current??(!motion.matches&&!save&&document.documentElement.dataset.focusView!=='true'))){
         void film.play().catch(()=>{});
       }else film.pause();
     };
+    sync();
     const observer=new IntersectionObserver(([entry])=>{visible=entry.isIntersecting;sync()});
     observer.observe(film);
     motion.addEventListener('change',sync);
@@ -24,7 +28,7 @@ export default function CampusMoment(){
     return ()=>{observer.disconnect();motion.removeEventListener('change',sync);document.removeEventListener('visibilitychange',sync)};
   },[]);
   return <>
-    <video ref={ref} className={s.film} loop muted playsInline preload="none" aria-hidden="true"
+    <video ref={ref} className={s.film} autoPlay loop muted playsInline preload="auto" aria-hidden="true"
       poster="/media-library/archive/v25-hero-main-poster.webp" src="/media-library/hero-lite-v2.mp4"
       onPlaying={()=>setPlaying(true)} onPause={()=>setPlaying(false)} onError={()=>setFailed(true)}/>
     {!failed&&<button className={s.motion} type="button" aria-label={playing?'Pause highlights':'Play highlights'} onClick={()=>{

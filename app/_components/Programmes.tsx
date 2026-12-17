@@ -31,7 +31,7 @@ export function Band({partner=false}:{partner?:boolean}){
   return <section className={'wrap '+s.block}><div className={s.band}><div>
     <h2>{partner?'Partner with us':'Beyond the stage'}</h2>
     <p>{partner?'Bring a venue, expertise or funding. We’ll plan the programme, production and reporting together.':'What happens after the talent show? Explore mentorship, youth media and community projects for your school or county.'}</p>
-  </div><Link className={s.action} href={partner?'/partnerships':'/impact'}>{partner?'Discuss a partnership':'Explore UGT Impact'} →</Link></div></section>;
+  </div><Link className={s.action} href={partner?'/partnerships':'/impact'}>{partner?'Discuss a partnership':'Explore Urban Gang Tour Impact'} →</Link></div></section>;
 }
 export function Intro({label,title,body,image,cta,href}:{label:string,title:string,body:string,image:string,cta:string,href:string}){
   return <header className={s.hero}><div><p className={s.kicker}>{label}</p><h1>{title}</h1><p>{body}</p>
@@ -42,18 +42,18 @@ export function Intro({label,title,body,image,cta,href}:{label:string,title:stri
 export function Hub({community=false}:{community?:boolean}){
   const base=community?'/impact':'/experiences';
   return <div className={'wrap '+s.page}>
-    {community?<Intro label="UGT Impact" title="Culture and community" image="g-trees" body="Explore proposed programmes for schools, youth groups and public institutions. Start with a local need, agree a pilot and decide together how to measure the results." cta="Discuss a pilot" href="/partnerships"/>:
-    <Intro label="UGT Experiences" title="From school halls to festival stages" image="campus-rave" body="Choose a format for your audience. We coordinate hosts, performers and production around your venue, budget and timetable." cta="Plan a school tour" href="/experiences/schools"/>}
+    {community?<Intro label="Urban Gang Tour Impact" title="Culture and community" image="g-trees" body="Explore proposed programmes for schools, youth groups and public institutions. Start with a local need, agree a pilot and decide together how to measure the results." cta="Discuss a pilot" href="/partnerships"/>:
+    <Intro label="Urban Gang Tour Experiences" title="From school halls to festival stages" image="campus-rave" body="Choose a format for your audience. We coordinate hosts, performers and production around your venue, budget and timetable." cta="Plan a school tour" href="/experiences/schools"/>}
     <section className={s.block}><h2>{community?'Proposed programmes':'Choose an experience'}</h2>
       <Cards entries={(community?impact:experiences).map(p=>[p[1],p[4],base+'/'+p[0]])}/>
     </section>
-    <Cards entries={community?[['Our work','Explore documented stops and films from the tour.','/our-work'],['Become a partner','Offer specialist support, coordination or funding.','/partnerships']]:[['Upcoming events','See dates, venues and ticket availability.','/events'],['Sell tickets','Register as an event organiser.','/organizer/signup'],['Community programmes','Plan a pilot with UGT Impact.','/impact']]}/>
+    <Cards entries={community?[['Our work','Explore documented stops and films from the tour.','/our-work'],['Become a partner','Offer specialist support, coordination or funding.','/partnerships']]:[['Upcoming events','See dates, venues and ticket availability.','/events'],['Sell tickets','Register as an event organiser.','/organizer/signup'],['Community programmes','Plan a pilot with Urban Gang Tour Impact.','/impact']]}/>
   </div>;
 }
 export function Detail({item,community}:{item:typeof experiences[number]|typeof impact[number],community:boolean}){
   const school=item[0]==='schools';
   return <div className={'wrap '+s.page}>
-    <Intro label={community?'UGT Impact · Proposed programme':'UGT Experiences'} title={item[1]} image={item[3]} body={item[4]} href={enquiry(item)} cta={community?'Propose a partnership':'Request a quote'}/>
+    <Intro label={community?'Urban Gang Tour Impact · Proposed programme':'Urban Gang Tour Experiences'} title={item[1]} image={item[3]} body={item[4]} href={enquiry(item)} cta={community?'Propose a partnership':'Request a quote'}/>
     <section className={s.block}><h2>{community?'Plan a pilot':item[5]}</h2>
       {school&&<p><strong>From KES 250,000</strong> for the flagship school experience. We quote other formats individually. Location, audience size, duration, production and guest requirements determine the final price.</p>}
       <ul><li>{item[6]}</li><li>{item[7]}</li></ul>

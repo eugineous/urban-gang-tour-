@@ -29,7 +29,7 @@ export function ShopIntro({cartCount = 0, selected = '', featuredProduct}: {
     <div className={styles.heroCopy}>
       <p className={styles.eyebrow}>{t('shop.brand')}</p>
       <h1>{t('shop.heading')}</h1>
-      <p className={styles.heroLine}>Official UGT.</p>
+      <p className={styles.heroLine}>Official Urban Gang Tour.</p>
       <p className={styles.heroNote}>{t('shop.explore')}</p>
       <nav className={styles.heroActions} aria-label={t('shop.navigation')}>
         <a className={styles.primaryLink} href="#merchandise-catalogue">{t('shop.shopAll')} <span aria-hidden="true"><ArrowDownRight size={16} weight="bold" /></span></a>

@@ -173,7 +173,7 @@ describe('presenter photos',()=>{
 
 describe('home page composition',()=>{
   beforeEach(()=>{vi.mocked(readPublicEvents).mockReset();vi.mocked(readPublicProducts).mockReset();vi.mocked(readNewsDesk).mockReset();});
-  it('server-renders hero, upcoming, news, shop and subscribe in that order',async()=>{
+  it('server-renders hero, upcoming, news and shop in that order',async()=>{
     vi.mocked(readPublicEvents).mockResolvedValue([...upcoming,...past] as never);
     vi.mocked(readPublicProducts).mockResolvedValue([{id:'tee',name:'Tour Tee',price:1000,image:'/uploads/tee.webp',category:'T-shirts',stock:null,variants:[],description:'',name_on_back_enabled:false,made_to_order:false}]);
     vi.mocked(readNewsDesk).mockResolvedValue({visible:[story(1),story(2)],current:true} as never);
@@ -182,21 +182,21 @@ describe('home page composition',()=>{
     // response, swapped in by its inline script), so the stories must be present
     // and the empty state absent; the loading placeholder can appear in the shell.
     expect(html).toContain('data-home-story="/news/story-1"');expect(html).not.toContain('data-home-news-empty');
-    const order=['hero','upcoming','news','shop','subscribe'].map(name=>html.indexOf('data-section="'+name+'"'));
+    const order=['hero','upcoming','news','shop'].map(name=>html.indexOf('data-section="'+name+'"'));
     expect(order.every(index=>index>=0)).toBe(true);
     expect([...order].sort((a,b)=>a-b)).toEqual(order);
     expect(html).toContain('data-home-product="tee"');
-    expect(html).toContain('data-home-newsletter');expect(html).toContain('data-home-app');
+    expect(html).not.toContain('data-home-newsletter');expect(html).toContain('Read Urban News');
     expect(vi.mocked(readNewsDesk).mock.calls[0][0]).toMatchObject({edition:'ke'});
   });
-  it('still renders every section when all reads fail',async()=>{
+  it('omits the empty calendar when all reads fail',async()=>{
     vi.mocked(readPublicEvents).mockRejectedValue(new Error('down'));
     vi.mocked(readPublicProducts).mockRejectedValue(new Error('down'));
     vi.mocked(readNewsDesk).mockRejectedValue(new Error('down'));
     const html=await renderAll(await HomeFront({newsMode:true}));
     expect(html).toContain('data-home-news-empty');
-    for(const name of ['hero','upcoming','news','shop','subscribe'])expect(html).toContain('data-section="'+name+'"');
-    expect(html).toContain('data-home-hero-archive');
+    for(const name of ['hero','news','shop'])expect(html).toContain('data-section="'+name+'"');
+    expect(html).not.toContain('data-section="upcoming"');
   });
   it('does not hold the hero, events or shop for a slow newsroom',async()=>{
     vi.mocked(readPublicEvents).mockResolvedValue([...upcoming,...past] as never);
@@ -205,8 +205,8 @@ describe('home page composition',()=>{
     const front=await Promise.race([HomeFront({newsMode:true}),new Promise<null>(resolve=>setTimeout(()=>resolve(null),500))]);
     expect(front).not.toBeNull();
     const html=renderToStaticMarkup(front!);
-    for(const name of ['hero','upcoming','news','shop','subscribe'])expect(html).toContain('data-section="'+name+'"');
-    expect(html).toContain('data-home-hero-event="next-show"');expect(html).toContain('data-home-rail-event=');
+    for(const name of ['hero','upcoming','news','shop'])expect(html).toContain('data-section="'+name+'"');
+    expect(html).not.toContain('data-home-hero-event=');expect(html).toContain('data-home-rail-event="next-show"');
     expect(html).toContain('data-home-news-loading');expect(html).toContain('aria-busy="true"');
     expect(html).not.toContain('data-home-news-empty');
   });

@@ -14,11 +14,11 @@ import {HomeMerch} from '@/ui/components/HomeDiscovery';
 import {homepageUpcomingEvents} from '@/ui/lib/home-discovery';
 import {ownedEventPresentation,type OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import tourTimeline from '@/ui/data/tour-timeline.json';
-import {homeEventRail,homeHeroEvent,safePoster,homeStories,type HomeEventRail,type HomeStoryInput} from './HomeFrontData';
-import {Divisions,TourWork,TourQuestions} from './Programmes';
+import {homeEventRail,safePoster,homeStories,type HomeEventRail,type HomeStoryInput} from './HomeFrontData';
+import {TourQuestions} from './Programmes';
 import HomeHero,{type HomeHeroChip,type HomeHeroProof} from './HomeHero';
 import HomeNews from './HomeNews';
-import HomeSubscribe from './HomeSubscribe';
+
 import {EventCountdown,EventProgress} from './EventProgress';
 import styles from './HomeFront.module.css';
 
@@ -121,7 +121,7 @@ export function HomeUpcoming({rail,now,current}:{rail:HomeEventRail;now:number;c
   const upcoming=rail.mode!=='recent',title=upcoming?'Upcoming events':'Recent events';
   return <section className={`wrap ${styles.rail}`} data-section="upcoming" data-rail-mode={rail.mode} aria-labelledby="home-upcoming">
     <header className={styles.sectionHead}>
-      <div><p className={styles.eyebrow}>{upcoming?'Next on the calendar':'New dates are announced here first'}</p><h2 id="home-upcoming">{title}</h2></div>
+      <div><p className={styles.eyebrow}>{upcoming?'Next on the calendar':'From the tour'}</p><h2 id="home-upcoming">{title}</h2></div>
       <Link className={styles.headLink} href="/events">All events <span aria-hidden="true">→</span></Link>
     </header>
     {rail.events.length?<ul className={styles.railTrack} data-count={rail.events.length} aria-label={title}>
@@ -129,7 +129,7 @@ export function HomeUpcoming({rail,now,current}:{rail:HomeEventRail;now:number;c
         <RailCard event={event} now={now} current={current} upcoming={upcoming}/>
       </li>)}
     </ul>:<div className={styles.empty} data-home-events-empty>
-      <p>{current?'No public events are listed right now. New dates are announced here first.':'Event updates are temporarily unavailable.'}</p>
+      <p>{current?'No public events are listed right now. From the tour.':'Event updates are temporarily unavailable.'}</p>
       <Link className={styles.secondaryAction} href="/events">Explore events</Link>
       <Link className={styles.secondaryAction} href="/apply">Book Us</Link>
     </div>}
@@ -148,14 +148,10 @@ export default async function HomeFront({newsMode}:{newsMode:boolean}){
   const stories=(isolated?frontCatalogue<HomeStoryInput>('news-desk'):latestStories(newsMode)).catch(()=>[] as HomeStoryInput[]);
   const products=(isolated?frontCatalogue<Awaited<ReturnType<typeof readPublicProducts>>[number]>('products'):readPublicProducts()).then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
   const events=await (isolated?frontCatalogue<OwnedEvent>('events'):readPublicEvents()).then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
-  const featured=homeHeroEvent(events.rows,now);
   const rail=homeEventRail(events.rows,now,6);
-  const facts=homeHeroFacts(events.rows,now,events.current);
   return <div className={styles.front} data-home-front>
-    <HomeHero featured={featured} now={now} current={events.current} chips={facts.chips} proof={facts.proof} queries={facts.queries}/>
-    <TourWork/>
-    {rail.events.length!==1&&<HomeUpcoming rail={{...rail,events:rail.events.filter(event=>event.slug!==featured?.event.slug)}} now={now} current={events.current}/>}
-    <Divisions/>
+    <HomeHero compact featured={null} now={now} current={events.current}/>
+    {rail.events.length>0&&<HomeUpcoming rail={rail} now={now} current={events.current}/>}
     <Suspense fallback={<HomeNews stories={[]} loading/>}>
       <HomeNewsSection stories={stories}/>
     </Suspense>
@@ -164,7 +160,6 @@ export default async function HomeFront({newsMode}:{newsMode:boolean}){
         <HomeMerchSection products={products}/>
       </Suspense>
     </div>
-    <HomeSubscribe/>
     <TourQuestions/>
   </div>;
 }

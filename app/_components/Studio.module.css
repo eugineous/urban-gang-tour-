@@ -120,3 +120,9 @@
   @keyframes drift {to{transform:translateY(18%) scale(1.15)}}
  }
 }
+.stage .intro .lockup h1[id] {max-width:none!important;font-size:10.3vw!important;line-height:.96!important;letter-spacing:-.075em}
+.stage .intro nav a[href="/news"] {text-decoration:underline;text-underline-offset:.25em;text-decoration-color:#ff65bb;text-decoration-thickness:3px}
+.stage:before {display:none}
+@media(max-width:700px){
+ .stage .intro .lockup h1[id] {font-size:15vw!important;max-width:6em!important;text-wrap:balance}
+}
