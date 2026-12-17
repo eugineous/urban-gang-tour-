@@ -678,7 +678,8 @@ context on expected behaviour, not bad code):
 Any new endpoint must state which roles may call it and enforce it server-side.
 
 ## Git workflow
-- No direct pushes to `main`. Feature branch → tested Cloudflare build → review → merge → Cloudflare deployment. Never use Vercel.
+- The owner's latest standing instruction for Urban Gang Tour supersedes earlier local-only release gates. Unless the owner says otherwise, publish completed, tested website changes to `main` and deploy them to Cloudflare production without asking for another release confirmation. Verify the live site after deployment.
+- Respect branch protections and concurrent changes. Never force-push or overwrite another contributor's work. Never use Vercel.
 - A broken build must never reach `main` (CI typecheck + lint + tests gate).
 
 ## Scale & ops
