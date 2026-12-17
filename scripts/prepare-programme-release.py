@@ -27,3 +27,11 @@ for name in ['front-routing.mjs','installed-app-bridge.mjs']:shutil.copyfile(nam
 (d/'installed-app-assets.mjs').write_text('export default '+json.dumps({i:Path('public',i.lstrip('/')).read_text() for i in ['/sw.js','/release-client.js','installed-app-entry.js','installed-app-navigation.js','installed-app.css']})+';')
 
 subprocess.run(['node_modules/.bin/esbuild','lib/shared/partnership.ts','--format=esm','--outfile='+str(d/'partnership.mjs')], check=True)
+# Keep the live membership pricing chunks while matching the /play link in
+# the programme homepage to the TV trivia implementation in this checkout.
+for name in ['fan-trivia-bridge.mjs','lib/fan-trivia/rounds.mjs','lib/fan-trivia/question-bank.mjs','lib/fan-trivia/live.mjs','lib/fan-trivia/page.mjs','lib/fan-trivia/storage.mjs','lib/fan-trivia/http.mjs']:
+ shutil.copyfile(name,d/name)
+fan=d/'fan-trivia-assets.mjs'
+assets=json.loads(fan.read_text().removeprefix('export default ').strip().rstrip(';'))
+assets['trivia']={k:Path('public',k).read_text() for k in ['fan-trivia.js','live-trivia.js','fan-trivia-invite.js','fan-trivia.css']}
+fan.write_text('export default '+json.dumps(assets)+';')
