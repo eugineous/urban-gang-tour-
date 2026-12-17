@@ -342,3 +342,18 @@
  .news .newsStrip:has(> :nth-child(4)) .newsCard:first-child{grid-row:auto;min-height:0;aspect-ratio:16/9}
  .news .newsStrip:has(> :nth-child(4)) .newsCard:first-child .newsTitle{font-size:clamp(18px,1.6vw,24px)}
 }
+
+/* Small lineups use the available row for the event, without filler tiles. */
+.railTrack[data-count="1"]{grid-auto-columns:100%}
+.railTrack[data-count="1"] .railLink{grid-template-columns:minmax(88px, min(30%,156px)) minmax(0,1fr);align-items:center}
+.railTrack[data-count="1"] .railCard{padding:10px}
+.railTrack[data-count="1"] .railName{font-size:clamp(19px,2vw,30px);line-height:1.12}
+.railTrack[data-count="1"] .railBody{gap:8px}
+.railTrack[data-count="1"] .railPoster img{object-fit:contain}
+@media(min-width:760px){
+ .railTrack[data-count="2"]{grid-auto-columns:calc((100% - 14px)/2)}
+ .railTrack[data-count="2"] .railLink{grid-template-columns:minmax(100px,32%) minmax(0,1fr);align-items:center}
+ .railTrack[data-count="2"] .railCard{padding:10px}
+ .railTrack[data-count="2"] .railPoster img{object-fit:contain}
+ .railTrack[data-count="3"]{grid-auto-columns:calc((100% - 28px)/3)}
+}

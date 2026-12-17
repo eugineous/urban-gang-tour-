@@ -1,3 +1,4 @@
+import {frontCatalogue} from '@/lib/server/front-catalogue';
 import Link from 'next/link';
 import {Suspense} from 'react';
 import {readNewsDesk} from '@/app/_lib/news-desk';
@@ -123,8 +124,7 @@ export function HomeUpcoming({rail,now,current}:{rail:HomeEventRail;now:number;c
       <div><p className={styles.eyebrow}>{upcoming?'Next on the calendar':'New dates are announced here first'}</p><h2 id="home-upcoming">{title}</h2></div>
       <Link className={styles.headLink} href="/events">All events <span aria-hidden="true">→</span></Link>
     </header>
-    <Divisions/>
-    {rail.events.length?<ul className={styles.railTrack} aria-label={title}>
+    {rail.events.length?<ul className={styles.railTrack} data-count={rail.events.length} aria-label={title}>
       {rail.events.map(event=><li key={text(event.id)||text(event.slug)} className={styles.railItem} data-home-rail-event={text(event.slug)}>
         <RailCard event={event} now={now} current={current} upcoming={upcoming}/>
       </li>)}
@@ -144,14 +144,16 @@ async function HomeMerchSection({products}:{products:Promise<{rows:Awaited<Retur
 export default async function HomeFront({newsMode}:{newsMode:boolean}){
   const now=requestTime();
   // The event card needs current dates. The shop and news can stream after it.
-  const stories=latestStories(newsMode).catch(()=>[] as HomeStoryInput[]);
-  const products=readPublicProducts().then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
-  const events=await readPublicEvents().then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
+  const isolated=process.env.UGT_FRONT_RENDERER==='true';
+  const stories=(isolated?frontCatalogue<HomeStoryInput>('news-desk'):latestStories(newsMode)).catch(()=>[] as HomeStoryInput[]);
+  const products=(isolated?frontCatalogue<Awaited<ReturnType<typeof readPublicProducts>>[number]>('products'):readPublicProducts()).then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
+  const events=await (isolated?frontCatalogue<OwnedEvent>('events'):readPublicEvents()).then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
   const featured=homeHeroEvent(events.rows,now);
   const rail=homeEventRail(events.rows,now,6);
   const facts=homeHeroFacts(events.rows,now,events.current);
   return <div className={styles.front} data-home-front>
     <HomeHero featured={featured} now={now} current={events.current} chips={facts.chips} proof={facts.proof} queries={facts.queries}/>
+    <Divisions/>
     {rail.events.length!==1&&<HomeUpcoming rail={{...rail,events:rail.events.filter(event=>event.slug!==featured?.event.slug)}} now={now} current={events.current}/>}
     <Band/>
     <Suspense fallback={<HomeNews stories={[]} loading/>}>
