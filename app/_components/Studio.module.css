@@ -8,18 +8,16 @@
 .stage:after {content:"";z-index:-1;background:linear-gradient(#03060be6,transparent 35%,#03061066 52%,#030508ec),linear-gradient(90deg,#05051760,transparent)}
 .motion {display:grid;place-items:center;position:absolute;left:2vw;bottom:3vw;background:#0004;color:white;border:1px solid #fff7;width:44px;height:44px;border-radius:50%;font:16px Arial;cursor:pointer}
 .intro {width:100%}
-.lockup {display:flex;align-items:flex-end;gap:5vw}
-.stage .intro .lockup h1 {color:inherit;font:750 9.7vw/.91 Inter,Arial,sans-serif;letter-spacing:-.078em;word-spacing:.06em;margin:0 0 0 -.05em;max-width:5.3em;text-wrap:balance}
+.lockup {display:flex;align-items:flex-end;gap:7vw}
+.stage .intro .lockup h1 {color:inherit;font:750 25.5vw/.76 Inter,Arial,sans-serif;letter-spacing:-.078em;word-spacing:.06em;margin:0 0 0 -.05em;max-width:5.3em;text-wrap:balance}
 .stage p {font:inherit;color:inherit;letter-spacing:inherit;margin:0}
 .lockup p {padding-bottom:.4em;max-width:17em}
-.intro nav,.people nav {display:flex;gap:clamp(18px,3vw,54px);flex-wrap:wrap;margin:3vw 0}
-.intro a,.people a {color:inherit;text-decoration:none}
-.intro a:hover,.people a:hover {text-decoration:underline;text-underline-offset:.2em}
+.intro nav {display:flex;gap:clamp(18px,3vw,54px);flex-wrap:wrap;margin:3vw 0}
+.intro a {color:inherit;text-decoration:none}
+.intro a:hover {text-decoration:underline;text-underline-offset:.2em}
 .intro>p {max-width:26em;color:#c3c3c5}
 .intro strong {display:block;color:#fff;font-weight:500}
 .below.below {padding-top:36px}
-.people {grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:20px;flex-wrap:wrap}
-.people nav {margin:0;font-weight:600}
 .services {margin:0 6px;border-radius:24px;background:#0b0b0b;color:white;padding:clamp(50px,10vw,180px) 9.5vw}
 .services header,.services summary,.services details div {display:grid;grid-template-columns:25% 1fr auto;align-items:baseline}
 .services header {margin-bottom:7vw}
@@ -38,7 +36,7 @@
 @media(max-width:800px){
  .stage {padding:110px 6vw 30px;margin:4px;min-height:calc(100svh - 8px)}
  .lockup {display:block}
- .stage .intro .lockup h1 {font-size:16vw!important;line-height:.95!important;max-width:5.3em!important}
+ .stage .intro .lockup h1 {font-size:41vw!important;line-height:.8!important;max-width:5.3em!important}
  .lockup p {margin-top:20px}
  .intro nav {margin:24px 0;gap:14px 24px;font-size:16px}
  .intro>p {max-width:calc(100% - 84px);font-size:16px}
@@ -54,20 +52,71 @@
  @keyframes rise {from{opacity:0;transform:translateY(22px)}}
 }
 
-.work {display:grid;grid-template-columns:1fr 1fr;gap:40px 18px;padding:3vw 10vw}
-.work header,.work span {display:flex;align-items:center;justify-content:space-between}
-.work header {grid-column:1/-1}
-.work h2 {font-size:clamp(38px,5vw,84px);line-height:1;letter-spacing:-.06em;margin:0}
-.work a {text-decoration:none;color:#111;font-weight:550}
-.work span {font-size:clamp(20px,2vw,34px);letter-spacing:-.045em;margin-top:14px}
-.work div {border-radius:24px;overflow:hidden}
-.work img {display:block;width:100%;height:auto;aspect-ratio:1.45;object-fit:cover}
-@media(max-width:700px){.work {grid-template-columns:1fr;padding-inline:5vw;gap:24px}}
+.lockup h1 span[aria-hidden] {display:block;letter-spacing:-.058em}
+.lockup p {flex:1;min-width:0}
+.stage .film {filter:brightness(.73) saturate(.72)}
+.stage:after {background:linear-gradient(#000b,transparent 32%,#0005 48%,#000e)}
+.directory {display:grid;grid-template-columns:repeat(6,1fr);gap:4px;grid-column:1/-1;margin:3vw 0}
+.directory a {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;min-height:clamp(110px,10vw,175px);text-decoration:none;font-weight:650;font-size:clamp(15px,1.35vw,26px);background:white;color:#111;border-radius:22px;letter-spacing:-.045em;text-align:center}
+.directory img {border-radius:50%;width:48px;height:48px;object-fit:cover;filter:grayscale(1)}
+.directory a:hover img {filter:none}
+.below.below {width:80%;max-width:none}
+.work,.end {margin:5vw 10vw}
+.work {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
+.work header {grid-column:1/-1;display:grid;grid-template-columns:25% 1fr;margin-bottom:6vw}
+.work small {font-size:16px;color:#555}
+.work h2,.end h2 {font:600 clamp(38px,4vw,96px)/1.06 Inter,Arial,sans-serif;letter-spacing:-.065em;margin:0}
+.work a,.end a {text-decoration:none;color:#111}
+.work>a:not(.all) {background:white;border-radius:clamp(16px,1.6vw,32px);overflow:hidden}
+.work span {display:block;font-size:clamp(18px,1.35vw,30px);font-weight:550;letter-spacing:-.045em;padding:1.2em}
+.work div {position:relative;overflow:hidden}
+.work img {width:100%;height:auto;aspect-ratio:1.32;object-fit:cover}
+.work b {position:absolute;right:18px;bottom:18px;display:grid;place-items:center;background:white;border-radius:50%;width:56px;height:56px;font:28px Arial}
+.work .all,.end .all {display:flex;width:fit-content;align-items:center;gap:16px;border-radius:32px;background:#090909;color:white;padding:12px 18px;font-size:14px;font-weight:550;margin-top:4vw}
+.all:after {content:"";height:8px;width:8px;border-radius:50%;background:white}
+.team {display:grid;grid-template-columns:2.4fr 1fr 1fr;gap:8px;border-radius:28px;padding:10px;background:#fff}
+.team>div {display:flex;flex-direction:column;align-items:start;justify-content:space-between;padding:4vw}
+.team em {font-style:normal;color:#666}
+.team>a {position:relative;overflow:hidden;border-radius:20px}
+.team img {width:100%;height:100%;min-height:29vw;object-fit:cover}
+.team span {position:absolute;inset:auto 0 0;padding:44px 12px 16px;background:linear-gradient(transparent,#000c);color:#fff;text-align:center}
+.questions {display:grid;grid-template-columns:1fr 2fr;margin-top:12vw}
+.questions details {border-radius:24px;background:white;margin-bottom:5px;padding:0 clamp(18px,3vw,50px)}
+.questions summary {display:flex;align-items:center;justify-content:space-between;gap:18px;cursor:pointer;list-style:none;padding:1.25em 0;font-size:clamp(18px,1.8vw,36px);font-weight:550;letter-spacing:-.045em}
+.questions summary::-webkit-details-marker {display:none}
+.questions summary:after {content:'+';background:#111;color:white;border-radius:50%;flex:none;text-align:center;width:24px;font:20px/24px Arial}
+.questions details[open] summary:after {content:'−'}
+.questions p {margin:0;padding-bottom:32px;color:#555;line-height:1.55;max-width:52ch}
+.questions a {text-decoration:underline}
+@media(max-width:800px){
+ .directory {grid-template-columns:repeat(2,1fr)}
+ .below.below {width:88%}
+ .work,.end {margin:6vw}
+ .work,.work header,.questions {grid-template-columns:1fr}
+ .work small,.questions h2 {margin-bottom:24px}
+ .team {grid-template-columns:1fr 1fr}
+ .team>div {grid-column:1/-1;padding:6vw}
+ .team img {min-height:56vw}
+ .lockup p {margin-top:24px}
+}
 @media(prefers-reduced-motion:no-preference){
- .work img,.work b {transition:transform .55s cubic-bezier(.2,.7,.2,1)}
- .work a:is(:hover,:focus-visible,:active) img {transform:scale(1.06)}
- .work a:is(:hover,:focus-visible,:active) b {transform:rotate(45deg)}
+ .stage:before {content:"";position:absolute;inset:0;z-index:2;background:#000 url(/assets/ugt-logo.png) center/64px auto no-repeat;pointer-events:none;animation:curtain .85s cubic-bezier(.76,0,.24,1) forwards}
+ @keyframes curtain {0%,24%{clip-path:inset(0)}100%{clip-path:inset(0 0 100%)}}
+ .stage .lockup {animation-delay:.35s}
+ .stage nav {animation-delay:.5s}
+ .stage .intro>p {animation-delay:.6s}
+ .directory a,.team img,.work img,.work b,.all:after {transition:transform .55s cubic-bezier(.2,.7,.2,1),opacity .35s}
+ .work a:is(:hover,:focus-visible,:active) img,.team a:is(:hover,:focus-visible) img {transform:scale(1.07)}
+ .directory a:hover {transform:translateY(-6px)}
+ .all:hover:after {transform:scale(1.65)}
+ .questions details[open] p {animation:rise .35s ease-out}
+ @media(hover:hover){
+  .work b {opacity:0;transform:translateY(10px) scale(.7)}
+  .work a:is(:hover,:focus-visible) b {opacity:1;transform:none}
+ }
  @supports (animation-timeline:view()){
-   .work>a {animation:rise linear both;animation-timeline:view();animation-range:entry 0% entry 25%}
+  .work>a,.directory a,.services details,.questions details,.team {animation:rise linear backwards;animation-timeline:view();animation-range:entry 0% entry 32%}
+  .stage .film {animation:drift linear both;animation-timeline:view();animation-range:exit 0% exit 100%}
+  @keyframes drift {to{transform:translateY(18%) scale(1.15)}}
  }
 }

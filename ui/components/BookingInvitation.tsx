@@ -20,17 +20,24 @@ export function BookingInvitation({paused=false}:{paused?:boolean}){
   setExpanded(false);
   setVisible(false);
   if(!eligible||paused||open)return;
+  const footer=document.querySelector('[data-site-footer]');
+  let atFooter=false;
   const consider=()=>{
    const safe=invitationCanOpen({eligible,privacyReady:hasConsentChoice()&&!document.querySelector('aside[aria-label="Privacy preferences"]'),hidden:document.hidden,editing:!!document.activeElement?.closest('form,input,textarea,select,[contenteditable=true]'),otherOverlay:!!document.querySelector('[data-install-banner],.fan-trivia-invite,[data-membership-prompt][data-after-reading],dialog[open],.lightbox,.film-viewer,.modal-backdrop'),fullscreen:!!document.fullscreenElement,focusView:document.documentElement.dataset.focusView==='true',width:innerWidth});
    let dismissed=false;
    try{dismissed=invitationWasDismissed(localStorage.getItem(INVITATION_DISMISSED_KEY),Date.now())}catch{}
-   setVisible(safe&&!dismissed);
+   setVisible(safe&&!dismissed&&!atFooter);
   };
+  const observer=footer&&typeof IntersectionObserver!=='undefined'?new IntersectionObserver(([entry])=>{
+    atFooter=entry.isIntersecting;
+    consider();
+  }):null;
+  if(footer)observer?.observe(footer);
   const collapse=()=>setExpanded(false);
   consider();
   const timer=setInterval(consider,1000);
   window.addEventListener('scroll',collapse,{passive:true});
-  return()=>{clearInterval(timer);window.removeEventListener('scroll',collapse)};
+  return()=>{observer?.disconnect();clearInterval(timer);window.removeEventListener('scroll',collapse)};
  },[eligible,path,paused,open]);
  useEffect(()=>{
   if(!open||paused||!dialog.current)return;

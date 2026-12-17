@@ -65,3 +65,22 @@
 
 .brand .socialTitle{grid-column:1/-1;color:#fff;font-weight:600;margin-top:8px}
 .preferences strong{flex-basis:100%;color:#fff}
+
+.footer:has(.talk) {margin:0;background:#0b0b0b!important;border:0!important;border-radius:0;padding-top:8vw}
+.footer:has(.talk) .inner {width:80%;max-width:none}
+.talk {display:grid;grid-template-columns:1.05fr 1fr;align-items:start;gap:7vw;margin-bottom:10vw}
+.talk h2 {max-width:4.7ch;font:600 clamp(94px,10.5vw,210px)/.96 Inter,Arial,sans-serif;letter-spacing:-.075em;margin:0;color:#fff;overflow-wrap:anywhere}
+.talk p {font-size:clamp(24px,2.25vw,48px);letter-spacing:-.045em;line-height:1.14;margin:5vw 0 3vw}
+.talk p span {color:#aaa}
+.talk .contactButton {border-radius:40px}
+.talk form {display:grid;gap:16px;background:white;color:black;border-radius:26px;padding:clamp(20px,2.8vw,50px);width:100%;min-width:0}
+.talk form h3 {font-size:clamp(24px,2vw,42px);letter-spacing:-.04em;line-height:1.1;margin:0}
+.talk label {font-size:14px;min-width:0;color:black}
+.talk form :is(input:not([type=checkbox]),textarea) {margin-top:8px;display:block;border:none;background:#f4f4f4;width:100%;min-width:0;border-radius:18px;padding:13px;font-size:16px;color:#111}
+.talk form button {background:black!important;border:0!important;color:white!important;border-radius:36px;width:100%;min-height:52px}
+.talk form p {font-size:16px;letter-spacing:0;margin:0}
+@media(max-width:800px){
+ .footer:has(.talk) .inner {width:88%}
+ .talk {grid-template-columns:minmax(0,1fr);padding-block:36px}
+ .talk h2 {font-size:24vw}
+}

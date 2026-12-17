@@ -102,7 +102,11 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
      if(e.key==='Escape'){e.currentTarget.open=false;e.currentTarget.querySelector('summary')?.focus()}
    }}>
     <summary>{t('nav.explore')} <CaretDown size={15} aria-hidden/></summary>
-    <nav aria-label={t('nav.explore')}>{PROGRAMME_NAVIGATION.map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
+    <nav aria-label={t('nav.explore')}>
+      <a href="/search">{discovery('search')}</a>
+      <a href="/my-tickets">{t('nav.findTicket')}</a>
+      <a href="/cart">{t('nav.cartCount',{count:cartCount})}</a>
+      {PROGRAMME_NAVIGATION.map(([label,href])=><a key={href} href={href} aria-current={isNavigationCurrent(path,href)?'page':undefined}>{navLabel(label,href)}</a>)}</nav>
    </details>
    <div className="header-actions">
     {/* Breaking News alerts bell: client-only, renders nothing until push is configured. */}
@@ -127,6 +131,13 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
    if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)setOpen(false);
   }}>
    <div className="menu-dialog-heading"><strong>{t('nav.menu')}</strong><button type="button" autoFocus onClick={closeMenu} aria-label={t('nav.close')}>{t('nav.closeVisible')}</button></div>
+   {path==='/'&&<nav className="studio-menu">{links.map(([label,href])=><a key={href} href={href} onClick={closeMenu}>{navLabel(label,href)}</a>)}</nav>}
+   {path==='/'&&<details className="studio-more"><summary>{t('nav.explore')}</summary>
+     <a href="/search">{discovery('search')}</a><a href="/cart">{t('nav.cartCount',{count:cartCount})}</a>
+     <a href="/my-tickets">{t('nav.findTicket')}</a>
+     {PROGRAMME_NAVIGATION.map(([label,href])=><a key={href} href={href}>{navLabel(label,href)}</a>)}
+     <a href="/contact-us">{t('contact.label')}</a>
+   </details>}
    {/* 1. The sections people come for: each is one big row, with its shortcuts
        (news editions and Trending, event types, videos) as chips under it. */}
    <div className="menu-groups">{menuGroupsFor(newsMode).map(group=>{
@@ -150,14 +161,14 @@ function PathShell({children,path,events,initialNow,newsMode,breaking}:{children
   </dialog>
   <main id="main-content" data-public-surface={path.startsWith('/organizer')?undefined:critical?'transaction':'editorial'} inert={open} className={`application-content ${/^\/(news|events)\/.+/.test(path)?'detail-offset':''}`} tabIndex={-1}>{preview&&<NewsPreviewStrip/>}{children}</main>
   {!critical&&path!=='/'&&path!=='/reels'&&path!=='/offline'&&path!=='/apply'&&<EventPlacements events={events} initialNow={initialNow} path={path}/>}
-  {!['/my-tickets','/support','/accessibility','/corrections','/faq','/apply'].includes(path)&&<CampaignDisplays path={path} paused={open||focus}/>}
+  {!['/','/my-tickets','/support','/accessibility','/corrections','/faq','/apply'].includes(path)&&<CampaignDisplays path={path} paused={open||focus}/>}
   {!critical&&path!=='/apply'&&<BookingInvitation paused={open||focus}/>}
   <MobileAppNavigation path={path} newsMode={newsMode}/>
   {!critical&&path!=='/reels'&&path!=='/apply'&&path!=='/contact-us'&&!path.startsWith('/events')&&!open&&!focus&&<FloatingTalk/>}
   {(!critical||/^\/shop(?:\/|$)/.test(path))&&!open&&<BackToTop/>}
   <Notifications/><AppNotices/><PushPrompt/>
   {/* Client-only, once per device, after 1.2s idle; renders nothing on the server. */}
-  {!ONBOARDING_EXCLUDED.test(path)&&<Onboarding path={path}/>}
+  {path!=='/'&&!ONBOARDING_EXCLUDED.test(path)&&<Onboarding path={path}/>}
   {path!=='/reels'&&!path.startsWith('/checkout')&&<ContactFooter path={path} onCookies={()=>dispatchEvent(new Event('ugt-open-cookie-settings'))} focusView={focus} onFocus={toggleFocus} form={!critical&&path!=='/apply'&&path!=='/contact-us'&&path!=='/offline'}/>}
  </>;
 }

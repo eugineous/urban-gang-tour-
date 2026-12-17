@@ -48,6 +48,10 @@
     </nav>
     <dialog class="ugt-phone-drawer" id="ugt-phone-menu" aria-labelledby="ugt-phone-menu-title">
       <div class="ugt-phone-drawer-heading"><h2 id="ugt-phone-menu-title">Menu</h2><button type="button" aria-label="Close menu" autofocus>${icons('close')}</button></div>
+      <nav class="ugt-studio-menu" aria-label="Main sections">
+        ${renderLinks([['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Book Us','/apply']])}
+        <details><summary>Explore</summary>${renderLinks([['Search','/search'],['My tickets','/my-tickets'],['Cart','/cart'],...menuLinks.filter(([,href])=>href!=='/apply'),...helpLinks])}</details>
+      </nav>
       <nav aria-label="Site pages">${renderLinks(menuLinks)}<details><summary>Help</summary>${renderLinks(helpLinks)}</details></nav>
     </dialog>`;
   const trigger = container.querySelector('.ugt-phone-menu');
@@ -100,7 +104,11 @@
     if (!container.hidden) trigger.focus({preventScroll:true});
   });
   dialog.addEventListener('click',event => {
-    if (event.target.closest('a')) dialog.close();
+    if(event.target.closest('a'))dialog.close();
+    if(event.target===dialog){
+      const rect=dialog.getBoundingClientRect();
+      if(event.clientX<rect.left||event.clientX>rect.right||event.clientY<rect.top||event.clientY>rect.bottom)dialog.close();
+    }
   });
   document.body.append(container);
   sync();

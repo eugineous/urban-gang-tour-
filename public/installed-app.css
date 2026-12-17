@@ -217,3 +217,40 @@ body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) #ugt-pho
  display:flex;align-items:center;width:auto;padding:0 18px;border-radius:32px;background:white;color:#111;font-size:14px;font-weight:600
 }
 body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) #ugt-phone-navigation :is(a[href="/search"],.ugt-phone-cart:has(span[hidden])) {display:none}
+.ugt-phone-drawer .ugt-studio-menu {display:none}
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-tabs,
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-menu:after,
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-drawer nav:not(.ugt-studio-menu),
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-drawer-heading h2 {display:none}
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-bar {display:flex;gap:8px;background:none;border:0}
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-brand {margin-right:auto}
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-menu {order:3;color:black}
+body:has([data-tour-stage]):has(.site-header[data-elevated=true]) #ugt-phone-navigation :is(.ugt-stage-tickets,.ugt-phone-menu) {background:black;color:white}
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-stage-tickets {display:flex;align-items:center;width:auto;padding:0 18px;border-radius:32px;font-size:14px;font-weight:600}
+body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-actions :is(a[href="/search"],.ugt-phone-cart:has(span[hidden])) {display:none}
+body:has([data-tour-stage]) .ugt-phone-drawer {
+ inset:0 auto auto 8px;width:calc(var(--ugt-app-width) - 16px);max-width:none;
+ padding:calc(var(--ugt-app-inset-top) + 64px) 0 0;background:none;border:0;max-height:95dvh
+}
+body:has([data-tour-stage]) .ugt-phone-drawer::backdrop {background:#0004}
+body:has([data-tour-stage]) .ugt-phone-drawer-heading {position:absolute;right:4px;top:calc(var(--ugt-app-inset-top) + 8px)}
+body:has([data-tour-stage]) .ugt-phone-drawer .ugt-studio-menu {display:grid;background:white;border-radius:24px;text-align:center;padding:14px}
+body:has([data-tour-stage]) .ugt-studio-menu a {border:none;justify-content:center;color:black;font-size:17px}
+body:has([data-tour-stage]) .ugt-studio-menu>a {font-size:24px;min-height:54px;letter-spacing:-.04em}
+@media(prefers-reduced-motion:no-preference){
+ body:has([data-tour-stage]) .ugt-phone-drawer[open] .ugt-studio-menu {animation:studio-drop .32s ease-out}
+}
+
+/* Older public catalogues and the current renderer share the same navigation. */
+@media screen and (min-width:1024px){
+ html:not([data-ugt-phone-chrome]) body:has(:is([class*="EventDiscovery_page__"],[class*="ShopCatalogue_page__"],[class*="NewsFront_front__"])) .site-header .desktop-nav {
+  display:flex;align-items:center;gap:clamp(12px,2vw,36px);border:0;border-radius:48px;background:white;padding:0 24px;box-shadow:0 1px 2px #0001
+ }
+}
+body:has(:is([class*="EventDiscovery_page__"],[class*="ShopCatalogue_page__"],[class*="NewsFront_front__"])) .site-header .desktop-nav a {color:#111;letter-spacing:-.025em;font-weight:550}
+body:has(:is([class*="EventDiscovery_page__"],[class*="ShopCatalogue_page__"],[class*="NewsFront_front__"])) .site-header :is(.account-link,.start-link) {background:black;color:white;border-radius:40px}
+:is([class*="EventPosterCard_card__"],[class*="NewsFront_lead__"],[class*="ShopCatalogue_collectionCard__"]) {border-radius:24px;overflow:hidden}
+@media(prefers-reduced-motion:no-preference){
+ :is([class*="EventPosterCard_poster__"],[class*="ShopCatalogue_collectionArtwork__"],[class*="StoryCards_photo__"]) {transition:scale .55s cubic-bezier(.2,.7,.2,1)}
+ :is([class*="EventPosterCard_card__"],[class*="ShopCatalogue_collectionCard__"],[class*="NewsFront_lead__"]):is(:hover,:focus-within) :is([class*="EventPosterCard_poster__"],[class*="ShopCatalogue_collectionArtwork__"],[class*="StoryCards_photo__"]) {scale:1.045}
+}

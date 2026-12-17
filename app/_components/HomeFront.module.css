@@ -357,3 +357,13 @@
  .railTrack[data-count="2"] .railPoster img{object-fit:contain}
  .railTrack[data-count="3"]{grid-auto-columns:calc((100% - 28px)/3)}
 }
+
+.front:has([data-tour-stage]) {background:#f5f5f5;--home-accent:#111;--home-panel-radius:24px}
+.front:has([data-tour-stage]) :is(.cta,.news,.rail) {width:80%;max-width:none}
+.front:has([data-tour-stage]) :is(.cta,.newsStrip) {gap:5px}
+.front:has([data-tour-stage]) .ctaCard {border:0;border-radius:24px}
+.front:has([data-tour-stage]) .ctaCard:first-of-type {background:#0b0b0b}
+.front:has([data-tour-stage]) .ctaCard:first-of-type button {background:white;color:#111}
+@media(max-width:800px){
+ .front:has([data-tour-stage]) :is(.cta,.news,.rail) {width:88%}
+}

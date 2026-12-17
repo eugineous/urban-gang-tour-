@@ -49,7 +49,7 @@ export function ContactForm({id='contact'}:{id?:string}){
   {!reference&&<label className="checkbox"><input type="checkbox" required disabled={busy}/><span>{p('contact.noticePrefix')}<Link href="/privacy-policy">{p('contact.privacyPolicy')}</Link>{p('contact.noticeSuffix')}</span></label>}
   {error&&<p role="alert">{t(error)}</p>}
   {reference?<div className="contact-handoff" role="status" style={{overflowWrap:'anywhere'}}><p>{t('contact.saved')}</p><p>{t('contact.referencePrefix')}<strong>{reference}</strong></p><button className={`button secondary ${chrome.newMessage}`} type="button" onClick={startNew}>{t('contact.newMessage')}</button></div>:<button className="button" type="submit" disabled={busy}>{t(busy?'contact.sending':'contact.send')} <InlineArrow/></button>}
-  {!reference&&<p className="form-note">{t('contact.draftNote')}<a href={'https://wa.me/'+phone} target="_blank" rel="noopener noreferrer">{t('contact.whatsappUs')}</a>.</p>}
+  {!reference&&id!=='tour-footer'&&<p className="form-note">{t('contact.draftNote')}<a href={'https://wa.me/'+phone} target="_blank" rel="noopener noreferrer">{t('contact.whatsappUs')}</a>.</p>}
  </form>;
 }
 export function FloatingTalk(){const t=useMessages(shellMessages);const [footerVisible,setFooterVisible]=useState(false);useEffect(()=>{const footer=document.querySelector('[data-site-footer]');if(!footer||typeof IntersectionObserver==='undefined')return;const observer=new IntersectionObserver(([entry])=>setFooterVisible(entry.isIntersecting));observer.observe(footer);return()=>observer.disconnect()},[]);return <Link className={chrome.floatingTalk} hidden={footerVisible} data-contact-launcher href="/contact-us"><MediaImage id="M231" alt=""/><span>{t('contact.talk')}</span><InlineArrow/></Link>}
@@ -80,7 +80,14 @@ export function ContactFooter({onCookies,focusView,onFocus,form=true,path='/'}:{
  },[]);
  const toggleGroup=(title:string)=>setOpenGroups(current=>{const next=new Set(current);if(!next.delete(title))next.add(title);return next});
  return <footer ref={footer} className={chrome.footer} data-site-footer aria-label={t('footer.label')}><div className={chrome.inner}>
-  {form&&<section className={chrome.invitation} aria-label={t('contact.label')}><div><p>{t('contact.services')}</p><h2>{t('footer.work')}</h2></div><Link className={chrome.contactButton} href="/apply">{t('nav.bookTour')} <InlineArrow/></Link></section>}
+  {form&&path==='/'&&<section className={chrome.talk} id="contact">
+    <div><h2>{t('contact.talk')}</h2>
+      <p>Planning a show? <span>Tell us where, when and who’s coming.</span></p>
+      <Link className={chrome.contactButton} href="/apply">{t('nav.bookTour')} <InlineArrow/></Link>
+    </div>
+    <ContactForm id="tour-footer"/>
+  </section>}
+  {form&&path!=='/'&&<section className={chrome.invitation} aria-label={t('contact.label')}><div><p>{t('contact.services')}</p><h2>{t('footer.work')}</h2></div><Link className={chrome.contactButton} href="/apply">{t('nav.bookTour')} <InlineArrow/></Link></section>}
   <div className={chrome.columns}>
    <div className={chrome.brand}><Link href="/" aria-label={t('brand.home')}><img src="/assets/ugt-logo.png" alt="Urban Gang Tour" width="72" height="54"/></Link><p>{t('footer.summary')}</p><nav className={chrome.contactLinks} aria-label={t('contact.label')}><a href={'mailto:'+email}>{t('contact.email')}</a><a href={'https://wa.me/'+phone} target="_blank" rel="noopener noreferrer">WhatsApp</a></nav><p className={chrome.socialTitle}>{t('footer.follow')}</p><div className={chrome.socials} role="group" aria-label={t('footer.follow')}>{[['Instagram','https://www.instagram.com/urban_newsgang'],['YouTube','https://www.youtube.com/@urban_newsgang'],['TikTok','https://www.tiktok.com/@urban_newsgang'],['Facebook','https://www.facebook.com/profile.php?id=61572771956199'],['X','https://x.com/urban_newsgang']].map(([label,url])=><a key={label} href={url} target="_blank" rel="noopener noreferrer" aria-label={label}><img src={`/design-assets/social/${label.toLowerCase()}.svg`} width="22" height="22" alt=""/><span>{label}</span></a>)}</div></div>
    <div className={chrome.groups} data-columns={columns||undefined}>{FOOTER_NAVIGATION.map((group,index)=>{

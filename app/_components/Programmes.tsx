@@ -1,3 +1,4 @@
+import {HOME_PRESENTERS} from './HomeFrontData';
 import studio from './Studio.module.css';
 import Link from 'next/link';
 import {experiences,impact,enquiry} from '@/lib/programmes';
@@ -18,7 +19,7 @@ export function Cards({entries,compact=false}:{entries:readonly Entry[],compact?
 }
 export function Divisions(){
   return <section className={studio.services}>
-    <header><span>What we do</span><h2>Explore Urban Gang Tour</h2></header>
+    <header><span>What we do</span><h2>Services</h2></header>
     {divisions.map(([title,description,href],index)=>
       <details key={href} name="tour-services" open={index===0}>
         <summary><small>00{index+1}</small>{title}</summary>
@@ -69,14 +70,42 @@ export function TourWork(){
   const projects=[
     ['School tours','loreto','/experiences/schools'],
     ['Campus shows','campus-rave','/experiences/campus'],
+    ['Talent showcases','g-winning','/experiences/talent'],
+    ['Media production','xp-dance','/media'],
     ['Community programmes','g-trees','/impact'],
     ['Partner with us','crew','/partnerships'],
   ] as const;
   return <section className={studio.work}>
-    <header><h2>On tour</h2><Link href="/our-work">All work ↗</Link></header>
+    <header><small>On tour in Kenya</small><h2>Featured projects</h2></header>
     {projects.map(([title,image,href])=><Link href={href} key={href}>
-      <div><img src={'/assets/gal/'+image+'.jpg'} alt="" loading="lazy" width="720" height="480"/></div>
-      <span>{title} <b aria-hidden>↗</b></span>
+      <span>{title}</span>
+      <div><img src={'/assets/gal/'+image+'.jpg'} alt="" loading="lazy" width="720" height="480"/><b aria-hidden>↗</b></div>
     </Link>)}
+    <Link className={studio.all} href="/our-work">See all projects</Link>
   </section>;
+}
+
+export function TourQuestions(){
+  const questions=[
+    ['Where are my tickets?','Use the email address or phone number you entered at checkout.','Find my tickets','/my-tickets'],
+    ['Can we book both hosts?','Tell us your date, venue and audience. The team will confirm availability and agree on a fee with you.','Book the hosts','/apply'],
+    ['How do we arrange a school tour?','Choose a format and share your school’s location, audience size and preferred dates.','Explore school tours','/experiences/schools'],
+    ['Can I sell tickets here?','Register as an organiser to get started with your event listing.','Register an event','/organizer/signup'],
+    ['How do I play along with the show?','Open TV trivia during the show and choose your answer. Participation is free.','Play TV trivia','/play'],
+  ];
+  return <div className={studio.end}>
+    <section className={studio.team}>
+      <div><h2>Your hosts,<br/><em>on and off stage</em></h2><Link className={studio.all} href="/apply">Book us</Link></div>
+      {HOME_PRESENTERS.map(host=><Link key={host.href} href={host.href}>
+        <img src={host.image} loading="lazy" alt="" width="360" height="480" style={{objectPosition:host.objectPosition}}/>
+        <span>{host.name}</span></Link>)}
+    </section>
+    <section className={studio.questions}>
+      <h2>FAQ</h2>
+      <div>{questions.map(([question,description,label,url])=>
+        <details key={url} name="tour-questions"><summary>{question}</summary>
+          <p>{description} <a href={url}>{label} ↗</a></p>
+        </details>)}</div>
+    </section>
+  </div>;
 }

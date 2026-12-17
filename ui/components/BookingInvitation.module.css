@@ -44,5 +44,5 @@
  @keyframes unfold {from{opacity:0;transform:translateX(16px)}}
 }
 @media(max-width:1023px){
- :global(body:has(.site-header:not([data-elevated=true])):has([data-tour-stage])) .teaser {bottom:calc(24px + env(safe-area-inset-bottom))}
+ :global(body:has([data-tour-stage])) .teaser {bottom:calc(24px + env(safe-area-inset-bottom))}
 }

@@ -79,8 +79,8 @@ export default function HomeHero({featured,now,current,chips=[],proof=[],queries
       <CampusMoment/>
       <div className={s.intro}>
         <div className={s.lockup}>
-          <h1 id="home-front-title">Urban Gang Tour</h1>
-          <p>Live events, youth programmes<br/>and media across Kenya</p>
+          <h1 id="home-front-title"><span className={styles.visuallyHidden}>Urban Gang Tour</span><span aria-hidden="true">UGT</span></h1>
+          <p>Urban Gang Tour<br/>Live events, youth programmes and media across Kenya</p>
         </div>
         <nav aria-label="Start here">
           <Link href="/events">Find tickets</Link>
@@ -91,15 +91,14 @@ export default function HomeHero({featured,now,current,chips=[],proof=[],queries
       </div>
     </div>
     <div className={`wrap ${styles.heroGrid} ${s.below}`}>
-      <div className={s.people}>
-        <ul className={styles.hosts} aria-label="Your hosts">
-            {HOME_PRESENTERS.map(host=><li key={host.href}><Link href={host.href} className={styles.host}>
-              <FallbackImage src={cfImage(host.image,120)} original={host.image} alt="" width={88} height={88} loading="lazy" decoding="async" style={{objectPosition:host.objectPosition}}/>
-              <span><strong lang="en-KE">{host.name}</strong><small>{host.role}</small></span>
-            </Link></li>)}
-          </ul>
-        <nav aria-label="On screen"><Link href="/apply">Book us ↗</Link><Link href="/gallery?type=videos">Watch highlights ↗</Link><a href="/play">Play TV trivia ↗</a></nav>
-      </div>
+      <nav className={s.directory} aria-label="Explore Urban Gang Tour">
+        {HOME_PRESENTERS.map(host=><Link href={host.href} key={host.href}>
+          <FallbackImage src={cfImage(host.image,120)} original={host.image} alt="" width={88} height={88} loading="lazy" decoding="async" style={{objectPosition:host.objectPosition}}/>
+          {host.name}
+        </Link>)}
+        <Link href="/apply">Book us</Link><Link href="/gallery?type=videos">Highlights</Link>
+        <a href="/play">TV trivia</a><Link href="/my-tickets">My tickets</Link>
+      </nav>
       <div className={styles.featuredRow}>
         {featured?<HeadlineEvent featured={featured} now={now} current={current}/>:<ArchiveCard/>}
         {shownProof.length>0&&<dl className={styles.proof} data-home-proof>

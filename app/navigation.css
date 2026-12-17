@@ -357,16 +357,54 @@ body:has([data-tour-stage]) .site-header .header-actions {margin-left:auto}
  body:has([data-tour-stage]) .site-header .menu-toggle {order:3;background:white;color:black}
  body:has([data-tour-stage]) .site-header .header-actions {display:flex!important}
  body:has([data-tour-stage]) .site-header .start-link {display:flex!important;border-radius:40px;background:black;color:white}
- body:has([data-tour-stage]) .site-header:not([data-elevated=true]) .header-actions :is(.mobile-search,.cart-link:has([data-empty])) {display:none!important}
- body:has([data-tour-stage]) .site-header[data-elevated=true] .start-link {display:none!important}
- body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) [data-mobile-app-navigation] {visibility:hidden}
- body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-bar {display:flex;gap:6px}
- body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-brand {margin-right:auto}
- body:has([data-tour-stage]) #ugt-phone-navigation .ugt-phone-menu {order:3}
- body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) #ugt-phone-navigation .ugt-phone-bar {background:none;border:0;box-shadow:none;backdrop-filter:none}
- body:has([data-tour-stage]):has(.site-header:not([data-elevated=true])) .ugt-phone-tabs {visibility:hidden}
 }
 body:has([data-tour-preview]) [data-contact-launcher] {display:none!important}
-@media(max-width:1023px){
- body:has([data-tour-stage]) .site-header[data-elevated=true] .header-content {background:#fff!important}
+
+/* Tour navigation: primary destinations remain in place while the bar contracts. */
+@media screen and (min-width:1024px){
+ html:not([data-phone-viewport=wide]) body:has([data-tour-stage]) .site-header .desktop-nav {
+  position:absolute;left:50%;transform:translateX(-50%);display:flex;gap:clamp(20px,2.4vw,48px);
+  padding:0 32px;border-radius:40px;background:white;transition:gap .45s ease,background .3s
+ }
+ html:not([data-phone-viewport=wide]) body:has([data-tour-stage]) .site-header:not([data-elevated=true]) .desktop-nav {gap:clamp(22px,5.5vw,116px)}
+ body:has([data-tour-stage]) .site-header .header-actions {margin-left:0}
+ body:has([data-tour-stage]) .site-header .header-actions :is(.mobile-search,.cart-link:has([data-empty]),.tickets-link) {display:none!important}
+ body:has([data-tour-stage]) .ugt-divisions summary {font-size:0;gap:0;width:44px;justify-content:center;border-radius:50%;background:white;color:#111}
+ body:has([data-tour-stage]) .ugt-divisions summary:before {content:'•••';font-size:14px;letter-spacing:1px}
+ body:has([data-tour-stage]) .ugt-divisions summary svg {display:none}
+ body:has([data-tour-stage]) .ugt-divisions nav {max-height:72dvh;overflow:auto}
 }
+body:has([data-tour-stage]) .site-header .start-link {border-radius:44px}
+body:has([data-tour-stage]) .site-header .start-link svg {display:none}
+@media(max-width:1023px){
+ body:has([data-tour-stage]) [data-mobile-app-navigation] {display:none!important}
+ body:has([data-tour-stage]) .site-header .header-content {background:none!important}
+ body:has([data-tour-stage]) .site-header[data-elevated=true] .header-content {background:none!important}
+ body:has([data-tour-stage]) .site-header .header-actions :is(.mobile-search,.cart-link:has([data-empty])) {display:none!important}
+ body:has([data-tour-stage]) .site-header[data-elevated=true] .start-link {display:flex!important}
+ body:has([data-tour-stage]) .site-header[data-elevated=true] .menu-toggle {background:#080808;color:white}
+ body:has([data-tour-stage]) .menu-toggle:after {display:none}
+}
+body:has([data-tour-stage]) dialog.menu-panel[open] {
+ display:block;inset:calc(66px + env(safe-area-inset-top)) 8px auto;margin:0;padding:16px;
+ width:calc(100% - 16px);max-width:none;max-height:calc(100dvh - 90px - env(safe-area-inset-top));
+ overflow:auto;background:white;border-radius:24px;transform:none
+}
+body:has([data-tour-stage]) .menu-panel :is(.menu-groups,.menu-bottom,nav.menu-chips,.menu-dialog-heading strong) {display:none}
+body:has([data-tour-stage]) .menu-panel .menu-dialog-heading {position:absolute;right:10px;top:10px;padding:0;border:0}
+.studio-menu,.studio-more {text-align:center}
+.studio-menu a,.studio-more a,.studio-more summary {display:block;padding:11px;text-decoration:none;color:#111;font-weight:550;cursor:pointer}
+.studio-menu a {font-size:24px;letter-spacing:-.045em}
+@media(prefers-reduced-motion:no-preference){
+ body:has([data-tour-stage]) .site-header .desktop-nav a {transition:transform .28s}
+ body:has([data-tour-stage]) .site-header .desktop-nav a:hover {transform:translateY(-3px)}
+ body:has([data-tour-stage]) .menu-panel[open] {animation:studio-drop .32s ease-out}
+ @keyframes studio-drop {from{opacity:0;clip-path:inset(0 0 100% round 24px)}to{opacity:1;clip-path:inset(0 round 24px)}}
+}
+body:has([data-tour-stage]) .site-header[data-elevated=true] .start-link {background:black!important;color:white!important;border:0!important}
+body:has([data-tour-stage]) :is(.site-header,.menu-panel) a:focus-visible {outline:3px solid #48b7ff;outline-offset:3px}
+body:has([data-tour-stage]) .site-header .header-content {padding-top:max(10px,env(safe-area-inset-top))}
+body:has([data-tour-stage]) :is(.studio-menu,.studio-more) {padding-inline:42px}
+body:has([data-tour-stage]) .studio-more a {padding-inline:0}
+body:has([data-tour-stage]) .menu-panel .menu-dialog-heading button {width:42px;padding:0;border-radius:50%;font-size:0}
+body:has([data-tour-stage]) .menu-panel .menu-dialog-heading button:after {content:"×";font-size:24px}
