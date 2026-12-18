@@ -25,6 +25,9 @@ export function withFront(live) {
         url.pathname=aliases.get(url.pathname);
         return Response.redirect(url.href,308);
       }
+      if(read && url.pathname==='/support' && ['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname)){
+        return Response.redirect(new URL('/faq#faq-quick-help',url).href,302);
+      }
       const asset=url.pathname.startsWith('/__ugt_front/_next/static/')||url.pathname==='/events/mr-miss-uon-2026.jpg';
       const desk=deskPage(url);
       if(!read||url.protocol!=='https:'||!['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname)||

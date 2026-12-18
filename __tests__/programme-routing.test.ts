@@ -27,3 +27,11 @@ it('consolidates old directory links without losing parameters or redirecting fo
     expect(await (await route.fetch(new Request(url,{method:'POST'}),{},{})).text()).toBe('active');
   }
 });
+
+it('sends the retired support URL to the help section without copying private references',async()=>{
+  const live={fetch:vi.fn(async()=>new Response('active'))};
+  const request=new Request('https://urbangangtour.co.ke/support?ref=private');
+  const response=await withFront(live).fetch(request,{},{});
+  expect(response.headers.get('location')).toBe('https://urbangangtour.co.ke/faq#faq-quick-help');
+  expect(live.fetch).not.toHaveBeenCalled();
+});

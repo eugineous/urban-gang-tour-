@@ -1,7 +1,29 @@
+// The React header marks its first effect with data-elevated. Static
+// trivia pages can mount immediately. Neither path changes server form data.
+function afterMount(header,callback){
+  if(!header)return;
+  if(header.hasAttribute('data-elevated'))return callback();
+  const observer=new MutationObserver(()=>{observer.disconnect();callback()});
+  observer.observe(header,{attributes:true,attributeFilter:['data-elevated']});
+}
+if(/^\/(play|trivia)$/.test(location.pathname)){
+  const header=document.querySelector('.trivia-header');
+  if(header){
+    header.classList.add('site-header');
+    header.dataset.elevated='false';
+    header.querySelector('nav')?.classList.add('desktop-nav');
+    header.querySelector('a')?.classList.add('brand');
+  }
+  const footer=document.querySelector('.trivia-footer');
+  if(footer){
+    footer.dataset.siteFooter='true';
+    footer.insertAdjacentHTML('afterbegin','<div class="ContactChrome_columns__trivia"></div>');
+  }
+}
 /* Mobile chrome for the live public shell while its older compiled layouts are in use. */
 (() => {
   const root = document.documentElement;
-  const handset = matchMedia('(max-width: 767px), (max-device-width: 600px) and (pointer: coarse), (max-width: 1023px) and (max-height: 500px) and (pointer: coarse)');
+  const handset = matchMedia('(max-width: 1023px), (max-device-width: 600px) and (pointer: coarse)');
   const standalone = navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
   if (standalone && location.pathname === '/app' && !location.search && !location.hash) {
     location.replace('/');
@@ -63,20 +85,29 @@
   const links = Array.from(dock.querySelectorAll('a'));
   // Only opt public browsing routes into the shared tour layout. Payment,
   // checkout, ticket validation, staff and account screens keep their own controls.
-  const sections = new Set('explore events news shop gallery about book apply contact-us experiences impact partnerships media our-work podcasts webinars search tour-stops membership my-tickets faq advertise watch hosts profile'.split(' '));
+  const sections = new Set('account cart trivia play terms privacy-policy cookie-policy refund-policy accessibility editorial-policy corrections ownership international ticket-terms ticketing partners vendors affiliates press guides author for-you news-preferences marketplace settings welcome explore events news shop gallery about book apply contact-us experiences impact partnerships media our-work podcasts webinars search tour-stops membership my-tickets faq advertise watch hosts profile'.split(' '));
   const action = container.querySelector('.ugt-stage-tickets');
   const destinations = {
     '/book':['Start enquiry','#booking-enquiry'],
     '/apply':['Start enquiry','#booking-enquiry'],
     '/shop':['Shop all','#merchandise-catalogue'],
     '/events':['My tickets','/my-tickets'],
+    '/faq':['Ticket help','#faq-quick-help'],
+    '/account':['My tickets','/my-tickets'],
+    '/cart':['Shop','/shop'],
+    '/my-tickets':['Ticket help','/faq#faq-quick-help'],
+    '/orders/track':['Order help','/faq#faq-quick-help'],
+    '/explore':['Search','/search'],
+    '/about':['Book us','/book'],
+    '/play':['Urban News','/news'],
+    '/trivia':['Urban News','/news'],
     '/news':['Latest news','#latest'],
     '/gallery':['Watch films','#gallery-latest-films']
   };
   function setSection(path,header){
     const section=path.split('/')[1];
     const transaction=/^\/(membership|my-tickets)\/.+|\/(checkout|pay|payment|receipt|success|verify|validate|confirmation)(\/|$)/.test(path);
-    const styled=Boolean(header)&&sections.has(section)&&!transaction;
+    const styled=Boolean(header)&&(sections.has(section)||path==='/orders/track'||/^\/organizer\/(signup|login)$/.test(path))&&!transaction;
     if(styled)root.dataset.ugtSection=section;
     else delete root.dataset.ugtSection;
     const target=destinations[path.replace(/\/$/,'')];
@@ -113,24 +144,20 @@
     if ((!show || container.hidden === show) && dialog.open) dialog.close();
     container.hidden = !show;
     const styled = setSection(path,header);
-    if(header && !pending.test(path)){
+    if(header && (styled || !pending.test(path))){
       // Wait for HeaderScroll's effect before touching React-owned markup.
       const mount=()=>{
-      if(!header.isConnected)return;
-      const nav=header.querySelector('.desktop-nav');
-      if(nav && !header.querySelector('.tour-main')){
-        nav.insertAdjacentHTML('afterend','<nav aria-label="Main navigation" class="desktop-nav tour-main">'+renderLinks(primary)+'</nav>');
-      }
-      for(const link of header.querySelectorAll('.tour-main a')){
-        if(path===link.pathname || path.startsWith(link.pathname+'/'))link.setAttribute('aria-current','page');
-        else link.removeAttribute('aria-current');
-      }
+        if(!header.isConnected || location.pathname!==path)return;
+        const nav=header.querySelector('.desktop-nav');
+        if(nav && !header.querySelector('.tour-main')){
+          nav.insertAdjacentHTML('afterend','<nav aria-label="Main navigation" class="desktop-nav tour-main">'+renderLinks(primary)+'</nav>');
+        }
+        for(const link of header.querySelectorAll('.tour-main a')){
+          if(path===link.pathname || path.startsWith(link.pathname+'/'))link.setAttribute('aria-current','page');
+          else link.removeAttribute('aria-current');
+        }
       };
-      if(header.hasAttribute('data-elevated'))mount();
-      else {
-        const ready=new MutationObserver(()=>{ready.disconnect();mount()});
-        ready.observe(header,{attributes:true,attributeFilter:['data-elevated']});
-      }
+      afterMount(header,mount);
     }
     dock.hidden = styled || pending.test(path);
     root.toggleAttribute('data-ugt-phone-chrome',show);
@@ -215,7 +242,7 @@
   const groups=[
     ['Urban Gang Tour',[['About','/about'],['Explore','/explore'],['Book or contact us','/book'],['Partnerships','/partnerships'],['Media','/media']]],
     ['Urban News',[['Latest stories','/news'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]],
-    ['Help',[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account'],['Support','/support'],['FAQ','/faq'],['Accessibility','/accessibility']]]
+    ['Help',[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account'],['Ticket and order help','/faq#faq-quick-help'],['FAQ','/faq'],['Accessibility','/accessibility']]]
   ];
   const footerLinks=groups.map(([title,items])=>`<div><h2>${title}</h2>${items.map(([name,href])=>`<a href="${href}">${name}</a>`).join('')}</div>`).join('');
   const privatePage=()=>/^\/(admin|organizer|account|pay|checkout|receipt|t|tickets|verify|orders)(\/|$)/.test(location.pathname);
@@ -251,7 +278,11 @@
   function start(){
     footer();
     inspect(document.body);
-    if(!privatePage() && /\bUGT\b/.test(document.title))document.title=document.title.replace(/\bUGT\b/g,'Urban Gang Tour');
+    if(/^\/organizer\/(signup|login)$/.test(location.pathname)){
+      const title=document.querySelector('main h1');
+      if(title)for(const node of title.childNodes)expand(node);
+    }
+    if((!privatePage() || location.pathname==='/organizer/signup') && /\bUGT\b/.test(document.title))document.title=document.title.replace(/\bUGT\b/g,'Urban Gang Tour');
     new MutationObserver(records=>{
       for(const record of records){
         if(record.type==='characterData'&&!privatePage())expand(record.target);
@@ -262,12 +293,7 @@
       }
     }).observe(document.body,{childList:true,subtree:true,characterData:true});
   }
-  const header=document.querySelector('.site-header');
-  if(header?.hasAttribute('data-elevated'))start();
-  else if(header){
-    const ready=new MutationObserver(()=>{ready.disconnect();start()});
-    ready.observe(header,{attributes:true,attributeFilter:['data-elevated']});
-  }
+  afterMount(document.querySelector('.site-header'),start);
   let previous=scrollY,frame=0;
   function scroll(){
     frame=0;
