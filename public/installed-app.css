@@ -482,3 +482,83 @@ html[data-ugt-section="orders"] #main-content .modern-form button{padding-inline
  html body .site-header .tour-main a{transition:translate .32s ease,opacity .32s ease}
  html body .site-header .tour-main a:hover{translate:0 -3px}
 }
+
+/* Social editorial spread and single-column phone stream. */
+#social-feed{width:min(82%,1440px);margin:clamp(64px,9vw,165px) auto;scroll-margin-top:110px;color:#101010;font:500 16px/1.4 Inter,Arial,sans-serif}
+#social-feed :is(h2,h3,p){margin:0;letter-spacing:-.04em;color:inherit}
+#social-feed h2{font:550 clamp(48px,7vw,108px)/1 Inter,Arial,sans-serif;letter-spacing:-.073em}
+.tour-feed-head,.tour-feed-head nav,.tour-post-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px}
+.tour-feed-head{justify-content:space-between;margin-bottom:clamp(24px,4vw,74px)}
+.tour-feed-head nav{gap:24px}
+#social-feed a{color:inherit;text-decoration:none}
+#social-feed :is(a,button){display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;font:550 15px/1.15 Inter,Arial,sans-serif;letter-spacing:-.025em}
+#social-feed button{cursor:pointer;background:#111;color:white;border:0;border-radius:40px;padding:0 20px}
+#social-feed :focus-visible{outline:3px solid #b40066;outline-offset:4px}
+.tour-stream{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(305px,1fr);align-items:start;gap:clamp(16px,3vw,56px)}
+#tour-instagram,#tour-x{scroll-margin-top:115px;min-width:0}
+#tour-instagram{display:grid;gap:64px}
+#tour-instagram article{display:flex;gap:clamp(18px,2.4vw,48px);align-items:center}
+.tour-media{flex:0 0 48%;min-width:0;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;border-radius:24px;background:#101010;aspect-ratio:9/16}
+.tour-media :is(img,video){flex:0 0 100%;min-width:0;width:100%;height:100%;object-fit:contain;scroll-snap-align:start}
+.tour-caption{min-width:0}
+.tour-caption header{color:#a60062;font-size:15px}
+#social-feed .tour-caption p{white-space:pre-line;overflow-wrap:anywhere;font-size:clamp(19px,1.65vw,30px);line-height:1.2;margin:22px 0}
+#tour-x{position:sticky;top:110px;background:white;padding:clamp(22px,2.4vw,42px);border-radius:24px}
+#tour-x:has(iframe){position:static}
+#tour-x h3{font-size:clamp(36px,4vw,68px);line-height:1;letter-spacing:-.065em}
+#tour-x p{font-size:clamp(18px,1.6vw,28px);line-height:1.2;margin:24px 0}
+#tour-x small{display:block;margin-top:15px;color:#595959;font-size:13px}
+#tour-x iframe{border:none;width:100%;height:min(540px,65vh);margin-top:18px}
+@media(max-width:960px){
+ #social-feed{width:88%}
+ .tour-stream{grid-template-columns:1fr;gap:38px}
+ #tour-x{position:static}
+}
+@media(max-width:620px){
+ #social-feed{width:calc(100% - 32px)}
+ #tour-instagram article{display:grid;grid-template-columns:minmax(0,1fr)}
+ .tour-media{width:100%;aspect-ratio:auto;height:min(69svh,165vw);border-radius:20px}
+ #social-feed .tour-caption p{margin:10px 0 16px}
+ .tour-feed-head{align-items:flex-end;gap:4px}
+ .tour-feed-head nav{gap:12px}
+}
+#main-content :is([class*="HomeFront_headLink__"],[class*="HomeDiscovery_allLink__"],[class*="Studio_all__"],[class*="HomeFront_sectionFoot__"] a[href="/news"],[class*="Programmes_action__"]){
+ display:inline-flex;align-items:center;justify-content:center;gap:15px;min-height:46px;padding:0 20px;border-radius:40px;background:#101010;color:#fff;border:0;font:550 15px/1.15 Inter,Arial,sans-serif;text-decoration:none;letter-spacing:-.03em
+}
+#main-content :is([class*="HomeFront_headLink__"],[class*="HomeDiscovery_allLink__"],[class*="HomeFront_sectionFoot__"] a[href="/news"]) :is(span[aria-hidden],svg){display:none}
+#main-content :is([class*="HomeFront_headLink__"],[class*="HomeDiscovery_allLink__"],[class*="Studio_all__"],[class*="HomeFront_sectionFoot__"] a[href="/news"])::after{
+ content:"";width:8px;height:8px;border-radius:50%;background:currentColor;flex-shrink:0
+}
+#main-content [class*="Studio_team__"] [class*="Studio_all__"]{background:white;color:#111}
+@media(prefers-reduced-motion:no-preference){
+ .tour-out svg,.tour-directory a b,[class*="InfoPage_linkCard__"] i{transition:transform .38s cubic-bezier(.2,.75,.2,1)}
+ :is(.tour-out,.tour-directory a,[class*="InfoPage_linkCard__"]):is(:hover,:focus-visible,:active) :is(svg,b,i){transform:translate(3px,-3px)}
+ #social-feed :is(a,button),.tour-main a,.ugt-stage-tickets,#main-content :is([class*="HomeFront_headLink__"],[class*="HomeDiscovery_allLink__"],[class*="Studio_all__"]){transition:scale .25s,translate .35s,opacity .35s}
+ #social-feed :is(a,button):active,.tour-main a:active,.ugt-stage-tickets:active{scale:.94}
+ #main-content :is([class*="HomeFront_headLink__"],[class*="HomeDiscovery_allLink__"],[class*="Studio_all__"],[class*="HomeFront_sectionFoot__"] a[href="/news"]):is(:hover,:focus-visible,:active)::after{animation:tour-dot .4s ease-out forwards}
+ @supports(animation-timeline:view()){
+  #social-feed :is(.tour-feed-head,.tour-media,.tour-caption,#tour-x){animation:tour-reveal linear backwards;animation-timeline:view();animation-range:entry 0% entry 22%}
+ }
+}
+@keyframes tour-dot{50%{scale:.35}100%{scale:1.3}}
+.tour-roll{display:grid;perspective:800px;overflow:hidden;line-height:1.35}
+.tour-roll>span{grid-area:1/1;display:block;backface-visibility:hidden}
+.tour-roll>span+span{transform:translateY(-55%) rotateX(90deg)}
+[data-tour-stage] .tour-out{display:inline-flex;align-items:center;gap:4px}
+.tour-rail-control:not([hidden]){display:flex;justify-content:flex-end;gap:8px;margin-top:12px}
+.tour-rail-control button{display:grid;place-items:center;background:#111;color:#fff;border-radius:50%;width:48px;height:48px;border:0;cursor:pointer}
+.tour-rail-control button:disabled{background:#e3e3e3;color:#777;cursor:default}
+.tour-rail-control svg{rotate:45deg;width:24px;height:24px}
+.tour-rail-control button:first-child svg{rotate:225deg}
+@media(prefers-reduced-motion:no-preference){
+ .tour-roll>span{transition:transform .22s cubic-bezier(.4,0,.2,1)}
+ .tour-roll>span+span{transition-duration:.32s}
+ :is(a,button):is(:hover,:focus-visible,:active)>.tour-roll>span:first-child{transform:translateY(58%) rotateX(-90deg)}
+ :is(a,button):is(:hover,:focus-visible,:active)>.tour-roll>span+span{transform:none}
+ .tour-rail-control button{transition:scale .25s}
+ .tour-rail-control button:hover:enabled{scale:1.08}
+ .tour-rail-control button:active:enabled{scale:.93}
+}
+@media(max-width:420px){
+ [data-tour-stage] [class*="Studio_intro__"] nav:has(.tour-out){display:grid;grid-template-columns:auto auto;justify-content:start;gap:14px 22px}
+}

@@ -50,7 +50,7 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
     ['Tickets','/my-tickets','tickets',/^\/(?:my-tickets|account)(?:\/|$)/],
   ];
   const primary=[['Read news','/news'],['Events','/events'],['Shop','/shop'],['About','/about'],['Explore','/explore'],['Book us','/book']];
-  const menuLinks=[...primary,['Search','/search'],['My tickets','/my-tickets'],['Cart','/cart']];
+  const menuLinks=[...primary,['Search','/search'],['My tickets','/my-tickets'],['Cart','/cart'],['Social feed','/#social-feed']];
   const helpLinks = [['Track an order','/orders/track'],['Account','/account'],['Help centre','/faq']];
   const renderLinks = entries => entries.map(([label,href]) => `<a href="${href}">${label}</a>`).join('');
   const container = document.createElement('div');
@@ -113,7 +113,8 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
     const target=destinations[path.replace(/\/$/,'')];
     const [label,href]=target && (!target[1].startsWith('#') || document.getElementById(target[1].slice(1)))
       ? target : ['Get Tickets','/events'];
-    action.textContent=label;
+    action.innerHTML='<span class="tour-roll"><span></span><span aria-hidden="true"></span></span>';
+    for(const face of action.querySelectorAll('.tour-roll span'))face.textContent=label;
     action.setAttribute('href',href);
     for(const link of dialog.querySelectorAll('.ugt-studio-menu a')){
       if(link.pathname===path)link.setAttribute('aria-current','page');
@@ -152,6 +153,8 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
         if(nav && !header.querySelector('.tour-main')){
           nav.insertAdjacentHTML('afterend','<nav aria-label="Main navigation" class="desktop-nav tour-main">'+renderLinks(primary)+'</nav>');
         }
+        const book=header.querySelector('.tour-main a:last-child');
+        if(book&&!book.querySelector('.tour-roll'))book.innerHTML='<span class="tour-roll"><span>Book us</span><span aria-hidden="true">Book us</span></span>';
         for(const link of header.querySelectorAll('.tour-main a')){
           if(path===link.pathname || path.startsWith(link.pathname+'/'))link.setAttribute('aria-current','page');
           else link.removeAttribute('aria-current');
@@ -241,7 +244,7 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
 (() => {
   const groups=[
     ['Urban Gang Tour',[['About','/about'],['Explore','/explore'],['Book or contact us','/book'],['Partnerships','/partnerships'],['Media','/media']]],
-    ['Urban News',[['Latest stories','/news'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]],
+    ['Urban News',[['Latest stories','/news'],['Social feed','/#social-feed'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]],
     ['Help',[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account'],['Ticket and order help','/faq#faq-quick-help'],['FAQ','/faq'],['Accessibility','/accessibility']]]
   ];
   const footerLinks=groups.map(([title,items])=>`<div><h2>${title}</h2>${items.map(([name,href])=>`<a href="${href}">${name}</a>`).join('')}</div>`).join('');
@@ -303,4 +306,200 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
     previous=y;
   }
   addEventListener('scroll',()=>{if(!frame)frame=requestAnimationFrame(scroll)},{passive:true});
+})();
+
+// A continuous, first-party feed. Only use the public, reviewed library.
+(() => {
+  const instagram='https://www.instagram.com/urban_newsgang/';
+  const profile='https://x.com/urban_newsgang';
+  const arrow='<svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19 19 5M5 5h14v14"/></svg>';
+  const media=id=>/^ig-[0-9_]{5,81}-[a-f0-9]{16}$/.test(id)?'/instagram-media/'+id:'';
+  function outgoing(label,url){
+    const link=document.createElement('a');
+    link.textContent=label;
+    link.href=url;
+    link.target='_blank';
+    link.rel='noopener noreferrer';
+    link.className='tour-out';
+    link.insertAdjacentHTML('beforeend',arrow);
+    return link;
+  }
+  function card(post){
+    if(post?.published!==true||post.audience!=='general'||!/^[\w-]{4,32}$/.test(post.code))return;
+    const files=Array.isArray(post.assets)?post.assets.filter(file=>media(file?.id)&&['video','photograph'].includes(file.kind)):[];
+    if(!files.length)return;
+    const item=document.createElement('article');
+    item.innerHTML='<div class="tour-media"></div><div class="tour-caption"><header>Instagram</header><p></p></div>';
+    const copy=item.querySelector('p');
+    copy.textContent=String(post.caption||'').trim();
+    const track=item.querySelector('.tour-media');
+    for(const file of files){
+      const video=file.kind==='video';
+      const el=document.createElement(video?'video':'img');
+      if(video){
+        el.controls=true;
+        el.playsInline=true;
+        el.muted=true;
+        el.preload='none';
+        if(media(file.poster?.id))el.poster=media(file.poster.id);
+        el.setAttribute('aria-label',copy.textContent.slice(0,120)||'Urban Gang Tour video');
+        el.addEventListener('play',()=>{
+          for(const other of document.querySelectorAll('#social-feed video'))if(other!==el)other.pause();
+        });
+      }else{
+        el.alt=copy.textContent.slice(0,160)||'Urban Gang Tour on Instagram';
+        el.loading='lazy';
+      }
+      el.addEventListener('error',()=>{el.remove();if(!track.childElementCount)track.remove()},{once:true});
+      el.src=media(file.id);
+      track.append(el);
+    }
+    const url='https://www.instagram.com/p/'+post.code+'/';
+    const actions=document.createElement('div');
+    actions.className='tour-post-actions';
+    actions.append(outgoing('Open Instagram',url));
+    const share=document.createElement('button');
+    share.type='button';
+    share.textContent=navigator.share?'Share':'Copy link';
+    share.onclick=async()=>{
+      try{
+        if(navigator.share)await navigator.share({url});
+        else {await navigator.clipboard.writeText(url);share.textContent='Copied'}
+      }catch(error){if(error.name!=='AbortError')share.replaceWith(outgoing('Open post',url))}
+    };
+    actions.append(share);
+    item.lastElementChild.append(actions);
+    return item;
+  }
+  function attachFeed(home){
+    const panel=document.createElement('section');
+    panel.id='social-feed';
+    panel.tabIndex=-1;
+    panel.setAttribute('aria-labelledby','tour-feed-heading');
+    panel.innerHTML=`<header class="tour-feed-head"><h2 id="tour-feed-heading">On social</h2>
+      <nav aria-label="Social platforms"><a href="#tour-instagram">Instagram</a><a href="#tour-x">X</a></nav></header>
+      <div class="tour-stream"><div id="tour-instagram"><p role="status">Loading Instagram…</p></div>
+      <aside id="tour-x"><h3>On X</h3><p>Follow @urban_newsgang for updates from the tour.</p>
+      <div class="tour-post-actions"><button type="button" aria-expanded="false" aria-controls="tour-timeline">Load X posts</button></div>
+      <small>Loading posts connects you to X.</small><div id="tour-timeline"></div></aside></div>`;
+    const feed=panel.querySelector('#tour-instagram');
+    const x=panel.querySelector('#tour-x');
+    const toggle=x.querySelector('button');
+    toggle.parentElement.append(outgoing('Open X',profile));
+    toggle.onclick=()=>{
+      const frame=x.querySelector('#tour-timeline');
+      const open=!frame.firstElementChild;
+      toggle.setAttribute('aria-expanded',String(open));
+      toggle.textContent=open?'Close X posts':'Load X posts';
+      frame.replaceChildren();
+      x.querySelector('small').textContent=open?'If X limits the timeline, use Open X.':'Loading posts connects you to X.';
+      if(open){
+        const iframe=document.createElement('iframe');
+        iframe.title='Urban Gang Tour posts on X';
+        iframe.sandbox='allow-scripts allow-popups allow-popups-to-escape-sandbox';
+        iframe.referrerPolicy='no-referrer';
+        iframe.src='/_ugt/social/timeline';
+        frame.append(iframe);
+      }
+    };
+    home.querySelector('[data-section="shop"]')?.before(panel);
+    if(!panel.isConnected)home.append(panel);
+    async function load(){
+      const seen=new Set();
+      const items=[];
+      try{
+        const res=await fetch('/api/instagram-library',{credentials:'omit',signal:AbortSignal.timeout(10000)});
+        if(!res.ok)throw Error();
+        const {archive}=await res.json();
+        if(archive.account!=='urban_newsgang'||!Array.isArray(archive.posts))throw Error();
+        for(const post of archive.posts.slice().sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp))){
+          if(seen.has(post.code))continue;
+          const item=card(post);
+          if(item){seen.add(post.code);items.push(item)}
+        }
+      }catch{/* Leave the public profile available during an outage. */}
+      if(!panel.isConnected)return;
+      feed.replaceChildren();
+      if(!items.length){
+        feed.append(outgoing('See the tour on Instagram',instagram));
+        return;
+      }
+      const more=document.createElement('button');
+      more.type='button';more.textContent='More posts';
+      const append=()=>{
+        more.remove();
+        const batch=items.splice(0,4);
+        feed.append(...batch);
+        if(items.length)feed.append(more);
+        const observer=new IntersectionObserver(entries=>{
+          for(const entry of entries){
+            const film=entry.target;
+            if(!film.isConnected){observer.disconnect();break}
+            if(entry.intersectionRatio<.6){
+              if(!film.paused)film.dataset.resume='true';
+              film.pause();
+            }
+            else if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!navigator.connection?.saveData&&film.muted&&(!film.currentTime||film.dataset.resume)){
+              delete film.dataset.resume;
+              film.play().catch(()=>{});
+            }
+          }
+        },{threshold:.6});
+        for(const article of batch)article.querySelectorAll('video').forEach(video=>observer.observe(video));
+      };
+      more.onclick=append;
+      append();
+    }
+    const near=new IntersectionObserver(([entry])=>{
+      if(entry.isIntersecting){near.disconnect();load()}
+    },{rootMargin:'550px'});
+    near.observe(panel);
+    if(location.hash==='#social-feed')panel.scrollIntoView();
+  }
+  function attachArrows(rail){
+    const controls=document.createElement('div');
+    controls.className='tour-rail-control';
+    controls.innerHTML='<button type="button" aria-label="Previous event">'+arrow+'</button><button type="button" aria-label="Next event">'+arrow+'</button>';
+    const [prev,next]=controls.children;
+    function update(){
+      const remaining=rail.scrollWidth-rail.clientWidth;
+      controls.hidden=remaining<2;
+      prev.disabled=rail.scrollLeft<=1;
+      next.disabled=rail.scrollLeft>=remaining-1;
+    }
+    function step(direction){
+      const stride=rail.children[1]?.offsetLeft-rail.children[0]?.offsetLeft;
+      rail.scrollBy({left:(stride||rail.clientWidth)*direction,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});
+    }
+    prev.onclick=()=>step(-1);
+    next.onclick=()=>step(1);
+    rail.after(controls);
+    rail.addEventListener('scroll',update,{passive:true});
+    new ResizeObserver(update).observe(rail);
+    update();
+  }
+  function decorate(){
+    const home=document.querySelector('[data-home-front]');
+    if(home&&!home.querySelector('#social-feed')){
+      attachFeed(home);
+      const shortcuts=home.querySelector('[data-tour-stage] nav');
+      if(shortcuts&&!shortcuts.querySelector('[href="#social-feed"]')){
+        shortcuts.insertAdjacentHTML('beforeend','<a class="tour-out" href="#social-feed">Social feed'+arrow+'</a>');
+      }
+      const rail=home.querySelector('[class*="HomeFront_railTrack__"]');
+      if(rail)attachArrows(rail);
+    }
+    const explore=document.querySelector('.tour-directory section>div');
+    if(explore&&!explore.querySelector('[href="/#social-feed"]')){
+      const tile=explore.querySelector('a')?.cloneNode(true);
+      if(tile){
+        tile.href='/#social-feed';
+        tile.querySelector('strong').textContent='Social feed';
+        tile.querySelector('span').textContent='Watch the tour on Instagram and read posts on X.';
+        explore.append(tile);
+      }
+    }
+  }
+  afterMount(document.querySelector('.site-header'),decorate);
+  addEventListener('pageshow',()=>{if(document.querySelector('.site-header[data-elevated]'))decorate()});
 })();
