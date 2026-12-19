@@ -47,12 +47,12 @@ describe('phone path to Breaking News alerts', () => {
     expect(html).not.toContain('data-push-menu-entry');
     expect(html).not.toContain('data-push-bell');
     const menu = html.slice(html.indexOf('<div class="menu-groups">'), html.indexOf('<div class="menu-bottom">'));
-    expect(menu.match(/<a\s/g)).toHaveLength(9);
+    expect(menu.match(/<a\s/g)).toHaveLength(14);
     const props = {newsMode: true, children: createElement('h1', null, 'News')};
     const newsroom = renderToStaticMarkup(createElement(AppShell, props));
     expect(newsroom).not.toContain('data-push-menu-entry');
     const sections = newsroom.slice(newsroom.indexOf('<div class="menu-groups">'), newsroom.indexOf('<div class="menu-bottom">'));
-    expect(sections.match(/<a\s/g)).toHaveLength(12);
+    expect(sections.match(/<a\s/g)).toHaveLength(17);
   });
 
   it('keeps the phone header at four controls (menu, logo, cart, search) with room for the logo at 320px', () => {

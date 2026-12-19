@@ -1,5 +1,5 @@
 import {requestTime} from '@/lib/server/request-time';
-import {blockedNewsMaterial,cleanNewsText,newsByline,realNewsImage,type NewsAuthorSlug} from '@/lib/shared/urban-news-editing';
+import {blockedNewsMaterial,cleanNewsText,newsByline,publishedNewsImage,type NewsAuthorSlug} from '@/lib/shared/urban-news-editing';
 import {getBlogPosts,type BlogPost} from './blog';
 import {briefPhoto,getBriefArchive,publisherBriefHref} from '@/lib/server/urban-news-briefs';
 import {newsArchive,publishedNews,queryEdition,type NewsArchiveQuery} from '@/lib/shared/news-archive';
@@ -36,7 +36,7 @@ function buildSources(posts:readonly BlogPost[],briefs:readonly Brief[]){
     // A superseded story answers 301 to its replacement and is never listed.
     ...posts.filter(post=>!post.context?.supersededBy).map(post=>{
       const urls=post.newsSources?.map(source=>source.url)??[];
-      const own=realNewsImage(post.image),chart=isChartStory(post);
+      const own=publishedNewsImage(post.image),chart=isChartStory(post);
       // A cited report's own photo, credited on the story page (owner decision, 3 Dec 2026).
       const sourcePhoto=own?undefined:post.context?.sourceImage?.url;
       const card=own||sourcePhoto?null:storyCard(newsCardKind(post));

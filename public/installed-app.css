@@ -562,3 +562,28 @@ html[data-ugt-section="orders"] #main-content .modern-form button{padding-inline
 @media(max-width:420px){
  [data-tour-stage] [class*="Studio_intro__"] nav:has(.tour-out){display:grid;grid-template-columns:auto auto;justify-content:start;gap:14px 22px}
 }
+
+/* Let the right-hand actions reserve their actual width on smaller laptops. */
+@media(min-width:1024px) and (max-width:1279px){
+ html:not([data-ugt-phone-chrome]) body .site-header:has(.tour-main) .header-content{
+  grid-template-columns:auto minmax(0,1fr) auto!important
+ }
+ html:not([data-ugt-phone-chrome]) body .site-header .header-content nav.tour-main{
+  gap:clamp(14px,2.1vw,26px)!important;padding-inline:0!important
+ }
+}
+[data-home-story] [class*="HomeFront_newsTile__"][hidden]{display:none!important}
+[data-home-story] [class*="HomeFront_newsScrimBottom__"]{height:68%;background:linear-gradient(transparent,rgba(0,0,0,.89))}
+html[data-ugt-section="shop"] :is(#fan-merch,#merchandise-catalogue){scroll-margin-top:110px}
+@media(max-width:699px){
+ html body [data-privacy-preferences]{
+  max-height:min(46dvh,240px);overflow:auto;overscroll-behavior:contain;
+  padding:10px 14px;gap:5px;box-sizing:border-box;
+ }
+ html body [data-privacy-preferences] p{margin:0;font-size:13px;line-height:1.35}
+ html body [data-privacy-preferences] button{min-height:44px}
+ html body [data-privacy-preferences] a{display:inline-flex;align-items:center;min-height:36px}
+}
+
+/* Prevent snapshot stalls when navigating between the public renderers. */
+@view-transition{navigation:none}

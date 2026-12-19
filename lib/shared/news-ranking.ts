@@ -122,7 +122,7 @@ export function kenyaLeadPick(story:{slug?:string;datePublished?:unknown;sourceD
 
 type FrontStory=Pick<RankableStory,'href'|'section'|'kind'|'sourceDate'|'datePublished'|'chart'|'slug'|'newsVerification'>
   & {headline?:string;summary?:string;authorSlug?:string};
-const cultureDesk=/^(music|culture|screen|style|creators|celebrity|events?|entertainment)$/i;
+const cultureDesk=/^(music|culture|screen|film|style|fashion|creators|celebrity|events?|entertainment)$/i;
 const localAngle=/\b(?:kenya(?:n|ns)?|nairobi|eldoret|kisumu|nakuru|mombasa|naivasha|machakos|kiambu|thika|malindi|kilifi|kakamega|detty dezemba)\b/i;
 
 /** Kenya gives recent local culture priority over a country tag alone.

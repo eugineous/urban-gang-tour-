@@ -3,7 +3,7 @@
 // directly. Every section has a defined non-empty fallback.
 import mediaLibrary from '@/ui/data/media-library.json';
 import {normalizePosterUrl,posterUrl} from '@/lib/partner-events';
-import {blockedNewsMaterial,cleanNewsText,newsAuthorSlug,NEWS_AUTHORS,realNewsImage} from '@/lib/shared/urban-news-editing';
+import {blockedNewsMaterial,cleanNewsText,newsAuthorSlug,NEWS_AUTHORS,publishedNewsImage} from '@/lib/shared/urban-news-editing';
 import {editionFor,newsEdition} from '@/lib/shared/news-preferences';
 import {homepageUpcomingEvents} from '@/ui/lib/home-discovery';
 import {focalPosition} from '@/ui/lib/focal';
@@ -135,7 +135,7 @@ export function homeStories(stories:readonly HomeStoryInput[],limit=5):HomeStory
     if(!headline||blockedNewsMaterial(headline,summary,story.section))continue;
     seen.add(story.href);
     // Own photos, library images, or the first-party Urban News story card (/news-cards/…).
-    const image=story.image&&(realNewsImage(story.image)||(/^\/(?:media-library|assets)\//.test(story.image)||/^\/news-cards\/[a-z-]+-v\d+-[0-9x-]+\.jpg$/.test(story.image)?story.image:''));
+    const image=story.image&&(publishedNewsImage(story.image)||(/^\/(?:media-library|assets)\//.test(story.image)||/^\/news-cards\/[a-z-]+-v\d+-[0-9x-]+\.jpg$/.test(story.image)?story.image:''));
     result.push({
       href:story.href,headline,summary:summary===headline?'':summary,section:cleanNewsText(story.section)||'News',
       image:image||'',imageAlt:image?cleanNewsText(story.imageAlt):'',imageSrcSet:image?story.imageSrcSet:undefined,

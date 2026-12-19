@@ -33,7 +33,7 @@ describe('scoped contact page layout',()=>{
   expect(source).toContain('className={`button secondary ${chrome.newMessage}`} type="button" onClick={startNew}');
   expect(source).toContain("{t('contact.newMessage')}");
   expect(shellMessages.en['contact.newMessage']).toBe('New message');
-  expect(source).toContain("function startNew(){setDraft(emptyContact);setReference('');setError('');attempt.current=null;}");
+  expect(source).toContain("function startNew(){setDraft({...emptyContact,subject});setReference('');setError('');attempt.current=null;}");
   expect(declarations('.newMessage:global(.button.secondary)')).toMatchObject({width:'fit-content','inline-size':'fit-content','min-height':'44px','min-block-size':'44px','justify-self':'start'});
   expect(source).toContain("{t('contact.saved')}");
   expect(shellMessages.en['contact.saved']).toBe('Your enquiry is saved for the team.');

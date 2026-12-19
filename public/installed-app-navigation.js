@@ -20,6 +20,86 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
     footer.insertAdjacentHTML('afterbegin','<div class="ContactChrome_columns__trivia"></div>');
   }
 }
+// Compatibility for shops rendered before the product and design grids split.
+// Keep the inputs, prices, inventory and submit controls entirely app-owned.
+function shopLabels(){
+  if(!location.pathname.startsWith('/shop'))return;
+  for(const link of document.querySelectorAll('main a[href="/shop#fan-merch"]')){
+    link.href='/shop/lookbook#fan-merch';
+  }
+  const grid=document.getElementById('shop-product-grid');
+  const note=document.querySelector('p[data-design-collection-note]');
+  const mixed=grid?.querySelector('[data-shop-product]')&&grid.querySelector('[data-shop-design]');
+  if(note&&mixed&&note.firstChild?.nodeValue?.startsWith('Designs are not on sale.')){
+    note.firstChild.nodeValue='Order products with Add to cart. Designs marked “not on sale” can only be saved.';
+  }
+  if(mixed&&!document.getElementById('fan-merch')){
+    mixed.id='fan-merch';
+    if(location.hash==='#fan-merch')mixed.scrollIntoView();
+  }
+  const caption=document.querySelector('main [class*="OfficialMerchShop_imageNote__"]');
+  if(caption&&document.querySelector('main .product-info [data-unavailable="false"]')){
+    for(const text of caption.childNodes){
+      if(text.nodeValue==='Design preview. Sample pending.')text.nodeValue='Studio mockup.';
+    }
+  }
+}
+
+// Older home renderers strip the newsroom's new image URLs. Read the public
+// edition once near the fold, using an inert template so no markup, scripts,
+// third-party trackers or unrelated images are mounted in the document.
+function recoverCovers(home){
+  const section=home.querySelector('[data-section="news"]');
+  if(!section||section.hasAttribute('aria-busy')||section.dataset.covers)return;
+  const tiles=section.querySelectorAll('[data-home-story] [class*="HomeFront_newsTile__"]');
+  if(!tiles.length)return;
+  section.dataset.covers='pending';
+  async function load(){
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),8000);
+    try{
+      const response=await fetch('/news',{credentials:'omit',headers:{Accept:'text/html'},signal:controller.signal,redirect:'error'});
+      if(!response.ok||!response.headers.get('content-type')?.includes('text/html'))return;
+      const edition=document.createElement('template');
+      edition.innerHTML=await response.text();
+      const covers=new Map();
+      for(const img of edition.content.querySelectorAll('main a[href^="/news/"] img[src]')){
+        const path=img.closest('a').getAttribute('href');
+        const src=img.getAttribute('src');
+        // Remote photos must already be on a published story card with its
+        // explicit no-referrer policy. Never reuse arbitrary page imagery.
+        const cited=img.closest('[data-has-photo]')&&img.referrerPolicy==='no-referrer'&&
+          /^https:\/\/[a-z0-9.-]+\/[^?#]+\.(?:webp|avif|png|jpe?g)$/i.test(src);
+        if(cited||/^\/(?:media\/(?:news|admin-stories)\/[a-f0-9]{64}|news\/photos)\/[a-z0-9_-]+\.(?:webp|avif|png|jpe?g)$/i.test(src)){
+          covers.set(path,src);
+        }
+      }
+      for(const tile of tiles){
+        const src=covers.get(tile.closest('[data-home-story]').dataset.homeStory);
+        if(!src||!tile.isConnected)continue;
+        const photo=new Image(640,360);
+        photo.alt='';
+        photo.referrerPolicy='no-referrer';
+        photo.decoding='async';
+        photo.onload=()=>{
+          if(!tile.isConnected||tile.parentElement.querySelector('img'))return;
+          tile.hidden=true;
+          tile.after(photo);
+        };
+        photo.src=src;
+      }
+    }catch{/* The original story links stay readable during a network failure. */}
+    finally{clearTimeout(timer);section.dataset.covers='done'}
+  }
+  if(!('IntersectionObserver' in window))return load();
+  const observer=new IntersectionObserver(entries=>{
+    if(!entries.some(e=>e.isIntersecting))return;
+    observer.disconnect();
+    load();
+  },{rootMargin:'550px'});
+  observer.observe(section);
+}
+
 /* Mobile chrome for the live public shell while its older compiled layouts are in use. */
 (() => {
   const root = document.documentElement;
@@ -110,7 +190,8 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
     const styled=Boolean(header)&&(sections.has(section)||path==='/orders/track'||/^\/organizer\/(signup|login)$/.test(path))&&!transaction;
     if(styled)root.dataset.ugtSection=section;
     else delete root.dataset.ugtSection;
-    const target=destinations[path.replace(/\/$/,'')];
+    const target=destinations[path.replace(/\/$/,'')] ||
+      (section==='shop'?['Shop all','/shop']:section==='news'?['All news','/news']:null);
     const [label,href]=target && (!target[1].startsWith('#') || document.getElementById(target[1].slice(1)))
       ? target : ['Get Tickets','/events'];
     action.innerHTML='<span class="tour-roll"><span></span><span aria-hidden="true"></span></span>';
@@ -126,9 +207,13 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
   let previousPath;
   let previousPhone;
   const countObserver = new MutationObserver(updateCount);
+  let lastQuantity=0;
   function updateCount() {
     const originalCart = previousHeader?.querySelector('.cart-link');
     const quantity = Number(originalCart?.querySelector('.cart-count')?.textContent || 0);
+    // Adding an item after scrolling must bring the cart back within reach.
+    if(quantity>lastQuantity&&location.pathname.startsWith('/shop'))root.removeAttribute('data-tour-away');
+    lastQuantity=quantity;
     count.hidden = !(quantity > 0);
     count.textContent = quantity > 99 ? '99+' : String(quantity);
     cart.setAttribute('aria-label',originalCart?.getAttribute('aria-label') || 'Cart');
@@ -243,9 +328,9 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
 // Share one directory while keeping each shell's language and privacy controls.
 (() => {
   const groups=[
-    ['Urban Gang Tour',[['About','/about'],['Explore','/explore'],['Book or contact us','/book'],['Partnerships','/partnerships'],['Media','/media']]],
+    ['Urban Gang Tour',[['About','/about'],['Explore','/explore'],['Book or contact us','/book'],['Partnerships','/partnerships'],['Media','/media'],['Gallery','/gallery'],['Sell tickets','/organizer/signup'],['Organizer sign-in','/organizer/login']]],
     ['Urban News',[['Latest stories','/news'],['Social feed','/#social-feed'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]],
-    ['Help',[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account'],['Ticket and order help','/faq#faq-quick-help'],['FAQ','/faq'],['Accessibility','/accessibility']]]
+    ['Help',[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account'],['Get the app','/app'],['Ticket and order help','/faq#faq-quick-help'],['FAQ','/faq'],['Accessibility','/accessibility']]]
   ];
   const footerLinks=groups.map(([title,items])=>`<div><h2>${title}</h2>${items.map(([name,href])=>`<a href="${href}">${name}</a>`).join('')}</div>`).join('');
   const privatePage=()=>/^\/(admin|organizer|account|pay|checkout|receipt|t|tickets|verify|orders)(\/|$)/.test(location.pathname);
@@ -280,6 +365,7 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
   }
   function start(){
     footer();
+    shopLabels();
     inspect(document.body);
     if(/^\/organizer\/(signup|login)$/.test(location.pathname)){
       const title=document.querySelector('main h1');
@@ -291,6 +377,10 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
         if(record.type==='characterData'&&!privatePage())expand(record.target);
         for(const node of record.addedNodes){
           inspect(node);
+          if(node.nodeType===1&&node.matches('main,[data-home-front],[data-section="news"],[data-home-story]')){
+            const home=node.closest('[data-home-front]')||node.querySelector('[data-home-front]');
+            if(home)recoverCovers(home);
+          }
           if(node.nodeType===1 && (node.matches('[data-site-footer]')||node.querySelector('[data-site-footer]')))footer();
         }
       }
@@ -480,6 +570,7 @@ if(/^\/(play|trivia)$/.test(location.pathname)){
   }
   function decorate(){
     const home=document.querySelector('[data-home-front]');
+    if(home)recoverCovers(home);
     if(home&&!home.querySelector('#social-feed')){
       attachFeed(home);
       const shortcuts=home.querySelector('[data-tour-stage] nav');

@@ -55,9 +55,9 @@ it('composes the original article fields, AI disclosure, illustration marker and
  const values:unknown[]=[];
  function visit(node:ReactNode){Children.forEach(node,child=>{if(isValidElement<Record<string,unknown>>(child)){values.push(child.props);visit(child.props.children as ReactNode)}else if(typeof child==='string')values.push(child)});}
  visit(tree);
- // The byline is always a host (owner rule, 3 December 2026), so a stored author string is not rendered verbatim.
+ // An unknown author belongs to the desk. Never attribute their writing to either host.
  for(const field of ['section','headline','description','imageCaption','disclosure'] as const)expect(values).toContain(authored.post[field]);
- expect(values).toContainEqual(expect.objectContaining({byline:expect.objectContaining({name:expect.stringMatching(/^(?:Eugine Micah|Lucy Ogunde)$/)})}));
+ expect(values).toContainEqual(expect.objectContaining({byline:expect.objectContaining({name:'Urban News Desk'})}));
  for(const paragraph of authored.post.body)expect(values).toContainEqual(expect.objectContaining({paragraph}));
  expect(values).toContainEqual(expect.objectContaining({src:authored.post.image,alt:authored.post.imageAlt,'data-editorial-illustration':authored.post.imageIllustration}));
  expect(values).toContainEqual(expect.objectContaining({url:'https://urbangangtour.co.ke/news/original-story',title:authored.post.headline}));
@@ -149,7 +149,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('changes language in mounted photo/f
    <div id="reels"><ReelsFeed/></div>
    <div id="calendar"><EventCalendar name="Original event" date="2026-10-27" venue="Original venue" url="http://127.0.0.1/event" start={null}/></div>
   </LanguageProvider>);
- `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'local-navigation',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'local'}));builder.onLoad({filter:/.*/,namespace:'local'},()=>({contents:'export const usePathname=()=>"/gallery";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
+ `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'local-navigation',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'local'}));builder.onLoad({filter:/.*/,namespace:'local'},()=>({contents:'export const usePathname=()=>"/gallery";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const page=await browser.newPage();page.setDefaultTimeout(4000);let captionRequests=0;

@@ -19,7 +19,10 @@ it('preserves published home questions and dedicated FAQ editor intent, includin
  const home=render('/',content);expect(home).toContain('My &lt;question&gt;?');expect(home).toContain('My &lt;answer&gt;.');
  expect((faq(home).match(/<details(?:\s|>)/g)||[])).toHaveLength(1);
  expect(render('/faq',{...WEBSITE_DEFAULTS['/faq'],faqs:[]})).not.toContain('<details');
- expect((render('/faq').match(/<details(?:\s|>)/g)||[])).toHaveLength(5);
+ // The ticket answer is visible immediately, with four expandable booking answers.
+ const help=render('/faq');
+ expect(help).toContain('Where do I buy tickets?');
+ expect((help.match(/<details(?:\s|>)/g)||[])).toHaveLength(4);
 });
 it('restores owned-image production and presenter journeys without invented endorsements',()=>{
  const html=render();

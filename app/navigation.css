@@ -341,6 +341,7 @@ html[data-focus-view=true] dialog.menu-panel .menu-more-caret{transition:none}
 @media screen and (min-width:1024px){html:not([data-phone-viewport=wide]) .ugt-divisions{display:block}.site-header .desktop-nav{gap:clamp(4px,1vw,18px);padding-inline:10px}}
 
 /* Keep the first viewport continuous across browser and installed navigation. */
+@media screen {
 body:has([data-tour-stage]) #main-content {padding-top:0!important;margin-top:0!important}
 body:has([data-tour-stage]) .site-header[data-public-surface] {
  position:fixed;inset:0 0 auto;background:none!important;box-shadow:none!important;border:none!important;backdrop-filter:none!important
@@ -408,3 +409,4 @@ body:has([data-tour-stage]) :is(.studio-menu,.studio-more) {padding-inline:42px}
 body:has([data-tour-stage]) .studio-more a {padding-inline:0}
 body:has([data-tour-stage]) .menu-panel .menu-dialog-heading button {width:42px;padding:0;border-radius:50%;font-size:0}
 body:has([data-tour-stage]) .menu-panel .menu-dialog-heading button:after {content:"×";font-size:24px}
+}

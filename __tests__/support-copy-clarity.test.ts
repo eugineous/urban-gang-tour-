@@ -39,14 +39,14 @@ describe('plain-language support pages',()=>{
  it('names accessibility settings directly and keeps the working focus-view control',()=>{
   const html=renderToStaticMarkup(createElement(Accessibility));
   expect(html.replace(/<span\b[^>]*>|<\/span>/g,'')).toContain('<h1>Accessibility &amp;<br/>display settings.</h1>');
-  expect(html).toContain('No account needed; change it at any time.');
+  expect(html).toContain('You can change this anytime without an account.');
   expect(html).toContain('aria-pressed="false"');
   expect(html).toContain('Focus view: off');
   expect(html).not.toContain('Less distraction.');
  });
  it('preserves keyboard, media, language and accessibility-testing limitations',()=>{
   const html=renderToStaticMarkup(createElement(Accessibility));
-  for(const text of ['Use Tab','Enter to follow a link','Escape to close the main menu','skips to the main content','browser’s zoom','reduced-motion preference','Some video captions or transcripts may not yet be available.','English, Kiswahili, French, Simplified Chinese, Russian and Spanish','English is the default unless you save a choice.','legal terms and server emails/PDFs remain in their original language','not a claim of full WCAG compliance','WCAG 2.2 AA','real-device testing are still needed'])expect(html).toContain(text);
+  for(const text of ['Use Tab','Enter to follow a link','Escape to close the main menu','skips to the main content','browser’s zoom','reduced-motion preference','Some video captions or transcripts may not yet be available.','English, Kiswahili, French, Simplified Chinese, Russian and Spanish','English is the default unless you save a choice.','legal terms and server emails/PDFs remain in their original language','not a claim of full WCAG compliance','WCAG 2.2 AA','real-device testing is still needed'])expect(html).toContain(text);
   expect(html).toContain('href="/welcome/en"');
   expect(html).toContain('Report an accessibility problem');
  });

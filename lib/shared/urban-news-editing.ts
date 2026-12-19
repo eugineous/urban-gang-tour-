@@ -28,6 +28,14 @@ export function blockedNewsMaterial(...text:(string|undefined)[]){
   return text.some(value=>typeof value==='string'&&blocked.test(value.normalize('NFKC').replace(/\s+/gu,' ')));
 }
 
+// Already-published covers are displayable without extending draft publishing permissions.
+export function publishedNewsImage(value?:string){
+  if(!value||placeholder.test(value))return '';
+  // The live newsroom stores story photos under a content hash and slug.
+  if(/^\/media\/news\/[a-f0-9]{64}\/[a-z0-9-]+\.(?:webp|avif|png|jpe?g)$/.test(value))return value;
+  return realNewsImage(value);
+}
+
 export function realNewsImage(value?:string){
   if(!value||!value.startsWith('/')||value.startsWith('//')||placeholder.test(value))return '';
   if(/^\/news\/brief\/20\d\d-\d\d-\d\d\/[a-f0-9]{24}\/photo\/(?:480|960)$/.test(value))return value;
