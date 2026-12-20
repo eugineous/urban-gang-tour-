@@ -15,7 +15,7 @@ import {homepageUpcomingEvents} from '@/ui/lib/home-discovery';
 import {ownedEventPresentation,type OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import tourTimeline from '@/ui/data/tour-timeline.json';
 import {homeEventRail,safePoster,homeStories,type HomeEventRail,type HomeStoryInput} from './HomeFrontData';
-import {TourQuestions} from './Programmes';
+import {TourQuestions,OpportunityRoutes} from './Programmes';
 import HomeHero,{type HomeHeroChip,type HomeHeroProof} from './HomeHero';
 import HomeNews from './HomeNews';
 
@@ -151,6 +151,7 @@ export default async function HomeFront({newsMode}:{newsMode:boolean}){
   const rail=homeEventRail(events.rows,now,6);
   return <div className={styles.front} data-home-front>
     <HomeHero compact featured={null} now={now} current={events.current}/>
+    <OpportunityRoutes/>
     {rail.events.length>0&&<HomeUpcoming rail={rail} now={now} current={events.current}/>}
     <Suspense fallback={<HomeNews stories={[]} loading/>}>
       <HomeNewsSection stories={stories}/>

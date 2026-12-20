@@ -86,7 +86,7 @@ export default function HomeHero({compact,featured,now,current,chips=[],proof=[]
           <Link href="/news">Read Urban News</Link>
           <Link href="/shop">Shop</Link>
         </nav>
-        <p>From school talent days to campus festivals, we put young voices on stage and on screen.</p>
+        <p>We produce live events across Kenya, from a student’s first performance to a brand’s campus launch.</p>
       </div>
     </div>
     {!compact&&<div className={`wrap ${styles.heroGrid} ${s.below}`}>

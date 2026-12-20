@@ -130,7 +130,7 @@ function recoverCovers(home){
     ['Tickets','/my-tickets','tickets',/^\/(?:my-tickets|account)(?:\/|$)/],
   ];
   const primary=[['Read news','/news'],['Events','/events'],['Shop','/shop'],['About','/about'],['Explore','/explore'],['Book us','/book']];
-  const menuLinks=[...primary,['Search','/search'],['My tickets','/my-tickets'],['Cart','/cart'],['Social feed','/#social-feed']];
+  const menuLinks=[...primary,['Search','/search'],['My tickets','/my-tickets'],['Cart','/cart'],['Social feed','/#social-feed'],['Partnerships','/partnerships']];
   const helpLinks = [['Track an order','/orders/track'],['Account','/account'],['Help centre','/faq']];
   const renderLinks = entries => entries.map(([label,href]) => `<a href="${href}">${label}</a>`).join('');
   const container = document.createElement('div');
@@ -168,6 +168,11 @@ function recoverCovers(home){
   const sections = new Set('account cart trivia play terms privacy-policy cookie-policy refund-policy accessibility editorial-policy corrections ownership international ticket-terms ticketing partners vendors affiliates press guides author for-you news-preferences marketplace settings welcome explore events news shop gallery about book apply contact-us experiences impact partnerships media our-work podcasts webinars search tour-stops membership my-tickets faq advertise watch hosts profile'.split(' '));
   const action = container.querySelector('.ugt-stage-tickets');
   const destinations = {
+    '/partnerships':['Work with us','#ways-to-work'],
+    '/our-work':['Partnerships','/partnerships'],
+    '/experiences':['Plan an event','/book'],
+    '/experiences/schools':['2027 enquiry','/book?type=school&programme=schools&season=2027#booking-enquiry'],
+    '/experiences/production':['Get a quote','/book?type=public&programme=production#booking-enquiry'],
     '/book':['Start enquiry','#booking-enquiry'],
     '/apply':['Start enquiry','#booking-enquiry'],
     '/shop':['Shop all','#merchandise-catalogue'],
@@ -594,3 +599,13 @@ function recoverCovers(home){
   afterMount(document.querySelector('.site-header'),decorate);
   addEventListener('pageshow',()=>{if(document.querySelector('.site-header[data-elevated]'))decorate()});
 })();
+
+// The older admin shell intercepts tab clicks. Let the browser request the
+// current authorised desk document when crossing into the programme renderer.
+if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_front/"]')){
+  document.addEventListener('click',event=>{
+    const link=event.target.closest?.('a.cr-nav-button');
+    if(!link||event.defaultPrevented||link.origin!==location.origin||link.pathname!=='/admin')return;
+    if(['Bookings','Pipeline'].includes(new URL(link.href).searchParams.get('tab')))event.stopPropagation();
+  },true);
+}

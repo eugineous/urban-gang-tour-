@@ -32,11 +32,13 @@ function formatAttendance(value: unknown) {
 
 export default function BookingsInbox({
   rows,
+  onPlan,
   googleClientId,
   onChanged,
   say,
 }: {
   rows: any[];
+  onPlan?: (id:string)=>void;
   googleClientId: string;
   onChanged: () => void;
   say: (message: string) => void;
@@ -190,6 +192,7 @@ export default function BookingsInbox({
             </div>
 
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '16px 0' }}>
+              {onPlan&&<button type="button" style={button} onClick={()=>onPlan(selected.id)}>Review in pipeline →</button>}
               <ContactEmail value={selected.email}/>
               {selected.phone&&<ContactPhone value={selected.phone}/>}
             </div>

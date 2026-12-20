@@ -1,3 +1,4 @@
+import {SchoolActions} from './SchoolActions';
 import {HOME_PRESENTERS} from './HomeFrontData';
 import studio from './Studio.module.css';
 import Link from 'next/link';
@@ -16,6 +17,14 @@ const divisions:Entry[]=[
 export function Cards({entries,compact=false}:{entries:readonly Entry[],compact?:boolean}){
   return <div className={s.grid+(compact?' '+s.compact:'')}>{entries.map(([title,description,href])=>
     <Link className={s.tile} key={href} href={href}><strong>{title}</strong><b aria-hidden>↗</b><span>{description}</span></Link>)}</div>;
+}
+export function OpportunityRoutes(){
+  return <nav aria-label="Plan an event or partnership" className={'wrap '+s.routes}>
+    <strong>Work with us</strong>
+    <a href="/experiences/schools">School tours 2027 ↗</a>
+    <a href="/partnerships">Sponsors &amp; agencies ↗</a>
+    <a href="/experiences/production">Hire our crew ↗</a>
+  </nav>;
 }
 export function Divisions(){
   return <section className={studio.services}>
@@ -52,15 +61,35 @@ export function Hub({community=false}:{community?:boolean}){
 }
 export function Detail({item,community}:{item:typeof experiences[number]|typeof impact[number],community:boolean}){
   const school=item[0]==='schools';
-  return <div className={'wrap '+s.page}>
-    <Intro label={community?'Urban Gang Tour Impact · Proposed programme':'Urban Gang Tour Experiences'} title={item[1]} image={item[3]} body={item[4]} href={enquiry(item)} cta={community?'Propose a partnership':'Request a quote'}/>
+  return <div data-school-brief={school||undefined} className={'wrap '+s.page+(school?' '+s.school:'')}>
+    <Intro label={school?'Urban Gang Tour · 2027 high school brief':community?'Urban Gang Tour Impact · Proposed programme':'Urban Gang Tour Experiences'} title={item[1]} image={item[3]} body={item[4]} href={enquiry(item)} cta={community?'Propose a partnership':'Request a quote'}/>
     <section className={s.block}><h2>{community?'Plan a pilot':item[5]}</h2>
+      {school&&<SchoolActions/>}
       {school&&<p><strong>From KES 250,000</strong> for the flagship school experience. We quote other formats individually. Location, audience size, duration, production and guest requirements determine the final price.</p>}
       <ul><li>{item[6]}</li><li>{item[7]}</li></ul>
       {community&&<p>Identify a local coordinator, the intended audience and any specialist support needed. Agree on measures such as attendance, participant feedback and next steps before launch.</p>}
       {item[2]==='school'&&<p>Before confirming, we agree on age-appropriate content, approved guests, supervision, crowd safety and emergency arrangements with the school. Filming and sponsor activities require prior permission. Please leave student details out of your enquiry.</p>}
     </section>
-    {school&&<section className={s.block}><h2>A day on tour</h2><p>Hosts welcome the school, then a guest leads a career conversation. Students try a creative workshop before the talent showcase. A live set and awards close the day.</p>
+    {item[0]==='production'&&<section className={s.block}>
+      <h2>One production lead, from brief to wrap</h2>
+      <p>Give us the full running order or one part of the show. We can source MCs, hype artists, DJs and dancers, coordinate sound and lighting, run rehearsals and direct the stage on the day.</p>
+      <p>For coverage, agree on a shot list, interviews, edit lengths, delivery dates and usage rights before the cameras roll.</p>
+      <a className={s.action} href="/book?type=partnership&role=agency#booking-enquiry">Send an agency brief →</a>
+    </section>}
+    {school&&<section className={s.block}>
+      <h2>What students take away</h2>
+      <p>A student can pitch a story, interview a guest, rehearse with a mentor or perform for peers. Students who prefer to work backstage can learn how a producer calls a show. Each group gets feedback and a practical next step.</p>
+      <h2>A day on tour</h2>
+      <ol>
+        <li>Teachers choose a theme and approve the programme, performers and timetable.</li>
+        <li>Students rehearse in small groups with a creative professional. Hosts introduce the showcase and a moderated audience vote can recognise a favourite act.</li>
+        <li>Judges give feedback against agreed criteria. Teachers receive a recap with participation totals and ideas for the next club session.</li>
+      </ol>
+      <h2>2027 school invitations</h2>
+      <p>We welcome enquiries for talent days, career sessions and interschool showcases. Tell us your county, preferred term, approximate group size and learning goal. Dates are confirmed only after the school and our team agree on scope, safety and costs.</p>
+      <p>For a previous visit, see <a href="/gallery/school-loreto">Loreto Kiambu Girls</a>. For a proposal, contact <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> or visit urbangangtour.co.ke/experiences/schools.</p>
+      <div className={s.share}><a className={s.action} href="/book?type=school&programme=schools&season=2027#booking-enquiry">Request a 2027 visit →</a>
+      <a className={s.action} href="/book?type=partnership&role=referral#booking-enquiry">Introduce a school →</a></div>
       <Cards entries={experiences.filter(p=>['talent','inspire','discovery','campus'].includes(p[0])).map(p=>[p[5],p[4],'/experiences/'+p[0]])}/></section>}
     <Cards entries={[[community?'All impact programmes':'All experiences','Compare other formats.',community?'/impact':'/experiences'],['Our work','See past productions and watch the films.','/our-work'],[community?'Discuss this pilot':'Get a quote',item[5],enquiry(item)]]}/>
   </div>;

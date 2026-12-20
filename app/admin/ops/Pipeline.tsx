@@ -6,6 +6,7 @@
 // on a phone; move buttons instead of drag and drop so it works one-handed.
 
 import {milestones,planFields,type Plan} from '@/lib/shared/partnership';
+import {planFromBooking,type Opportunity} from '@/lib/shared/opportunity';
 import {programmes} from '@/lib/programmes';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
@@ -32,7 +33,8 @@ interface Lead {
 
 const EMPTY = { partnership:undefined as Plan|undefined, id: null as number | null, name: '', org: '', phone: '', email: '', note: '', stage: 'new' as Stage };
 
-export default function Pipeline() {
+export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;clearBooking?:()=>void}={}) {
+  const [loaded,setLoaded]=useState(false);
   const [rows, setRows] = useState<Lead[]>([]);
   const [edit, setEdit] = useState<typeof EMPTY | null>(null);
   const [losing, setLosing] = useState<Lead | null>(null);
@@ -44,7 +46,7 @@ export default function Pipeline() {
 
   const reload = useCallback(async () => {
     const { data } = await opsGet('leads');
-    if (data.error) say('Load failed: ' + data.error); else setRows(data.rows || []);
+    if (data.error) say('Load failed: ' + data.error); else {setRows(data.rows || []);setLoaded(true);}
   }, [say]);
   useEffect(() => { reload(); }, [reload]);
 
@@ -109,7 +111,10 @@ export default function Pipeline() {
     else { say(data.already ? 'Already linked to an event' : 'Event created: open the Budgeter to price it'); reload(); }
   };
 
+  const existing=booking&&rows.find(row=>row.partnership?.related===booking.id||row.note?.split('\n')[0]==='Booking '+booking.id);
   const save = async () => {
+    if(busy)return;
+    if(edit&&edit.email.length>200){say('Use a contact email under 201 characters');return;}
     if(edit?.partnership&&!edit.partnership.programme?.trim()){say('Enter the programme name');return;}
     if (!edit || !edit.name.trim()) { say('Name is required'); return; }
     setBusy(true);
@@ -117,6 +122,7 @@ export default function Pipeline() {
     setBusy(false);
     if (data.error) { say('Failed: ' + data.error); return; }
     say('Saved');
+    clearBooking?.();
     setEdit(null);
     reload();
   };
@@ -161,6 +167,14 @@ export default function Pipeline() {
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <Toast msg={toast} />
+      {booking&&<section style={{...card,overflowWrap:'anywhere'}}>
+        <h3 style={h3}>{booking.org||booking.name} · {booking.type}</h3>
+        <p>{booking.event_brief||'Review the original request in Bookings.'}</p>
+        <p>{existing?'This enquiry already has a lead.':'Check for an existing lead before saving. Saving shares the contact and planning summary with pipeline staff. The original message stays in Bookings.'}</p>
+        <button type="button" style={btnMagenta} disabled={!loaded} onClick={()=>setEdit(existing?
+          {...EMPTY,...existing}:{...EMPTY,...planFromBooking(booking)})}>{!loaded?'Checking leads…':existing?'Open linked lead':'Prepare lead'}</button>{' '}
+        <button type="button" style={btnSmall} onClick={clearBooking}>Dismiss</button>
+      </section>}
       <div style={{ ...card, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
         <h3 style={{ ...h3, marginBottom: 0 }}>BOOKING PIPELINE ({rows.length})</h3>
         <div style={{ flex: 1 }} />

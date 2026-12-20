@@ -1,5 +1,5 @@
 // The installed app reads the version from the same Worker that serves its HTML.
-export const INSTALLED_RELEASE = 'ugt-installed-app-20261219-2';
+export const INSTALLED_RELEASE = 'ugt-installed-app-20261219-3';
 export const RELEASE_URL = '/_ugt/app-release';
 const ASSET_PREFIX = '/_ugt/installed-app/';
 const entry = 'installed-app-entry.js';

@@ -430,6 +430,7 @@ export default function AdminApp({
   const [openedTools,setOpenedTools]=useState<Tab[]>([]);
   const setTab = (next: Tab) => {setTabState(next);try{const url=new URL(window.location.href);if(url.searchParams.get('tab')!==next){url.searchParams.set('tab',next);history.pushState(null,'',url)}}catch{}};
   const [rows, setRows] = useState<any[]>([]);
+  const [planningId,setPlanningId]=useState('');
   const [bookingRows,setBookingRows]=useState<any[]>([]);
   const [refundOrder,setRefundOrder]=useState<any>(null);
   const [stats, setStats] = useState<any>(null);
@@ -508,7 +509,7 @@ export default function AdminApp({
     void probeSession();
   }, [probeSession]);
   useEffect(()=>{
-    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);setBookingRows([]);setSettings({});setTix({});setStats(null)}return}
+    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);setBookingRows([]);setPlanningId('');setSettings({});setTix({});setStats(null)}return}
     if(['Events','Products','Gallery','Contacts','Inbox','Bookings','Website','Urban News'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
   },[authed,tab]);
   useEffect(()=>{
@@ -820,7 +821,7 @@ export default function AdminApp({
       {tab === "Suppliers" && <Suppliers />}
       {tab === "Payouts" && <Payouts />}
       {tab === "Expenses" && <Expenses />}
-      {tab === "Pipeline" && <Pipeline />}
+      {tab === "Pipeline" && <Pipeline booking={canSee('Bookings')?bookingRows.find(row=>row.id===planningId):undefined} clearBooking={()=>setPlanningId('')}/>}
       {tab === "Promos" && <Promos />}
       {tab === "Campaigns" && <Campaigns />}
       {tab === "Checklists" && <Checklists />}
@@ -828,6 +829,7 @@ export default function AdminApp({
       {canSee('Bookings')&&(tab==='Bookings'||openedTools.includes('Bookings'))&&<div hidden={tab!=='Bookings'}>
         <BookingsInbox
           rows={bookingRows}
+          onPlan={canSee('Pipeline')?id=>{setPlanningId(id);setTab('Pipeline');window.scrollTo(0,0)}:undefined}
           googleClientId={googleClientId}
           say={say}
           onChanged={() => {void load("bookings")}}

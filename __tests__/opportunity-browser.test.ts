@@ -1,0 +1,77 @@
+import {existsSync} from 'node:fs';
+import {it,expect} from 'vitest';
+import {build} from 'esbuild';
+import {chromium} from 'playwright';
+import {parsePlan} from '@/lib/shared/partnership';
+
+it.skipIf(!existsSync('/usr/bin/chromium'))('routes public briefs to a reviewed, private opportunity without an automatic lead write',async()=>{
+ const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
+  import {createRoot} from 'react-dom/client';
+  import {LanguageProvider} from './ui/i18n/LanguageProvider';
+  import {BookingForm} from './app/_components/BookingForm';
+  import BookingsInbox from './app/admin/BookingsInbox';
+  import Pipeline from './app/admin/ops/Pipeline';
+  const root=createRoot(document.getElementById('app'));
+  root.render(<LanguageProvider><BookingForm/></LanguageProvider>);
+  window.desk=booking=>root.render(<BookingsInbox rows={[booking]} onChanged={()=>{}} googleClientId="" say={()=>{}} onPlan={id=>root.render(<Pipeline booking={booking}/>)} />);
+ `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'fixture',setup(b){
+  b.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));
+  b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/book";'}));
+  b.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));
+ }}]});
+ const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ try{
+  const page=await browser.newPage({viewport:{width:375,height:780}});
+  page.setDefaultTimeout(5500);
+  let firstAttempt=true;
+  const saved:Record<string,string>[]=[];
+  const leads:{kind:string;data:{partnership:unknown}}[]=[];
+  await page.route('**/*',route=>{
+   const req=route.request(),path=new URL(req.url()).pathname;
+   if(path==='/book')return route.fulfill({contentType:'text/html',body:'<div id="app"></div>'});
+   if(path==='/api/bookings'&&firstAttempt){
+    firstAttempt=false;
+    return route.fulfill({status:503,json:{error:'booking_unavailable'}});
+   }
+   if(path==='/api/bookings'){saved.push(req.postDataJSON());return route.fulfill({json:{ok:true,id:'B-TESTONLY'}})}
+   if(path==='/api/admin/ops'&&req.method()==='POST')leads.push(req.postDataJSON());
+   return route.fulfill({json:{ok:true,rows:[],replies:[]}});
+  });
+  for(const role of ['referral','agency']){
+   await page.goto('http://localhost/book?type=partnership&role='+role);
+   await page.addScriptTag({content:bundle.outputFiles[0].text});
+   const form=page.locator('form.booking2-form');
+   await form.locator('[name="role"]').waitFor();
+   if(role==='agency'){
+    await form.getByText('Services needed',{exact:false}).click();
+    for(const choice of ['Stage, sound and lighting','Dancers and live acts'])await form.getByLabel(choice).check();
+   }else{
+    expect(await form.locator('[name="programme"]').count()).toBe(0);
+    expect(await form.locator('[name="document"]').count()).toBe(0);
+   }
+   for(const [key,value] of Object.entries({org:'Example organisation',name:'Test Producer',email:'office@example.org',message:'A private meeting request'}))await form.locator('[name="'+key+'"]').fill(value);
+   await form.locator('input[type=checkbox][required]').check();
+   await form.locator('button[type=submit]').click();
+   if(role==='referral'){
+    const fallback=form.locator('[role="alert"] a[href^="mailto:"]');
+    expect(await fallback.getAttribute('href')).toBe('mailto:admin@urbangangtour.co.ke?subject=Urban%20Gang%20Tour%20enquiry');
+    expect(await form.locator('[name="message"]').inputValue()).toBe('A private meeting request');
+    await form.locator('button[type=submit]').click();
+   }
+   await page.getByText('B-TESTONLY').waitFor();
+  }
+  expect(saved[0].eventBrief).toContain('School introduction');
+  expect(saved[1].eventBrief).toContain('Stage, sound and lighting');
+  expect(saved[1].eventBrief).toContain('Dancers and live acts');
+  expect(saved[1]).not.toHaveProperty('scope');
+  await page.evaluate(row=>Reflect.get(window,'desk')(row),{...saved[1],id:'B-TESTONLY',event_brief:saved[1].eventBrief,status:'new',created_at:'2026-12-01'});
+  await page.getByText('Review in pipeline',{exact:false}).click();
+  await page.getByText('Prepare lead').click();
+  expect(leads).toHaveLength(0);
+  await page.getByText('Save lead',{exact:true}).click();
+  await expect.poll(()=>leads.length).toBe(1);
+  expect(leads[0].kind).toBe('lead.save');
+  expect(parsePlan(leads[0].data.partnership)).toMatchObject({related:'B-TESTONLY',programme:'Agency production'});
+  expect(JSON.stringify(leads)).not.toContain('private meeting');
+ }finally{await browser.close()}
+},30000);

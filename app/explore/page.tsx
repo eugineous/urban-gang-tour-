@@ -16,9 +16,11 @@ const groups=[
     ['Our work','See past projects and the teams behind them.','/our-work'],
     ['Membership','Compare benefits and join for 30 days.','/membership']]],
   ['Work with us',[
-    ['Shows and school tours','Choose a format for your campus, school or festival.','/experiences'],
+    ['School tours 2027','Share the school brief, explore costs or introduce a school.','/experiences/schools'],
+    ['Event production','Hire our team for the full event, entertainment or coverage.','/experiences/production'],
+    ['Campus shows and festivals','Choose a format for your audience.','/experiences'],
     ['Community programmes','Find a youth project to support.','/impact'],
-    ['Partnerships','Discuss sponsorship and media collaborations.','/partnerships'],
+    ['Sponsors and agencies','See deliverables and start a new or returning partnership.','/partnerships'],
     ['Book or contact us','Tell us about your event or send a question.','/book'],
     ['Sell tickets','Register as an event organiser.','/organizer/signup'],
     ['Advertise','Reach readers through Urban News.','/advertise']]]
