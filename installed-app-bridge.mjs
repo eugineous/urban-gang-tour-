@@ -1,5 +1,5 @@
 // The installed app reads the version from the same Worker that serves its HTML.
-export const INSTALLED_RELEASE = 'ugt-installed-app-20261222-1';
+export const INSTALLED_RELEASE = 'ugt-installed-app-20261222-2';
 export const RELEASE_URL = '/_ugt/app-release';
 const ASSET_PREFIX = '/_ugt/installed-app/';
 const entry = 'installed-app-entry.js';
@@ -49,6 +49,15 @@ export function installAppBridge(worker, assets) {
       const documentRequest=read&&!head&&!request.headers.has('RSC')&&!url.searchParams.has('_rsc')&&
         (request.headers.get('Sec-Fetch-Dest')==='document'||accept.includes('text/html'));
       const response=await worker.fetch(request,env,ctx);
+      // Only confirmed public historical slugs have a recovery destination.
+      // Never redirect POST, a protected route, a withdrawn event or a sale.
+      if(read && response.status>=500 && response.status<=504 &&
+         /^\/events\/(mr-miss-uon-2026|mku-end-of-year-bash-2026)\/?$/.test(path) &&
+         !request.headers.has('RSC') && !url.searchParams.has('_rsc')){
+        await response.body?.cancel().catch(()=>{});
+        return new Response(null,{status:302,headers:{...noStore,
+          Location:'/events?period=past#'+path.split('/')[2]}});
+      }
       if(!documentRequest||![200,500].includes(response.status)||!(response.headers.get('Content-Type')||'').includes('text/html'))return response;
       const launch=/^\/(?:app\/?)?$/.test(path);
       const result=new HTMLRewriter().on('head',{element(el){

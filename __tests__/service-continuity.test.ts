@@ -1,7 +1,7 @@
 import { chromium } from 'playwright';
 import { existsSync } from 'node:fs';
 import { expect, it } from 'vitest';
-import timeline from '../ui/data/tour-timeline.json';
+import { GALLERY_COLLECTIONS } from '../data/gallery-collections';
 
 it('keeps completed visits searchable without presenting them as live inventory', async () => {
   const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
@@ -16,7 +16,9 @@ it('keeps completed visits searchable without presenting them as live inventory'
     await page.locator('header').evaluate(el=>el.setAttribute('data-elevated','false'));
     await page.waitForSelector('.tour-history a',{timeout:3000});
     const links=await page.locator('.tour-history a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')).sort());
-    expect(links).toEqual(timeline.entries.filter(e=>e.status==='completed'&&e.image).map(e=>'/gallery/school-'+e.id).sort());
+    expect(links).toEqual(GALLERY_COLLECTIONS.filter(e=>e.category!=='Hosts').map(e=>'/gallery/'+e.slug).sort());
+    expect(await page.locator('#mku-end-of-year-bash-2026').innerText()).toContain('Cancelled');
+    expect(await page.locator('#mr-miss-uon-2026 img').getAttribute('src')).toContain('mr-miss-uon-2026.jpg');
     await page.fill('#event-search','Lari');
     await page.waitForFunction(()=>document.querySelectorAll('.tour-history a:not([hidden])').length===1);
     expect(await page.locator('.tour-history a:visible').getAttribute('href')).toBe('/gallery/school-lari');

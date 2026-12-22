@@ -627,29 +627,71 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   const subject=title=>'mailto:admin@urbangangtour.co.ke?subject='+encodeURIComponent(title);
   // Already published completed entries in ui/data/tour-timeline.json.
   const visits=[
-    ['lari','Lari Boys High School','19 Jul 2026','Kimende, Lari'],
-    ['gituamba','Gituamba Girls','7 Jun 2026','Kiambu County'],
-    ['loreto','Loreto Kiambu Girls','1 Jun 2026','Kiambu County'],
-    ['koinange','Senior Chief Koinange Girls','30 May 2026','Kiambu County']
+    ["school-lari", "Lari Boys High School", "/assets/gal/lari.jpg", "19 Jul 2026", "High schools", "Kimende, Lari"],
+    ["school-gituamba", "Gituamba Girls", "/assets/gal/gituamba.jpg", "7 Jun 2026", "High schools", "Kiambu County"],
+    ["school-loreto", "Loreto Kiambu Girls", "/assets/gal/loreto.jpg", "1 Jun 2026", "High schools", "Kiambu County"],
+    ["school-koinange", "Senior Chief Koinange Girls", "/assets/gal/koinange.jpg", "30 May 2026", "High schools", "Kiambu County"],
+    ["school-maimahiu-boys", "Mai Mahiu Boys", "/assets/gal/maimahiu-boys.jpg", "", "High schools", ""],
+    ["school-maimahiu-girls", "Mai Mahiu Girls", "/assets/gal/maimahiu-girls.jpg", "", "High schools", ""],
+    ["school-ngeya-girls", "Ngeya Girls", "/assets/gal/ngeya.jpg", "", "High schools", ""],
+    ["school-st-augustine", "St Augustine", "/assets/gal/staugustine.jpg", "", "High schools", ""],
+    ["tibs-campus", "Campus Rave 2 at Thika Institute of Business Studies", "/media-library/309ad50cd3f1b005.webp", "10 Mar 2023", "Campus", "Thika"],
+    ["kips-campus-rave", "Campus Rave at KIPS Technical College", "/media-library/10a87c637b682f21.webp", 2023, "Campus", ""],
+    ["machakos-campus", "Campus Rave 3 at Machakos University", "/media-library/e0333420c665590a.webp", "", "Campus", "Machakos"],
+    ["uon-mr-miss-2022", "Mr & Miss University of Nairobi 2022", "/media-library/e44f035294837221.webp", 2022, "Campus", "University of Nairobi"],
+    ["nairobi-choirs", "Nairobi Battle of the Choirs", "/media-library/6b3ccb72a8e7f23d.webp", "", "Live events", "Nairobi"],
+    ["tecno-uon", "Tecno Spark 10 launch at the University of Nairobi", "/media-library/e7eed3b6a0479859.webp", "", "Brand activation", "University of Nairobi"],
+    ["infinix-kicc", "Infinix Hot 30 at KICC", "/media-library/81fb4fee9bffbf16.webp", "", "Brand activation", "KICC, Nairobi"],
+    ["tour-archive", "From the Urban Gang Tour archive", "/assets/gal/g-runway.jpg", "", "From the archive", ""]
   ];
   function archive(container){
+    const campus=make('section','','tour-campus');
+    campus.append(make('h2','Campus events'));
+    // Published programme and owner correction in scripts/catalogue/2026-12-14-campus-events.sql.
+    const uon=make('article');
+    uon.id='mr-miss-uon-2026';
+    const poster=link('','/events/mr-miss-uon-2026.jpg');
+    const cover=new Image();
+    cover.alt='Open the full Mr & Miss UoN poster';
+    cover.src=poster.href;
+    poster.append(cover);
+    const copy=make('div');
+    copy.append(make('small','18 Dec 2026 · Past listing'),make('h3','Mr & Miss UoN 26/27'),
+      make('p','A.S.K. Dome, Nairobi · University of Nairobi and Sherehe Vibes Africa'),
+      link('View poster','/events/mr-miss-uon-2026.jpg'));
+    uon.append(poster,copy);
+    const mku=make('article');
+    mku.id='mku-end-of-year-bash-2026';
+    const notice=make('div');
+    notice.append(make('small','11 Dec 2026 · Cancelled'),make('h3','MKU End-of-Year Bash'),
+      make('p','The Mount Kenya University event in Thika was cancelled shortly after it began.'));
+    mku.append(notice);
+    campus.append(uon,mku);
     const panel=make('section','','tour-history');
-    panel.append(make('h2','Past school visits'),make('p','Choose a school to see the photos.'));
+    panel.append(make('h2','Tour galleries'),make('p','Select a stop to see the photos.'));
     const grid=make('div','','tour-history-grid');
-    for(const [slug,name,date,venue] of visits){
-      const a=link('','/gallery/school-'+slug);
+    for(const [slug,name,src,date,category,venue] of visits){
+      const a=link('','/gallery/'+slug);
       const img=new Image();
-      img.alt='';img.loading='lazy';img.src='/assets/gal/'+slug+'.jpg';
-      a.append(img,make('small',date),make('strong',name),make('span',venue));
+      img.alt='';img.loading='lazy';img.src=src;
+      a.append(img,make('small',date?date+' · '+category:category),make('strong',name),make('span',venue));
       grid.append(a);
     }
-    const missing=make('p','No past visits match this search.');
+    const missing=make('p','No archived events match this search.');
     panel.append(grid,missing);
-    container.append(panel);
+    container.append(campus,panel);
+    const target=[uon,mku].find(card=>location.hash==='#'+card.id);
+    if(target)requestAnimationFrame(()=>target.scrollIntoView({block:'center'}));
     function filter(){
       const term=document.querySelector('#event-search')?.value.trim().toLowerCase()||'';
       for(const a of grid.children)a.hidden=!a.textContent.toLowerCase().includes(term);
-      missing.hidden=!!grid.querySelector('a:not([hidden])');
+      for(const card of [uon,mku])card.hidden=!card.textContent.toLowerCase().includes(term);
+      campus.hidden=uon.hidden&&mku.hidden;
+      const hasSchool=!!grid.querySelector('a:not([hidden])');
+      panel.hidden=!hasSchool&&!campus.hidden;
+      missing.hidden=hasSchool||!campus.hidden;
+      panel.querySelector('h2').hidden=!hasSchool;
+      panel.querySelector('p').hidden=!hasSchool;
     }
     filter();
     panel.refresh=filter;
@@ -691,9 +733,30 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     const path=location.pathname.replace(/\/$/,'');
     const main=document.querySelector('main');
     if(!main)return;
+    if(path===''){
+      const warning=main.querySelector('#home-shop p[role=status]');
+      if(warning?.textContent.includes('could not load the live catalogue')&&!warning.querySelector('.tour-designs')){
+        const designs=make('span','','tour-designs');
+        for(const [slug,label] of [['oversized-tee','Oversized tee'],['hoodie','Pullover hoodie']]){
+          const tile=link('','/shop/ugt-'+slug);
+          const img=new Image();
+          img.src='/merch/official/'+slug+'/black.webp';
+          img.alt='';img.loading='lazy';
+          tile.append(img,make('strong',label));
+          designs.append(tile);
+        }
+        warning.replaceChildren('Preview the collection while stock checks are offline.',designs);
+      }
+    }
     if(path==='/events'){
       const empty=main.querySelector('[class*="EventDiscovery_empty"]');
-      if(empty?.querySelector('button')&&!empty.querySelector('.tour-history'))archive(empty);
+      if(empty?.querySelector('button')&&!empty.querySelector('.tour-history')){
+        if(empty.querySelector('h3')?.textContent==='Events are temporarily unavailable.'){
+          empty.querySelector('h3').textContent='Event archive';
+          empty.querySelector('p').textContent='Live dates and ticket availability could not be verified. Browse past events below.';
+        }
+        archive(empty);
+      }
       main.querySelector('.tour-history')?.refresh();
     }
     if(path==='/book'){
@@ -720,7 +783,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   document.addEventListener('input',e=>{if(e.target.id==='event-search')schedule()});
   addEventListener('pageshow',schedule);
   const observer=new MutationObserver(()=>{
-    if(/^\/(events|book|shop|checkout|cart)\/?$/.test(location.pathname))schedule();
+    if(location.pathname==='/'||/^\/(events|book|shop|checkout|cart)\/?$/.test(location.pathname))schedule();
   });
   observer.observe(document.body,{childList:true,subtree:true});
   schedule();
