@@ -29,7 +29,7 @@ export async function generateMetadata({searchParams}:Props={}):Promise<Metadata
   const base=await metadataForPathDynamic('/news');
   const suffix=page>1?' | Page '+page:'';
   const title='Latest news, every edition | Urban News'+suffix;
-  const description='Every Urban News story from the past 48 hours, newest first: Kenya, East Africa and Global.'+(suffix?' Page '+page+'.':'');
+  const description='The latest reports and dated archive from Kenya, East Africa and the world.'+(suffix?' Page '+page+'.':'');
   const url=SITE.domain+href(page);
   return {...base,title,description,alternates:{...base.alternates,canonical:url},
     openGraph:{...base.openGraph,title,description,url},twitter:{...base.twitter,title,description},
@@ -45,18 +45,20 @@ export default async function LatestNews({searchParams}:Props={}){
   if(!urbanNewsEnabled())notFound();
   const page=pageOf((await searchParams)?.page);
   const now=requestTime();
-  const {stories,current}=await readLatestNews(now,LATEST_WINDOW_HOURS*3600_000);
+  const recent=await readLatestNews(now,LATEST_WINDOW_HOURS*3600_000);
+  const archive=!recent.current&&!recent.stories.length;
+  const {stories,current}=archive?await readLatestNews(now,Infinity):recent;
   const pages=Math.max(1,Math.ceil(stories.length/LATEST_PAGE_SIZE));
   if(page>pages&&current)notFound();
   const visible=stories.slice((page-1)*LATEST_PAGE_SIZE,page*LATEST_PAGE_SIZE);
   return <section className={`wrap ${styles.page}`} data-latest-news>
     <header className={styles.header}>
-      <h1>Latest news</h1>
-      <p>Every edition, newest first, from the past {LATEST_WINDOW_HOURS} hours.</p>
+      <h1>{archive?'From the archive':'Latest news'}</h1>
+      <p>{archive?'Live updates are delayed. Browse earlier reporting from all editions.':`Every edition, newest first, from the past ${LATEST_WINDOW_HOURS} hours.`}</p>
       <nav aria-label="Urban News editions" className={styles.editions}><a href="/news">Kenya</a><a href="/news/east-africa">East Africa</a><a href="/news/global">Global</a></nav>
     </header>
-    <LatestMarkers now={now}/>
-    {!current&&<p role="status" className={styles.status}>Some stories are temporarily unavailable.</p>}
+    {!archive&&<LatestMarkers now={now}/>}
+    {!archive&&!current&&<p role="status" className={styles.status}>Live updates are delayed.</p>}
     {visible.length?<ol className={styles.list}>
       {visible.map(story=>{
         const headline=cleanNewsText(story.headline),summary=cleanNewsText(story.summary);
@@ -66,7 +68,7 @@ export default async function LatestNews({searchParams}:Props={}){
           <div>
             <p className={styles.meta}>
               <span className={styles.newLabel} data-new-label hidden>New · </span>
-              <time dateTime={story.datePublished}>{time.format(new Date(story.datePublished))}</time>
+              <time dateTime={story.datePublished}>{archive?new Date(story.datePublished).toLocaleDateString('en-KE',{timeZone:'Africa/Nairobi',dateStyle:'medium'}):time.format(new Date(story.datePublished))}</time>
               {' · '}{newsEdition(editionFor(story.newsCountry)).name}{' · '}{topicName(story.section)}{country&&<> · {country}</>}
               <span className={styles.readLabel} data-read-label hidden> · Read</span>
             </p>
@@ -75,7 +77,7 @@ export default async function LatestNews({searchParams}:Props={}){
           </div>
         </li>;
       })}
-    </ol>:<p className={styles.status}>{current?'No stories have been published in the past 48 hours.':'Stories are temporarily unavailable.'}</p>}
+    </ol>:<p className={styles.status}>{current?'No stories have been published in the past 48 hours.':'No archived stories on this page.'}</p>}
     {pages>1&&<nav aria-label="Latest news pages" className={styles.pager}>
       {page>1&&<a href={href(page-1)} rel="prev">← Newer</a>}
       <span>Page {page} of {pages}</span>
