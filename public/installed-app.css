@@ -605,3 +605,22 @@ html[data-ugt-section] #main-content [class*="Programmes_paths__"] a:focus-visib
  html:has([data-school-brief]) [data-school-brief] h2{margin:14pt 0 6pt!important;font-size:16pt!important}
  html:has([data-school-brief]) [data-school-brief] a{color:#960052!important;text-decoration:underline}
 }
+
+/* Scoped to the independent public-service alternatives. */
+main .tour-history{width:100%;margin:28px auto 0;padding-top:22px;border-top:1px solid #dedade;text-align:left}
+main .tour-history h2{margin:0;font-size:clamp(24px,4vw,36px);letter-spacing:-.04em}
+main .tour-history .tour-history-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px 12px;margin:18px 0}
+main .tour-history .tour-history-grid a{display:block;padding:0;background:none;color:#19151c;font:inherit;text-decoration:none;text-align:left;border:0;border-radius:0;min-width:0;height:auto;white-space:normal}
+main .tour-history .tour-history-grid a[hidden]{display:none}
+main .tour-history img{display:block;width:100%;height:auto;aspect-ratio:4/3;object-fit:cover;border-radius:14px;margin-bottom:10px}
+main .tour-history strong,main .tour-history small,main .tour-history span{display:block;font-size:14px;line-height:1.35}
+main .tour-history small{color:#a2005a;font-size:12px}
+main .tour-history strong{margin:4px 0;font-size:16px}
+main .tour-history a:hover strong{text-decoration:underline}
+main .tour-assist{flex:1 0 100%;box-sizing:border-box;display:block;width:100%;font-size:15px;color:#231721;background:#fff6fa;border-radius:12px;padding:14px;margin-top:12px;line-height:1.45;text-align:left}
+main .tour-assist p{margin:0 0 8px;color:inherit;overflow-wrap:anywhere}
+main .tour-assist button,main .tour-assist a{display:inline-flex;align-items:center;min-height:44px;color:#95014d;font:inherit;font-weight:700;text-decoration:underline;background:none;border:none;padding:0;margin-right:15px;cursor:pointer}
+main .tour-assist textarea:not([hidden]){display:block;width:100%;box-sizing:border-box;height:150px;margin-top:8px;font-size:16px}
+main .modern-alert:has(.tour-assist){flex-wrap:wrap}
+@media(min-width:860px){main .tour-history .tour-history-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+main .tour-assist textarea[hidden],main .tour-history p[hidden]{display:none!important}
