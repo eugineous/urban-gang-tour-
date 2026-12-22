@@ -646,27 +646,37 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   ];
   function archive(container){
     const campus=make('section','','tour-campus');
-    campus.append(make('h2','Campus events'));
-    // Published programme and owner correction in scripts/catalogue/2026-12-14-campus-events.sql.
-    const uon=make('article');
-    uon.id='mr-miss-uon-2026';
-    const poster=link('','/events/mr-miss-uon-2026.jpg');
-    const cover=new Image();
-    cover.alt='Open the full Mr & Miss UoN poster';
-    cover.src=poster.href;
-    poster.append(cover);
-    const copy=make('div');
-    copy.append(make('small','18 Dec 2026 · Past listing'),make('h3','Mr & Miss UoN 26/27'),
-      make('p','A.S.K. Dome, Nairobi · University of Nairobi and Sherehe Vibes Africa'),
-      link('View poster','/events/mr-miss-uon-2026.jpg'));
-    uon.append(poster,copy);
+    const programmes=[
+      ['mr-miss-uon-2026','Mr & Miss UoN 26/27','18 Dec 2026','A.S.K. Dome, Nairobi · University of Nairobi','/events/mr-miss-uon-2026.jpg'],
+      ['uon-cultural-day-2026','UoN Cultural Day','20 Nov 2026','Graduation Square, University of Nairobi','cultural-day'],
+      ['unifest-2026-university-of-nairobi','UniFest 2026','6 Nov 2026','Graduation Square, University of Nairobi','unifest'],
+      ['satuk-award-gala-2026-technical-university-of-kenya','Mr & Miss TUK · SATUK Award Gala','Nov 2026 · Date disputed','Technical University of Kenya','satuk'],
+      ['moi-mr-miss-culture-gala-2026','Mr & Miss Culture Gala Night','30 Oct 2026','Student Centre, Moi University','moi'],
+      ['freshers-bash-color-blast','Freshers Bash × Color Blast','25 Sep · Year unlisted','Faculty of Agriculture, University of Nairobi','freshers'],
+      ['mr-miss-air-travel-2026','Mr & Miss Air Travel','18 Sep 2026','Air Travel Karen, Nairobi','air-travel']
+    ];
+    const posters=make('div','','tour-posters');
+    campus.append(make('h2','Campus events'),make('p','Select a poster to see the original programme. Dates and prices are historical.'),posters);
+    for(const [id,title,date,venue,image] of programmes){
+      const card=link('',image.startsWith('/')?image:'/events/archive/'+image);
+      card.id=id;
+      const img=new Image();
+      img.alt='Open the full '+title+' poster';
+      img.loading=posters.childElementCount<2?'eager':'lazy';
+      img.src=card.href;
+      const copy=make('div');
+      copy.append(make('small',date),make('h3',title),make('span',venue));
+      card.append(img,copy);
+      posters.append(card);
+    }
     const mku=make('article');
     mku.id='mku-end-of-year-bash-2026';
     const notice=make('div');
     notice.append(make('small','11 Dec 2026 · Cancelled'),make('h3','MKU End-of-Year Bash'),
       make('p','The Mount Kenya University event in Thika was cancelled shortly after it began.'));
     mku.append(notice);
-    campus.append(uon,mku);
+    campus.append(mku);
+    const cards=[...posters.children,mku];
     const panel=make('section','','tour-history');
     panel.append(make('h2','Tour galleries'),make('p','Select a stop to see the photos.'));
     const grid=make('div','','tour-history-grid');
@@ -680,13 +690,20 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     const missing=make('p','No archived events match this search.');
     panel.append(grid,missing);
     container.append(campus,panel);
-    const target=[uon,mku].find(card=>location.hash==='#'+card.id);
+    const target=cards.find(card=>location.hash==='#'+card.id);
     if(target)requestAnimationFrame(()=>target.scrollIntoView({block:'center'}));
     function filter(){
       const term=document.querySelector('#event-search')?.value.trim().toLowerCase()||'';
       for(const a of grid.children)a.hidden=!a.textContent.toLowerCase().includes(term);
-      for(const card of [uon,mku])card.hidden=!card.textContent.toLowerCase().includes(term);
-      campus.hidden=uon.hidden&&mku.hidden;
+      for(const card of cards){
+        const keywords=card.textContent+' '+card.id.replaceAll('-',' ')+(card.textContent.includes('University of Nairobi')?' UoN':'');
+        card.hidden=!keywords.toLowerCase().includes(term);
+      }
+      posters.hidden=!posters.querySelector('a:not([hidden])');
+      campus.querySelector('p').hidden=posters.hidden;
+      campus.hidden=posters.hidden&&mku.hidden;
+      const list=document.querySelector('[class*="EventDiscovery_layoutControls"] button:last-of-type');
+      posters.classList.toggle('tour-list',list?.getAttribute('aria-pressed')==='true');
       const hasSchool=!!grid.querySelector('a:not([hidden])');
       panel.hidden=!hasSchool&&!campus.hidden;
       missing.hidden=hasSchool||!campus.hidden;
@@ -751,9 +768,11 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     if(path==='/events'){
       const empty=main.querySelector('[class*="EventDiscovery_empty"]');
       if(empty?.querySelector('button')&&!empty.querySelector('.tour-history')){
+        const heading=main.querySelector('#explore-events-title');
+        if(heading?.textContent.trim()==='Upcoming')heading.textContent='Past events';
         if(empty.querySelector('h3')?.textContent==='Events are temporarily unavailable.'){
-          empty.querySelector('h3').textContent='Event archive';
-          empty.querySelector('p').textContent='Live dates and ticket availability could not be verified. Browse past events below.';
+          empty.querySelector('h3').hidden=true;
+          empty.querySelector('p').textContent='New dates and ticket availability are currently unavailable.';
         }
         archive(empty);
       }
@@ -781,6 +800,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   }
   afterMount(document.querySelector('.site-header'),()=>{
   document.addEventListener('input',e=>{if(e.target.id==='event-search')schedule()});
+  document.addEventListener('click',e=>{if(e.target.closest?.('[class*="EventDiscovery_layoutControls"]'))schedule()});
   addEventListener('pageshow',schedule);
   const observer=new MutationObserver(()=>{
     if(location.pathname==='/'||/^\/(events|book|shop|checkout|cart)\/?$/.test(location.pathname))schedule();

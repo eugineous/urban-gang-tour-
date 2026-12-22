@@ -1,10 +1,19 @@
 // The installed app reads the version from the same Worker that serves its HTML.
-export const INSTALLED_RELEASE = 'ugt-installed-app-20261222-2';
+export const INSTALLED_RELEASE = 'ugt-installed-app-20261222-3';
 export const RELEASE_URL = '/_ugt/app-release';
 const ASSET_PREFIX = '/_ugt/installed-app/';
 const entry = 'installed-app-entry.js';
 const navigation = 'installed-app-navigation.js';
 const styles = 'installed-app.css';
+// Historical promotional posters only. Never derive a storage key from a request.
+const posters = Object.freeze({
+  '/events/archive/unifest': 'admin-events/0bab0a0d0f844cc69190bb75f6b9057e5dae8c5f1f5d6844bb1af8b3e0a6af79/0b2389be-754b-488d-a250-68c02f1f98c4.jpg',
+  '/events/archive/satuk': 'admin-events/147ea5a88a60581abe39d5a5d17d5357a9e94a5ad5871c28ee699646c1e2ebc9/287b48a7-9505-48a3-ae50-a229c5d9fd06.jpg',
+  '/events/archive/moi': 'admin-events/2860d308f5bae4a63a08b4e64dcaa4cc143e6c2cd62587dadf1cfd0adda20b26/34760648-fd0d-40d5-81f4-565d38cd431d.jpg',
+  '/events/archive/freshers': 'admin-events/552fcf59eadd24b5aac0beaced39e37e952e4945d665f210ab42216ebf1020ca/d8172448-6b11-40dd-929c-1aaa0b43d4e3.webp',
+  '/events/archive/cultural-day': 'admin-events/89dd85e300eb1ce9d51b91577cc3f02a6f59005c9c5caf50ed82200b60c024d5/26cc1bc0-e55d-4cd1-b4fb-73b4a56c6c85.webp',
+  '/events/archive/air-travel': 'admin-events/8ef1fd765a955dd87b29e55ab80cd456680b58fcd4cb44b085a00f9557df8073/c5c6ff32-59d2-4534-bbf8-ecfb9f1caf00.webp',
+});
 const noStore = {'Cache-Control':'private, no-store','Cloudflare-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const assetTypes = {'/sw.js':'text/javascript; charset=utf-8','/release-client.js':'text/javascript; charset=utf-8',[entry]:'text/javascript; charset=utf-8',[navigation]:'text/javascript; charset=utf-8',[styles]:'text/css; charset=utf-8'};
 // The normal app bootstrap is deferred. Record script failures reported before it runs.
@@ -41,6 +50,15 @@ export function installAppBridge(worker, assets) {
       const read=request.method==='GET'||request.method==='HEAD';
       const head=request.method==='HEAD';
       const path=url.pathname;
+      if(read && Object.hasOwn(posters,path)){
+        const key=posters[path];
+        const bytes=await env.UGT_MEDIA.get(key,'arrayBuffer');
+        if(!bytes)return new Response(null,{status:404,headers:noStore});
+        return new Response(head?null:bytes,{headers:{
+          'Content-Type':key.endsWith('.webp')?'image/webp':'image/jpeg',
+          'Cache-Control':'public, max-age=3600','X-Content-Type-Options':'nosniff'
+        }});
+      }
       if(read&&path==='/_ugt/social/timeline')return timeline(head);
       if(read&&path===RELEASE_URL)return textResponse(JSON.stringify({release:INSTALLED_RELEASE}),'application/json; charset=utf-8',head);
       const assetName=path.startsWith(ASSET_PREFIX)?path.slice(ASSET_PREFIX.length):path;
@@ -52,7 +70,7 @@ export function installAppBridge(worker, assets) {
       // Only confirmed public historical slugs have a recovery destination.
       // Never redirect POST, a protected route, a withdrawn event or a sale.
       if(read && response.status>=500 && response.status<=504 &&
-         /^\/events\/(mr-miss-uon-2026|mku-end-of-year-bash-2026)\/?$/.test(path) &&
+         /^\/events\/(mr-miss-uon-2026|mku-end-of-year-bash-2026|satuk-award-gala-2026-technical-university-of-kenya|unifest-2026-university-of-nairobi|moi-mr-miss-culture-gala-2026|mr-miss-air-travel-2026|freshers-bash-color-blast)\/?$/.test(path) &&
          !request.headers.has('RSC') && !url.searchParams.has('_rsc')){
         await response.body?.cancel().catch(()=>{});
         return new Response(null,{status:302,headers:{...noStore,

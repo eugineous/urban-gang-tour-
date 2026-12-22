@@ -159,7 +159,7 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true, initi
 
       <section className={styles.directory} aria-labelledby="explore-events-title">
         <div className={styles.sectionHeading}>
-          <h2 id="explore-events-title"><MessageText catalogue={discoveryMessages} message={archiveOnly ? 'events.past' : 'events.upcoming'}/></h2>
+          <h2 id="explore-events-title"><MessageText catalogue={discoveryMessages} message={archiveOnly || unavailable ? 'events.past' : 'events.upcoming'}/></h2>
           <div className={styles.layoutControls} role="group" aria-label={t("events.layout")}>
             <Link className={styles.calendarLink} href="/tour-stops" aria-label={t("events.openCalendar")} title={t("events.calendar")}><CalendarBlank size={22} aria-hidden="true"/></Link>
             <button type="button" disabled={!filtersReady} aria-label={t("events.grid")} aria-pressed={filters.layout==='grid'} onClick={() => updateFilters({layout:'grid'})}><SquaresFour size={22} weight="regular" aria-hidden="true"/></button>
