@@ -609,3 +609,120 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     if(['Bookings','Pipeline'].includes(new URL(link.href).searchParams.get('tab')))event.stopPropagation();
   },true);
 }
+
+// Public continuity tools for the two current renderers. Never synthesize
+// inventory, an accepted booking, or payment state when a service is down.
+;(()=>{
+  const make=(tag,text,cls)=>{
+    const el=document.createElement(tag);
+    if(text)el.textContent=text;
+    if(cls)el.className=cls;
+    return el;
+  };
+  const link=(text,path)=>{
+    const el=make('a',text);
+    el.href=path;
+    return el;
+  };
+  const subject=title=>'mailto:admin@urbangangtour.co.ke?subject='+encodeURIComponent(title);
+  // Already published completed entries in ui/data/tour-timeline.json.
+  const visits=[
+    ['lari','Lari Boys High School','19 Jul 2026','Kimende, Lari'],
+    ['gituamba','Gituamba Girls','7 Jun 2026','Kiambu County'],
+    ['loreto','Loreto Kiambu Girls','1 Jun 2026','Kiambu County'],
+    ['koinange','Senior Chief Koinange Girls','30 May 2026','Kiambu County']
+  ];
+  function archive(container){
+    const panel=make('section','','tour-history');
+    panel.append(make('h2','Past school visits'),make('p','Choose a school to see the photos.'));
+    const grid=make('div','','tour-history-grid');
+    for(const [slug,name,date,venue] of visits){
+      const a=link('','/gallery/school-'+slug);
+      const img=new Image();
+      img.alt='';img.loading='lazy';img.src='/assets/gal/'+slug+'.jpg';
+      a.append(img,make('small',date),make('strong',name),make('span',venue));
+      grid.append(a);
+    }
+    const missing=make('p','No past visits match this search.');
+    panel.append(grid,missing);
+    container.append(panel);
+    function filter(){
+      const term=document.querySelector('#event-search')?.value.trim().toLowerCase()||'';
+      for(const a of grid.children)a.hidden=!a.textContent.toLowerCase().includes(term);
+      missing.hidden=!!grid.querySelector('a:not([hidden])');
+    }
+    filter();
+    panel.refresh=filter;
+  }
+  function enquiry(form){
+    const box=make('section','','tour-assist');
+    const email=make('button','Prepare email');
+    email.type='button';
+    const note=make('p','If the form is unavailable, review your request in your email app and send it to the team. A date is confirmed separately.');
+    const draft=make('textarea');
+    draft.readOnly=true;draft.hidden=true;draft.setAttribute('aria-label','Enquiry to copy');
+    email.onclick=()=>{
+      if(!form.reportValidity())return;
+      // Never read cookies, hidden fields, tokens or files. Nothing is
+      // transmitted by the website or stored on the device by this fallback.
+      const lines=[];
+      for(const control of form.querySelectorAll('select,textarea,input')){
+        if(box.contains(control)||control.disabled||['hidden','password','file','submit'].includes(control.type))continue;
+        if(['radio','checkbox'].includes(control.type)&&!control.checked)continue;
+        const label=control.labels?.[0];
+        const title=label?.firstChild?.textContent?.trim()||control.name;
+        const value=control.type==='checkbox'?label?.innerText.trim():control.selectedOptions?.[0]?.textContent||control.value.trim();
+        if(value)lines.push([title,value].filter(Boolean).join(' — '));
+      }
+      const body=lines.join('\n');
+      const url=subject('Event enquiry')+'&body='+encodeURIComponent(body);
+      draft.hidden=false;draft.value=body;
+      note.textContent='Send this request to admin@urbangangtour.co.ke. If your email app does not open, copy the details below. Nothing has been sent yet.';
+      if(url.length<1800)location.href=url;
+      else {draft.focus();draft.select()}
+    };
+    box.append(make('strong','Prefer email?'),note,email,draft);
+    const reset=()=>{draft.value='';draft.hidden=true};
+    form.addEventListener('input',reset);
+    form.addEventListener('change',reset);
+    form.append(box);
+  }
+  function update(){
+    const path=location.pathname.replace(/\/$/,'');
+    const main=document.querySelector('main');
+    if(!main)return;
+    if(path==='/events'){
+      const empty=main.querySelector('[class*="EventDiscovery_empty"]');
+      if(empty?.querySelector('button')&&!empty.querySelector('.tour-history'))archive(empty);
+      main.querySelector('.tour-history')?.refresh();
+    }
+    if(path==='/book'){
+      const form=main.querySelector('#booking-enquiry form');
+      if(form&&!form.querySelector('.tour-assist'))enquiry(form);
+    }
+    if(['/shop','/checkout','/cart'].includes(path)){
+      const alert=main.querySelector('.modern-alert[role=alert]');
+      if(alert?.querySelector('button')&&alert.textContent.includes('live catalogue')&&!alert.querySelector('.tour-assist')){
+        const help=make('div','','tour-assist');
+        help.append(make('p','Stock and prices cannot be checked right now. You can still save designs or ask about availability.'),
+          link('Saved designs','/shop/design-bag'),link('Ask about merchandise',subject('Merchandise availability')));
+        alert.append(help);
+      }
+    }
+  }
+  let pending=false;
+  function schedule(){
+    if(pending)return;
+    pending=true;
+    requestAnimationFrame(()=>{pending=false;update()});
+  }
+  afterMount(document.querySelector('.site-header'),()=>{
+  document.addEventListener('input',e=>{if(e.target.id==='event-search')schedule()});
+  addEventListener('pageshow',schedule);
+  const observer=new MutationObserver(()=>{
+    if(/^\/(events|book|shop|checkout|cart)\/?$/.test(location.pathname))schedule();
+  });
+  observer.observe(document.body,{childList:true,subtree:true});
+  schedule();
+  });
+})();
