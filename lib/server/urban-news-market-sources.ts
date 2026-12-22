@@ -124,7 +124,7 @@ export async function fetchKenyaChartBackup():Promise<DiscoveredNews> {
 }
 
 // All callers supply fixed provider origins. Never resolve an article link or follow redirects.
-async function readFeed(url:string,format:'xml'|'json'):Promise<string> {
+export async function readFeed(url:string,format:'xml'|'json'):Promise<string> {
   const abort=new AbortController();
   const timer=setTimeout(()=>abort.abort(),4500);
   try {
@@ -433,7 +433,7 @@ export type EngineHeadline=DiscoveredNews&{feedId:string;owner:string;publishedA
 const NEVER=/(?!)/;
 type TaggedHeadline=EngineHeadline&{sensitive?:boolean};
 /** Rows for the engine. Sensitive titles come back tagged `sensitive` (never as story material) so their subjects can be held. */
-function taggedEngineRows(xml:string,feed:EngineFeed,maxAge:number):TaggedHeadline[]{
+export function taggedEngineRows(xml:string,feed:EngineFeed,maxAge:number):TaggedHeadline[]{
  const publisher:Publisher={url:feed.url,name:feed.name,language:feed.language,hosts:feed.hosts,mixed:feed.mixed};
  return rssRows(feed.format==='news-sitemap'?newsSitemapToRss(xml):xml,publisher,feed.country,false,NEVER,maxAge).flatMap(row=>{
   const title=cleanReaderText(row.title);

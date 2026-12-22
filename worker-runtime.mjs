@@ -1,3 +1,4 @@
+import {wireTick,wireResponse} from './lib/server/news-wire.ts';
 import { canCachePublicPage, mustNotStoreResponse, publicFeedCacheSeconds } from './public-cache-policy.mjs';
 import { sharedRateGuard } from './shared-rate-limit.mjs';
 import { legacyCountryEdition, newsArchive, newsArchiveQuery } from './lib/shared/news-archive.ts';
@@ -16,6 +17,7 @@ export function createWorker(app) {
   return {
     async fetch(request, env, ctx) {
       const url = new URL(request.url);
+      if(request.method==='GET'&&url.pathname==='/api/site-data/news-wire')return wireResponse(env);
       // A first plain-HTTP visit has not learned HSTS yet. Upgrade browser
       // navigation before rendering secure-context features or touching cache.
       // Keep the host: moving www sessions/OAuth state to apex is not harmless.
@@ -196,6 +198,10 @@ export function createWorker(app) {
       return result;
     },
     async scheduled(controller,env,ctx) {
+      const time=controller?.scheduledTime;
+      if(Number.isFinite(time)){
+        await wireTick(env,time);
+      }
       // A Node host can own job execution without moving the public site
       // or disabling the existing snapshot and GitHub refresh triggers.
       const mirror=()=>env.URBAN_NEWS_ENABLED==='true'&&env.UGT_MEDIA

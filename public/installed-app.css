@@ -654,3 +654,17 @@ main .tour-campus .tour-list a{display:grid;grid-template-columns:min(29%,110px)
 main .tour-campus .tour-posters a:is(:focus-visible,:hover){border-color:#ab0053}
 main .tour-campus .tour-posters a[hidden],main .tour-campus [hidden]{display:none!important}
 @media(prefers-reduced-motion:no-preference){main .tour-posters a{transition:transform .18s ease}main .tour-posters a:hover{transform:translateY(-3px)}}
+main .urban-wire{margin:16px 0 24px;padding:16px clamp(14px,2vw,24px);border:1px solid #e7dce2;border-radius:20px;background:white;color:#181517}
+main .urban-wire header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:5px;margin-bottom:12px}
+main .urban-wire h2{font-weight:700;line-height:1.1;font-size:21px;letter-spacing:-.04em;margin:0}
+main .urban-wire small{font-size:12px;font-weight:600;line-height:1.35;color:#8c0050;display:block}
+main .urban-wire>div{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,245px),1fr));gap:16px}
+main .urban-wire summary{cursor:pointer;list-style:none;line-height:1.35;font-size:16px;overflow-wrap:anywhere}
+main .urban-wire summary::-webkit-details-marker{display:none}
+main .urban-wire summary:after{content:' +';color:#ac005c}
+main .urban-wire details[open] summary:after{content:' −'}
+main .urban-wire strong{font-weight:650;letter-spacing:-.025em}
+main .urban-wire a,main .urban-wire p{font-size:14px;line-height:1.5;margin:10px 0}
+main .urban-wire a{display:block;color:#880046;text-decoration:underline}
+main .urban-wire .wire-chart{padding-top:12px;margin-top:12px;border-top:1px solid #eadfe5}
+main .urban-wire .wire-chart summary{font-size:14px;font-weight:600}
