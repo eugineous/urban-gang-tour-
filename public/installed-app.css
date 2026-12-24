@@ -668,3 +668,7 @@ main .urban-wire a,main .urban-wire p{font-size:14px;line-height:1.5;margin:10px
 main .urban-wire a{display:block;color:#880046;text-decoration:underline}
 main .urban-wire .wire-chart{padding-top:12px;margin-top:12px;border-top:1px solid #eadfe5}
 main .urban-wire .wire-chart summary{font-size:14px;font-weight:600}
+
+main [data-outside-news-window]{display:none!important}
+main .news-archive-link{display:inline-flex;align-items:center;min-height:44px;color:#93004b;font-size:15px;font-weight:650}
+main .news-archive-link:hover{text-decoration:underline}
