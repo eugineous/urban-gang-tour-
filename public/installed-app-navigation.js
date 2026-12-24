@@ -813,9 +813,19 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
 // A separate, read-only press roundup. Keep the article list, search and
 // reader position intact. Never announce a source headline as our own story.
 (()=>{
-  let pending=false,due=0,last=0;
+  let pending=false,due=0,last=0,waiting=null,limit=3,route='';
+  function archiveLabel(target){
+    const notice=target.parentElement?.querySelector('p[role="status"]');
+    if(notice?.textContent==='Live updates are delayed. Showing published reports.'){
+      notice.textContent='From the archive · Previously published Urban News reports';
+    }
+  }
   function anchor(){
-    if(!/^\/news(\/latest)?\/?$/.test(location.pathname)||location.search)return null;
+    if(!/^\/news(\/latest)?\/?$/.test(location.pathname))return null;
+    const query=new URLSearchParams(location.search);
+    for(const name of query.keys()){
+      if(!/^(utm_.*|fbclid|gclid|ref)$/i.test(name))return null;
+    }
     return document.querySelector('main [data-news-front] > header,main[data-news-front] > header')||
       document.querySelector('main h1')?.closest('header');
   }
@@ -829,14 +839,21 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   }
   function render(data,target){
     const old=document.querySelector('.urban-wire');
-    if(old&&last===data.checked)return;
+    if(old&&last===data.checked){archiveLabel(target);return}
+    if(old?.querySelector('details[open]')||old?.contains(document.activeElement)){
+      waiting=data;
+      return;
+    }
+    waiting=null;
+    if(route!==location.pathname){route=location.pathname;limit=3}
     const box=el('section');
     box.className='urban-wire';
     const top=el('header');
     top.append(el('h2','News watch'),el('small','Checked '+clock(data.checked)+' EAT'));
     box.append(top);
     const list=el('div');
-    const items=data.items.slice().sort((a,b)=>Number(b.edition==='kenya')-Number(a.edition==='kenya'));
+    const rank=row=>(row.body.length?2:0)+(row.edition==='kenya'?1:0);
+    const items=data.items.slice().sort((a,b)=>rank(b)-rank(a)||Date.parse(b.date)-Date.parse(a.date));
     const selected=[];
     const publishers=new Set();
     for(const row of items){
@@ -845,10 +862,11 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       publishers.add(publisher);selected.push(row);
       if(selected.length===3)break;
     }
-    for(const row of selected){
+    const ordered=selected.concat(items.filter(row=>!selected.includes(row)));
+    function appendCard(row){
       const card=el('details');
       const summary=el('summary');
-      summary.append(el('small',(row.body.length?'Urban News':row.sources[0].name)+' · '+clock(row.date)),el('strong',row.headline));
+      summary.append(el('small',(row.body.length?'Urban News brief':row.sources[0].name+' · Press headline')+' · '+clock(row.date)),el('strong',row.headline));
       card.append(summary);
       for(const paragraph of row.body)card.append(el('p',paragraph));
       for(const src of row.sources){
@@ -858,7 +876,24 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       }
       list.append(card);
     }
-    if(selected.length)box.append(list);
+    if(ordered.length){
+      box.append(list);
+      const more=el('button','');
+      more.type='button';
+      more.style.cssText='display:block;margin:14px auto 0;min-height:44px;border:1px solid #a10056;border-radius:24px;padding:8px 18px;background:white;color:#8c0050;cursor:pointer;font-weight:600';
+      function expand(){
+        const start=list.childElementCount;
+        for(const row of ordered.slice(start,limit))appendCard(row);
+        const left=ordered.length-list.childElementCount;
+        more.hidden=!left;
+        more.style.display=left?'block':'none';
+        more.textContent='More headlines ('+left+')';
+        if(start)list.children[start]?.querySelector('summary')?.focus({preventScroll:true});
+      }
+      more.onclick=()=>{limit+=9;expand()};
+      box.append(more);
+      expand();
+    }
     if(data.chart.length){
       const chart=el('details');
       chart.className='wire-chart';
@@ -868,13 +903,16 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       box.append(chart);
     }
     if(!selected.length&&!data.chart.length){old?.remove();return}
-    if(old?.querySelector('details[open]')||old?.contains(document.activeElement))return;
+    archiveLabel(target);
     last=data.checked;
     if(old)old.replaceWith(box);else target.after(box);
   }
   async function poll(){
     const target=anchor();
-    if(!target||pending||document.hidden||Date.now()<due&&document.querySelector('.urban-wire'))return;
+    if(!target||pending||document.hidden)return;
+    if(waiting&&Date.now()<due&&document.querySelector('.urban-wire'))render(waiting,target);
+    if(Date.now()<due&&route===location.pathname&&document.querySelector('.urban-wire'))return;
+    if(Date.now()<due&&route===location.pathname&&last===0)return;
     pending=true;
     try{
       const res=await fetch('/api/site-data/news-wire',{credentials:'omit',signal:AbortSignal.timeout(10000)});
@@ -883,7 +921,9 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       if(target.isConnected&&anchor()===target)render(data,target);
       due=Date.now()+295000;
     }catch{
-      if(Date.now()-last>3600000)document.querySelector('.urban-wire')?.remove();
+      waiting=null;due=Date.now()+60000;
+      route=location.pathname;
+      if(Date.now()-last>3600000){last=0;document.querySelector('.urban-wire')?.remove()}
     }finally{pending=false}
   }
   window.setInterval(poll,15000);
