@@ -1,3 +1,4 @@
+import {newsAge} from '@/lib/shared/news-age';
 import {requestTime} from '@/lib/server/request-time';
 import {blockedNewsMaterial,cleanNewsText,newsByline,publishedNewsImage,type NewsAuthorSlug} from '@/lib/shared/urban-news-editing';
 import {getBlogPosts,type BlogPost} from './blog';
@@ -88,7 +89,13 @@ export type NewsDeskSource=Awaited<ReturnType<typeof newsDeskSources>>['sources'
 export async function readNewsDesk(query:NewsArchiveQuery) {
   const {sources,current}=await newsDeskSources();
   const edition=queryEdition(query);
-  return {...newsArchive(sources,{q:query.q,category:query.category,page:query.page,edition},{newsMode:true,now:requestTime()}),current};
+  const now=requestTime();
+  // Filter before ranking, chart caps and pagination. Search still spans the archive.
+  const eligible=sources.filter(story=>{
+    const age=newsAge(story.datePublished,now);
+    return age==='current'||(age==='archive'&&Boolean(query.q.trim()));
+  });
+  return {...newsArchive(eligible,{q:query.q,category:query.category,page:query.page,edition},{newsMode:true,now}),current};
 }
 
 /**
