@@ -1,7 +1,8 @@
 'use client';
 import {useEffect, useRef, useState} from 'react';
 import {usePathname} from 'next/navigation';
-import {CONSENT_EVENT,hasConsentChoice,hasOptionalReportingConsent, setOptionalConsent} from '@/lib/client/consent';
+import {CONSENT_EVENT,hasConsentChoice,hasOptionalConsent,hasOptionalReportingConsent, setOptionalConsent} from '@/lib/client/consent';
+import {metaAccepted,saveMetaChoice,syncMetaPageView} from '@/lib/client/meta-pixel';
 import {campaignsAllowedOn} from '@/lib/marketing-campaigns';
 import {privacyMessages} from '@/ui/i18n/catalogues/privacy';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
@@ -21,16 +22,16 @@ export function CookieConsent() {
     try{sessionStorage.setItem('ugt-privacy-closed','1')}catch{}
     setShow(false);
   }
-  const analytics=process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?'Google Analytics':'';
+  const analytics=process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID?'Google Analytics, Meta Pixel':'Meta Pixel';
   const advertising=process.env.NEXT_PUBLIC_ADSENSE_CLIENT?t('consent.advertising'):'';
-  const optionalServices=analytics&&advertising?t('consent.serviceJoin',{analytics,advertising}):analytics||advertising;
+  const optionalServices=advertising?t('consent.serviceJoin',{analytics,advertising}):analytics;
   function pageView() {
     if (!hasOptionalReportingConsent()) return;
     void fetch('/api/track', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({path:location.pathname}),keepalive:true}).catch(()=>{});
   }
   useEffect(() => {
     pageView();
-    resolved.current=hasConsentChoice();
+    resolved.current=hasConsentChoice()&&(!hasOptionalConsent()||metaAccepted());
     setManualPath(null);
     setCleanup(false);
     try{
@@ -39,11 +40,23 @@ export function CookieConsent() {
     }catch{/* Closing remains available when storage is blocked. */}
     setShow(automaticAllowed && !resolved.current && !dismissed.current);
   }, [pathname, automaticAllowed]);
-  useEffect(()=>{const sync=()=>{resolved.current=hasConsentChoice();if(resolved.current)setShow(false)};addEventListener(CONSENT_EVENT,sync);addEventListener('storage',sync);return()=>{removeEventListener(CONSENT_EVENT,sync);removeEventListener('storage',sync)}},[]);
+  useEffect(()=>{const sync=()=>{resolved.current=hasConsentChoice()&&(!hasOptionalConsent()||metaAccepted());if(resolved.current)setShow(false)};addEventListener(CONSENT_EVENT,sync);addEventListener('storage',sync);return()=>{removeEventListener(CONSENT_EVENT,sync);removeEventListener('storage',sync)}},[]);
   useEffect(() => {const open = () => {setManualPath(pathname);setShow(true);setCleanup(false)}; addEventListener('ugt-open-cookie-settings',open); return () => removeEventListener('ugt-open-cookie-settings',open)}, [pathname]);
+  useEffect(()=>{
+    syncMetaPageView();
+    addEventListener(CONSENT_EVENT,syncMetaPageView);
+    addEventListener('storage',syncMetaPageView);
+    addEventListener('pageshow',syncMetaPageView);
+    return ()=>{
+      removeEventListener(CONSENT_EVENT,syncMetaPageView);
+      removeEventListener('storage',syncMetaPageView);
+      removeEventListener('pageshow',syncMetaPageView);
+    };
+  },[pathname]);
   function decide(accepted: boolean) {
     resolved.current = true;
-    const loaded = Boolean(document.getElementById('ugt-ga4') || document.getElementById('ugt-adsense'));
+    const loaded = Boolean(document.getElementById('ugt-ga4') || document.getElementById('ugt-adsense') || document.getElementById('ugt-meta-pixel'));
+    saveMetaChoice(accepted);
     setOptionalConsent(accepted);
     if (accepted) pageView();
     setCleanup(!accepted && loaded);
