@@ -1,3 +1,4 @@
+import {newsAge} from '@/lib/shared/news-age';
 import {frontCatalogue} from '@/lib/server/front-catalogue';
 import Link from 'next/link';
 import {Suspense} from 'react';
@@ -44,7 +45,8 @@ async function latestStories(newsMode:boolean):Promise<HomeStoryInput[]>{
  */
 export async function HomeNewsSection({stories}:{stories:Promise<HomeStoryInput[]>}){
   const rows=await stories.catch(()=>[] as HomeStoryInput[]);
-  return <HomeNews stories={homeStories(rows,6)}/>;
+  const now=requestTime();
+  return <HomeNews stories={homeStories(rows.filter(row=>newsAge(row.datePublished,now)==='current'),6)}/>;
 }
 
 /** School tour stops recorded as played in the repository timeline (ui/data/tour-timeline.json). */
