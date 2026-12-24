@@ -814,18 +814,87 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
 // reader position intact. Never announce a source headline as our own story.
 (()=>{
   let pending=false,due=0,last=0,waiting=null,limit=3,route='';
-  function archiveLabel(target){
-    const notice=target.parentElement?.querySelector('p[role="status"]');
-    if(notice?.textContent==='Live updates are delayed. Showing published reports.'){
-      notice.textContent='From the archive · Previously published Urban News reports';
+  const archiveURL='/news/latest?archive=1';
+  const windowMs=48*3600000;
+  // Older installed renderers can still serve a mixed, dated snapshot. Keep
+  // article pages and deliberate searches intact, including deep links.
+  function separateArchive(){
+    const path=location.pathname.replace(/\/$/,'');
+    const params=new URLSearchParams(location.search);
+    if(params.get('q')?.trim())return;
+    const latest=path==='/news/latest';
+    const archive=latest&&params.get('archive')==='1';
+    if(path&&!/^\/news(?:\/(?:latest|global|east-africa|section\/[^/]+))?$/.test(path))return;
+    const root=path?document.querySelector('main'):document.querySelector('[data-section="news"]');
+    if(!root)return;
+    const mast=path?root.querySelector('h1')?.closest('header'):root.querySelector('header');
+    if(!mast)return;
+    if(!root.querySelector('a[href="'+archiveURL+'"]')&&!archive){
+      const link=el('a','News archive →');
+      link.href=archiveURL;
+      link.className='news-archive-link';
+      mast.after(link);
+    }
+    if(archive){
+      for(const link of root.querySelectorAll('a[rel="prev"],a[rel="next"],a[href^="/news/latest?page="]')){
+        const url=new URL(link.href);
+        if(url.pathname==='/news/latest'&&!url.searchParams.has('archive')){
+          url.searchParams.set('archive','1');link.href=url.pathname+url.search;
+        }
+      }
+      if(!root.querySelector('a[href="/news/latest"]')){
+        const back=el('a','← Latest news');
+        back.href='/news/latest';back.className='news-archive-link';mast.after(back);
+      }
+    }
+    const title=mast.querySelector('h1');
+    if(latest&&title?.textContent==='From the archive'){
+      title.textContent=archive?'News archive':'Latest news';
+      const dek=title.parentElement.querySelector('p');
+      if(dek)dek.textContent=archive?'Reports older than 48 hours from every edition.':'News from the past 48 hours.';
+    }
+    const now=Date.now();
+    const oldLinks=new Set();
+    let current=0,expired=0;
+    for(const card of root.querySelectorAll('article:has(a[href^="/news/"]),[data-home-story],[data-news-story],li[data-published],li[data-story-id],li:has(a[href^="/news/"] time[datetime])')){
+      const time=card.querySelector('time[datetime]');
+      const at=Number(card.dataset.published)||Date.parse(time?.dateTime);
+      if(!Number.isFinite(at))continue;
+      const isOld=now-at>windowMs;
+      if(at>now||isOld!==archive){
+        card.setAttribute('data-outside-news-window','');
+        const href=card.querySelector('a[href]')?.getAttribute('href');
+        if(href)oldLinks.add(href);
+        expired++;
+      }else{
+        card.removeAttribute('data-outside-news-window');
+        current++;
+      }
+    }
+    if(!archive&&expired){
+      for(const link of root.querySelectorAll('a[href^="/news/"]')){
+        if(oldLinks.has(link.getAttribute('href'))&&!link.closest('article')){
+          (link.closest('li')||link).setAttribute('data-outside-news-window','');
+        }
+      }
+      if(!current){
+        for(const block of root.querySelectorAll('[data-front-section],section[aria-labelledby="trending-heading"],[aria-labelledby="latest-heading"],[aria-labelledby="top-stories-heading"],nav[class*="_pager"],[class*="NewsFront_hero"]')){
+          if(!block.querySelector('.urban-wire'))block.setAttribute('data-outside-news-window','');
+        }
+      }
+    }
+    for(const notice of root.querySelectorAll('p[role="status"]')){
+      if(notice.textContent==='Live updates are delayed. Showing published reports.')notice.hidden=true;
     }
   }
   function anchor(){
-    if(!/^\/news(\/latest)?\/?$/.test(location.pathname))return null;
+    const path=location.pathname.replace(/\/$/,'');
+    if(path&&!/^\/news(?:\/(?:latest|east-africa|global))?$/.test(path))return null;
     const query=new URLSearchParams(location.search);
     for(const name of query.keys()){
       if(!/^(utm_.*|fbclid|gclid|ref)$/i.test(name))return null;
     }
+    if(!path)return document.querySelector('[data-section="news"]:not([aria-busy="true"]) > header');
     return document.querySelector('main [data-news-front] > header,main[data-news-front] > header')||
       document.querySelector('main h1')?.closest('header');
   }
@@ -839,7 +908,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   }
   function render(data,target){
     const old=document.querySelector('.urban-wire');
-    if(old&&last===data.checked){archiveLabel(target);return}
+    if(old&&last===data.checked&&route===location.pathname)return;
     if(old?.querySelector('details[open]')||old?.contains(document.activeElement)){
       waiting=data;
       return;
@@ -853,7 +922,8 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     box.append(top);
     const list=el('div');
     const rank=row=>(row.body.length?2:0)+(row.edition==='kenya'?1:0);
-    const items=data.items.slice().sort((a,b)=>rank(b)-rank(a)||Date.parse(b.date)-Date.parse(a.date));
+    const regional=location.pathname.match(/^\/news\/(global|east-africa)\/?$/)?.[1];
+    const items=data.items.filter(row=>!regional||row.edition===regional).sort((a,b)=>rank(b)-rank(a)||Date.parse(b.date)-Date.parse(a.date));
     const selected=[];
     const publishers=new Set();
     for(const row of items){
@@ -894,7 +964,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       box.append(more);
       expand();
     }
-    if(data.chart.length){
+    if(!regional&&data.chart.length){
       const chart=el('details');
       chart.className='wire-chart';
       chart.append(el('summary',data.chart[0].title));
@@ -902,14 +972,16 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       chart.append(el('small','Apple Music · '+clock(data.chart[0].observedAt)+' EAT'));
       box.append(chart);
     }
-    if(!selected.length&&!data.chart.length){old?.remove();return}
-    archiveLabel(target);
+    if(!selected.length&&(regional||!data.chart.length)){old?.remove();return}
+
     last=data.checked;
     if(old)old.replaceWith(box);else target.after(box);
   }
   async function poll(){
+    if(document.hidden)return;
+    separateArchive();
     const target=anchor();
-    if(!target||pending||document.hidden)return;
+    if(!target||pending)return;
     if(waiting&&Date.now()<due&&document.querySelector('.urban-wire'))render(waiting,target);
     if(Date.now()<due&&route===location.pathname&&document.querySelector('.urban-wire'))return;
     if(Date.now()<due&&route===location.pathname&&last===0)return;
