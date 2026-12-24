@@ -1,4 +1,4 @@
-import {wireTick,wireResponse} from './lib/server/news-wire.ts';
+import {wireTick,wireResponse,newsHealthResponse} from './lib/server/news-wire.ts';
 import { canCachePublicPage, mustNotStoreResponse, publicFeedCacheSeconds } from './public-cache-policy.mjs';
 import { sharedRateGuard } from './shared-rate-limit.mjs';
 import { legacyCountryEdition, newsArchive, newsArchiveQuery } from './lib/shared/news-archive.ts';
@@ -195,6 +195,7 @@ export function createWorker(app) {
         try { ctx.waitUntil(caches.default.put(cacheKey,result.clone()).catch(error=>console.error('[public-cache-write]',error))); }
         catch (error) { console.error('[public-cache-write]',error); }
       }
+      if(request.method==='GET'&&url.pathname==='/api/health/news')return newsHealthResponse(result,env);
       return result;
     },
     async scheduled(controller,env,ctx) {
