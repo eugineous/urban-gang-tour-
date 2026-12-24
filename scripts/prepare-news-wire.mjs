@@ -9,12 +9,14 @@ const source=await readFile(file,'utf8');
 const marker='var worker_default2 = installAppBridge(';
 if(source.split(marker).length!==2||source.includes('withNewsWire('))throw Error('Check renderer before adapting.');
 await build({entryPoints:['lib/server/news-wire.ts'],bundle:true,platform:'node',format:'esm',target:'es2022',minify:true,outfile:join(dir,'news-wire.mjs')});
-const wrapper=`import {wireTick,wireResponse} from './news-wire.mjs';
+const wrapper=`import {wireTick,wireResponse,newsHealthResponse} from './news-wire.mjs';
 function withNewsWire(original){
  return {...original,
   async fetch(request,env,ctx){
    if(request.method==='GET'&&new URL(request.url).pathname==='/api/site-data/news-wire')return wireResponse(env);
-   return original.fetch(request,env,ctx);
+   const result=await original.fetch(request,env,ctx);
+   if(request.method==='GET'&&new URL(request.url).pathname==='/api/health/news')return newsHealthResponse(result,env);
+   return result;
   },
   async scheduled(controller,env,ctx){
    const time=controller.scheduledTime;
