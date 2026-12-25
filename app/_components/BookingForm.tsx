@@ -1,4 +1,5 @@
 'use client';
+import {shellMessages} from '@/ui/i18n/catalogues/shell';
 import {marketingMessages} from '@/ui/i18n/catalogues/marketing';
 import styles from './BookingForm.module.css';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
@@ -15,6 +16,7 @@ const types=[['School Booking','School event'],['Campus Rave','Campus Rave · Ca
 export function BookingForm(){
  const t=useMessages(formsMessages);
  const m=useMessages(marketingMessages);
+ const shell=useMessages(shellMessages);
   const [form,setForm]=useState({scope:'',season:'',position:'',county:'',audience:'',contribution:'',period:'',budget:'',document:'',role:'',name:'',org:'',email:'',phone:'',type:'School Booking',eventBrief:'',message:'',preferredDate:'',expectedAttendance:'',schoolContactConfirmed:false});
   const [busy,setBusy]=useState(false),[error,setError]=useState<CustomerIssue|null>(null),[id,setId]=useState(''),[statusToken,setStatusToken]=useState('');const request=useRef(''),pending=useRef(false);
   useEffect(()=>{try{request.current=sessionStorage.getItem('ugt-booking-request-id')||'';const draft=JSON.parse(sessionStorage.getItem('ugt-booking-draft')||'null');if(draft&&typeof draft==='object')setForm(f=>({...f,...Object.fromEntries(Object.entries(draft).filter(([k,v])=>Object.hasOwn(f,k)&&typeof v===typeof f[k as keyof typeof f]))}));}catch{}const q=new URLSearchParams(location.search),type=bookingTypeForIntent(q.get('type')||'');if(type)setForm(f=>{
@@ -41,19 +43,25 @@ export function BookingForm(){
     : school
     ? {programme:'The hosts welcome the school, introduce the student talent showcase and close with a group finale. Agree permissions and safeguarding with the school first.',title:'Loreto Kiambu Girls',slug:'school-loreto'}
     : {programme:'The hosts open the show, introduce the artists and hand over to the DJ between sets.',title:'Campus Rave 2 at TIBS',slug:'tibs-campus'};
-  return <section className={`booking2 wrap ${styles.booking}`}><div className="booking2-pitch"><p className="eyebrow">{t("copy.booking_enquiry")}</p><h1>{t("copy.book_urban")}<br/>{t("copy.gang_tour")}</h1>{!id&&!partner&&<nav className={styles.offers} aria-label={t('copy.booking_enquiry')}>
+  return <section className={`booking2 wrap ${styles.booking}`}><div className="booking2-pitch"><h1>{shell('nav.contact')}</h1>
+  <address className={'tour-direct-contact '+styles.channels} aria-label={shell('contact.label')}>
+    <a href="tel:+254799886247">+254 799 886 247</a>
+    <a href="https://wa.me/254799886247">WhatsApp</a>
+    <a href="mailto:admin@urbangangtour.co.ke">{shell('contact.email')}</a>
+  </address>
+  {!id&&!partner&&<details className={styles.process}><summary>{t('copy.booking_enquiry')}</summary><nav className={styles.offers} aria-label={t('copy.booking_enquiry')}>
     <a href="#booking-enquiry" onClick={()=>update('type',campus?'Campus Rave':'School Booking')}><strong>{m('tour.book')}</strong><span>{m('experience.school.text')}</span></a>
     <a href="#booking-enquiry" onClick={()=>update('type','Media','Event hosts')}><strong>{m('tour.hosts')}</strong><span>Eugine Micah &amp; Lucy Ogunde</span></a>
     <a href="#booking-enquiry" onClick={()=>update('type','Mega Event','Event production')}><strong>Event production</strong><span>Full coordination, talent or coverage</span></a>
     <a href="/partnerships"><strong>Sponsors and agencies</strong><span>Plan a campaign or introduce a school</span></a>
     <a href="#booking-enquiry" onClick={()=>update('type','Media','Brand activations')}><strong>{m('tour.brands')}</strong><span>{m('experience.campaigns.text')}</span></a>
-  </nav>}
-  {partner?<p>We’ll review your proposal and contact you to discuss scope, responsibilities and next steps. Please leave out student names, health information and private meeting details.</p>:<div className={styles.example}>
-    <h2>{m('tour.sample')}</h2>
+  </nav></details>}
+  {partner?<p>We’ll review your proposal and contact you to discuss scope, responsibilities and next steps. Please leave out student names, health information and private meeting details.</p>:<details className={styles.process}>
+    <summary>{m('tour.sample')}</summary>
     <p lang="en-KE">{example.programme}</p>
     <a href={'/gallery/'+example.slug}>{m('tour.recap')} · {example.title} →</a>
-  </div>}
-  <details className={styles.process}><summary>{t('copy.get_a_quote')}</summary><ol className="booking-steps"><li><strong>{t("copy.send_your_details")}</strong><span>{t("copy.audience_venue_and_preferred_date")}</span></li><li><strong>{t("copy.get_a_quote")}</strong><span>{t("copy.we_confirm_availability_services_and_costs")}</span></li><li><strong>{t("copy.confirm_the_booking")}</strong><span>{t("copy.agree_the_scope_and_payment_before_the_date_is_reserved")}</span></li></ol><a className="text-link" href="/our-work">{t("copy.view_past_work")}</a></details><div className="booking-direct"><p>{t("copy.prefer_a_quick_conversation")}</p><a href="https://wa.me/254799886247?text=Hello%20Urban%20Gang%20Tour%2C%20I%20would%20like%20to%20plan%20an%20event." target="_blank" rel="noopener noreferrer"><img src="/design-assets/social/whatsapp.svg" width="20" height="20" alt=""/>{t("copy.chat_on_whatsapp")}</a></div></div>
+  </details>}
+  <details className={styles.process}><summary>{t('copy.get_a_quote')}</summary><ol className="booking-steps"><li><strong>{t("copy.send_your_details")}</strong><span>{t("copy.audience_venue_and_preferred_date")}</span></li><li><strong>{t("copy.get_a_quote")}</strong><span>{t("copy.we_confirm_availability_services_and_costs")}</span></li><li><strong>{t("copy.confirm_the_booking")}</strong><span>{t("copy.agree_the_scope_and_payment_before_the_date_is_reserved")}</span></li></ol><a className="text-link" href="/our-work">{t("copy.view_past_work")}</a></details></div>
   <div id="booking-enquiry" tabIndex={-1}>{id?<div className="modern-card booking-confirmation" role="status"><p className="eyebrow">{t("copy.request_received")}</p><h2>{t("copy.let_s_plan_the_next_step")}</h2><p>{t("copy.your_reference")} <strong>{id}</strong></p><p>{t("copy.the_team_will_contact_you_using_the_details_you_provided_your")}</p>{statusToken&&<a className="button" href={"/book/status?token="+encodeURIComponent(statusToken)}>{t("copy.check_your_enquiry_progress")}</a>}<a className="button" href="/our-work">{t("copy.explore_our_work")}</a><a className="text-link" href="/">{t("copy.back_to_the_tour")}</a></div>:<form className="modern-form booking2-form" onSubmit={submit} aria-busy={busy}><h2>{partner&&role?role:season?'2027 school enquiry':t("copy.what_are_you_planning")}</h2><p className="modern-muted">{t("copy.no_payment_is_needed_to_send_an_enquiry")} For urgent requests, <a href={enquiryEmail} style={{textDecoration:'underline'}}>email the team directly</a>. A reference number confirms we’ve received your form.</p><label>{t("copy.event_type")}<select value={form.type} onChange={e=>update('type',e.target.value)}>{types.map(([value,label])=><option key={value} value={value}>{t(factoryIssue(label).key)}</option>)}</select></label>
     {!referral&&form.type!=='Media'&&options.length>0&&<label>Programme<select name="programme" value={form.eventBrief} onChange={e=>update('eventBrief',e.target.value)}>
       <option value="">Help me choose</option>{options.map(p=><option key={p[0]}>{p[5]}</option>)}

@@ -26,7 +26,6 @@ import './brand-palette.css';
 import './mobile-app.css';
 import './interaction-foundations.css';
 import { AppShell } from './_components/AppShell';
-import BreakingNews from './_components/BreakingNews';
 import { SITE } from '@/lib/site';
 import { JsonLd } from './_components/JsonLd';
 import { CookieConsent } from './_components/CookieConsent';
@@ -35,19 +34,17 @@ import { GoogleAnalytics } from './_components/GoogleAnalytics';
 import { InstallableApp } from './_components/InstallableApp';
 import { ORG, WEBSITE } from './_lib/jsonld';
 import { SITE_ROBOTS_CONTENT } from './_lib/seo';
-import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import {requestTime} from '@/lib/server/request-time';
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE.domain),
-  // Dual positioning: Urban News (the newsroom) and Urban Gang Tour events.
   // Only a fallback - every route still sets its own unique title.
   title: {
-    default: 'Urban Gang Tour — Urban News & Live Events in Kenya',
+    default: 'Urban Gang Tour — School Shows, Campus Concerts & Events in Kenya',
     template: '%s',
   },
   description:
-    'Urban News covers entertainment, music and culture across Kenya, East Africa and the world. Urban Gang Tour runs school, campus and live events - find an event, get tickets or book us.',
+    'Explore school shows, campus concerts and brand events in Kenya. Find tickets, browse the gallery or contact Urban Gang Tour.',
   applicationName: SITE.name,
   manifest: '/manifest.json',
   icons: {
@@ -91,7 +88,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   // still server-render their own authoritative data; optional lower-page
   // event placements use their existing fresh public-feed request instead.
   const initialNow=requestTime();
-  const newsMode=urbanNewsEnabled();
   return (
     <html lang="en-KE" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{__html:PAGE_ENTRY_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:DISPLAY_PREFERENCES_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:MEDIA_LIFECYCLE_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:VIEWPORT_BOOTSTRAP}}/>
@@ -150,7 +146,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </a>
         {/* Site-wide structured data on every page */}
         <JsonLd data={[ORG, WEBSITE]} />
-        <AppShell initialNow={initialNow} newsMode={newsMode} breaking={newsMode?<BreakingNews/>:null}>{children}</AppShell>
+        <AppShell initialNow={initialNow}>{children}</AppShell>
         <InstallableApp />
         {/* error beacon: surfaces real visitor errors (iOS Safari especially,
             where we can't attach a debugger) in the server logs */}

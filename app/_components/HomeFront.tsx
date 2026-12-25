@@ -1,24 +1,19 @@
-import {newsAge} from '@/lib/shared/news-age';
 import {frontCatalogue} from '@/lib/server/front-catalogue';
 import Link from 'next/link';
 import {Suspense} from 'react';
-import {readNewsDesk} from '@/app/_lib/news-desk';
-import {getBlogPostSummaries} from '@/app/_lib/blog';
 import {readPublicEvents} from '@/lib/server/public-events';
 import {readPublicProducts} from '@/lib/server/public-products';
 import {requestTime} from '@/lib/server/request-time';
-import {selectNewsFront} from '@/lib/shared/news-ranking';
-import {newestPublishedFirst} from '@/lib/shared/newsroom-chronology';
 import {cfImage,cfSrcSet} from '@/lib/img';
 import {FallbackImage} from '@/app/_components/FallbackImage';
 import {HomeMerch} from '@/ui/components/HomeDiscovery';
 import {homepageUpcomingEvents} from '@/ui/lib/home-discovery';
 import {ownedEventPresentation,type OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import tourTimeline from '@/ui/data/tour-timeline.json';
-import {homeEventRail,safePoster,homeStories,type HomeEventRail,type HomeStoryInput} from './HomeFrontData';
+import {galleryCollection} from '@/data/gallery-collections';
+import {homeEventRail,safePoster,type HomeEventRail} from './HomeFrontData';
 import {TourQuestions,OpportunityRoutes} from './Programmes';
 import HomeHero,{type HomeHeroChip,type HomeHeroProof} from './HomeHero';
-import HomeNews from './HomeNews';
 
 import {EventCountdown,EventProgress} from './EventProgress';
 import styles from './HomeFront.module.css';
@@ -27,26 +22,31 @@ const text=(value:unknown)=>typeof value==='string'?value.trim():'';
 /** homepageUpcomingEvents never returns more than this; a full list means the true count is unknown. */
 const UPCOMING_CAP=12;
 
-async function latestStories(newsMode:boolean):Promise<HomeStoryInput[]>{
-  if(newsMode)return readNewsDesk({q:'',category:'all',page:1,edition:'ke'}).then(desk=>{
-    const lead=selectNewsFront(desk.visible,true,requestTime(),'ke').top[0];
-    return (lead?[lead,...desk.visible.filter(row=>row.href!==lead.href)]:desk.visible) as HomeStoryInput[];
-  },()=>[]);
-  // Legacy mode: the owned blog, newest first, as plain card data.
-  const posts=await getBlogPostSummaries().catch(()=>[]);
-  return newestPublishedFirst(posts).slice(0,12).map(post=>({href:'/news/'+encodeURIComponent(post.slug),headline:post.headline,summary:post.description,
-    section:post.section,image:post.image,imageAlt:post.imageAlt,datePublished:post.datePublished,newsCountry:post.newsCountry}));
-}
-
-/**
- * The news strip, streamed on its own. A slow or unavailable newsroom snapshot
- * never holds back the hero, events or shop; readers see placeholder cards
- * until the stories arrive, and the empty-state card if the read fails.
- */
-export async function HomeNewsSection({stories}:{stories:Promise<HomeStoryInput[]>}){
-  const rows=await stories.catch(()=>[] as HomeStoryInput[]);
-  const now=requestTime();
-  return <HomeNews stories={homeStories(rows.filter(row=>newsAge(row.datePublished,now)==='current'),6)}/>;
+/** Use existing album credits. A venue or launch is not a sponsor endorsement. */
+function TourAlbums(){
+  const albums=['school-loreto','tibs-campus','tecno-uon'].flatMap(slug=>{
+    const album=galleryCollection(slug);
+    return album?[album]:[];
+  });
+  if(!albums.length)return null;
+  return <section className={'wrap '+styles.albums} aria-labelledby="tour-albums">
+    <header className={styles.sectionHead}>
+      <h2 id="tour-albums">From the tour</h2>
+      <Link className={styles.headLink} href="/gallery">All photos &amp; films <span aria-hidden="true">→</span></Link>
+    </header>
+    <div className={styles.albumGrid}>{albums.map(({slug,title,category,cover})=>
+      <Link key={slug} href={'/gallery/'+slug} prefetch={false}>
+        <span className={styles.albumPhoto}>
+          <FallbackImage src={cover.display} original={cover.src} srcSet={cover.srcSet||undefined}
+            sizes="(max-width: 700px) 84vw, (max-width: 1400px) 31vw, 440px"
+            alt="" width={cover.width} height={cover.height} loading="lazy" decoding="async"
+            style={{objectPosition:cover.objectPosition}}/>
+        </span>
+        <span className={styles.albumType}>{category}</span>
+        <h3>{title} <span aria-hidden="true">↗</span></h3>
+      </Link>
+    )}</div>
+  </section>;
 }
 
 /** School tour stops recorded as played in the repository timeline (ui/data/tour-timeline.json). */
@@ -78,7 +78,7 @@ export function homeHeroFacts(events:OwnedEvent[],now:number,current:boolean):He
     }
     for(const [id,entry] of categories)chips.push({href:'/events?eventCategory='+encodeURIComponent(id),label:entry.name,count:count(entry.rows)});
   }
-  chips.push({href:'/events?period=past',label:'Past events'},{href:'/news',label:'Urban News'},{href:'/gallery',label:'Gallery'},{href:'/tour-stops',label:'Tour stops'});
+  chips.push({href:'/events?period=past',label:'Past events'},{href:'/gallery',label:'Gallery'},{href:'/tour-stops',label:'Tour stops'});
   const proof:HomeHeroProof[]=[];
   if(known&&upcoming.length)proof.push({value:upcoming.length,label:upcoming.length===1?'Upcoming event':'Upcoming events'});
   const stops=completedTourStops();
@@ -143,21 +143,18 @@ async function HomeMerchSection({products}:{products:Promise<{rows:Awaited<Retur
   return <HomeMerch products={rows} current={current}/>;
 }
 
-export default async function HomeFront({newsMode}:{newsMode:boolean}){
+export default async function HomeFront(_props:{newsMode?:boolean}={}){
   const now=requestTime();
-  // The event card needs current dates. The shop and news can stream after it.
+  // The event card needs current dates. Stock can stream independently.
   const isolated=process.env.UGT_FRONT_RENDERER==='true';
-  const stories=(isolated?frontCatalogue<HomeStoryInput>('news-desk'):latestStories(newsMode)).catch(()=>[] as HomeStoryInput[]);
   const products=(isolated?frontCatalogue<Awaited<ReturnType<typeof readPublicProducts>>[number]>('products'):readPublicProducts()).then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
   const events=await (isolated?frontCatalogue<OwnedEvent>('events'):readPublicEvents()).then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
   const rail=homeEventRail(events.rows,now,6);
   return <div className={styles.front} data-home-front>
-    <HomeHero compact featured={null} now={now} current={events.current}/>
-    <OpportunityRoutes/>
+    <HomeHero compact hasUpcoming={rail.mode==='upcoming'} featured={null} now={now} current={events.current}/>
     {rail.events.length>0&&<HomeUpcoming rail={rail} now={now} current={events.current}/>}
-    <Suspense fallback={<HomeNews stories={[]} loading/>}>
-      <HomeNewsSection stories={stories}/>
-    </Suspense>
+    <TourAlbums/>
+    <OpportunityRoutes/>
     <div data-section="shop">
       <Suspense fallback={<section className={`wrap ${styles.empty}`}><Link className={styles.headLink} href="/shop">Browse the shop</Link></section>}>
         <HomeMerchSection products={products}/>

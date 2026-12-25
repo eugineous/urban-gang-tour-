@@ -9,7 +9,7 @@ type Entry = readonly [string,string,string];
 const divisions:Entry[]=[
   ['Experiences','School tours, campus shows and festivals','/experiences'],
   ['Impact','Youth and community programmes','/impact'],
-  ['Media','Urban News, films and conversations','/media'],
+  ['Gallery','Photos and films from the tour','/gallery'],
   ['Tickets','Find a show or sell tickets','/events'],
   ['Store','Official tour merchandise','/shop'],
   ['Partnerships','Sponsor or co-create a programme','/partnerships'],

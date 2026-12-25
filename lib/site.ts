@@ -34,9 +34,9 @@ export const ROUTES: RouteDef[] = [
   { path: '/tour-stops', page: 'stops', nav: 'Tour Stops', title: 'Tour Stops — Upcoming Visits & Tour History', description: 'Explore published Urban Gang Tour school and campus stops, upcoming dates and tour history across Kenya.', changefreq: 'daily', priority: 0.8 },
   {
     path: '/', page: 'home', nav: 'Home',
-    title: 'Urban Gang Tour Africa — Events, Media & Youth Programmes',
+    title: 'Urban Gang Tour — School Shows, Campus Concerts & Events in Kenya',
     description:
-      'Find tickets, read Urban News, shop tour merchandise or partner with Urban Gang Tour Africa on school tours, campus events and youth programmes in Kenya.',
+      'Find events and tickets, see tour photos, shop merchandise or contact Urban Gang Tour about a school show, campus concert or brand launch in Kenya.',
     changefreq: 'weekly', priority: 1.0,
   },
   {
@@ -108,8 +108,8 @@ export const ROUTES: RouteDef[] = [
     changefreq: 'monthly', priority: 0.7,
   },
   {
-    path: '/book', page: 'contact', nav: 'Book the Tour',
-    title: 'Book the Tour — Bring Urban Gang to Your School or Campus',
+    path: '/book', page: 'contact', nav: 'Contact',
+    title: 'Contact Urban Gang Tour — Enquiries & Bookings',
     description:
       'Request Urban Gang Tour for your school, campus or brand event. Share your date, location and audience; the team confirms availability, services and costs.',
     changefreq: 'monthly', priority: 0.9,
