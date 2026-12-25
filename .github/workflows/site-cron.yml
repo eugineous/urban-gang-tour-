@@ -5,7 +5,7 @@ name: Site scheduled jobs
 # for this repository, so this workflow has no schedule; run it by hand
 # (workflow_dispatch) if the Worker cron is ever down. Every job is safe to
 # overlap: the email outbox claims work with leases and payment reconciliation
-# uses advisory locks. urban-news is not called here (the Worker runs it every tick).
+# uses advisory locks.
 on:
   workflow_dispatch:
 
@@ -29,7 +29,7 @@ jobs:
           fi
           failed=0
           out="$RUNNER_TEMP/job.out"
-          for job in payment-reconcile ticket-sweeper editorial email-delivery content-announcements; do
+          for job in payment-reconcile ticket-sweeper email-delivery; do
             ok=0
             for attempt in 1 2 3; do
               rm -f "$out"

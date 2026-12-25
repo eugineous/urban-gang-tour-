@@ -1,10 +1,9 @@
-import {wireTick,wireResponse,newsHealthResponse} from './lib/server/news-wire.ts';
+import {wireResponse,newsHealthResponse} from './lib/server/news-wire.ts';
 import { canCachePublicPage, mustNotStoreResponse, publicFeedCacheSeconds } from './public-cache-policy.mjs';
 import { sharedRateGuard } from './shared-rate-limit.mjs';
 import { legacyCountryEdition, newsArchive, newsArchiveQuery } from './lib/shared/news-archive.ts';
 import { newsEdition, parseNewsEdition } from './lib/shared/news-preferences.ts';
 
-import {storePublicNewsSnapshot} from './news-snapshot.mjs';
 import {runScheduledTick} from './scheduler.mjs';
 
 const release = 'urban-live-news-v23';
@@ -199,16 +198,7 @@ export function createWorker(app) {
       return result;
     },
     async scheduled(controller,env,ctx) {
-      const time=controller?.scheduledTime;
-      if(Number.isFinite(time)){
-        await wireTick(env,time);
-      }
-      // A Node host can own job execution without moving the public site
-      // or disabling the existing snapshot and GitHub refresh triggers.
-      const mirror=()=>env.URBAN_NEWS_ENABLED==='true'&&env.UGT_MEDIA
-        ? storePublicNewsSnapshot(env.UGT_MEDIA).catch(error=>console.warn('[scheduled-job] public-news-snapshot unavailable',error instanceof Error?error.message:String(error)))
-        : Promise.resolve();
-      return runScheduledTick(controller,env,ctx,{mirror,runJobs:env.UGT_JOB_RUNNER!=='local-node'});
+      return runScheduledTick(controller,env,ctx,{runJobs:env.UGT_JOB_RUNNER!=='local-node'});
     },
   };
 }

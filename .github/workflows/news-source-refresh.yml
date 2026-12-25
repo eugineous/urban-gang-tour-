@@ -1,65 +1,13 @@
-name: Refresh public newsroom sources
-# The Worker dispatches this when GH_DISPATCH_TOKEN is set (scheduler.mjs:
-# workflow_dispatch on ref main, once per 30-minute slot of the Cloudflare
-# cron). The schedule below is only a throttled fallback: GitHub ran about 1%
-# of its due ticks. The concurrency group stops a dispatch and a scheduled run
-# from overlapping (one runs, at most one waits).
+name: News archive (retired)
+# Older deployed Workers can still send workflow_dispatch. Never collect,
+# publish, or write to the archive branch in response to those requests.
 on:
-  schedule:
-    - cron: '2-57/5 * * * *'
-    - cron: '13,43 * * * *'
   workflow_dispatch:
 
-permissions:
-  contents: write
-concurrency:
-  group: public-news-snapshot
-  cancel-in-progress: false
+permissions: {}
 jobs:
-  collect:
+  retired:
+    if: ${{ false }}
     runs-on: ubuntu-latest
-    timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/checkout@v4
-        with:
-          ref: urban-news-feeds
-          path: source-data
-      - run: python3 scripts/collect-news-feeds.py source-data/feeds.json
-        env:
-          UGT_PRESS_ONLY: ${{ github.event_name == 'schedule' && github.event.schedule != '13,43 * * * *' && 'true' || 'false' }}
-      - run: python3 -m pip install "Pillow==12.3.0"
-      - run: python3 scripts/publish-news-edition.py source-data
-        env:
-          UGT_DAILY_BRIEFS: ${{ vars.UGT_DAILY_BRIEFS || '10' }}
-      - if: github.event_name != 'schedule' || github.event.schedule == '13,43 * * * *'
-        run: python3 scripts/collect-news-x.py source-data
-        env:
-          X_BEARER_TOKEN: ${{ secrets.UGT_X_BEARER_TOKEN }}
-      - working-directory: source-data
-        run: |
-          git add -- feeds.json latest-briefs.json archive-briefs.json
-          if [ -d editions ]; then git add -- editions; fi
-          if [ -d photos ]; then git add -- photos; fi
-          if [ -f x-entertainment.json ]; then git add -- x-entertainment.json; fi
-          if ! git diff --cached --quiet; then
-            git -c user.name='Urban News sources' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -m 'Refresh publisher metadata and chart positions'
-            git push origin HEAD:urban-news-feeds
-          fi
-      - name: Report newsroom intake
-        run: |
-          python3 scripts/news-intake-summary.py source-data/feeds.json >> "$GITHUB_STEP_SUMMARY"
-          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
-          import collections, json
-          from pathlib import Path
-          stories=json.loads(Path("source-data/latest-briefs.json").read_text())
-          print("## Urban News")
-          print(f"{len(stories)} recent briefs in the site feed.")
-          markets=collections.Counter(s["country"] for s in stories)
-          for market in sorted(set(markets) | {"KE","UG","TZ","SO"}):
-              print(f"- {market}: {markets[market]} recent briefs")
-          if not markets["KE"]:
-              print("Kenya has no recent automatic briefs. The curated edition remains available.")
-          PY
+      - run: echo "General publishing has been retired."

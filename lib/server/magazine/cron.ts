@@ -1,5 +1,5 @@
 // One scheduler pass for the magazine (called every 15-minute slot):
-//  1. on the 1st (Africa/Nairobi), build the previous month's issue if it does
+//  1. only for explicit issue creation on the 1st (Africa/Nairobi), build the previous month's issue if it does
 //     not exist yet, then ask GitHub Actions to render it;
 //  2. every pass, retry any unsent "your issue is ready" emails.
 // Both steps are idempotent, so overlapping or repeated ticks change nothing.
@@ -8,8 +8,9 @@ import {deliverPendingMagazineEmails} from './access';
 import {dispatchMagazineRender} from './dispatch';
 
 export type MagazineCronResult={ok:true;due:string|null;build:string;render?:string;emails:{sent:number;failed:number}};
-export async function runMagazineCron(now:number,deps:BuildDeps&{dispatch?:(issueId:string)=>Promise<string>}={}):Promise<MagazineCronResult>{
- const due=dueIssue(now);
+export async function runMagazineCron(now:number,deps:BuildDeps&{createIssue?:boolean;dispatch?:(issueId:string)=>Promise<string>}={}):Promise<MagazineCronResult>{
+ // Keep paid delivery retries active after general publishing retires.
+ const due=deps.createIssue===true?dueIssue(now):null;
  let build='not_due',render:string|undefined;
  if(due){
   const result=await buildMagazineIssue(due,{},deps);
