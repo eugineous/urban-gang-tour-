@@ -114,24 +114,26 @@ function recoverCovers(home){
     menu:'M4 6h16M4 12h16M4 18h16', close:'m6 6 12 12M18 6 6 18',
     search:'M20 20l-4.2-4.2M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 0 1 13 0Z',
     cart:'M3 4h2l2.3 11h11l2-8H6m3 12h.01m8 0h.01',
-    news:'M4 4h16v16H4zm4 4h8m-8 4h5m-5 4h8',
+    gallery:'M3 4h18v16H3zM3 17l6-6 4 4 3-3 5 5M15 8h.01',
     events:'M5 5h14a1 1 0 0 1 1 1v13H4V6a1 1 0 0 1 1-1zm3-2v4m8-4v4M4 10h16',
     home:'m3 11 9-8 9 8M5 10v11h5v-6h4v6h5V10',
     shop:'M4 10v10h16V10M3 10l2-6h14l2 6M3 10c0 3 5 3 6 0 1 3 5 3 6 0 1 3 6 3 6 0M10 20v-4h4v4',
-    tickets:'M3 7h18v3a2 2 0 0 0 0 4v3H3v-3a2 2 0 0 0 0-4zm12 0v2m0 2v2m0 2v2',
+    contact:'M3 4h18v13H9l-5 4v-4H3zM7 9h10M7 12h6',
   };
   const icons = name => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${glyphs[name]}"/></svg>`;
   const pending = /^\/(?:checkout|pay|admin|organizer|receipt|tickets|t|verify|reels)(?:\/|$)/;
   const tabs = [
-    ['News','/news','news',/^\/(?:news|for-you|news-preferences)(?:\/|$)/],
     ['Events','/events','events',/^\/(?:events|ticketing|tour-stops)(?:\/|$)/],
+    ['Gallery','/gallery','gallery',/^\/gallery(?:\/|$)/],
     ['Home','/','home',/^\/$/],
-    ['Shop','/shop','shop',/^\/(?:shop|cart|orders\/track)(?:\/|$)/],
-    ['Tickets','/my-tickets','tickets',/^\/(?:my-tickets|account)(?:\/|$)/],
+    ['Shop','/shop','shop',/^\/shop(?:\/|$)/],
+    ['Contact','/book','contact',/^\/(?:contact|contact-us|book|apply)\/?$/],
   ];
-  const primary=[['Read news','/news'],['Events','/events'],['Shop','/shop'],['About','/about'],['Explore','/explore'],['Book us','/book']];
-  const menuLinks=[...primary,['Search','/search'],['My tickets','/my-tickets'],['Cart','/cart'],['Social feed','/#social-feed'],['Partnerships','/partnerships']];
-  const helpLinks = [['Track an order','/orders/track'],['Account','/account'],['Help centre','/faq']];
+  // Keep fixed controls away from purchase, staff and account flows.
+  const showTabs = path => /^\/(?:events|gallery|shop|about|book|contact|contact-us|apply)?\/?$/.test(path)
+    || /^\/gallery\/[^/]+\/?$/.test(path);
+  const primary=[['Home','/'],['Events','/events'],['Gallery','/gallery'],['Shop','/shop'],['About','/about'],['Contact','/book']];
+  const menuLinks=[...primary,['My tickets','/my-tickets'],['Track an order','/orders/track'],['Cart','/cart'],['Account','/account'],['Search','/search'],['Help','/faq']];
   const renderLinks = entries => entries.map(([label,href]) => `<a href="${href}">${label}</a>`).join('');
   const container = document.createElement('div');
   container.id = 'ugt-phone-navigation';
@@ -155,7 +157,7 @@ function recoverCovers(home){
         ${renderLinks(primary)}
         <div class="tour-tools">${renderLinks(menuLinks.slice(primary.length))}</div>
       </nav>
-      <nav aria-label="Site pages">${renderLinks(menuLinks)}<details><summary>Help</summary>${renderLinks(helpLinks)}</details></nav>
+      <nav aria-label="Site pages">${renderLinks(menuLinks)}</nav>
     </dialog>`;
   const trigger = container.querySelector('.ugt-phone-menu');
   const dialog = container.querySelector('dialog');
@@ -183,9 +185,7 @@ function recoverCovers(home){
     '/my-tickets':['Ticket help','/faq#faq-quick-help'],
     '/orders/track':['Order help','/faq#faq-quick-help'],
     '/explore':['Search','/search'],
-    '/about':['Book us','/book'],
-    '/play':['Urban News','/news'],
-    '/trivia':['Urban News','/news'],
+    '/about':['Contact','/book'],
     '/news':['Latest news','#latest'],
     '/gallery':['Watch films','#gallery-latest-films']
   };
@@ -244,7 +244,7 @@ function recoverCovers(home){
           nav.insertAdjacentHTML('afterend','<nav aria-label="Main navigation" class="desktop-nav tour-main">'+renderLinks(primary)+'</nav>');
         }
         const book=header.querySelector('.tour-main a:last-child');
-        if(book&&!book.querySelector('.tour-roll'))book.innerHTML='<span class="tour-roll"><span>Book us</span><span aria-hidden="true">Book us</span></span>';
+        if(book&&!book.querySelector('.tour-roll'))book.innerHTML='<span class="tour-roll"><span>Contact</span><span aria-hidden="true">Contact</span></span>';
         for(const link of header.querySelectorAll('.tour-main a')){
           if(path===link.pathname || path.startsWith(link.pathname+'/'))link.setAttribute('aria-current','page');
           else link.removeAttribute('aria-current');
@@ -252,7 +252,7 @@ function recoverCovers(home){
       };
       afterMount(header,mount);
     }
-    dock.hidden = styled || pending.test(path);
+    dock.hidden = !showTabs(path);
     root.toggleAttribute('data-ugt-phone-chrome',show);
     root.toggleAttribute('data-ugt-phone-tabs',show && !dock.hidden);
     links.forEach((link,index) => {
@@ -333,9 +333,9 @@ function recoverCovers(home){
 // Share one directory while keeping each shell's language and privacy controls.
 (() => {
   const groups=[
-    ['Urban Gang Tour',[['About','/about'],['Explore','/explore'],['Book or contact us','/book'],['Partnerships','/partnerships'],['Media','/media'],['Gallery','/gallery'],['Sell tickets','/organizer/signup'],['Organizer sign-in','/organizer/login']]],
-    ['Urban News',[['Latest stories','/news'],['Social feed','/#social-feed'],['Editorial policy','/editorial-policy'],['Corrections','/corrections'],['Ownership','/ownership'],['Advertise','/advertise']]],
-    ['Help',[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account'],['Get the app','/app'],['Ticket and order help','/faq#faq-quick-help'],['FAQ','/faq'],['Accessibility','/accessibility']]]
+    ['Urban Gang Tour',[['Events','/events'],['Gallery','/gallery'],['Shop','/shop'],['About','/about'],['Contact','/book']]],
+    ['Organisers',[['Sell tickets','/organizer/signup'],['Organiser sign-in','/organizer/login']]],
+    ['Help',[['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account'],['FAQ','/faq'],['Accessibility','/accessibility']]]
   ];
   const footerLinks=groups.map(([title,items])=>`<div><h2>${title}</h2>${items.map(([name,href])=>`<a href="${href}">${name}</a>`).join('')}</div>`).join('');
   const privatePage=()=>/^\/(admin|organizer|account|pay|checkout|receipt|t|tickets|verify|orders)(\/|$)/.test(location.pathname);
@@ -778,7 +778,16 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       }
       main.querySelector('.tour-history')?.refresh();
     }
-    if(path==='/book'){
+    if(['/book','/apply','/contact-us','/contact'].includes(path)){
+      const heading=main.querySelector('.booking2-pitch h1');
+      if(heading&&!main.querySelector('.tour-direct-contact')){
+        const channels=make('address','','tour-direct-contact');
+        channels.setAttribute('aria-label','Contact Urban Gang Tour');
+        channels.append(link('Call +254 799 886 247','tel:+254799886247'),
+          link('WhatsApp','https://wa.me/254799886247'),
+          link('Email','mailto:admin@urbangangtour.co.ke'));
+        heading.after(channels);
+      }
       const form=main.querySelector('#booking-enquiry form');
       if(form&&!form.querySelector('.tour-assist'))enquiry(form);
     }
@@ -803,7 +812,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   document.addEventListener('click',e=>{if(e.target.closest?.('[class*="EventDiscovery_layoutControls"]'))schedule()});
   addEventListener('pageshow',schedule);
   const observer=new MutationObserver(()=>{
-    if(location.pathname==='/'||/^\/(events|book|shop|checkout|cart)\/?$/.test(location.pathname))schedule();
+    if(location.pathname==='/'||/^\/(events|book|apply|contact-us|contact|shop|checkout|cart)\/?$/.test(location.pathname))schedule();
   });
   observer.observe(document.body,{childList:true,subtree:true});
   schedule();
