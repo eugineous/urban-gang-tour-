@@ -2,44 +2,104 @@
   "id": "/",
   "name": "Urban Gang Tour",
   "short_name": "Urban Gang",
-  "description": "Urban News, the Urban Gang Tour newsroom, with entertainment news for Kenya, East Africa and the world, plus Urban Gang Tour events and tickets.",
+  "description": "Find events across Kenya, buy tickets and browse photos and films from Urban Gang Tour school shows, campus concerts and brand events.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#c60073",
+  "background_color": "#ffffff",
   "theme_color": "#c60073",
   "lang": "en-KE",
   "dir": "ltr",
-  "categories": ["news", "entertainment", "events", "music"],
+  "categories": [
+    "entertainment",
+    "events",
+    "music"
+  ],
   "shortcuts": [
-    {
-      "name": "Breaking news",
-      "short_name": "Breaking",
-      "description": "The latest from Urban News",
-      "url": "/news",
-      "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }]
-    },
     {
       "name": "Events",
       "short_name": "Events",
       "description": "Upcoming Urban Gang Tour events",
       "url": "/events",
-      "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+      "icons": [
+        {
+          "src": "/icon-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
     },
     {
       "name": "My Tickets",
       "short_name": "Tickets",
       "description": "Your Urban Gang Tour tickets",
       "url": "/my-tickets",
-      "icons": [{ "src": "/icon-96.png", "sizes": "96x96", "type": "image/png" }]
+      "icons": [
+        {
+          "src": "/icon-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Tour gallery",
+      "short_name": "Gallery",
+      "description": "Find photos and films from your school, campus or event",
+      "url": "/gallery",
+      "icons": [
+        {
+          "src": "/icon-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
+    },
+    {
+      "name": "Contact Urban Gang Tour",
+      "short_name": "Contact",
+      "description": "Call, email or reach the team on WhatsApp",
+      "url": "/book",
+      "icons": [
+        {
+          "src": "/icon-96.png",
+          "sizes": "96x96",
+          "type": "image/png"
+        }
+      ]
     }
   ],
   "icons": [
-    { "src": "/assets/pwa-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "/assets/pwa-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
-    { "src": "/icon-badge-96.png", "sizes": "96x96", "type": "image/png", "purpose": "monochrome" },
-    { "src": "/icon-monochrome-512.png", "sizes": "512x512", "type": "image/png", "purpose": "monochrome" }
+    {
+      "src": "/assets/pwa-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/assets/pwa-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    },
+    {
+      "src": "/icon-badge-96.png",
+      "sizes": "96x96",
+      "type": "image/png",
+      "purpose": "monochrome"
+    },
+    {
+      "src": "/icon-monochrome-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "monochrome"
+    }
   ]
 }
