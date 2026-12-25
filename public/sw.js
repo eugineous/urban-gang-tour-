@@ -1,4 +1,4 @@
-const CACHE = 'ugt-urban-news-alerts-v16';
+const CACHE = 'ugt-tour-shell-v17';
 const RUNTIME = `${CACHE}-runtime`;
 const MAX_RUNTIME_ENTRIES = 80;
 // A standalone document cannot fail hydration when route chunks are unavailable.
@@ -111,9 +111,9 @@ const plain = (value, max) => typeof value !== 'string' ? '' : value
   .replace(/\s+/g, ' ').trim().slice(0, max);
 
 function pushTarget(value) {
-  const fallback = new URL('/news', self.location.origin).href;
+  const fallback = new URL('/', self.location.origin).href;
   try {
-    const url = new URL(typeof value === 'string' ? value : '/news', self.location.origin);
+    const url = new URL(typeof value === 'string' ? value : '/', self.location.origin);
     return url.origin === self.location.origin ? url.href : fallback;
   } catch { return fallback; }
 }
@@ -122,13 +122,13 @@ self.addEventListener('push', (event) => {
   let data = {};
   try { data = event.data ? event.data.json() : {}; } catch { data = {}; }
   if (!data || typeof data !== 'object') data = {};
-  const title = plain(data.title, 110) || 'Urban News';
+  const title = plain(data.title, 110) || 'Urban Gang Tour';
   const options = {
     body: plain(data.body, 180),
     icon: PUSH_ICON,
     badge: PUSH_BADGE,
     // Tag = story: a corrected or updated alert replaces the older one quietly.
-    tag: typeof data.tag === 'string' && /^[\w-]{1,64}$/.test(data.tag) ? data.tag : 'urban-news',
+    tag: typeof data.tag === 'string' && /^[\w-]{1,64}$/.test(data.tag) ? data.tag : 'urban-gang-tour',
     renotify: false,
     data: { url: pushTarget(data.url) },
   };
