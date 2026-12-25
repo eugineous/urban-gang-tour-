@@ -1,6 +1,6 @@
 import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 // @ts-expect-error The scheduler is an unbundled ES module shared with the Worker.
-import {GITHUB_DISPATCH_URL,SITE_JOBS,classifyJobResult,responseCode,runScheduledTick,scheduleSlot} from '../scheduler.mjs';
+import {SITE_JOBS,classifyJobResult,responseCode,runScheduledTick,scheduleSlot} from '../scheduler.mjs';
 
 const at=(h:number,m:number)=>Date.UTC(2026,11,3,h,m);
 const paths=(fetch:ReturnType<typeof vi.fn>)=>fetch.mock.calls.map(call=>new URL((call[0] as Request).url).pathname.replace('/api/internal/cron/',''));
@@ -8,9 +8,9 @@ beforeEach(()=>{vi.spyOn(console,'log').mockImplementation(()=>{});vi.spyOn(cons
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe('slot selection',()=>{
- it('runs urban-news every tick, 15-minute work once per quarter hour and the dispatch once per half hour on a */5 cron',()=>{
+ it('keeps quarter-hour operations and disables publishing at every tick',()=>{
   const ticks=Array.from({length:12},(_,i)=>scheduleSlot(at(10,i*5)));
-  expect(ticks.every(slot=>slot.news)).toBe(true);
+  expect(ticks.every(slot=>!slot.news)).toBe(true);
   expect(ticks.map(slot=>slot.every15)).toEqual([true,false,false,true,false,false,true,false,false,true,false,false]);
   expect(ticks.map(slot=>slot.every30)).toEqual([true,false,false,false,false,false,true,false,false,false,false,false]);
  });
@@ -25,7 +25,7 @@ describe('slot selection',()=>{
   vi.useRealTimers();
  });
  it('never dispatches without a usable scheduledTime but still runs the 15-minute work',()=>{
-  for(const value of [undefined,null,Number.NaN,'0'])expect(scheduleSlot(value)).toMatchObject({news:true,every15:true,every30:false});
+  for(const value of [undefined,null,Number.NaN,'0'])expect(scheduleSlot(value)).toMatchObject({news:false,every15:true,every30:false});
  });
 });
 
@@ -56,23 +56,22 @@ describe('job outcomes',()=>{
 
 describe('runScheduledTick',()=>{
  const env=(fetch:ReturnType<typeof vi.fn>,extra:Record<string,unknown>={})=>({UGT_CRON_SECRET:'fixture-secret',WORKER_SELF_REFERENCE:{fetch},...extra});
- it('finishes as a success when jobs are switched off or the news lease is busy',async()=>{
-  const fetch=vi.fn(async(request:Request)=>request.url.endsWith('/content-announcements')
-   ?new Response('{"error":"automation_disabled"}',{status:503})
-   :request.url.endsWith('/urban-news')?new Response('{"ok":false,"state":"processing","code":"news_job_busy"}'):new Response('{"ok":true}'));
+ it('keeps the operational jobs including paid delivery while skipping disabled services',async()=>{
+  const fetch=vi.fn(async(request:Request)=>request.url.endsWith('/magazine')
+   ?new Response('{"error":"magazine_disabled"}',{status:503})
+   :new Response('{"ok":true}'));
   await expect(runScheduledTick({scheduledTime:at(10,15)},env(fetch),{waitUntil:vi.fn()})).resolves.toBeUndefined();
-  expect(paths(fetch).sort()).toEqual(['urban-news',...SITE_JOBS].sort());
+  expect(paths(fetch)).toEqual(['payment-reconcile','ticket-sweeper','email-delivery','magazine','search-console']);
   expect(console.warn).not.toHaveBeenCalled();
-  expect(console.log).toHaveBeenCalledWith('[scheduled-job]','urban-news','skipped',200,'news_job_busy');
-  expect(console.log).toHaveBeenCalledWith('[scheduled-job]','content-announcements','skipped',503,'automation_disabled');
+  expect(console.log).toHaveBeenCalledWith('[scheduled-job]','magazine','skipped',503,'magazine_disabled');
  });
  it('throws only after every job finished when one really failed, logging job/status/code but never the body',async()=>{
   let finished=0;
-  const fetch=vi.fn(async(request:Request)=>{await new Promise(r=>setTimeout(r,request.url.endsWith('/editorial')?1:10));finished++;
-   return request.url.endsWith('/editorial')?new Response('{"error":"editorial_check_failed","detail":"private row"}',{status:503}):new Response('{}');});
+  const fetch=vi.fn(async(request:Request)=>{await new Promise(r=>setTimeout(r,request.url.endsWith('/payment-reconcile')?1:10));finished++;
+   return request.url.endsWith('/payment-reconcile')?new Response('{"error":"reconcile_failed","detail":"private row"}',{status:503}):new Response('{}');});
   await expect(runScheduledTick({scheduledTime:at(10,30)},env(fetch),{waitUntil:vi.fn()})).rejects.toThrow('scheduled_job_failed');
-  expect(finished).toBe(SITE_JOBS.length+1);
-  expect(console.warn).toHaveBeenCalledWith('[scheduled-job]','editorial','http_failure',503,'editorial_check_failed');
+  expect(finished).toBe(SITE_JOBS.length);
+  expect(console.warn).toHaveBeenCalledWith('[scheduled-job]','payment-reconcile','http_failure',503,'reconcile_failed');
   expect(JSON.stringify([...(console.warn as any).mock.calls,...(console.log as any).mock.calls])).not.toMatch(/private row|fixture-secret/);
  });
  it('skips the GitHub dispatch without GH_DISPATCH_TOKEN',async()=>{
@@ -80,42 +79,25 @@ describe('runScheduledTick',()=>{
   await runScheduledTick({scheduledTime:at(10,0)},env(vi.fn(async()=>new Response('{}'))),{waitUntil:vi.fn()});
   expect(github).not.toHaveBeenCalled();
  });
- it('dispatches news-source-refresh once per 30-minute slot with the token, even when two ticks of the hour run',async()=>{
-  const github=vi.fn(async(_url:string,_init:RequestInit)=>new Response(null,{status:204}));vi.stubGlobal('fetch',github);
-  const withToken=env(vi.fn(async()=>new Response('{}')),{GH_DISPATCH_TOKEN:'fixture-token'});
-  for(let m=0;m<60;m+=5)await runScheduledTick({scheduledTime:at(11,m)},withToken,{waitUntil:vi.fn()});
-  expect(github).toHaveBeenCalledTimes(2);
-  const [url,init]=github.mock.calls[0];
-  expect(url).toBe(GITHUB_DISPATCH_URL);
-  expect(url).toBe('https://api.github.com/repos/eugineous/urban-gang-tour-/actions/workflows/news-source-refresh.yml/dispatches');
-  expect(init.method).toBe('POST');expect(init.body).toBe('{"ref":"main"}');
-  const headers=new Headers(init.headers);
-  expect(headers.get('authorization')).toBe('Bearer fixture-token');
-  expect(headers.get('accept')).toBe('application/vnd.github+json');
-  expect(headers.get('user-agent')).toBeTruthy();
+ it('ignores legacy tokens and mirror callbacks across a full hour',async()=>{
+  const github=vi.fn(), mirror=vi.fn();
+  vi.stubGlobal('fetch',github);
+  const fetch=vi.fn(async()=>new Response('{}'));
+  const withToken=env(fetch,{GH_DISPATCH_TOKEN:'fixture-token'});
+  for(let m=0;m<60;m+=5)await runScheduledTick({scheduledTime:at(11,m)},withToken,{},{mirror});
+  expect(paths(fetch)).toEqual(Array.from({length:4},()=>SITE_JOBS).flat());
+  expect(github).not.toHaveBeenCalled();
+  expect(mirror).not.toHaveBeenCalled();
   expect(JSON.stringify((console.log as any).mock.calls)).not.toContain('fixture-token');
  });
- it('makes the same single dispatch decision when two invocations of one tick run at once (the workflow concurrency group absorbs the overlap)',async()=>{
-  const github=vi.fn(async()=>new Response(null,{status:204}));vi.stubGlobal('fetch',github);
-  const withToken=env(vi.fn(async()=>new Response('{}')),{GH_DISPATCH_TOKEN:'fixture-token'});
-  await Promise.all([runScheduledTick({scheduledTime:at(12,5)},withToken,{}),runScheduledTick({scheduledTime:at(12,10)},withToken,{})]);
+ it('never dispatches when credentials are absent or jobs are delegated to Node',async()=>{
+  const github=vi.fn(), fetch=vi.fn(), mirror=vi.fn();
+  vi.stubGlobal('fetch',github);
+  const controller={scheduledTime:at(12,30)};
+  await runScheduledTick(controller,{GH_DISPATCH_TOKEN:'old-token'},{},{mirror});
+  await runScheduledTick(controller,env(fetch),{},{runJobs:false,mirror});
+  expect(fetch).not.toHaveBeenCalled();
   expect(github).not.toHaveBeenCalled();
- });
- it('dispatches even when the site-job secret is missing, and reports a rejected token as a failure',async()=>{
-  const github=vi.fn(async()=>new Response('{"message":"Bad credentials"}',{status:401}));vi.stubGlobal('fetch',github);
-  await expect(runScheduledTick({scheduledTime:at(12,30)},{GH_DISPATCH_TOKEN:'expired-token'},{waitUntil:vi.fn()})).rejects.toThrow('scheduled_job_failed');
-  expect(github).toHaveBeenCalledTimes(1);
-  expect(console.warn).toHaveBeenCalledWith('[scheduled-job]','github-dispatch','http_failure',401,'no_code');
-  expect(JSON.stringify((console.warn as any).mock.calls)).not.toMatch(/Bad credentials|expired-token/);
- });
- it('runs the KV mirror only on 15-minute slots and after the jobs',async()=>{
-  const order:string[]=[];
-  const fetch=vi.fn(async()=>{order.push('job');return new Response('{}')});
-  const mirror=vi.fn(async()=>{order.push('mirror')});
-  await runScheduledTick({scheduledTime:at(13,5)},env(fetch),{},{mirror});
   expect(mirror).not.toHaveBeenCalled();
-  order.length=0;
-  await runScheduledTick({scheduledTime:at(13,15)},env(fetch),{},{mirror});
-  expect(mirror).toHaveBeenCalledTimes(1);expect(order.at(-1)).toBe('mirror');
  });
 });
