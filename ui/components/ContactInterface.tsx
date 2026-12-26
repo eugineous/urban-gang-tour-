@@ -18,15 +18,15 @@ export function ContactForm({id='contact'}:{id?:string}){
  const correction=id==='correction',subject=correction?'Correction request':'';
  const draftKey=correction?'ugt-correction-draft':'ugt-contact-draft',attemptKey=correction?'ugt-correction-attempt':'ugt-contact-attempt';
  const [draft,setDraft]=useState<ContactDraft>({...emptyContact,subject}),[busy,setBusy]=useState(false),[error,setError]=useState<ShellMessageKey|''>(''),[reference,setReference]=useState('');
+ const [ready,setReady]=useState(false);
  const sending=useRef(false),attempt=useRef<{snapshot:string;requestId:string}|null>(null);
- useEffect(()=>{try{const stored=JSON.parse(localStorage.getItem(draftKey)||'null');if(stored&&typeof stored.name==='string'&&typeof stored.email==='string'&&typeof stored.message==='string')setDraft({name:stored.name,email:stored.email,subject:subject||(typeof stored.subject==='string'?stored.subject:''),message:stored.message});const saved=JSON.parse(localStorage.getItem(attemptKey)||'null');if(saved&&typeof saved.snapshot==='string'&&typeof saved.requestId==='string')attempt.current=saved;}catch{}},[draftKey,attemptKey,subject]);
+ useEffect(()=>{try{const stored=JSON.parse(localStorage.getItem(draftKey)||'null');if(stored&&typeof stored.name==='string'&&typeof stored.email==='string'&&typeof stored.message==='string')setDraft({name:stored.name,email:stored.email,subject:subject||(typeof stored.subject==='string'?stored.subject:''),message:stored.message});const saved=JSON.parse(localStorage.getItem(attemptKey)||'null');if(saved&&typeof saved.snapshot==='string'&&typeof saved.requestId==='string')attempt.current=saved;}catch{}setReady(true)},[draftKey,attemptKey,subject]);
  function update(key:keyof ContactDraft,value:string){const next={...draft,[key]:value};setDraft(next);setError('');try{localStorage.setItem(draftKey,JSON.stringify(next))}catch{}}
  async function submit(event:FormEvent<HTMLFormElement>){
   event.preventDefault();if(sending.current||reference)return;
   const form=event.currentTarget,snapshot=JSON.stringify(draft);
-  if(attempt.current?.snapshot!==snapshot){attempt.current={snapshot,requestId:crypto.randomUUID()};try{localStorage.setItem(attemptKey,JSON.stringify(attempt.current))}catch{}}
+  try{if(attempt.current?.snapshot!==snapshot){attempt.current={snapshot,requestId:crypto.randomUUID()};try{localStorage.setItem(attemptKey,JSON.stringify(attempt.current))}catch{}}
   sending.current=true;setBusy(true);setError('');
-  try{
    const response=await fetchWithTimeout('/api/contact',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...draft,requestId:attempt.current!.requestId,privacyAccepted:true,website:String(new FormData(form).get('website')||'')})},15000);
    const data=await response.json().catch(()=>({}));
    if(!response.ok||data.ok!==true||typeof data.id!=='string'){
@@ -39,7 +39,7 @@ export function ContactForm({id='contact'}:{id?:string}){
   finally{sending.current=false;setBusy(false)}
  }
  function startNew(){setDraft({...emptyContact,subject});setReference('');setError('');attempt.current=null;}
- return <form className="contact-compose" onSubmit={submit} aria-busy={busy}>
+ return <form method="post" inert={!ready} className="contact-compose" onSubmit={submit} aria-busy={busy}>
   {!subject&&<h3>{t('contact.formTitle')}</h3>}
   <label htmlFor={id+'-name'}>{t('contact.name')}<input id={id+'-name'} name="name" required minLength={2} autoComplete="name" maxLength={100} value={draft.name} disabled={busy||!!reference} onChange={event=>update('name',event.target.value)}/></label>
   <label htmlFor={id+'-email'}>{t('contact.emailLabel')}<input id={id+'-email'} name="email" required type="email" autoComplete="email" maxLength={254} value={draft.email} disabled={busy||!!reference} onChange={event=>update('email',event.target.value)} placeholder="you@example.com"/></label>
@@ -48,7 +48,7 @@ export function ContactForm({id='contact'}:{id?:string}){
   <div aria-hidden="true" style={{position:'absolute',left:-10000,width:1,height:1,overflow:'hidden'}}><label>{t('contact.honeypot')}<input name="website" tabIndex={-1} autoComplete="off"/></label></div>
   {!reference&&<label className="checkbox"><input type="checkbox" required disabled={busy}/><span>{p('contact.noticePrefix')}<Link href="/privacy-policy">{p('contact.privacyPolicy')}</Link>{p('contact.noticeSuffix')}</span></label>}
   {error&&<p role="alert">{t(error)}</p>}
-  {reference?<div className="contact-handoff" role="status" style={{overflowWrap:'anywhere'}}><p>{t('contact.saved')}</p><p>{t('contact.referencePrefix')}<strong>{reference}</strong></p><button className={`button secondary ${chrome.newMessage}`} type="button" onClick={startNew}>{t('contact.newMessage')}</button></div>:<button className="button" type="submit" disabled={busy}>{t(busy?'contact.sending':'contact.send')} <InlineArrow/></button>}
+  {reference?<div className="contact-handoff" role="status" style={{overflowWrap:'anywhere'}}><p>{t('contact.saved')}</p><p>{t('contact.referencePrefix')}<strong>{reference}</strong></p><button className={`button secondary ${chrome.newMessage}`} type="button" onClick={startNew}>{t('contact.newMessage')}</button></div>:<button className="button" type="submit" disabled={!ready||busy}>{t(busy?'contact.sending':'contact.send')} <InlineArrow/></button>}
   {!reference&&id!=='tour-footer'&&<p className="form-note">{t('contact.draftNote')}<a href={'https://wa.me/'+phone} target="_blank" rel="noopener noreferrer">{t('contact.whatsappUs')}</a>.</p>}
  </form>;
 }

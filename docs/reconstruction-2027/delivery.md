@@ -1,6 +1,6 @@
 # Delivery register
 
-Open until verified. Track each row with revision, test evidence, environment, owner and unresolved risks. Only public text research and the [initial inventory](routes.md) are recorded so far. A checked-in plan is not release evidence.
+Open until verified. Track each row with revision, test evidence, environment, owner and unresolved risks. Use the [initial inventory](routes.md), [recovery guide](recovery.md) and dated release evidence below. Checked boxes require full verification.
 
 ## A · Establish a recoverable baseline
 
@@ -63,3 +63,9 @@ Open until verified. Track each row with revision, test evidence, environment, o
 - **06–09 and 16.** Released main b3445acd via renderer 1bb8ac32-405f-4779-86bc-8d83434eabca and public b6865918-4d60-4ef0-a464-a8eb41d152e8. Both versions preserve the prior runtime and bindings. Rollback targets are the previous public ac5f3801-9d91-4941-9518-2284fc7d8f73 and private 2bce4106-cd78-4c1d-af28-86b4f4eb2791. Verified the live Photos finder, 19 albums and the eight-school filter at 320, 390 and 1440 pixels. No remote search request is needed. This covers the existing collections, separate from the pending large database gallery.
 - On production, the school brief printed on one A4 page and the 2027 link selected School Booking at 360 pixels. Both confirmation boxes remained unchecked with a synthetic previously checked draft. The institutional brief supports the printed flagship price. No enquiry was sent. The source excludes school visits and booking from optional measurement and narrows Meta reporting. Check retained bundles separately.
 - **17.** Added a private 2027 planning worksheet in Leads pipeline for staff with both pipeline and budget access. It holds no published dates, names or financial commitments. Local download and import are for restricted staff storage only. An isolated browser verified mobile layout, capacity, draft transfer and rejection of invalid files. The company must supply real responsible leads and approvals. No evidence of a signed venue, approved funding or completed safety review is assumed.
+
+### Control Room and recovery rehearsal · 26 December 2026
+
+- **03 and 04.** Main c027a90 includes the encrypted rehearsal and a read-only estimate and reference check. A disposable PostgreSQL 17 cluster with no network listener restored 200 synthetic orders, 100 tickets and 200 payment attempts. Aggregate order values, relationships, permission row and sequence matched. No live database export, account upgrade or restore occurred. Production catalogue endpoints continued to return 503.
+- **14 and 17.** Released 8f4048fa to private renderer 5e820c74-65c3-4a2e-8151-18204a0abbac after 47 tests and the isolated browser exercise. Rollback renderer is 1bb8ac32-405f-4779-86bc-8d83434eabca. Public Worker remains b6865918-4d60-4ef0-a464-a8eb41d152e8. Verified anonymous Pipeline requests show sign-in, no worksheet, and the new client asset is served. Verify signed-in access separately for authorised and restricted roles once database access resumes.
+- **08 and 16.** At 360 pixels the simulated 503 on Contact retained input, a retry reused the same request ID and a synthetic saved response displayed a reference. With explicit consent, simulated Meta loaded on About and queued one PageView for pixel 2460251651384909. It stayed absent on school and contact pages. The test intercepts all submissions and external analytics. It cannot establish real delivery, production persistence or Meta receipt.
