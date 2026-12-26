@@ -45,61 +45,6 @@ function shopLabels(){
   }
 }
 
-// Older home renderers strip the newsroom's new image URLs. Read the public
-// edition once near the fold, using an inert template so no markup, scripts,
-// third-party trackers or unrelated images are mounted in the document.
-function recoverCovers(home){
-  const section=home.querySelector('[data-section="news"]');
-  if(!section||section.hasAttribute('aria-busy')||section.dataset.covers)return;
-  const tiles=section.querySelectorAll('[data-home-story] [class*="HomeFront_newsTile__"]');
-  if(!tiles.length)return;
-  section.dataset.covers='pending';
-  async function load(){
-    const controller=new AbortController();
-    const timer=setTimeout(()=>controller.abort(),8000);
-    try{
-      const response=await fetch('/news',{credentials:'omit',headers:{Accept:'text/html'},signal:controller.signal,redirect:'error'});
-      if(!response.ok||!response.headers.get('content-type')?.includes('text/html'))return;
-      const edition=document.createElement('template');
-      edition.innerHTML=await response.text();
-      const covers=new Map();
-      for(const img of edition.content.querySelectorAll('main a[href^="/news/"] img[src]')){
-        const path=img.closest('a').getAttribute('href');
-        const src=img.getAttribute('src');
-        // Remote photos must already be on a published story card with its
-        // explicit no-referrer policy. Never reuse arbitrary page imagery.
-        const cited=img.closest('[data-has-photo]')&&img.referrerPolicy==='no-referrer'&&
-          /^https:\/\/[a-z0-9.-]+\/[^?#]+\.(?:webp|avif|png|jpe?g)$/i.test(src);
-        if(cited||/^\/(?:media\/(?:news|admin-stories)\/[a-f0-9]{64}|news\/photos)\/[a-z0-9_-]+\.(?:webp|avif|png|jpe?g)$/i.test(src)){
-          covers.set(path,src);
-        }
-      }
-      for(const tile of tiles){
-        const src=covers.get(tile.closest('[data-home-story]').dataset.homeStory);
-        if(!src||!tile.isConnected)continue;
-        const photo=new Image(640,360);
-        photo.alt='';
-        photo.referrerPolicy='no-referrer';
-        photo.decoding='async';
-        photo.onload=()=>{
-          if(!tile.isConnected||tile.parentElement.querySelector('img'))return;
-          tile.hidden=true;
-          tile.after(photo);
-        };
-        photo.src=src;
-      }
-    }catch{/* The original story links stay readable during a network failure. */}
-    finally{clearTimeout(timer);section.dataset.covers='done'}
-  }
-  if(!('IntersectionObserver' in window))return load();
-  const observer=new IntersectionObserver(entries=>{
-    if(!entries.some(e=>e.isIntersecting))return;
-    observer.disconnect();
-    load();
-  },{rootMargin:'550px'});
-  observer.observe(section);
-}
-
 /* Mobile chrome for the live public shell while its older compiled layouts are in use. */
 (() => {
   const root = document.documentElement;
@@ -290,45 +235,6 @@ function recoverCovers(home){
   new MutationObserver(sync).observe(document.head,{subtree:true,childList:true,characterData:true});
 })();
 
-// Older deployed shells can mount a membership invitation four seconds after
-// entry. Only let it appear after the visitor reaches the end of a story.
-(() => {
-  let article, start, read = false, pending = false;
-  function update(){
-    pending = false;
-    const prompt = document.querySelector('[data-membership-prompt]');
-    const current = /^\/news\//.test(location.pathname) && document.querySelector('article.news-article .article-body');
-    if (article !== current) {
-      article = current;
-      read = false;
-      start = performance.now();
-    }
-    if (!prompt) return;
-    if (!article || document.hidden) {
-      prompt.removeAttribute('data-after-reading');
-      return;
-    }
-    const heading = prompt.querySelector('h2');
-    if (heading && !heading.textContent.includes('30 days')) {
-      heading.append(' for 30 days');
-    }
-    if (!read && performance.now() - start >= 15000 && scrollY > 0 &&
-        article.getBoundingClientRect().bottom <= innerHeight - 40) read = true;
-    prompt.toggleAttribute('data-after-reading',read);
-  }
-  function schedule(){
-    if (!pending) {
-      pending = true;
-      requestAnimationFrame(update);
-    }
-  }
-  addEventListener('scroll',schedule,{passive:true});
-  addEventListener('pageshow',schedule);
-  document.addEventListener('visibilitychange',schedule);
-  new MutationObserver(schedule).observe(document.body,{subtree:true,childList:true});
-  schedule();
-})();
-
 // The public site is served by several generations of the application.
 // Share one directory while keeping each shell's language and privacy controls.
 (() => {
@@ -382,10 +288,6 @@ function recoverCovers(home){
         if(record.type==='characterData'&&!privatePage())expand(record.target);
         for(const node of record.addedNodes){
           inspect(node);
-          if(node.nodeType===1&&node.matches('main,[data-home-front],[data-section="news"],[data-home-story]')){
-            const home=node.closest('[data-home-front]')||node.querySelector('[data-home-front]');
-            if(home)recoverCovers(home);
-          }
           if(node.nodeType===1 && (node.matches('[data-site-footer]')||node.querySelector('[data-site-footer]')))footer();
         }
       }
@@ -575,7 +477,6 @@ function recoverCovers(home){
   }
   function decorate(){
     const home=document.querySelector('[data-home-front]');
-    if(home)recoverCovers(home);
     if(home&&!home.querySelector('#social-feed')){
       attachFeed(home);
       const rail=home.querySelector('[class*="HomeFront_railTrack__"]');
@@ -813,198 +714,4 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   observer.observe(document.body,{childList:true,subtree:true});
   schedule();
   });
-})();
-
-// A separate, read-only press roundup. Keep the article list, search and
-// reader position intact. Never announce a source headline as our own story.
-(()=>{
-  let pending=false,due=0,last=0,waiting=null,limit=3,route='';
-  const archiveURL='/news/latest?archive=1';
-  const windowMs=48*3600000;
-  // Older installed renderers can still serve a mixed, dated snapshot. Keep
-  // article pages and deliberate searches intact, including deep links.
-  function separateArchive(){
-    const path=location.pathname.replace(/\/$/,'');
-    const params=new URLSearchParams(location.search);
-    if(params.get('q')?.trim())return;
-    const latest=path==='/news/latest';
-    const archive=latest&&params.get('archive')==='1';
-    if(path&&!/^\/news(?:\/(?:latest|global|east-africa|section\/[^/]+))?$/.test(path))return;
-    const root=path?document.querySelector('main'):document.querySelector('[data-section="news"]');
-    if(!root)return;
-    const mast=path?root.querySelector('h1')?.closest('header'):root.querySelector('header');
-    if(!mast)return;
-    if(!root.querySelector('a[href="'+archiveURL+'"]')&&!archive){
-      const link=el('a','News archive →');
-      link.href=archiveURL;
-      link.className='news-archive-link';
-      mast.after(link);
-    }
-    if(archive){
-      for(const link of root.querySelectorAll('a[rel="prev"],a[rel="next"],a[href^="/news/latest?page="]')){
-        const url=new URL(link.href);
-        if(url.pathname==='/news/latest'&&!url.searchParams.has('archive')){
-          url.searchParams.set('archive','1');link.href=url.pathname+url.search;
-        }
-      }
-      if(!root.querySelector('a[href="/news/latest"]')){
-        const back=el('a','← Latest news');
-        back.href='/news/latest';back.className='news-archive-link';mast.after(back);
-      }
-    }
-    const title=mast.querySelector('h1');
-    if(latest&&title?.textContent==='From the archive'){
-      title.textContent=archive?'News archive':'Latest news';
-      const dek=title.parentElement.querySelector('p');
-      if(dek)dek.textContent=archive?'Reports older than 48 hours from every edition.':'News from the past 48 hours.';
-    }
-    const now=Date.now();
-    const oldLinks=new Set();
-    let current=0,expired=0;
-    for(const card of root.querySelectorAll('article:has(a[href^="/news/"]),[data-home-story],[data-news-story],li[data-published],li[data-story-id],li:has(a[href^="/news/"] time[datetime])')){
-      const time=card.querySelector('time[datetime]');
-      const at=Number(card.dataset.published)||Date.parse(time?.dateTime);
-      if(!Number.isFinite(at))continue;
-      const isOld=now-at>windowMs;
-      if(at>now||isOld!==archive){
-        card.setAttribute('data-outside-news-window','');
-        const href=card.querySelector('a[href]')?.getAttribute('href');
-        if(href)oldLinks.add(href);
-        expired++;
-      }else{
-        card.removeAttribute('data-outside-news-window');
-        current++;
-      }
-    }
-    if(!archive&&expired){
-      for(const link of root.querySelectorAll('a[href^="/news/"]')){
-        if(oldLinks.has(link.getAttribute('href'))&&!link.closest('article')){
-          (link.closest('li')||link).setAttribute('data-outside-news-window','');
-        }
-      }
-      if(!current){
-        for(const block of root.querySelectorAll('[data-front-section],section[aria-labelledby="trending-heading"],[aria-labelledby="latest-heading"],[aria-labelledby="top-stories-heading"],nav[class*="_pager"],[class*="NewsFront_hero"]')){
-          if(!block.querySelector('.urban-wire'))block.setAttribute('data-outside-news-window','');
-        }
-      }
-    }
-    for(const notice of root.querySelectorAll('p[role="status"]')){
-      if(notice.textContent==='Live updates are delayed. Showing published reports.')notice.hidden=true;
-    }
-  }
-  function anchor(){
-    const path=location.pathname.replace(/\/$/,'');
-    if(path&&!/^\/news(?:\/(?:latest|east-africa|global))?$/.test(path))return null;
-    const query=new URLSearchParams(location.search);
-    for(const name of query.keys()){
-      if(!/^(utm_.*|fbclid|gclid|ref)$/i.test(name))return null;
-    }
-    if(!path)return document.querySelector('[data-section="news"]:not([aria-busy="true"]) > header');
-    return document.querySelector('main [data-news-front] > header,main[data-news-front] > header')||
-      document.querySelector('main h1')?.closest('header');
-  }
-  function el(tag,text){
-    const n=document.createElement(tag);
-    n.textContent=text||'';
-    return n;
-  }
-  function clock(value){
-    return new Date(value).toLocaleString('en-KE',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit',timeZone:'Africa/Nairobi',hour12:false});
-  }
-  function render(data,target){
-    const old=document.querySelector('.urban-wire');
-    if(old&&last===data.checked&&route===location.pathname)return;
-    if(old?.querySelector('details[open]')||old?.contains(document.activeElement)){
-      waiting=data;
-      return;
-    }
-    waiting=null;
-    if(route!==location.pathname){route=location.pathname;limit=3}
-    const box=el('section');
-    box.className='urban-wire';
-    const top=el('header');
-    top.append(el('h2','News watch'),el('small','Checked '+clock(data.checked)+' EAT'));
-    box.append(top);
-    const list=el('div');
-    const rank=row=>(row.body.length?2:0)+(row.edition==='kenya'?1:0);
-    const regional=location.pathname.match(/^\/news\/(global|east-africa)\/?$/)?.[1];
-    const items=data.items.filter(row=>!regional||row.edition===regional).sort((a,b)=>rank(b)-rank(a)||Date.parse(b.date)-Date.parse(a.date));
-    const selected=[];
-    const publishers=new Set();
-    for(const row of items){
-      const publisher=row.sources[0].name;
-      if(publishers.has(publisher))continue;
-      publishers.add(publisher);selected.push(row);
-      if(selected.length===3)break;
-    }
-    const ordered=selected.concat(items.filter(row=>!selected.includes(row)));
-    function appendCard(row){
-      const card=el('details');
-      const summary=el('summary');
-      summary.append(el('small',(row.body.length?'Urban News brief':row.sources[0].name+' · Press headline')+' · '+clock(row.date)),el('strong',row.headline));
-      card.append(summary);
-      for(const paragraph of row.body)card.append(el('p',paragraph));
-      for(const src of row.sources){
-        const link=el('a','Source · '+src.name+' ↗');
-        link.href=src.url;link.target='_blank';link.rel='noopener noreferrer';
-        card.append(link);
-      }
-      list.append(card);
-    }
-    if(ordered.length){
-      box.append(list);
-      const more=el('button','');
-      more.type='button';
-      more.style.cssText='display:block;margin:14px auto 0;min-height:44px;border:1px solid #a10056;border-radius:24px;padding:8px 18px;background:white;color:#8c0050;cursor:pointer;font-weight:600';
-      function expand(){
-        const start=list.childElementCount;
-        for(const row of ordered.slice(start,limit))appendCard(row);
-        const left=ordered.length-list.childElementCount;
-        more.hidden=!left;
-        more.style.display=left?'block':'none';
-        more.textContent='More headlines ('+left+')';
-        if(start)list.children[start]?.querySelector('summary')?.focus({preventScroll:true});
-      }
-      more.onclick=()=>{limit+=9;expand()};
-      box.append(more);
-      expand();
-    }
-    if(!regional&&data.chart.length){
-      const chart=el('details');
-      chart.className='wire-chart';
-      chart.append(el('summary',data.chart[0].title));
-      for(const song of data.chart.slice(1))chart.append(el('p',song.title));
-      chart.append(el('small','Apple Music · '+clock(data.chart[0].observedAt)+' EAT'));
-      box.append(chart);
-    }
-    if(!selected.length&&(regional||!data.chart.length)){old?.remove();return}
-
-    last=data.checked;
-    if(old)old.replaceWith(box);else target.after(box);
-  }
-  async function poll(){
-    if(document.hidden)return;
-    separateArchive();
-    const target=anchor();
-    if(!target||pending)return;
-    if(waiting&&Date.now()<due&&document.querySelector('.urban-wire'))render(waiting,target);
-    if(Date.now()<due&&route===location.pathname&&document.querySelector('.urban-wire'))return;
-    if(Date.now()<due&&route===location.pathname&&last===0)return;
-    pending=true;
-    try{
-      const res=await fetch('/api/site-data/news-wire',{credentials:'omit',signal:AbortSignal.timeout(10000)});
-      if(!res.ok)throw Error();
-      const data=await res.json();
-      if(target.isConnected&&anchor()===target)render(data,target);
-      due=Date.now()+295000;
-    }catch{
-      waiting=null;due=Date.now()+60000;
-      route=location.pathname;
-      if(Date.now()-last>3600000){last=0;document.querySelector('.urban-wire')?.remove()}
-    }finally{pending=false}
-  }
-  window.setInterval(poll,15000);
-  document.addEventListener('visibilitychange',poll);
-  window.addEventListener('pageshow',poll);
-  window.setTimeout(poll,1200);
 })();
