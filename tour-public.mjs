@@ -1,0 +1,44 @@
+// This boundary is shared by the source Worker and the retained commerce build.
+// Private records, customer documents, storefront inventory and staff APIs pass through.
+import {runScheduledTick} from './scheduler.mjs';
+
+const archives=/^\/(?:news|urban-news|blog|for-you|news-preferences|editorial-policy|ownership)(?:\/|$)|^\/(?:feed|news-sitemap)\.xml\/?$/;
+const feeds=/^\/api\/site-data\/(?:news-[\w-]+|posts)(?:\/|$)/;
+const expiry={'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff'};
+const gone='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page retired | Urban Gang Tour</title><main style="max-width:38rem;margin:12vh auto;padding:1.5rem;font:18px/1.6 system-ui;color:#29162a"><a href="/" style="color:#980058">Urban Gang Tour</a><h1>This page has closed.</h1><p>Find a show or browse photographs and films from the tour.</p><a href="/events" style="color:#980058">Events &amp; tickets</a> · <a href="/gallery" style="color:#980058">Gallery</a></main></html>';
+export function tourPublic(live,manifest) {
+ return {
+  ...live,
+  async fetch(request,env,ctx){
+   const {pathname:path}=new URL(request.url);
+   const head=request.method==='HEAD';
+   if(!head&&request.method!=='GET')return live.fetch(request,env,ctx);
+   if(path==='/manifest.json'&&manifest)return new Response(head?null:manifest,{headers:{'Content-Type':'application/manifest+json','Cache-Control':'no-cache'}});
+   if(/^\/explore\/?$/.test(path))return new Response(null,{status:302,headers:{Location:'/',...expiry}});
+   if(/^\/advertise\/?$/.test(path))return new Response(null,{status:302,headers:{Location:'/partnerships',...expiry}});
+   if(feeds.test(path))return new Response(head?null:'{"error":"retired"}',{status:410,headers:{...expiry,'Content-Type':'application/json'}});
+   if(archives.test(path))return new Response(head?null:gone,{status:410,headers:{...expiry,'Content-Type':'text/html; charset=utf-8'}});
+   const response=await live.fetch(request,env,ctx);
+   // Retained builds may still advertise old URLs. Keep all unrelated XML entries intact.
+   if(!head&&response.status===200&&/^\/(?:robots\.txt|(?:image-|video-)?sitemap\.xml)$/.test(path)){
+    const headers=new Headers(response.headers);
+    const original=await response.text();
+    const body=path==='/robots.txt'?original.replace(/^Sitemap:.*news-sitemap\.xml\s*$/gim,''):
+     original.replace(/<url(?:\s[^>]*)?>[\s\S]*?<\/url>/gi,entry=>{
+      const loc=entry.match(/<loc>([^<]+)<\/loc>/i)?.[1];
+      if(!loc)return entry;
+      try{
+       const p=new URL(loc).pathname;
+       return archives.test(p)||['/advertise','/explore','/gallery/urban-news'].includes(p)?'':entry;
+      }catch{return entry;}
+     });
+    for(const key of ['Content-Length','Content-Encoding','ETag','Last-Modified'])headers.delete(key);
+    return new Response(body,{headers});
+   }
+   return response;
+  },
+  scheduled(controller,env,ctx){
+   return runScheduledTick(controller,env,ctx,{runJobs:env.UGT_JOB_RUNNER!=='local-node'});
+  }
+ };
+}
