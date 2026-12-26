@@ -17,13 +17,19 @@ const FIRST=Date.parse('2026-12-01T00:20:00+03:00');
 beforeEach(()=>{state.issues.clear();state.claims=0;state.emails.mockClear()});
 
 describe('magazine cron',()=>{
+ it('retries paid order emails without building an issue by default',async()=>{
+  const dispatch=vi.fn(),load=vi.fn(sources);
+  expect(await runMagazineCron(FIRST,{dispatch,sources:load})).toMatchObject({due:null,build:'not_due'});
+  expect(dispatch).not.toHaveBeenCalled();expect(load).not.toHaveBeenCalled();
+  expect(state.emails).toHaveBeenCalledWith(10);
+ });
  it('builds the previous month once on the 1st and is idempotent on every later tick',async()=>{
   const dispatch=vi.fn(async()=>'dispatched');const load=vi.fn(sources);
-  const first=await runMagazineCron(FIRST,{sources:load,writer:async()=>null,dispatch});
+  const first=await runMagazineCron(FIRST,{createIssue:true,sources:load,writer:async()=>null,dispatch});
   expect(first).toMatchObject({ok:true,due:'2026-11',build:'built',render:'dispatched'});
   expect(state.issues.get('2026-11')).toMatchObject({status:'built',copySource:'template'});
   for(let tick=1;tick<=4;tick++){
-   const again=await runMagazineCron(FIRST+tick*15*60_000,{sources:load,writer:async()=>null,dispatch});
+   const again=await runMagazineCron(FIRST+tick*15*60_000,{createIssue:true,sources:load,writer:async()=>null,dispatch});
    expect(again).toMatchObject({due:'2026-11',build:'issue_exists'});
   }
   expect(state.claims).toBe(1);expect(dispatch).toHaveBeenCalledOnce();expect(load).toHaveBeenCalledOnce();
@@ -31,19 +37,19 @@ describe('magazine cron',()=>{
  });
  it('does nothing but email recovery on other days',async()=>{
   const load=vi.fn(sources);
-  expect(await runMagazineCron(Date.parse('2026-12-02T09:00:00+03:00'),{sources:load})).toMatchObject({due:null,build:'not_due'});
+  expect(await runMagazineCron(Date.parse('2026-12-02T09:00:00+03:00'),{createIssue:true,sources:load})).toMatchObject({due:null,build:'not_due'});
   // 23:59 on 30 November in Nairobi is still not the 1st (UTC is 20:59).
-  expect(await runMagazineCron(Date.parse('2026-11-30T23:59:00+03:00'),{sources:load})).toMatchObject({due:null});
+  expect(await runMagazineCron(Date.parse('2026-11-30T23:59:00+03:00'),{createIssue:true,sources:load})).toMatchObject({due:null});
   expect(load).not.toHaveBeenCalled();expect(state.claims).toBe(0);
  });
  it('refuses a thin month instead of publishing an empty issue',async()=>{
   const thin=async():Promise<IssueSources>=>({...(await sources()),stories:(await sources()).stories.slice(0,2)});
-  expect(await runMagazineCron(FIRST,{sources:thin,writer:async()=>null})).toMatchObject({build:'insufficient_stories'});
+  expect(await runMagazineCron(FIRST,{createIssue:true,sources:thin,writer:async()=>null})).toMatchObject({build:'insufficient_stories'});
   expect(state.issues.size).toBe(0);
  });
  it('lets only one of two overlapping builders claim the month',async()=>{
   const slow=async()=>{await new Promise(r=>setTimeout(r,5));return sources()};
-  const [a,b]=await Promise.all([runMagazineCron(FIRST,{sources:slow,writer:async()=>null,dispatch:async()=>'x'}),runMagazineCron(FIRST,{sources:slow,writer:async()=>null,dispatch:async()=>'x'})]);
+  const [a,b]=await Promise.all([runMagazineCron(FIRST,{createIssue:true,sources:slow,writer:async()=>null,dispatch:async()=>'x'}),runMagazineCron(FIRST,{createIssue:true,sources:slow,writer:async()=>null,dispatch:async()=>'x'})]);
   expect([a.build,b.build].sort()).toEqual(['build_in_progress','built']);
   expect(state.claims).toBe(1);
  });

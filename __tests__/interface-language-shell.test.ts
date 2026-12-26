@@ -98,7 +98,7 @@ it.each(['/about','/account','/cart','/checkout','/shop','/book','/contact-us','
 it('keeps the chooser in the footer and every navigation destination stable',()=>{
  const html=renderToStaticMarkup(createElement(LanguageProvider,null,createElement(AppShell,null,'Example')));
  expect(html.slice(html.indexOf('<header'),html.indexOf('</header>'))).not.toContain('data-language-control');
- for(const href of ['/','/news','/events','/gallery','/shop','/about','/apply','/my-tickets','/organizer/login','/privacy-policy'])expect(html).toContain(`href="${href}"`);
+ for(const href of ['/','/events','/gallery','/shop','/about','/book','/my-tickets','/organizer/login','/privacy-policy'])expect(html).toContain(`href="${href}"`);
 });
 it.each(INTERFACE_LOCALES)('localizes the primary Gallery destination in %s',code=>{
  expect(navigationMessageKey('/gallery')).toBe('nav.gallery');
@@ -176,7 +176,7 @@ it.each([[false,false],[true,false],[false,true],[true,true]])('preserves exact 
  vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID',analytics?'G-test':'');vi.stubEnv('NEXT_PUBLIC_ADSENSE_CLIENT',ads?'ca-test':'');
  locale();hooks.states=[true,false];
  const html=renderToStaticMarkup(renderHook(()=>CookieConsent()));
- const services=[analytics&&'Google Analytics',ads&&'Google advertising'].filter(Boolean).join(' and ');
+ const services=[analytics?'Google Analytics, Meta Pixel':'Meta Pixel',ads&&'Google advertising'].filter(Boolean).join(' and ');
  const expected=`Necessary cookies keep the site working. Optional reporting${services?' ('+services+')':''} stays off until you accept. If you’re under 18, choose Reject.`;
  expect(html).toContain(expected);
 });

@@ -1,4 +1,5 @@
 'use client';
+import {ContactForm} from '@/ui/components/ContactInterface';
 import {shellMessages} from '@/ui/i18n/catalogues/shell';
 import {marketingMessages} from '@/ui/i18n/catalogues/marketing';
 import styles from './BookingForm.module.css';
@@ -49,6 +50,10 @@ export function BookingForm(){
     <a href="https://wa.me/254799886247">WhatsApp</a>
     <a href="mailto:admin@urbangangtour.co.ke">{shell('contact.email')}</a>
   </address>
+  <details className={styles.process}>
+    <summary>{shell('contact.formTitle')}</summary>
+    <ContactForm id="direct-enquiry"/>
+  </details>
   {!id&&!partner&&<details className={styles.process}><summary>{t('copy.booking_enquiry')}</summary><nav className={styles.offers} aria-label={t('copy.booking_enquiry')}>
     <a href="#booking-enquiry" onClick={()=>update('type',campus?'Campus Rave':'School Booking')}><strong>{m('tour.book')}</strong><span>{m('experience.school.text')}</span></a>
     <a href="#booking-enquiry" onClick={()=>update('type','Media','Event hosts')}><strong>{m('tour.hosts')}</strong><span>Eugine Micah &amp; Lucy Ogunde</span></a>

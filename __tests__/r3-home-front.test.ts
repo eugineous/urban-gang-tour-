@@ -71,10 +71,10 @@ describe('sales progress never fabricates',()=>{
 describe('hero',()=>{
   const facts=homeHeroFacts(events,now,true);
   const html=renderToStaticMarkup(createElement(HomeHero,{featured:homeHeroEvent(events,now),now,current:true,...facts}));
-  it('server-renders a single tour wordmark with a muted inline reel',()=>{
+  it('server-renders a single offer with a muted inline reel',()=>{
     expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
     const h1=html.slice(html.indexOf('<h1'),html.indexOf('</h1>'));
-    expect(h1).toContain('Urban Gang Tour');
+    expect(h1).toContain('Live shows across Kenya');
     expect(html).toContain('data-tour-stage');
     expect(html).toMatch(/<video[^>]*loop[^>]*muted[^>]*playsInline/i);
   });
@@ -158,15 +158,15 @@ async function renderAll(node:Parameters<typeof prerender>[0]){
 
 describe('page order',()=>{
   beforeEach(()=>{vi.mocked(readPublicEvents).mockReset();vi.mocked(readPublicProducts).mockReset();vi.mocked(readNewsDesk).mockReset();});
-  it('server-renders hero, upcoming, news and shop in that order',async()=>{
+  it('server-renders hero, upcoming, gallery and shop in that order',async()=>{
     vi.mocked(readPublicEvents).mockResolvedValue(events as never);
     vi.mocked(readPublicProducts).mockResolvedValue([]);
     vi.mocked(readNewsDesk).mockResolvedValue({visible:[story(1),story(2),story(3),story(4),story(5),story(6),story(7)],current:true} as never);
     const html=await renderAll(await HomeFront({newsMode:true}));
-    const order=['hero','upcoming','news','shop'].map(name=>html.indexOf('data-section="'+name+'"'));
+    const order=['hero','upcoming','gallery','shop'].map(name=>html.indexOf('data-section="'+name+'"'));
     expect(order.every(index=>index>=0)).toBe(true);
     expect([...order].sort((a,b)=>a-b)).toEqual(order);
-    expect(html.match(/data-home-story=/g)).toHaveLength(6);
+    expect(html).not.toContain('data-home-story=');expect(readNewsDesk).not.toHaveBeenCalled();
     expect(html).not.toContain('name="tour-services"');
     expect(html.match(/name="tour-questions"/g)).toHaveLength(5);
     expect(html).not.toContain('Featured projects');

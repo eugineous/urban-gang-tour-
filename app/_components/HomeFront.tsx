@@ -29,7 +29,7 @@ function TourAlbums(){
     return album?[album]:[];
   });
   if(!albums.length)return null;
-  return <section className={'wrap '+styles.albums} aria-labelledby="tour-albums">
+  return <section className={'wrap '+styles.albums} data-section="gallery" aria-labelledby="tour-albums">
     <header className={styles.sectionHead}>
       <h2 id="tour-albums">From the tour</h2>
       <Link className={styles.headLink} href="/gallery">All photos &amp; films <span aria-hidden="true">→</span></Link>

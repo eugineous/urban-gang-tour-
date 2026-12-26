@@ -9,17 +9,11 @@ import {usePathname} from 'next/navigation';
 import {AppShell} from '@/app/_components/AppShell';
 import {FOOTER_NAVIGATION,PRIMARY_NAVIGATION,SITE_HELP_NAVIGATION,SITE_MENU_GROUPS,SITE_UTILITY_NAVIGATION,isNavigationCurrent,menuCurrent,menuGroupsFor} from '@/lib/site-navigation';
 
-it('leads with News, Events and Shop (the three reasons people come), with the logo as Home',()=>{
- expect(PRIMARY_NAVIGATION).toEqual([['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Book Us','/apply']]);
- expect(SITE_MENU_GROUPS.map(group=>group.title)).toEqual(['News','Events','Gallery & videos','Shop','Book Us']);
- // Each drawer section starts with the section itself, then its shortcuts.
- expect(SITE_MENU_GROUPS.map(group=>group.items[0][1])).toEqual(['/news','/events','/gallery','/shop','/apply']);
- expect(SITE_MENU_GROUPS[0].items.map(([,href])=>href)).toEqual(['/news','/news/east-africa','/news/global','/news#trending']);
- expect(SITE_MENU_GROUPS[1].items.map(([,href])=>href)).toEqual(['/events','/events?kind=ticketed','/events?kind=school','/events?period=past']);
- expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets'],['Track merch order','/orders/track']]);
- for(const href of ['/about','/contact-us','/advertise','/editorial-policy','/corrections','/ownership','/privacy-policy','/terms'])expect(SITE_HELP_NAVIGATION.some(([,target])=>target===href),href).toBe(true);
- // Newsroom-only shortcuts drop out when the newsroom is off (those pages 404 then).
- expect(menuGroupsFor(false)[0].items).toEqual([['News','/news']]);
+it('keeps the tour destinations stable regardless of the old newsroom setting',()=>{
+ expect(PRIMARY_NAVIGATION).toEqual([['Home','/'],['Events','/events'],['Gallery','/gallery'],['Shop','/shop'],['About','/about'],['Contact','/book']]);
+ expect(SITE_MENU_GROUPS.flatMap(group=>group.items)).toEqual(PRIMARY_NAVIGATION);
+ expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account']]);
+ expect(menuGroupsFor(false)).toEqual(SITE_MENU_GROUPS);
  expect(menuGroupsFor(true)).toEqual(SITE_MENU_GROUPS);
  expect(isNavigationCurrent('/shop/cb-oversized-tee','/shop')).toBe(true);
  expect(isNavigationCurrent('/shopper','/shop')).toBe(false);
@@ -47,11 +41,10 @@ it('links the header search to /search whether or not the newsroom is on',()=>{
  expect(source.indexOf('trigger.current.focus()')).toBeLessThan(source.indexOf("querySelector<HTMLAnchorElement>('.brand')?.focus()"));
 });
 
-it('keeps a compact footer with newsroom trust, support and seller entry without deleting canonical routes',()=>{
- expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Explore','Urban News','Help']);
- const footer=FOOTER_NAVIGATION.flatMap(group=>group.items);
- expect(footer).toHaveLength(27);
- for(const href of ['/experiences','/impact','/media','/our-work','/partnerships','/events','/shop','/gallery','/watch','/news','/about','/partners','/advertise','/my-tickets','/support','/organizer/signup','/settings/notifications#alerts-email','/organizer/login','/contact-us','/editorial-policy','/corrections','/ownership','/settings/notifications','/accessibility','/app','/orders/track','/faq'])expect(footer.some(([,target])=>target===href)).toBe(true);
+it('keeps the public footer focused on the tour, seller access and customer help',()=>{
+ expect(FOOTER_NAVIGATION.map(group=>group.title)).toEqual(['Urban Gang Tour','Organisers','Help']);
+ const urls=FOOTER_NAVIGATION.flatMap(group=>group.items.map(([,href])=>href));
+ expect(urls).toEqual(['/events','/gallery','/shop','/about','/book','/organizer/signup','/organizer/login','/my-tickets','/orders/track','/account','/faq','/accessibility']);
 });
 
 it('routes the cart symbol to the basket and preserves canonical discovery links',()=>{
@@ -66,10 +59,10 @@ it('routes the cart symbol to the basket and preserves canonical discovery links
  expect(header).toContain('class="cart-count" data-empty="true"');
  const menu=html.slice(html.indexOf('<div class="menu-groups">'),html.indexOf('<div class="menu-bottom">'));
  // Newsroom off (the default here): News, Events + 3 event types, Gallery + Watch, Shop, Book Us.
- expect(menu.match(/<a\s/g)).toHaveLength(14);
+ expect(menu.match(/<a\s/g)).toHaveLength(6);
  expect(menu).toContain('href="/gallery"');
  const desktop=html.slice(html.indexOf('<nav class="desktop-nav"'),html.indexOf('</nav>',html.indexOf('<nav class="desktop-nav"')));
- expect(desktop.match(/<a\s/g)).toHaveLength(5);
+ expect(desktop.match(/<a\s/g)).toHaveLength(6);
  expect(desktop).toContain('href="/gallery"');
  expect(menu).not.toContain('<h2');
  // About & help is collapsed, not deleted.
@@ -84,9 +77,9 @@ it('routes the cart symbol to the basket and preserves canonical discovery links
  expect(readFileSync('app/_components/AppShell.tsx','utf8')).toContain('<ShoppingCart size={21}');
 });
 
-it('mounts the restored host invitation on public pages without interrupting checkout',()=>{
+it('keeps invitations out of Home and checkout',()=>{
  vi.mocked(usePathname).mockReturnValue('/');
- expect(renderToStaticMarkup(createElement(AppShell,null,createElement('h1',null,'Home')))).toContain('data-host-invitation');
+ expect(renderToStaticMarkup(createElement(AppShell,null,createElement('h1',null,'Home')))).not.toContain('data-host-invitation');
  vi.mocked(usePathname).mockReturnValue('/checkout');
  expect(renderToStaticMarkup(createElement(AppShell,null,createElement('h1',null,'Checkout')))).not.toContain('data-host-invitation');
  const source=readFileSync('app/_components/AppShell.tsx','utf8');
