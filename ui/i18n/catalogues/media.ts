@@ -1,6 +1,9 @@
 import {defineCatalogue} from '@/lib/i18n/messages';
 // Canonical category/mode values stay in source components; these are display labels.
 const rows = [
+ ['findPhotos','Search','Tafuta','Chercher','搜索','Найти','Buscar'],
+ ['noPhotos','No matching photos.','Hakuna picha zinazolingana.','Aucune photo trouvée.','没有匹配的照片。','Нет подходящих фотографий.','No hay fotos coincidentes.'],
+ ['photosUnavailable','Photos could not load.','Picha hazikupakiwa.','Chargement impossible.','无法加载照片。','Не удалось загрузить фото.','No se pudieron cargar las fotos.'],
  ['home','Home','Mwanzo','Accueil','首页','Главная','Inicio'],
  ['transcript','Read video transcript','Soma nakala ya video','Lire la transcription vidéo','阅读视频文字稿','Читать расшифровку видео','Leer la transcripción del vídeo'],
  ['english','English','Kiingereza','Anglais','英语','Английский','Inglés'],

@@ -7,7 +7,7 @@ import { useEffect, useRef, useState } from 'react';
 
 type Photo = { id: string; url: string; category?: string; caption?: string; altText?: string };
 
-export function PhotoGallery({ photos }: { photos: Photo[] }) {const t=useMessages(mediaMessages);
+export function PhotoGallery({ photos, showCategories=true }: { photos: Photo[]; showCategories?:boolean }) {const t=useMessages(mediaMessages);
   const [category, setCategory] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
@@ -33,10 +33,10 @@ export function PhotoGallery({ photos }: { photos: Photo[] }) {const t=useMessag
   }, [open]);
 
   return <section className="ugt-photo-gallery">
-    <nav className="ugt-photo-filters" aria-label={t("photoCategories")}>
+    {showCategories&&<nav className="ugt-photo-filters" aria-label={t("photoCategories")}>
       <button aria-pressed={!category} onClick={() => setCategory('')}><MessageText catalogue={mediaMessages} message="allPhotos"/></button>
       {[...new Set(photos.map(photo => photo.category).filter(Boolean))].map(name => <button key={name} aria-pressed={category === name} onClick={() => setCategory(name || '')} lang="en-KE">{name}</button>)}
-    </nav>
+    </nav>}
     <div className="ugt-photo-grid">{filtered.map(photo => <button key={photo.id} onClick={() => { setSelected(photo.id); setZoom(false); }} aria-label={t('viewPhoto',{title:photo.caption||photo.altText||photo.category||t('tourPhoto')})}>
       <img lang="en-KE" src={photo.url} alt={photo.altText || photo.caption || photo.category || 'Urban Gang Tour'} loading="lazy" decoding="async" />
       {(photo.caption || photo.category) && <span lang="en-KE">{photo.caption || photo.category}</span>}
