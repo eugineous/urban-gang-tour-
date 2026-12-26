@@ -59,6 +59,7 @@ const Expenses = dynamic(() => import("./ops/Expenses"), {
   ssr: false,
   loading: opsLoading,
 });
+const FlagshipPlanner = dynamic(() => import("./ops/FlagshipPlanner"), {ssr:false});
 const Pipeline = dynamic(() => import("./ops/Pipeline"), {
   ssr: false,
   loading: opsLoading,
@@ -510,7 +511,7 @@ export default function AdminApp({
   }, [probeSession]);
   useEffect(()=>{
     if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);setBookingRows([]);setPlanningId('');setSettings({});setTix({});setStats(null)}return}
-    if(['Events','Products','Gallery','Contacts','Inbox','Bookings','Website','Urban News'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
+    if(['Events','Products','Gallery','Contacts','Inbox','Bookings','Pipeline','Website','Urban News'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
   },[authed,tab]);
   useEffect(()=>{
     if(!session)return;
@@ -821,7 +822,9 @@ export default function AdminApp({
       {tab === "Suppliers" && <Suppliers />}
       {tab === "Payouts" && <Payouts />}
       {tab === "Expenses" && <Expenses />}
-      {tab === "Pipeline" && <Pipeline booking={canSee('Bookings')?bookingRows.find(row=>row.id===planningId):undefined} clearBooking={()=>setPlanningId('')}/>}
+      {canSee('Pipeline') && canSee('Budgeter') && (tab==='Pipeline'||openedTools.includes('Pipeline')) &&
+        <div hidden={tab!=='Pipeline'}><FlagshipPlanner/></div>}
+      {tab === "Pipeline" && canSee('Pipeline') && <Pipeline booking={canSee('Bookings')?bookingRows.find(row=>row.id===planningId):undefined} clearBooking={()=>setPlanningId('')}/>}
       {tab === "Promos" && <Promos />}
       {tab === "Campaigns" && <Campaigns />}
       {tab === "Checklists" && <Checklists />}
