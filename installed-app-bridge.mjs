@@ -1,5 +1,5 @@
 // The installed app reads the version from the same Worker that serves its HTML.
-export const INSTALLED_RELEASE = 'ugt-installed-app-20261226-2';
+export const INSTALLED_RELEASE = 'ugt-installed-app-20261226-3';
 export const RELEASE_URL = '/_ugt/app-release';
 const ASSET_PREFIX = '/_ugt/installed-app/';
 const entry = 'installed-app-entry.js';
@@ -76,14 +76,31 @@ export function installAppBridge(worker, assets) {
         return new Response(null,{status:302,headers:{...noStore,
           Location:'/events?period=past#'+path.split('/')[2]}});
       }
-      if(!documentRequest||![200,500].includes(response.status)||!(response.headers.get('Content-Type')||'').includes('text/html'))return response;
+      // Older public renderers still emit links to retired pages. Keep the
+      // React tree intact while removing link targets before first paint.
+      const cleanShell=read&&!head&&!request.headers.has('RSC')&&!url.searchParams.has('_rsc')&&
+        /^\/(?:events|gallery|shop|cart|checkout|my-tickets|about|book|faq|search|partnerships|experiences)(?:\/|$)/.test(path);
+      if((!documentRequest&&!cleanShell)||![200,500].includes(response.status)||!(response.headers.get('Content-Type')||'').includes('text/html'))return response;
       const launch=/^\/(?:app\/?)?$/.test(path);
-      const result=new HTMLRewriter().on('head',{element(el){
+      const rewrite=new HTMLRewriter();
+      if(documentRequest)rewrite.on('head',{element(el){
         if(launch)el.prepend(startupWatch,{html:true});
         el.append(header,{html:true});
-      }}).transform(response);
+      }});
+      if(cleanShell){
+        rewrite.on('a[href^="/"]',{element(el){
+          const href=el.getAttribute('href');
+          if(!/^\/(?:news|urban-news|blog|for-you|news-preferences|editorial-policy|ownership)(?:[/?#]|$)/.test(href))return;
+          el.removeAttribute('href');
+          el.setAttribute('hidden','');
+          el.setAttribute('inert','');
+        }}).on('[aria-label="Urban News preview"]',{element(el){el.setAttribute('hidden','')}});
+      }
+      const result=rewrite.transform(response);
       const headers=new Headers(result.headers);
       headers.delete('Content-Length');
+      if(cleanShell)headers.delete('ETag');
+      if(cleanShell)headers.delete('Last-Modified');
       headers.set('X-UGT-App-Release',INSTALLED_RELEASE);
       return new Response(result.body,{status:result.status,statusText:result.statusText,headers});
     },

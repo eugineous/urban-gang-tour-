@@ -75,3 +75,8 @@ Open until verified. Track each row with revision, test evidence, environment, o
 - Main e0fba377 and private renderer 00882115-ff45-4c73-9f96-11439d9a05e3 delivered the form fixes. The prior renderer remains available for rollback.
 - The retained checkout showed KES 0 when the catalogue returned 503. Both renderers now distinguish unverified prices from a free item. The public bridge uses only product names and available photo paths from 38 designs. The server remains responsible for stock, price and payment verification.
 - TypeScript and 190 commerce tests passed. Chromium checked two saved variants on Cart and Checkout at 320, 390 and 1200 pixels across the three runs. A simulated 503 followed by a successful fixture response restored the KES 4,500 test total. No order, charge or external message was submitted. A successful production catalogue read and end-to-end provider verification remain outstanding.
+
+### Retained public templates · 26 December 2026
+
+- **13 and 20.** Main b73603da, public Worker 666865da-6971-494d-b0f1-894c52497688, release 20261226-2. Repeated the browser basket fixtures with the deployed scripts. Both variants decoded, no overflow or false totals. All 19 albums remained searchable at three widths. Actual products and events endpoints still returned 503.
+- **05 and 06.** Four obsolete news anchors still appeared in initial Events HTML. Remove retired targets before the public templates reach browsers and crawlers. Test the Cloudflare HTML parser with GET, RSC, POST and staff fixtures. Preserve unrelated links and the React tree.
