@@ -1,3 +1,4 @@
+import {photoWindow} from '@/lib/server/gallery-window';
 import { NextResponse } from 'next/server';
 import { hasDb } from '@/lib/server/db';
 import { rateLimit, clientIp, PUBLIC_READ_NETWORK_LIMIT } from '@/lib/server/ratelimit';
@@ -17,6 +18,17 @@ export async function GET(req: Request) {
   // one IP. The strict budget is per-device — see ratelimit.ts.
   if (!rateLimit('site-gallery:' + clientIp(req), 60, 60_000, req, PUBLIC_READ_NETWORK_LIMIT)) {
     return NextResponse.json({ error: 'too_many_requests' }, { status: 429 });
+  }
+  const params = new URL(req.url).searchParams;
+  if (params.get('view') === 'photos') {
+    try {
+      const page=await photoWindow(params.get('after'),params.get('q')||'');
+      return NextResponse.json({ok:true,...page},{headers:CACHE_HEADERS});
+    } catch(error) {
+      const bad=error instanceof Error&&error.message==='invalid_photo_cursor';
+      return NextResponse.json({ok:false,error:bad?'invalid_photo_cursor':'gallery_unavailable'},
+        {status:bad?400:503,headers:CACHE_HEADERS});
+    }
   }
   if (!hasDb()) {
     return NextResponse.json({ ok: true, source: 'archive', photos: GALLERY_ARCHIVE }, { headers: CACHE_HEADERS });
