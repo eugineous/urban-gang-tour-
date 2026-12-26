@@ -684,3 +684,15 @@ main .tour-direct-contact a:is(:hover,:focus-visible,:active){background:#990058
 @media(max-width:360px){
  .ugt-phone-tabs a{padding-inline:0;font-size:11px}
 }
+
+/* Public album finder */
+.tour-albums-find{margin-top:18px;scroll-margin-top:92px;font-size:15px;line-height:1.4;text-align:left}
+.tour-albums-find label{display:block;font-weight:600}
+.tour-albums-find input{box-sizing:border-box;display:block;margin:8px 0 12px;width:100%;max-width:38rem;border:1px solid #91838a;border-radius:14px;background:white;color:#21181e;min-height:48px;padding:10px 14px;font-size:16px;font-weight:400;line-height:1.35}
+.tour-albums-find>div{display:flex;gap:8px;overflow-x:auto;padding:4px;scrollbar-width:thin}
+.tour-albums-find :is(a,button){display:inline-flex;align-items:center;min-height:44px;color:#84004c;font-size:15px;font-weight:600;text-decoration:underline}
+.tour-albums-find>div button{padding:8px 14px;flex:none;border-radius:32px;background:#fff;color:#291624;border:1px solid #d5c6d0;text-decoration:none}
+.tour-albums-find>div button[aria-pressed=true]{background:#970054;color:white;border-color:#970054}
+.tour-albums-find>span{display:inline-block;padding:10px 14px 8px 0}
+.tour-albums-find :focus-visible{outline:3px solid #c10069;outline-offset:1px}
+.tour-albums-find [hidden],main section[aria-labelledby^="gallery-photos-"][hidden],.ugt-gallery-collections [hidden]{display:none!important}
