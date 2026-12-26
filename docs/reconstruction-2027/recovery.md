@@ -1,0 +1,18 @@
+# Recovering the tour database
+
+The public site can serve album and programme pages without the transaction database. A working home page does not confirm that ticketing, orders, bookings or staff sign-in can access their records. In December the catalogue returned 503 with a provider capacity diagnostic and upstream HTTP 402. Confirm the provider's quota window before considering a move.
+
+## Restore rehearsal without customer data
+
+Run `bash scripts/check-postgres-recovery.sh` as a non-root user with PostgreSQL 17 client and server tools and OpenSSL available. The script clears PostgreSQL environment settings, creates an isolated cluster with no TCP listener and uses synthetic records. It checks encrypted backup, refusal to overwrite an archive, restore into a new database, order value, ticket associations, permission data and the order sequence. It removes its temporary cluster and test certificate after the run. Never use that disposable key for a real backup.
+
+## Recovering actual records
+
+1. Identify the existing primary, its last successful backup and its recovery point. Keep all candidate copies and the current Worker bindings unchanged. Avoid database migrations during a capacity outage. Never seed a second production database with demo data.
+2. Use an approved read-only PostgreSQL service and run `psql -X -v ON_ERROR_STOP=1 -f scripts/recovery-inventory.sql` when capacity returns. The default report uses table statistics, not a full scan. Protect the resulting report as operational information. Missing or stale estimates cannot establish data loss.
+3. Use the existing encrypted backup command with a trusted recovery certificate. Keep the private key separate. Verify the archive against the recorded source and recovery point. Restore only into a fresh, isolated target without payment credentials, messaging, network access or scheduled tasks. Never execute an untrusted dump.
+4. Run the inventory with `-v exact=1` on the restored target. Compare against a consistent source snapshot or matching inventory from the same recovery point. Verify schema versions, roles and grants separately because the dump omits owners and ACLs. Check sequences, ticket uniqueness, attendance, unfulfilled receipts, refunds, membership renewals, staff access and withdrawal lists. Reconcile payment attempts and provider settlements by reference before allowing any replay. An unmatched reference needs review. Never infer payment from a browser return.
+5. Compare uploaded media independently. A PostgreSQL backup does not include files in object storage. Confirm protected school photographs and removed files remain inaccessible.
+6. Before a cutover, arrange an approved write freeze and capture final changes. Record the original bindings and all in-flight jobs. Permit only one writer and one reconciliation process. Test read-only routes first and check staff permissions and sandbox checkout before opening sales. If validation fails, keep sales closed and reconcile any writes on the candidate before switching back.
+
+A successful rehearsal does not establish a production backup, provider reset time, guaranteed free storage or successful recovery of customer records.
