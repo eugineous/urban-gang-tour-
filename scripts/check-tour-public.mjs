@@ -11,7 +11,7 @@ const worker=tourPublic({
  },
 },'{"id":"/"}');
 const get=(path,method='GET')=>worker.fetch(new Request('https://urbangangtour.co.ke'+path,{method}),{},{});
-for(const path of ['/news','/news?a=1','/news/slug','/blog/a','/urban-news','/news-sitemap.xml','/feed.xml','/api/site-data/news-wire']){
+for(const path of ['/news','/news?a=1','/news/slug','/blog/a','/urban-news','/news-sitemap.xml','/feed.xml','/api/site-data/news-wire','/api/site-data/breaking']){
  const r=await get(path);
  assert.equal(r.status,410,path);
  assert.equal(r.headers.get('X-Robots-Tag'),'noindex');
@@ -27,3 +27,21 @@ for(const path of ['/api/paystack/webhook','/api/contact','/api/admin/urban-news
 const map=await (await get('/sitemap.xml')).text();
 assert.ok(map.includes('/events')&&!map.includes('/news'));
 console.log('Tour retirement and passthrough checks passed');
+
+let time=1000, calls=0;
+const limited=tourPublic({fetch:async()=>{
+ calls++;
+ return calls===1?new Response('failure',{status:503}):new Response('online');
+}},null,()=>time);
+const read=path=>limited.fetch(new Request('https://urbangangtour.co.ke'+path));
+assert.equal((await read('/api/site-data/products')).status,503);
+const retry=await read('/api/site-data/products');
+assert.equal(retry.status,503);
+assert.equal(retry.headers.get('Retry-After'),'15');
+assert.equal((await retry.json()).error,'catalog_unavailable');
+assert.equal(calls,1);
+for(const path of ['/api/site-data/events','/api/orders','/api/site-data/products?variant=2'])assert.equal((await read(path)).status,200);
+time+=15000;
+for(let i=0;i<2;i++)assert.equal((await read('/api/site-data/products')).status,200);
+assert.equal(calls,6);
+console.log('Catalogue failure isolation and recovery checks passed');
