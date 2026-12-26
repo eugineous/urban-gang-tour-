@@ -8,7 +8,7 @@ const aliases=new Map([
 ]);
 
 export function frontPage(url){
-  return /^\/(?:explore|experiences(?:\/[a-z-]+)?|impact(?:\/[a-z-]+)?|media|partnerships|our-work|podcasts|webinars|book)?$/.test(url.pathname);
+  return /^\/(?:about|explore|experiences(?:\/[a-z-]+)?|impact(?:\/[a-z-]+)?|media|partnerships|our-work|podcasts|webinars|book)?$/.test(url.pathname);
 }
 
 export function deskPage(url){

@@ -15,7 +15,7 @@ export type HomeHeroChip={href:string;label:string;count?:number};
 export type HomeHeroProof={value:number;label:string};
 
 /** Fallback search suggestions: site sections that always exist. */
-export const HOME_SEARCH_FALLBACK=['school tour','Urban News','merch','gallery'] as const;
+export const HOME_SEARCH_FALLBACK=['school tour','campus shows','merch','gallery'] as const;
 
 function BrandTile({label}:{label:string}){
   return <span className={styles.brandTile} aria-hidden="true"><img src="/assets/ugt-logo.png" alt="" width={72} height={54}/><span>{label}</span></span>;
@@ -64,29 +64,29 @@ function SearchIcon(){
 function HeroSearch({queries}:{queries:readonly string[]}){
   const lines=[...queries,...HOME_SEARCH_FALLBACK].filter((value,index,all)=>value&&all.indexOf(value)===index).slice(0,4);
   return <form className={styles.search} action="/search" method="get" role="search" aria-label="Search the site">
-    <label className={styles.visuallyHidden} htmlFor="home-search">Search events, artists and news</label>
+    <label className={styles.visuallyHidden} htmlFor="home-search">Search events, schools and merchandise</label>
     <SearchIcon/>
-    <input id="home-search" className={styles.searchInput} type="search" name="q" placeholder="Search events, artists and news" autoComplete="off" enterKeyHint="search" maxLength={200}/>
+    <input id="home-search" className={styles.searchInput} type="search" name="q" placeholder="Search events, schools and merchandise" autoComplete="off" enterKeyHint="search" maxLength={200}/>
     <span className={styles.searchCycle} aria-hidden="true">{lines.map(line=><span key={line}>Try “{line}”</span>)}</span>
     <button className={styles.searchButton} type="submit">Search</button>
   </form>;
 }
 
-export default function HomeHero({compact,featured,now,current,chips=[],proof=[],queries=[]}:{compact?:boolean;featured:HomeHeroEvent|null;now:number;current:boolean;chips?:HomeHeroChip[];proof?:HomeHeroProof[];queries?:readonly string[]}){
+export default function HomeHero({compact,hasUpcoming=false,featured,now,current,chips=[],proof=[],queries=[]}:{compact?:boolean;hasUpcoming?:boolean;featured:HomeHeroEvent|null;now:number;current:boolean;chips?:HomeHeroChip[];proof?:HomeHeroProof[];queries?:readonly string[]}){
   const shownProof=proof.filter(item=>Number.isSafeInteger(item.value)&&item.value>0);
   return <section data-section="hero" data-home-front-hero aria-labelledby="home-front-title">
     <div className={s.stage} data-tour-stage>
       <CampusMoment/>
       <div className={s.intro}>
         <div className={s.lockup}>
-          <h1 id="home-front-title">Urban Gang Tour</h1>
+          <h1 id="home-front-title">Live shows across Kenya</h1>
         </div>
+        <p>Urban Gang Tour brings student talent shows, campus concerts and brand launches to the stage.</p>
         <nav aria-label="Start here">
-          <Link href="/events">Find tickets</Link>
-          <Link href="/news">Read Urban News</Link>
-          <Link href="/shop">Shop</Link>
+          <Link href={hasUpcoming?'/events':'/gallery'}>
+            {hasUpcoming?'See upcoming events':'Browse the gallery'} <span aria-hidden="true">↗</span>
+          </Link>
         </nav>
-        <p>We produce live events across Kenya, from a student’s first performance to a brand’s campus launch.</p>
       </div>
     </div>
     {!compact&&<div className={`wrap ${styles.heroGrid} ${s.below}`}>
@@ -105,7 +105,7 @@ export default function HomeHero({compact,featured,now,current,chips=[],proof=[]
         </dl>}
       </div>
       <details className={styles.explore}>
-        <summary>Search events, artists and news</summary>
+        <summary>Search events, schools and merchandise</summary>
         <HeroSearch queries={queries}/>
         {chips.length>0&&<nav className={styles.chips} aria-label="Browse by type">
           <ul>{chips.map((chip,index)=><li key={chip.href}><Link href={chip.href} className={styles.chip} data-active={index===0||undefined}>

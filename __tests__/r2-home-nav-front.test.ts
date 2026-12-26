@@ -15,7 +15,7 @@ import {readPublicEvents} from '@/lib/server/public-events';
 import {cfImage} from '@/lib/img';
 import {readPublicProducts} from '@/lib/server/public-products';
 import {readNewsDesk} from '@/app/_lib/news-desk';
-import HomeFront,{HomeNewsSection} from '@/app/_components/HomeFront';
+import HomeFront from '@/app/_components/HomeFront';
 import HomeHero from '@/app/_components/HomeHero';
 import HomeLatestNews from '@/app/_components/HomeLatestNews';
 import HomeEventsRail from '@/app/_components/HomeEventsRail';
@@ -121,7 +121,7 @@ describe('home sections',()=>{
       const tag=html.match(/<img[^>]*>/g)!.find(img=>img.includes('src="'+cfImage(host.image,120)+'"'))!;
       expect(tag).toContain('loading="lazy"');expect(tag).toContain('object-position:'+host.objectPosition);
     }
-    for(const href of ['/events','/news','/apply'])expect(html).toContain('href="'+href+'"');
+    for(const href of ['/gallery','/apply'])expect(html).toContain('href="'+href+'"');
   });
   it('never renders an empty hero, even without any event records',()=>{
     const html=renderToStaticMarkup(createElement(HomeHero,{featured:null,now,current:false}));
@@ -173,29 +173,25 @@ describe('presenter photos',()=>{
 
 describe('home page composition',()=>{
   beforeEach(()=>{vi.mocked(readPublicEvents).mockReset();vi.mocked(readPublicProducts).mockReset();vi.mocked(readNewsDesk).mockReset();});
-  it('server-renders hero, upcoming, news and shop in that order',async()=>{
+  it('server-renders hero, upcoming, gallery and shop in that order',async()=>{
     vi.mocked(readPublicEvents).mockResolvedValue([...upcoming,...past] as never);
     vi.mocked(readPublicProducts).mockResolvedValue([{id:'tee',name:'Tour Tee',price:1000,image:'/uploads/tee.webp',category:'T-shirts',stock:null,variants:[],description:'',name_on_back_enabled:false,made_to_order:false}]);
     vi.mocked(readNewsDesk).mockResolvedValue({visible:[story(1),story(2)],current:true} as never);
     const html=await renderAll(await HomeFront({newsMode:true}));
-    // React may outline the resolved news boundary after a large shell (same HTML
-    // response, swapped in by its inline script), so the stories must be present
-    // and the empty state absent; the loading placeholder can appear in the shell.
-    expect(html).toContain('data-home-story="/news/story-1"');expect(html).not.toContain('data-home-news-empty');
-    const order=['hero','upcoming','news','shop'].map(name=>html.indexOf('data-section="'+name+'"'));
+    expect(html).toContain('See upcoming events');
+    const order=['hero','upcoming','gallery','shop'].map(name=>html.indexOf('data-section="'+name+'"'));
     expect(order.every(index=>index>=0)).toBe(true);
     expect([...order].sort((a,b)=>a-b)).toEqual(order);
     expect(html).toContain('data-home-product="tee"');
-    expect(html).not.toContain('data-home-newsletter');expect(html).toContain('Read Urban News');
-    expect(vi.mocked(readNewsDesk).mock.calls[0][0]).toMatchObject({edition:'ke'});
+    expect(html).not.toContain('data-home-newsletter');expect(html).not.toContain('Read Urban News');expect(readNewsDesk).not.toHaveBeenCalled();
   });
   it('omits the empty calendar when all reads fail',async()=>{
     vi.mocked(readPublicEvents).mockRejectedValue(new Error('down'));
     vi.mocked(readPublicProducts).mockRejectedValue(new Error('down'));
     vi.mocked(readNewsDesk).mockRejectedValue(new Error('down'));
     const html=await renderAll(await HomeFront({newsMode:true}));
-    expect(html).toContain('data-home-news-empty');
-    for(const name of ['hero','news','shop'])expect(html).toContain('data-section="'+name+'"');
+    expect(html).toContain('Browse the gallery');
+    for(const name of ['hero','gallery','shop'])expect(html).toContain('data-section="'+name+'"');
     expect(html).not.toContain('data-section="upcoming"');
   });
   it('does not hold the hero, events or shop for a slow newsroom',async()=>{
@@ -205,20 +201,21 @@ describe('home page composition',()=>{
     const front=await Promise.race([HomeFront({newsMode:true}),new Promise<null>(resolve=>setTimeout(()=>resolve(null),500))]);
     expect(front).not.toBeNull();
     const html=renderToStaticMarkup(front!);
-    for(const name of ['hero','upcoming','news','shop'])expect(html).toContain('data-section="'+name+'"');
+    for(const name of ['hero','upcoming','gallery','shop'])expect(html).toContain('data-section="'+name+'"');
     expect(html).not.toContain('data-home-hero-event=');expect(html).toContain('data-home-rail-event="next-show"');
-    expect(html).toContain('data-home-news-loading');expect(html).toContain('aria-busy="true"');
-    expect(html).not.toContain('data-home-news-empty');
+    expect(readNewsDesk).not.toHaveBeenCalled();
+    expect(html).not.toContain('data-home-news-loading');
   });
-  it('streams the news block on its own and shows the empty state when the read fails',async()=>{
-    const ok=renderToStaticMarkup(await HomeNewsSection({stories:Promise.resolve([story(1),story(2,{headline:'**Two** &amp; more'})])}));
-    expect(ok).toContain('data-home-story="/news/story-1"');expect(ok).toContain('Two &amp; more');expect(ok).not.toContain('**');
-    const failed=renderToStaticMarkup(await HomeNewsSection({stories:Promise.reject(new Error('down'))}));
-    expect(failed).toContain('data-home-news-empty');expect(failed).toContain('data-section="news"');
+  it('keeps gallery evidence reachable without a newsroom or a live calendar',async()=>{
+    vi.mocked(readPublicEvents).mockResolvedValue([]);
+    vi.mocked(readPublicProducts).mockResolvedValue([]);
+    const html=await renderAll(await HomeFront({newsMode:false}));
+    for(const slug of ['school-loreto','tibs-campus','tecno-uon'])expect(html).toContain('href="/gallery/'+slug+'"');
+    expect(html).not.toContain('href="/news');
   });
   it('mounts the new front from app/page.tsx and keeps the legacy homepage metadata',()=>{
     const source=readFileSync('app/page.tsx','utf8');
-    expect(source).toContain('<HomeFront newsMode={urbanNewsEnabled()} />');
+    expect(source).toContain('<HomeFront />');
     expect(source).toContain('metadataForPathDynamic(PATH)');
     expect(existsSync('app/_components/HomeFront.module.css')).toBe(true);
     const css=readFileSync('app/_components/HomeFront.module.css','utf8');

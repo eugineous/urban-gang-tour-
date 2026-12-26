@@ -3,14 +3,14 @@ import {PRIMARY_NAVIGATION,SITE_MENU_GROUPS,SITE_UTILITY_NAVIGATION,isNavigation
 import {completedSchoolWork} from '@/ui/lib/portfolio-events';
 const now=Date.parse('2026-10-18T12:00:00+03:00');
 it('names the public journeys with short labels and keeps every menu destination distinct',()=>{
- expect(PRIMARY_NAVIGATION).toEqual([['News','/news'],['Events','/events'],['Shop','/shop'],['Gallery','/gallery'],['Book Us','/apply']]);
+ expect(PRIMARY_NAVIGATION).toEqual([['Home','/'],['Events','/events'],['Gallery','/gallery'],['Shop','/shop'],['About','/about'],['Contact','/book']]);
  const links=SITE_MENU_GROUPS.flatMap(group=>group.items);
  expect(links).toContainEqual(['Shop','/shop']);expect(links).toContainEqual(['Events','/events']);
- expect(links).toHaveLength(12);expect(new Set(links.map(([,href])=>href)).size).toBe(links.length);
+ expect(links).toHaveLength(6);expect(new Set(links.map(([,href])=>href)).size).toBe(links.length);
  // One Events section; its other links are filtered shortcuts into the same page.
  expect(links.filter(([,href])=>href==='/events')).toHaveLength(1);
  expect(links.filter(([,href])=>href.startsWith('/events')).every(([,href])=>href==='/events'||href.startsWith('/events?'))).toBe(true);
- expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets'],['Track merch order','/orders/track']]);
+ expect(SITE_UTILITY_NAVIGATION).toEqual([['My tickets','/my-tickets'],['Track an order','/orders/track'],['Account','/account']]);
  expect(new Set(PRIMARY_NAVIGATION.map(([,href])=>href)).size).toBe(PRIMARY_NAVIGATION.length);
 });
 it('keeps active section context without confusing similarly prefixed routes',()=>{

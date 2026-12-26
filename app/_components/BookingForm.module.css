@@ -11,3 +11,13 @@
 .booking form :is(input,textarea,select){font-size:max(1rem,16px);min-width:0;max-width:100%;scroll-margin-bottom:110px}
 .booking form button{white-space:normal;max-width:100%}
 .booking :global(#booking-enquiry){scroll-margin-top:calc(116px + var(--breaking-h,0px))}
+
+.channels{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 24px;font-style:normal}
+.channels a{display:inline-flex;align-items:center;justify-content:center;min-height:46px;padding:8px 16px;border-radius:28px;border:1px solid #d9cdda;background:#fff;color:#81004a;font-weight:600}
+.channels a:is(:hover,:focus-visible,:active){color:white;background:#970055}
+.process{border-top:1px solid var(--line);padding-block:4px}
+.process p{line-height:1.5;margin-bottom:10px}
+
+.channels+details :global(.contact-compose){padding:0;grid-template-columns:minmax(0,1fr)}
+.channels+details :global(.contact-compose) :is(input,textarea,label){min-width:0}
+.channels+details :global(.contact-compose) h3{display:none}

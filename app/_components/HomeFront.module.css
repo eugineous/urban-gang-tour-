@@ -367,3 +367,19 @@
 @media(max-width:800px){
  .front:has([data-tour-stage]) :is(.cta,.news,.rail) {width:88%}
 }
+
+.albums{min-width:0}
+.albumGrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(14px,2vw,28px)}
+.albumGrid a{display:block;color:var(--home-ink);text-decoration:none;scroll-snap-align:start}
+.albumPhoto{display:block;overflow:hidden;aspect-ratio:16/10;border-radius:var(--home-radius)}
+.albumPhoto img{width:100%;height:100%;object-fit:cover}
+.albumType{display:block;color:#a40060;font-size:.875rem;font-weight:600;margin:16px 0 6px}
+.albumGrid h3{margin:0;font-size:clamp(18px,1.8vw,26px);line-height:1.16;letter-spacing:-.025em;text-wrap:balance}
+@media(max-width:700px){
+ .albumGrid{display:flex;overflow-x:auto;scroll-snap-type:x proximity;overscroll-behavior-inline:contain;padding:4px 4px 12px}
+ .albumGrid a{flex:0 0 86%}
+}
+@media(prefers-reduced-motion:no-preference){
+ .albumPhoto img{transition:transform .42s var(--home-ease)}
+ .albumGrid a:is(:hover,:focus-visible,:active) img{transform:scale(1.045)}
+}

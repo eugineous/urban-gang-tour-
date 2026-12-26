@@ -14,7 +14,7 @@ const all=[...SITE_MENU_GROUPS.flatMap(group=>group.items),...SITE_UTILITY_NAVIG
 
 describe('Release 2 navigation',()=>{
   it('uses the short public names in the header order',()=>{
-    expect(PRIMARY_NAVIGATION.map(([label])=>label)).toEqual(['News','Events','Shop','Gallery','Book Us']);
+    expect(PRIMARY_NAVIGATION.map(([label])=>label)).toEqual(['Home','Events','Gallery','Shop','About','Contact']);
     for(const [label] of [...PRIMARY_NAVIGATION,...SITE_MENU_GROUPS.flatMap(group=>group.items),...SITE_HELP_NAVIGATION])expect(label.split(' ').length).toBeLessThanOrEqual(2);
   });
   it('links only to pages that exist in this checkout',()=>{
@@ -27,7 +27,7 @@ describe('Release 2 navigation',()=>{
     expect(new Set(footer).size).toBe(footer.length);
   });
   it('keeps every removed link working and out of all menus, with a reason and a route back',()=>{
-    expect(REMOVED_NAVIGATION.map(item=>item.href)).toEqual(['/portfolio','/clients','/book','/vendors','/for-you','/news-preferences']);
+    expect(REMOVED_NAVIGATION.map(item=>item.href)).toEqual(['/portfolio','/clients','/vendors','/for-you','/news-preferences']);
     const linked=new Set(all.map(([,href])=>href));
     for(const item of REMOVED_NAVIGATION){
       expect(existsSync(pageFile(item.href)),item.href).toBe(true);
@@ -35,8 +35,7 @@ describe('Release 2 navigation',()=>{
       expect(item.reason.length).toBeGreaterThan(20);
       expect(existsSync(pageFile(item.reachableFrom))).toBe(true);
     }
-    // /partners links to the three business pages, so it stays in the menu and footer.
-    expect(linked.has('/partners')).toBe(true);
+    expect(linked.has('/book')).toBe(true);
   });
   it('lists Book Us (/apply) for crawlers and keeps every Release 1 public route',()=>{
     expect(publicRoutes).toContain('/apply');
@@ -55,18 +54,14 @@ describe('Release 2 navigation',()=>{
     expect(html).not.toMatch(/bingo|betting/i);
   });
   it('centres Home in the five-destination phone dock',()=>{
-    const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/news/some-story',newsMode:true}));
-    expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/news','/events','/','/shop','/my-tickets']);
-    expect(html).toContain('href="/news" aria-current="page"');
+    const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/gallery/school-loreto',newsMode:true}));
+    expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/events','/gallery','/','/shop','/book']);
+    expect(html).toContain('href="/gallery" aria-current="page"');
     expect(html).toContain('href="/" data-home="true"');
     expect(html.match(/<(?:a|button)\s/g)).toHaveLength(5);
-    // With the newsroom off there is no News tab; Gallery takes its slot (the logo is already Home).
-    const off=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/cart'}));
-    expect([...off.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/gallery','/events','/','/shop','/my-tickets']);
-    expect(off).toContain('href="/" data-home="true"');
-    expect(renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/watch'}))).toContain('href="/gallery" aria-current="page"');
-    expect(off).toContain('href="/shop" aria-current="page"');
-    expect(renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/account/preferences'}))).toContain('href="/my-tickets" aria-current="page"');
+    for(const path of ['/account/preferences','/cart','/my-tickets','/events/show/checkout'])
+      expect(renderToStaticMarkup(createElement(MobileAppNavigation,{path}))).toBe('');
+    expect(renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/book'}))).toContain('href="/book" aria-current="page"');
   });
   it.each(['/checkout','/pay/success','/admin','/admin/ops','/organizer/dashboard','/receipt/abc','/tickets/x','/t/abc','/verify/ticket/x','/reels'])('hides the phone dock in the focused flow at %s',path=>{
     expect(DOCK_EXCLUDED.test(path)).toBe(true);

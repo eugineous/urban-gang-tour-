@@ -578,10 +578,6 @@ function recoverCovers(home){
     if(home)recoverCovers(home);
     if(home&&!home.querySelector('#social-feed')){
       attachFeed(home);
-      const shortcuts=home.querySelector('[data-tour-stage] nav');
-      if(shortcuts&&!shortcuts.querySelector('[href="#social-feed"]')){
-        shortcuts.insertAdjacentHTML('beforeend','<a class="tour-out" href="#social-feed">Social feed'+arrow+'</a>');
-      }
       const rail=home.querySelector('[class*="HomeFront_railTrack__"]');
       if(rail)attachArrows(rail);
     }
