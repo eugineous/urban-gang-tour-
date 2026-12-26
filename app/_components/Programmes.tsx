@@ -62,13 +62,13 @@ export function Hub({community=false}:{community?:boolean}){
 export function Detail({item,community}:{item:typeof experiences[number]|typeof impact[number],community:boolean}){
   const school=item[0]==='schools';
   return <div data-school-brief={school||undefined} className={'wrap '+s.page+(school?' '+s.school:'')}>
-    <Intro label={school?'Urban Gang Tour · 2027 high school brief':community?'Urban Gang Tour Impact · Proposed programme':'Urban Gang Tour Experiences'} title={item[1]} image={item[3]} body={item[4]} href={enquiry(item)} cta={community?'Propose a partnership':'Request a quote'}/>
+    <Intro label={school?'Urban Gang Tour · 2027 high school brief':community?'Urban Gang Tour Impact · Proposed programme':'Urban Gang Tour Experiences'} title={item[1]} image={item[3]} body={item[4]} href={school?'/book?type=school&programme=schools&season=2027#booking-enquiry':enquiry(item)} cta={school?'Request a 2027 visit':community?'Propose a partnership':'Request a quote'}/>
     <section className={s.block}><h2>{community?'Plan a pilot':item[5]}</h2>
       {school&&<SchoolActions/>}
       {school&&<p><strong>From KES 250,000</strong> for the flagship school experience. We quote other formats individually. Location, audience size, duration, production and guest requirements determine the final price.</p>}
       <ul><li>{item[6]}</li><li>{item[7]}</li></ul>
       {community&&<p>Identify a local coordinator, the intended audience and any specialist support needed. Agree on measures such as attendance, participant feedback and next steps before launch.</p>}
-      {item[2]==='school'&&<p>Before confirming, we agree on age-appropriate content, approved guests, supervision, crowd safety and emergency arrangements with the school. Filming and sponsor activities require prior permission. Please leave student details out of your enquiry.</p>}
+      {!school&&item[2]==='school'&&<p>Before confirming, we agree on age-appropriate content, approved guests, supervision, crowd safety and emergency arrangements with the school. Filming and sponsor activities require prior permission. Please leave student details out of your enquiry.</p>}
     </section>
     {item[0]==='production'&&<section className={s.block}>
       <h2>One production lead, from brief to wrap</h2>
@@ -79,12 +79,16 @@ export function Detail({item,community}:{item:typeof experiences[number]|typeof 
     {school&&<section className={s.block}>
       <h2>What students take away</h2>
       <p>A student can pitch a story, interview a guest, rehearse with a mentor or perform for peers. Students who prefer to work backstage can learn how a producer calls a show. Each group gets feedback and a practical next step.</p>
-      <h2>A day on tour</h2>
+      <h2>A sample morning</h2>
       <ol>
-        <li>Teachers choose a theme and approve the programme, performers and timetable.</li>
-        <li>Students rehearse in small groups with a creative professional. Hosts introduce the showcase and a moderated audience vote can recognise a favourite act.</li>
-        <li>Judges give feedback against agreed criteria. Teachers receive a recap with participation totals and ideas for the next club session.</li>
+        <li><strong>Before the visit</strong> · Teachers approve the theme, guests, activities and timetable.</li>
+        <li><strong>9 am</strong> · Students rehearse in small groups with a creative professional. </li>
+        <li><strong>10 am</strong> · Hosts introduce the showcase. Teachers can opt for a moderated audience vote.</li>
+        <li><strong>11 am</strong> · Judges give feedback against agreed criteria. Teachers receive a recap with participation totals and ideas for the next club session.</li>
       </ol>
+      <h2>Student safety and participation</h2>
+      <p>Before confirming, the school and producer should name a supervising teacher and a production lead. Agree on accessible seating, quiet space, first aid, exits and who can stop the show. Report concerns to the supervising teacher immediately.</p>
+      <p>Plan a camera-free option so students can take part without being photographed. Agree on required permissions before recording or sharing images. Ask the school to approve sponsor activities separately. For a photo removal request, email the album link to <a href="mailto:admin@urbangangtour.co.ke?subject=Photo%20removal">admin@urbangangtour.co.ke</a> without sending student details.</p>
       <h2>2027 school invitations</h2>
       <p>We welcome enquiries for talent days, career sessions and interschool showcases. Tell us your county, preferred term, approximate group size and learning goal. Dates are confirmed only after the school and our team agree on scope, safety and costs.</p>
       <p>For a previous visit, see <a href="/gallery/school-loreto">Loreto Kiambu Girls</a>. For a proposal, contact <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> or visit urbangangtour.co.ke/experiences/schools.</p>

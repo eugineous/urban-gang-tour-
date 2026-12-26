@@ -88,7 +88,7 @@ export function campaignAdvertisable(campaign: Partial<Pick<Campaign,'name'|'hea
   ));
 }
 export function campaignsAllowedOn(path: string) {
-  return !/^\/(?:admin|organizer|account|search|membership|support|corrections|my-tickets|cart|checkout|pay|orders|receipt|receipts|tickets|t|verify|book|reels|privacy-policy|cookie-policy|terms|refund-policy|ticket-terms|offline)(?:\/|$)/.test(path);
+  return !/^\/(?:admin|organizer|account|search|membership|support|corrections|my-tickets|cart|checkout|pay|orders|receipt|receipts|tickets|t|verify|book|apply|contact|contact-us|experiences\/schools|gallery\/school-[^/]+|reels|privacy-policy|cookie-policy|terms|refund-policy|ticket-terms|offline)(?:\/|$)/.test(path);
 }
 export function campaignTargets(campaign: Pick<Campaign, 'targets'>, path: string) {
   return campaignsAllowedOn(path) && (campaign.targets.includes('*') || campaign.targets.includes(path));

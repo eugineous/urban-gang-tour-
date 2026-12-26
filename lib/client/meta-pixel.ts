@@ -24,7 +24,7 @@ export function saveMetaChoice(accepted:boolean){
 
 function publicUrl(url:URL){
   if(url.protocol!=='https:'||!['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname))return false;
-  if(!campaignsAllowedOn(url.pathname)||!/^\/(?:$|(?:news|events|shop|gallery|about|explore|partnerships|music|media|experiences|author|tour-stops)(?:\/|$))/.test(url.pathname))return false;
+  if(!campaignsAllowedOn(url.pathname)||!/^\/(?:$|(?:events|shop|about|partnerships|music|media|experiences|author|tour-stops)(?:\/|$))/.test(url.pathname))return false;
   // Meta sees the page URL automatically. Skip search terms, tokens and
   // unknown parameters instead of forwarding them as event data.
   return !url.hash && Array.from(url.searchParams.keys()).every(k=>/^(?:utm_(?:source|medium|campaign|term|content|id)|fbclid|gclid|page|category|period|archive)$/.test(k));

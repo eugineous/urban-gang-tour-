@@ -10,7 +10,7 @@ describe('optional reporting consent',()=>{
   vi.stubGlobal('localStorage',{getItem:(key:string)=>values.get(key)||null,setItem:(key:string,value:string)=>values.set(key,value)});
  });
  afterEach(()=>{vi.unstubAllGlobals();vi.unstubAllEnvs()});
- it.each(['/my-tickets','/account','/cart','/checkout','/pay/success','/orders/track','/tickets/private','/t/private','/receipt/private','/receipts/private','/verify/private','/organizer/login','/admin/gate','/book/status','/api/orders'])('stores explicit acceptance without enabling trackers or queuing events on %s',async path=>{
+ it.each(['/my-tickets','/account','/cart','/checkout','/pay/success','/orders/track','/tickets/private','/t/private','/receipt/private','/receipts/private','/verify/private','/organizer/login','/admin/gate','/book/status','/book','/apply','/experiences/schools','/gallery/school-lari','/api/orders'])('stores explicit acceptance without enabling trackers or queuing events on %s',async path=>{
   vi.stubEnv('NEXT_PUBLIC_GA_MEASUREMENT_ID','G-private');vi.stubGlobal('location',{pathname:path});
   const consent=await import('@/lib/client/consent');const analytics=await import('@/lib/analytics');
   consent.setOptionalConsent(true);analytics.eventShare('example','whatsapp');
