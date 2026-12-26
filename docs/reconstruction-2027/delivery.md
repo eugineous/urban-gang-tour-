@@ -80,3 +80,8 @@ Open until verified. Track each row with revision, test evidence, environment, o
 
 - **13 and 20.** Main b73603da, public Worker 666865da-6971-494d-b0f1-894c52497688, release 20261226-2. Repeated the browser basket fixtures with the deployed scripts. Both variants decoded, no overflow or false totals. All 19 albums remained searchable at three widths. Actual products and events endpoints still returned 503.
 - **05 and 06.** Four obsolete news anchors still appeared in initial Events HTML. Remove retired targets before the public templates reach browsers and crawlers. Test the Cloudflare HTML parser with GET, RSC, POST and staff fixtures. Preserve unrelated links and the React tree.
+
+### Sitemap follow-up · 26 December 2026
+
+- **05–07 and 19.** Main 95df625f on public Worker e0c82e8e-aecc-49a6-b42e-d5879551f207 removed old targets on the six main destinations. The catalogue outage persisted. All 101 sitemap entries returned 200, but 22 secondary pages still exposed retired links. Extend coverage and remove article lists from host page source. Hide the old list and disable its structured data on the retained renderer while preserving each portfolio.
+- Recheck with `python scripts/check-tour-sitemap.py`. This is a public HTML check. It cannot verify every interaction, sales availability, search engine indexing or rights to media.
