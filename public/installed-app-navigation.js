@@ -610,6 +610,64 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     filter();
     panel.refresh=filter;
   }
+  // Compatibility for the retained commerce renderer. Missing prices must
+  // never read as zero. Never change basket data, active quotes or receipts.
+  const cartPreviews={"ugt-oversized-tee":["Urban Gang Tour Oversized Tee",["black","white","royal-blue","hot-pink","lime-green","purple","cream","red","charcoal","yellow","orange"]],"ugt-hoodie":["Urban Gang Tour Pullover Hoodie",["black","cream","charcoal"]],"ugt-crewneck":["Urban Gang Tour Crewneck",["black","cream","charcoal"]],"ugt-baby-tee":["Urban Gang Tour Baby Tee",["black","white","cream"]],"ugt-jersey":["Urban Gang Tour Performance Jersey",["black","white","royal-blue"]],"ugt-snapback":["Urban Gang Tour Snapback",["black","white"]],"ugt-bucket-hat":["Urban Gang Tour Bucket Hat",["black","cream"]],"ugt-beanie":["Urban Gang Tour Cuffed Beanie",["black","cream","charcoal"]],"ugt-tote":["Urban Gang Tour Canvas Tote",["black","cream"]],"ugt-crossbody":["Urban Gang Tour Crossbody Bag",["black","royal-blue"]],"ugt-gym-sack":["Urban Gang Tour Drawstring Sack",["black","white"]],"ugt-lanyard":["Urban Gang Tour Lanyard",["black","royal-blue"]],"ugt-wristbands":["Urban Gang Tour Wristband Duo",["black-white","magenta-charcoal"]],"ugt-stickers":["Urban Gang Tour Sticker Sheet",["official-logo","magenta-edition"]],"ugt-bottle":["Urban Gang Tour 500 ml Bottle",["black","white"]],"ugt-pin-badge":["Urban Gang Tour Pin Badge",["official-logo","magenta-edition"]],"ugt-keychain":["Urban Gang Tour Acrylic Keychain",["clear-acrylic","smoke-acrylic"]],"ugt-photocards":["Urban Gang Tour Founders Photocard Pack",["founders-pack","magenta-edition"]],"ugt-poster":["Urban Gang Tour A3 Art Poster",["official-logo","magenta-edition"]],"ugt-bandana":["Urban Gang Tour Bandana",["black","cream"]],"ugt-bookmark":["Urban Gang Tour Bookmark",["official-logo","magenta-edition"]],"ugt-notepad":["Urban Gang Tour A6 Pocket Notepad",["official-logo","magenta-edition"]],"ugt-hand-fan":["Urban Gang Tour Paddle Fan",["official-logo","cream-magenta"]],"i-love-eugine-micah-hoodie":["I Love Eugine Micah Hoodie",["black","cream","royal-blue"]],"i-love-eugine-micah-t-shirt":["I Love Eugine Micah T-shirt",["black","cream","royal-blue"]],"i-love-eugine-micah-banner":["I Love Eugine Micah Banner",["black","cream","royal-blue"]],"i-love-lucy-ogunde-hoodie":["I Love Lucy Ogunde Hoodie",["black","cream","magenta"]],"i-love-lucy-ogunde-t-shirt":["I Love Lucy Ogunde T-shirt",["black","cream","magenta"]],"i-love-lucy-ogunde-banner":["I Love Lucy Ogunde Banner",["black","cream","magenta"]],"urban-gang-tour-handheld-flag":["Urban Gang Tour Handheld Flag",["black","cream","magenta"]],"urban-gang-tour-large-flag":["Urban Gang Tour Large Flag",["black","cream","magenta"]],"urban-gang-tour-rally-pennant":["Urban Gang Tour Rally Pennant",["black","cream","magenta"]],"i-love-eugine-micah-handheld-flag":["I Love Eugine Micah Handheld Flag",["black","cream","royal-blue"]],"i-love-eugine-micah-large-flag":["I Love Eugine Micah Large Flag",["black","cream","royal-blue"]],"i-love-eugine-micah-rally-pennant":["I Love Eugine Micah Rally Pennant",["black","cream","royal-blue"]],"i-love-lucy-ogunde-handheld-flag":["I Love Lucy Ogunde Handheld Flag",["black","cream","magenta"]],"i-love-lucy-ogunde-large-flag":["I Love Lucy Ogunde Large Flag",["black","cream","magenta"]],"i-love-lucy-ogunde-rally-pennant":["I Love Lucy Ogunde Rally Pennant",["black","cream","magenta"]]};
+  function showPendingPrices(main){
+    const list=main.querySelector('[class*="Commerce_cartItems__"]');
+    if(!list||list.hasAttribute('data-catalogue-aware'))return;
+    const lines=[...list.querySelectorAll('article[class*="Commerce_cartLine__"]')];
+    const missing=lines.filter(line=>line.querySelector('[class*="Commerce_imageEmpty__"]')&&!line.querySelector('h2 a'));
+    const grid=list.parentElement;
+    const alert=main.querySelector('.modern-alert[role=alert] button');
+    const loading=main.querySelector('[class*="Commerce_loading__"]');
+    const pending=Boolean((alert||loading)&&missing.length);
+    grid.toggleAttribute('data-price-pending',pending);
+    for(const line of lines){
+      const active=pending&&missing.includes(line);
+      if(!active){
+        line.removeAttribute('data-saved-design');
+        line.querySelectorAll('.tour-cart-name,.tour-cart-photo,.tour-cart-variant').forEach(el=>el.remove());
+        continue;
+      }
+      if(line.hasAttribute('data-saved-design'))continue;
+      const tile=line.querySelector('a[href^="/shop/"]');
+      if(!tile)continue;
+      const id=tile.getAttribute('href').slice(6);
+      const item=Object.hasOwn(cartPreviews,id)?cartPreviews[id]:null;
+      const name=item?.[0]||'Saved item';
+      const variant=line.querySelector('p:first-of-type span')?.textContent.replace(/\s*·\s*$/,'')||'';
+      const colour=variant.split(' / ')[0].toLowerCase().replace(/[^a-z0-9]+/g,'-');
+      const selected=colour||item?.[1][0];
+      if(item&&item[1].includes(selected)){
+        const img=make('img','','tour-cart-photo');
+        img.src='/merch/official/'+id.replace(/^ugt-/,'')+'/'+selected+'.webp';
+        img.alt=name;
+        img.onerror=()=>img.remove();
+        tile.append(img);
+      }
+      const heading=line.querySelector('h2');
+      if(!heading)continue;
+      heading.after(make('h2',name,'tour-cart-name'),make('p',variant,'tour-cart-variant'));
+      line.dataset.savedDesign='';
+    }
+    const summary=grid.querySelector('aside[class*="Commerce_summary__"]');
+    const note=summary?.querySelector('.tour-pending-price');
+    if(!pending)note?.remove();
+    else if(summary&&!note){
+      const messages={
+        "en": "Your items are saved. Check prices and availability before paying.",
+        "sw": "Bidhaa zako zimehifadhiwa. Hakikisha bei na upatikanaji kabla ya kulipa.",
+        "fr": "Vos articles sont enregistrés. Vérifiez le prix et la disponibilité avant de payer.",
+        "zh": "商品已保存。付款前请确认价格和库存。",
+        "ru": "Товары сохранены. Проверьте цены и наличие перед оплатой.",
+        "es": "Artículos guardados. Comprueba los precios y la disponibilidad antes de pagar."
+};
+      const status=make('p',messages[document.documentElement.lang.split('-')[0]]||messages.en,'tour-pending-price');
+      status.setAttribute('role','status');
+      summary.prepend(status);
+    }
+  }
   // Filter only the albums already approved for the public page. No query
   // leaves the device, and an unavailable database cannot hide these albums.
   function albumTools(main){
@@ -753,7 +811,8 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       const form=main.querySelector('#booking-enquiry form');
       if(form&&!form.querySelector('.tour-assist'))enquiry(form);
     }
-    if(['/shop','/checkout','/cart'].includes(path)){
+    if(path==='/cart'||path==='/checkout')showPendingPrices(main);
+    if(path==='/shop'){
       const alert=main.querySelector('.modern-alert[role=alert]');
       if(alert?.querySelector('button')&&alert.textContent.includes('live catalogue')&&!alert.querySelector('.tour-assist')){
         const help=make('div','','tour-assist');

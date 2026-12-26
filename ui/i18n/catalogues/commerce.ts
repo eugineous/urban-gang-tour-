@@ -2,6 +2,8 @@ import {defineCatalogue,type Message,type MessageValues} from '@/lib/i18n/messag
 
 // Presentation only. Product, variant, tier and transaction values remain source data.
 const rows = [
+ ['cart.unpriced','Price pending','Bei haijathibitishwa','Prix à confirmer','价格待确认','Цена уточняется','Precio por confirmar'],
+ ['cart.pendingPrices','Your items are saved. Check prices and availability before paying.','Bidhaa zako zimehifadhiwa. Hakikisha bei na upatikanaji kabla ya kulipa.','Vos articles sont enregistrés. Vérifiez le prix et la disponibilité avant de payer.','商品已保存。付款前请确认价格和库存。','Товары сохранены. Проверьте цены и наличие перед оплатой.','Artículos guardados. Comprueba los precios y la disponibilidad antes de pagar.'],
  ['design.artworkGuide','These are studio mockups. Open an item to check its current price and availability.','Hii ni mifano ya studio. Fungua bidhaa ili uone bei na upatikanaji wake kwa sasa.','Ces images sont des maquettes. Ouvrez un article pour consulter son prix et sa disponibilité.','这些是效果图。打开商品即可查看当前价格和供应情况。','Здесь показаны макеты. Откройте товар, чтобы узнать актуальную цену и наличие.','Estas imágenes son maquetas. Abre un artículo para consultar su precio y disponibilidad actuales.'],
  ['design.notify','Notify me at launch','Niarifu bidhaa ikizinduliwa','Me prévenir à la sortie','发售时通知我','Сообщить о начале продаж','Avisarme del lanzamiento'],
  ['design.request','Please email me when {name} goes on sale.','Tafadhali nitumie barua pepe {name} ikianza kuuzwa.','Merci de me prévenir par e-mail dès la mise en vente de {name}.','请在 {name} 发售时发邮件通知我。','Сообщите мне по электронной почте о начале продаж {name}.','Avísenme por correo cuando {name} salga a la venta.'],

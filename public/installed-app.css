@@ -696,3 +696,14 @@ main .tour-direct-contact a:is(:hover,:focus-visible,:active){background:#990058
 .tour-albums-find>span{display:inline-block;padding:10px 14px 8px 0}
 .tour-albums-find :focus-visible{outline:3px solid #c10069;outline-offset:1px}
 .tour-albums-find [hidden],main section[aria-labelledby^="gallery-photos-"][hidden],.ugt-gallery-collections [hidden]{display:none!important}
+
+/* Only substitute display details during a failed catalogue read. */
+[data-saved-design] [class*="Commerce_cartImage__"]:has(.tour-cart-photo) span,
+[data-saved-design]>div>h2:not(.tour-cart-name),
+[data-saved-design]>div>p.tour-cart-variant+p,
+[data-price-pending] [class*="Commerce_cartItems__"]>p[class*="Commerce_error__"],
+[data-price-pending] aside[class*="Commerce_summary__"]>:is(h2,dl,.eyebrow),
+[data-price-pending] aside[class*="Commerce_summary__"]>dl+p{display:none!important}
+[data-saved-design] .tour-cart-name{font-size:clamp(16px,4.7vw,22px);overflow-wrap:anywhere}
+[data-saved-design] .tour-cart-variant{overflow-wrap:anywhere}
+[data-price-pending] .tour-pending-price{font-size:16px;line-height:1.5;font-weight:600}
