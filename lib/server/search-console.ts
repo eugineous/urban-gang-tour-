@@ -246,7 +246,7 @@ export async function getTopSearchQueries(days = 28, limit = 8): Promise<TopQuer
 // ------------------------------------------------------------- submission --
 
 /** The site's sitemaps, all listed in robots.txt. */
-export const SITE_SITEMAPS = ['/sitemap.xml', '/news-sitemap.xml', '/image-sitemap.xml', '/video-sitemap.xml'] as const;
+export const SITE_SITEMAPS = ['/sitemap.xml', '/image-sitemap.xml', '/video-sitemap.xml'] as const;
 export type SitemapSubmission = {state: 'submitted' | 'not_configured' | 'not_owner' | 'failed'; submitted: string[]};
 
 /**

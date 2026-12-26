@@ -2,8 +2,6 @@ import {programmePaths} from '@/lib/programmes';
 import type { MetadataRoute } from 'next';
 import publicDesignRoutes from '@/data/public-page-routes.json';
 import { ROUTES, SITE } from '@/lib/site';
-import {getPublicNewsList} from './_lib/public-news-list';
-import {urbanNewsEnabled} from '@/lib/server/urban-news-mode';
 import { hasDb, q } from '@/lib/server/db';
 import { PUBLIC_EVENT_STATUSES } from '@/lib/server/event-lifecycle';
 import {publicPartnerDetails} from '@/lib/partner-events';
@@ -26,8 +24,7 @@ function modifiedAt(value: unknown): Date | undefined {
   return Number.isFinite(date.getTime()) ? date : undefined;
 }
 
-// Lists every crawlable URL, including each /news/[slug]. /admin is excluded
-// (noindex). robots.ts points crawlers here.
+// List current destinations only, including approved gallery pages.
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   // Google only uses lastmod when it is consistently accurate. Static route
   // definitions do not expose a source-of-truth modification timestamp, so
@@ -40,24 +37,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }));
 
   pages.push({url:SITE.domain+'/watch',changeFrequency:'weekly',priority:0.6});
-  // /news (from ROUTES) is the Kenya edition. Old /news?country=XX links now
-  // 308 to an edition, so only the two other edition URLs are listed, and only
-  // when Urban News is live (they 404 otherwise).
-  if(urbanNewsEnabled())for(const path of ['/news/east-africa','/news/global'])pages.push({url:SITE.domain+path,changeFrequency:'daily',priority:0.7});
-  // Newsroom trust pages (also listed in data/public-page-routes.json; the
-  // de-duplication below keeps one entry per URL).
-  for(const path of ['/editorial-policy','/corrections','/ownership'])pages.push({url:SITE.domain+path,changeFrequency:'monthly',priority:0.4});
-
-  const posts = (await getPublicNewsList()).map((p) => ({
-    url: `${SITE.domain}${p.path}`,
-    lastModified: modifiedAt(p.dateModified),
-    changeFrequency: 'monthly' as const,
-    priority: 0.6,
-    ...(p.image?{images:[new URL(p.image,SITE.domain).href]}:{}),
-  }));
-
-  // Plain RSC pages that live outside the dc-runtime ROUTES registry
-  // (like /news/[slug], they define their own metadata in-file).
   const authors = ['eugine-micah', 'lucy-ogunde'].map((slug) => ({
     url: `${SITE.domain}/author/${slug}`,
     changeFrequency: 'monthly' as const,
@@ -112,5 +91,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const newPages = [...programmePaths,...publicDesignRoutes.filter(path=>!['/the-gang','/editorial-policy','/corrections','/ownership'].includes(path)),'/ticketing','/app',...Object.keys(WELCOME_LANGUAGES).map(code=>'/welcome/'+code)].map(path=>({url:SITE.domain+(path==='/'?'':path),changeFrequency:'monthly' as const,priority:0.6}));
-  return [...new Map([...pages,...authors,...posts,...products,...ticketedEvents,...newPages].map(page=>[page.url,page])).values()];
+  const retired=/^\/(?:news|urban-news|blog|for-you|news-preferences|editorial-policy|ownership|explore|advertise|gallery\/urban-news)(?:\/|$)/;
+  return [...new Map([...pages,...authors,...products,...ticketedEvents,...newPages].filter(page=>!retired.test(new URL(page.url).pathname)).map(page=>[page.url,page])).values()];
 }

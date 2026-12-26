@@ -8,7 +8,7 @@ const aliases=new Map([
 ]);
 
 export function frontPage(url){
-  return /^\/(?:about|explore|experiences(?:\/[a-z-]+)?|impact(?:\/[a-z-]+)?|media|partnerships|our-work|podcasts|webinars|book)?$/.test(url.pathname);
+  return /^\/(?:about|search|experiences(?:\/[a-z-]+)?|impact(?:\/[a-z-]+)?|media|partnerships|our-work|podcasts|webinars|book)?$/.test(url.pathname);
 }
 
 export function deskPage(url){
@@ -45,6 +45,7 @@ export function withFront(live) {
         if(response.status<500){
           const out=new Response(response.body,response);
           if(!asset)out.headers.set('Cache-Control','private, no-store');
+          if(url.pathname==='/search')out.headers.set('Referrer-Policy','no-referrer');
           out.headers.set('X-UGT-Front','programmes-v1');
           return out;
         }
