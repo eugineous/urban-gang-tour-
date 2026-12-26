@@ -610,6 +610,70 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     filter();
     panel.refresh=filter;
   }
+  // Filter only the albums already approved for the public page. No query
+  // leaves the device, and an unavailable database cannot hide these albums.
+  function albumTools(main){
+    const tabs=main.querySelector('ul[aria-label="Gallery views"]');
+    if(!tabs)return;
+    const old=main.querySelector('.tour-albums-find');
+    if(old?.dataset.view===location.search)return;
+    old?.remove();
+    const sections=[...main.querySelectorAll('section[aria-labelledby^="gallery-photos-"]')];
+    const groups=sections.map(section=>({
+      section,title:section.querySelector('h2')?.textContent.trim(),
+      cards:[...section.querySelectorAll('.ugt-gallery-collections a[href^="/gallery/"]')]
+    })).filter(g=>g.title&&g.cards.length);
+    const box=make('div','','tour-albums-find');
+    box.dataset.view=location.search;
+    if(!groups.length){
+      if(!new URLSearchParams(location.search).has('type')){
+        box.append(link('Find your school or campus →','/gallery?type=photos#find-albums'));
+        tabs.after(box);
+      }
+      return;
+    }
+    box.id='find-albums';
+    const field=make('input'), label=make('label','Find an album');
+    field.type='search';field.placeholder='School, campus, event or year';
+    field.autocomplete='off';field.maxLength=100;
+    label.append(field);
+    const filters=make('div'),status=make('span'),reset=make('button','Clear filters');
+    status.setAttribute('role','status');
+    reset.type='button';
+    let current=null;
+    const normalize=value=>value.normalize('NFKC').toLowerCase().trim();
+    const buttons=[null,...groups].map(group=>{
+      const button=make('button',group?.title||'All');
+      button.type='button';
+      button.onclick=()=>{current=group;filter()};
+      filters.append(button);
+      return button;
+    });
+    function filter(){
+      const terms=normalize(field.value).split(/\s+/);
+      let count=0;
+      for(const group of groups){
+        let shown=0;
+        for(const a of group.cards){
+          const text=normalize([group.title,a.innerText||a.textContent,a.pathname.replace(/[-/]/g,' ')].join(' '));
+          const match=(!current||current===group)&&terms.every(term=>text.includes(term));
+          a.hidden=!match;
+          if(match)shown++;
+        }
+        group.section.hidden=!shown;
+        count+=shown;
+      }
+      buttons.forEach((button,i)=>button.setAttribute('aria-pressed',String(i===groups.indexOf(current)+1)));
+      status.textContent=count?count+(count===1?' album':' albums'):'No albums match. Try a shorter name.';
+      reset.hidden=!current&&!field.value;
+    }
+    reset.onclick=()=>{current=null;field.value='';filter();field.focus()};
+    field.oninput=filter;
+    box.append(label,filters,status,reset);
+    tabs.after(box);
+    filter();
+    if(location.hash==='#find-albums')box.scrollIntoView({block:'start'});
+  }
   function enquiry(form){
     const box=make('section','','tour-assist');
     const email=make('button','Prepare email');
@@ -662,6 +726,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
         warning.replaceChildren('Preview the collection while stock checks are offline.',designs);
       }
     }
+    if(path==='/gallery')albumTools(main);
     if(path==='/events'){
       const empty=main.querySelector('[class*="EventDiscovery_empty"]');
       if(empty?.querySelector('button')&&!empty.querySelector('.tour-history')){
@@ -709,7 +774,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   document.addEventListener('click',e=>{if(e.target.closest?.('[class*="EventDiscovery_layoutControls"]'))schedule()});
   addEventListener('pageshow',schedule);
   const observer=new MutationObserver(()=>{
-    if(location.pathname==='/'||/^\/(events|book|apply|contact-us|contact|shop|checkout|cart)\/?$/.test(location.pathname))schedule();
+    if(location.pathname==='/'||/^\/(events|gallery|book|apply|contact-us|contact|shop|checkout|cart)\/?$/.test(location.pathname))schedule();
   });
   observer.observe(document.body,{childList:true,subtree:true});
   schedule();

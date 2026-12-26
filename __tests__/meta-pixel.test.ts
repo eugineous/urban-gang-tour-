@@ -24,8 +24,8 @@ it('loads only after disclosure, sends one PageView per eligible navigation and 
  scripts[0].onload?.call(scripts[0],new Event('load'));
  expect(w.fbq?.queue).toEqual([]);
  const visit=(path:string)=>{location.href=origin+path;syncMetaPageView()};
- visit('/news');visit('/news');visit('/events?fbclid=ad');visit('/events');
- for(const path of ['/admin','/pay','/account','/my-tickets','/cart','/book','/orders/track','/news?q=private','/shop?token=value'])visit(path);
+ visit('/about');visit('/about');visit('/events?fbclid=ad');visit('/events');
+ for(const path of ['/admin','/pay','/account','/my-tickets','/cart','/book','/orders/track','/news','/gallery','/gallery/school-lari','/experiences/schools','/news?q=private','/shop?token=value'])visit(path);
  saveMetaChoice(false);visit('/shop');
  const calls=w.fbq!.queue;
  expect(calls.filter(a=>a[0]==='init')).toEqual([['init','2460251651384909']]);
