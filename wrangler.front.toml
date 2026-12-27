@@ -7,7 +7,7 @@ preview_urls = false
 
 [vars]
 UGT_FRONT_RENDERER = "true"
-URBAN_NEWS_ENABLED = "true"
+URBAN_NEWS_ENABLED = "false"
 
 [assets]
 directory = ".open-next/front-assets"

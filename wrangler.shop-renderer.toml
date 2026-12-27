@@ -7,7 +7,7 @@ preview_urls = false
 
 [vars]
 UGT_SHOP_RENDERER = "true"
-URBAN_NEWS_ENABLED = "true"
+URBAN_NEWS_ENABLED = "false"
 
 [assets]
 directory = ".open-next/shop-renderer-assets"

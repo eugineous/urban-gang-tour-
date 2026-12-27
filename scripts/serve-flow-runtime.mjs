@@ -11,7 +11,7 @@ const options = convertV4MiniflareOptions({
     modulesRoot: path.join(runtime, 'bundle'),
     scriptPath: path.join(runtime, 'bundle/worker.js'),
     compatibilityDate: '2024-09-23', compatibilityFlags: ['nodejs_compat', 'cache_option_enabled'],
-    bindings: {SESSION_SECRET: randomBytes(32).toString('hex'), URBAN_NEWS_ENABLED: 'true'},
+    bindings: {SESSION_SECRET: randomBytes(32).toString('hex'), URBAN_NEWS_ENABLED: 'false'},
     durableObjects: {UGT_RATE_LIMITER: {className: 'SharedRateLimiter', useSQLite: true}},
     // Test the public fallbacks without relying on third-party feeds.
     ...(process.env.FLOW_OFFLINE === '1' ? {

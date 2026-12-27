@@ -19,7 +19,16 @@ for(const path of ['/news','/news?a=1','/news/slug','/blog/a','/urban-news','/ne
 }
 assert.equal((await get('/explore')).headers.get('Location'),'/');
 assert.deepEqual(await (await get('/manifest.json')).json(),{id:'/'});
+for(const job of ['editorial','content-announcements','urban-news']){
+ const r=await get('/api/internal/cron/'+job+'/?retry=1','POST');
+ assert.equal(r.status,410);
+ assert.deepEqual(await r.json(),{error:'retired'});
+}
 assert.equal(seen.length,0);
+for(const job of ['payment-reconcile','ticket-sweeper','email-delivery','magazine','search-console']){
+ const r=await get('/api/internal/cron/'+job,'POST');
+ assert.equal(await r.text(),'upstream',job);
+}
 for(const path of ['/api/paystack/webhook','/api/contact','/api/admin/urban-news','/api/orders','/admin','/my-tickets','/gallery','/events','/shop','/book','/newsletters','/api/magazine/download']){
  const r=await get(path,path.startsWith('/api/')?'POST':'GET');
  assert.equal(await r.text(),'upstream',path);

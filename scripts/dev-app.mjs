@@ -23,6 +23,7 @@ const origin = 'http://' + host + ':' + backendPort;
 const {outputFiles} = await build({
   stdin: { resolveDir:process.cwd(), contents:`
     import { serveFanTrivia } from './fan-trivia-bridge.mjs';
+    import { tourPublic } from './tour-public.mjs';
     import { installAppBridge } from './installed-app-bridge.mjs';
     export { SharedRateLimiter } from './shared-rate-limit.mjs';
 
@@ -36,14 +37,14 @@ const {outputFiles} = await build({
       if (!response.ok) throw Error('Local asset unavailable: ' + name);
       return response.text();
     }
-    export default installAppBridge(serveFanTrivia({fetch:forward}, asset), asset);
+    export default tourPublic(installAppBridge(serveFanTrivia({fetch:forward}, asset), asset));
   ` },
   define: { BACKEND: JSON.stringify(origin) },
   bundle: true, write: false, platform: 'node', format: 'esm',
 });
 const next = spawn(process.execPath, ['node_modules/next/dist/bin/next', 'dev', '--webpack',
   '--hostname', host, '--port', String(backendPort)], {stdio:'inherit', env:{
-    ...process.env, PORT:String(backendPort), URBAN_NEWS_ENABLED:process.env.URBAN_NEWS_ENABLED ?? 'true',
+    ...process.env, PORT:String(backendPort), URBAN_NEWS_ENABLED:process.env.URBAN_NEWS_ENABLED ?? 'false',
   }});
 let worker;
 let stopping = false;
