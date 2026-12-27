@@ -1,3 +1,4 @@
+import {isEnquiryReference} from '@/lib/shared/enquiry-reference';
 import { NextResponse, after } from 'next/server';
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { q, hasDb } from '@/lib/server/db';
@@ -245,13 +246,14 @@ export async function POST(req: Request) {
         await q(`INSERT INTO audit_log (actor, action, detail) VALUES ($1,'save_setting',$2)`, [adminActor(req), JSON.stringify({ key: data.key })]);
         return NextResponse.json({ ok: true });
       case 'bookingStatus':
-        if (typeof data?.id !== 'string' || !/^B-[A-Z0-9-]{4,40}$/i.test(data.id)) {
+        if (typeof data?.id !== 'string' || !isEnquiryReference(data.id)) {
           return NextResponse.json({ error: 'invalid_booking_id' }, { status: 400 });
         }
         if (!['new', 'review', 'replied', 'confirmed', 'closed'].includes(data.status)) {
           return NextResponse.json({ error: 'invalid_booking_status' }, { status: 400 });
         }
-        await q(`UPDATE bookings SET status=$2 WHERE id=$1`, [data.id, data.status]);
+        const updated = await q(`UPDATE bookings SET status=$2 WHERE id=$1 RETURNING id`, [data.id, data.status]);
+        if (!updated.length) return NextResponse.json({ error: 'booking_not_found' }, { status: 404 });
         return NextResponse.json({ ok: true });
       case 'orderStatus': {
         // Closed state machine (lib/server/payment-status.ts). The ledger used

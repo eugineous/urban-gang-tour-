@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useMemo, useRef, useState } from 'react';
+import {enquiryLookup} from '@/lib/shared/enquiry-reference';
 import {fetchWithTimeout} from '@/lib/client/fetch-with-timeout';
 import {ContactEmail,ContactPhone} from './ContactActions';
 import GmailConnectButton from './GmailConnectButton';
@@ -31,21 +32,38 @@ function formatAttendance(value: unknown) {
 }
 
 export default function BookingsInbox({
-  rows,
+  rows, cursor, extend,
   onPlan,
   googleClientId,
   onChanged,
   say,
 }: {
   rows: any[];
+  cursor?: string|null;
+  extend?: (kind:'before'|'reference',value:string)=>Promise<boolean>;
   onPlan?: (id:string)=>void;
   googleClientId: string;
-  onChanged: () => void;
+  onChanged: (id:string) => void;
   say: (message: string) => void;
 }) {
   const [selectedId, setSelectedId] = useState('');
   const [category,setCategory]=useState('');
   const [query, setQuery] = useState('');
+  const [loading,setLoading]=useState(false);
+  const [notice,setNotice]=useState('');
+  const reference=enquiryLookup(query);
+  async function retrieve(kind:'before'|'reference',value:string){
+    if(!extend||loading)return;
+    setLoading(true);setNotice('');
+    try{
+      const found=await extend(kind,value);
+      if(kind==='reference'){
+        if(found){setStatus('all');setCategory('');setSelectedId(value);setQuery(value)}
+        else setNotice('No enquiry found for that reference.');
+      }
+    }catch{setNotice('Could not load enquiries. Try again.')}
+    finally{setLoading(false)}
+  }
   const [status, setStatus] = useState('open');
   const [replies, setReplies] = useState<any[]>([]);
   const [gmail, setGmail] = useState<{ connected: boolean; email?: string }>({ connected: false });
@@ -55,11 +73,11 @@ export default function BookingsInbox({
   const pending=useRef(false),selection=useRef('');
 
   const shown = useMemo(() => rows.filter((row) => {
-    const matchesQuery = !query || JSON.stringify(row).toLowerCase().includes(query.toLowerCase());
+    const matchesQuery = reference ? row.id===reference : !query || JSON.stringify(row).toLowerCase().includes(query.toLowerCase());
     const matchesStatus = status === 'all'
       || (status === 'open' ? !['confirmed', 'closed'].includes(row.status) : row.status === status);
     return matchesQuery && matchesStatus && (!category||row.type===category);
-  }).sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)||String(a.id).localeCompare(String(b.id))), [rows, query, status, category]);
+  }).sort((a,b)=>(Date.parse(b.created_at)||0)-(Date.parse(a.created_at)||0)||String(a.id).localeCompare(String(b.id))), [rows, query, status, category, reference]);
   const selected = shown.find((row) => row.id === selectedId) || shown[0] || null;
   const details=selected?[
     selected.preferred_date?`Preferred date: ${formatPlainDate(selected.preferred_date)}`:'',
@@ -100,7 +118,7 @@ export default function BookingsInbox({
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok||!data.ok) say('Booking status was not confirmed. Your saved draft is unchanged.');
-    else { say('Booking updated'); onChanged(); }
+    else { say('Booking updated'); onChanged(selected.id); }
     }catch{say('Could not confirm the booking status. Refresh before retrying. Your draft is kept.')}
     finally{statusPending.current=false;setStatusBusy(false)}
   };
@@ -118,7 +136,7 @@ export default function BookingsInbox({
       if(!response.ok||data.ok!==true){say(data.error==='gmail_not_connected'?'Connect Gmail before sending. Your draft is kept.':data.error==='gmail_send_outcome_unknown'?'Gmail acceptance is unconfirmed. Check Gmail Sent before retrying. Your draft and send reference are kept.':'Reply not confirmed. Your draft is kept; check Gmail Sent before retrying.');return}
       const cleared=await draft.store.clear(booking.id,{subject:sentSubject,body:sentBody});
       if(selection.current===booking.id){setReplies(current=>current.some(row=>row.id===data.id)?current:[...current,{id:data.id,sender:gmail.email||'Gmail',recipient:booking.email,subject:sentSubject,body:sentBody,created_at:new Date().toISOString()}])}
-      say(cleared?'Gmail accepted your reply. Delivery is not yet confirmed.':'Gmail accepted the reply, but clearing its saved draft is unconfirmed. Check Sent before sending again.');onChanged();
+      say(cleared?'Gmail accepted your reply. Delivery is not yet confirmed.':'Gmail accepted the reply, but clearing its saved draft is unconfirmed. Check Sent before sending again.');onChanged(booking.id);
     }catch{say('Could not confirm Gmail acceptance. Your draft is kept. Check Gmail Sent before retrying.')}
     finally{pending.current=false;setSending(false)}
   };
@@ -150,7 +168,10 @@ export default function BookingsInbox({
               <option value="">All enquiries</option>
               {Array.from(new Set(rows.map(row=>row.type).filter(Boolean))).sort().map(type=><option key={type}>{type}</option>)}
             </select>
-            <input aria-label="Search bookings" style={field} placeholder="Search bookings" value={query} onChange={(event) => setQuery(event.target.value)} />
+            <input aria-label="Search bookings" style={field} placeholder="Name, school or reference" disabled={loading} value={query} onChange={(event) => {setNotice('');setQuery(event.target.value)}} />
+            {extend&&reference&&<button type="button" style={button} disabled={loading} onClick={()=>void retrieve('reference',reference)}>Find reference in all enquiries</button>}
+            {cursor&&!reference&&<small>Searching {rows.length} loaded enquiries. Paste a full reference to search all dates.</small>}
+            {(notice||loading)&&<div role="status">{loading?'Loading enquiries…':notice}</div>}
             <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
               {['open', 'new', 'review', 'replied', 'confirmed', 'closed', 'all'].map((value) => (
                 <button key={value} type="button" onClick={() => setStatus(value)} style={{ ...button, padding: '6px 9px', boxShadow: 'none', background: status === value ? C.pink : '#fff', color: status === value ? '#fff' : '#111' }}>{value}</button>
@@ -175,6 +196,7 @@ export default function BookingsInbox({
               </button>
             ))}
             {!shown.length && <div style={{ padding: 20, fontSize: 13, color: '#666' }}>No bookings match this view.</div>}
+            {cursor&&extend&&!reference&&<button type="button" style={{...button,width:'100%',minHeight:44}} disabled={loading} onClick={()=>void retrieve('before',cursor)}>Load older enquiries</button>}
           </div>
         </section>
 
@@ -183,6 +205,7 @@ export default function BookingsInbox({
             <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
               <div style={{ flex: 1, minWidth: "min(100%, 220px)" }}>
                 <div style={{ color: C.pink, fontSize: 12, fontWeight: 900, textTransform: 'uppercase' }}>{selected.type}</div>
+                <div style={{fontSize:12,overflowWrap:'anywhere'}}>Reference {selected.id}</div>
                 <h2 style={{ fontFamily: 'inherit', fontSize: 28, margin: '3px 0' }}>{selected.name}</h2>
                 <div style={{ fontSize: 13, color: '#666' }}>{selected.org || 'No organisation supplied'} · {formatDate(selected.created_at)}</div>
               </div>

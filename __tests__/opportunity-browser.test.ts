@@ -13,6 +13,14 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('routes public briefs to a reviewed,
   import Pipeline from './app/admin/ops/Pipeline';
   const root=createRoot(document.getElementById('app'));
   root.render(<LanguageProvider><BookingForm/></LanguageProvider>);
+  window.older=booking=>{
+    const rows=[booking];
+    const render=()=>root.render(<BookingsInbox rows={[...rows]} cursor="B-TESTONLY" onChanged={()=>{}} googleClientId="" say={()=>{}} extend={async(kind,value)=>{
+      rows.push({...booking,name:kind==='before'?'Earlier request':'Archived contact',id:kind==='before'?'B-EARLIER':value,status:kind==='before'?'new':'closed'});
+      render();return true;
+    }}/>);
+    render();
+  };
   window.desk=booking=>root.render(<BookingsInbox rows={[booking]} onChanged={()=>{}} googleClientId="" say={()=>{}} onPlan={id=>root.render(<Pipeline booking={booking}/>)} />);
  `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'fixture',setup(b){
   b.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));
@@ -73,5 +81,13 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('routes public briefs to a reviewed,
   expect(leads[0].kind).toBe('lead.save');
   expect(parsePlan(leads[0].data.partnership)).toMatchObject({related:'B-TESTONLY',programme:'Agency production'});
   expect(JSON.stringify(leads)).not.toContain('private meeting');
+  await page.evaluate(()=>Reflect.get(window,'older')({name:'Latest',email:'fixture@example.test',id:'B-TESTONLY',type:'School Booking',status:'new',created_at:'2026-12-01'}));
+  await page.getByRole('button',{name:'Load older enquiries'}).click();
+  await page.getByText('Earlier request',{exact:true}).first().waitFor();
+  const ref='C-'+'a'.repeat(40);
+  await page.getByLabel('Search bookings').fill(ref.toUpperCase());
+  await page.getByRole('button',{name:'Find reference in all enquiries'}).click();
+  await page.getByText('Reference '+ref,{exact:true}).waitFor();
+  expect(await page.getByLabel('Booking status').inputValue()).toBe('closed');
  }finally{await browser.close()}
 },30000);

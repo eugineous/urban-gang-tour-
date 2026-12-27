@@ -11,7 +11,7 @@ import {contactReference} from '@/lib/server/contact-enquiries';
 const staff=vi.hoisted(()=>({allowed:true}));
 vi.mock('next/server',async original=>({...await original<object>(),after:vi.fn()}));
 vi.mock('@/lib/server/session',async original=>({...await original<object>(),
- verifyAdminSession:async()=>true,isSuperAdmin:()=>staff.allowed,hasPerm:()=>staff.allowed}));
+ isAdmin:()=>true,adminActor:()=>'test-staff',verifyAdminSession:async()=>true,isSuperAdmin:()=>staff.allowed,hasPerm:()=>staff.allowed}));
 afterEach(()=>{vi.unstubAllEnvs();staff.allowed=true});
 
 it.skipIf(process.env.TOUR_LOCAL_DB_TEST!=='1')('hands confirmed school requests and contact retries to the private staff inbox once',async()=>{
@@ -55,5 +55,45 @@ it.skipIf(process.env.TOUR_LOCAL_DB_TEST!=='1')('hands confirmed school requests
  }finally{
   await q('DELETE FROM bookings WHERE id=ANY($1::text[])',[ids]);
   await q('DELETE FROM contact_email_outbox WHERE booking_id=$1',[ids[1]]);
+ }
+},15000);
+
+it.skipIf(process.env.TOUR_LOCAL_DB_TEST!=='1')('finds older contacts and supports private follow-up past the first 500 rows',async()=>{
+ vi.stubEnv('DATABASE_PROVIDER','supabase');
+ vi.stubEnv('SUPABASE_DB_URL','postgresql://urban_gang_app:fixture@127.0.0.1:55329/postgres');
+ await qSchema(SCHEMA);
+ const origin='http://127.0.0.1';
+ const ref=contactReference(randomUUID());
+ const batch=randomUUID();
+ const list=(suffix='')=>data(new Request(origin+'/api/admin/data?view=bookings'+suffix));
+ const write=(path:string,payload:object,method='POST')=>new Request(origin+path,{method,headers:{origin,'content-type':'application/json'},body:JSON.stringify(payload)});
+ const {GET:history}=await import('@/app/api/admin/bookings/reply/route');
+ const {PUT:saveDraft}=await import('@/app/api/admin/reply-drafts/route');
+ const {POST:save}=await import('@/app/api/admin/save/route');
+ const change=()=>save(write('/api/admin/save',{kind:'bookingStatus',data:{id:ref,status:'review'}}));
+ const draft=()=>saveDraft(write('/api/admin/reply-drafts',{channel:'booking',context:ref,subject:'Test',body:'Private draft',expectedVersion:null},'PUT'));
+ const replies=()=>history(new Request(origin+'/api/admin/bookings/reply?id='+ref));
+ try{
+  await q("INSERT INTO bookings(id,name,email,type,created_at) VALUES ($1,$2,'demo@example.test','Contact enquiry','2000-01-01')",[ref,batch]);
+  await q("INSERT INTO bookings(id,name,email,type,created_at) SELECT 'B-'||replace($1,'-','')||i,$1,'demo@example.test','School Booking','2099-01-01' FROM generate_series(1,502) i",[batch]);
+  const first=await (await list()).json();
+  expect(first.rows).toHaveLength(500);
+  const older=await (await list('&before='+first.next)).json();
+  const ids=[...first.rows,...older.rows].filter(r=>r.name===batch).map(r=>r.id);
+  expect(new Set(ids).size).toBe(503);
+  expect(ids.length).toBe(503);
+  const result=await list('&reference='+ref.toUpperCase());
+  expect(result.headers.get('cache-control')).toContain('no-store');
+  expect((await result.json()).rows).toMatchObject([{id:ref}]);
+  expect((await list('&reference=C-bad')).status).toBe(400);
+  expect((await draft()).status).toBe(200);
+  expect((await replies()).status).toBe(200);
+  expect((await change()).status).toBe(200);
+  expect((await (await list('&reference='+ref)).json()).rows[0].status).toBe('review');
+  staff.allowed=false;
+  for(const task of [()=>list('&reference='+ref),draft,replies,change])expect((await task()).status).toBe(403);
+ }finally{
+  await q('DELETE FROM bookings WHERE name=$1',[batch]);
+  if((await q("SELECT to_regclass('admin_reply_drafts') AS found"))[0].found)await q('DELETE FROM admin_reply_drafts WHERE context=$1',[ref]);
  }
 },15000);

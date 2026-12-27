@@ -1,3 +1,4 @@
+import {isEnquiryReference} from '@/lib/shared/enquiry-reference';
 import { NextResponse } from 'next/server';
 import { hasDb, q, qSchema } from '@/lib/server/db';
 import {gmailConnection} from '@/lib/server/gmail';
@@ -39,7 +40,7 @@ async function canUse(req: Request): Promise<boolean> {
 export async function GET(req: Request) {
   if (!(await canUse(req))) return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   const id = new URL(req.url).searchParams.get('id') || '';
-  if (!/^B-[A-Z0-9-]{4,40}$/i.test(id)) return NextResponse.json({ error: 'invalid_id' }, { status: 400 });
+  if (!isEnquiryReference(id)) return NextResponse.json({ error: 'invalid_id' }, { status: 400 });
   try {
     await ensureSchema();
     const replies = await q(
@@ -47,9 +48,9 @@ export async function GET(req: Request) {
        FROM booking_replies WHERE booking_id=$1 ORDER BY created_at ASC`,
       [id],
     );
-    return NextResponse.json({ ok: true, replies });
-  } catch (error: any) {
-    return NextResponse.json({ error: String(error?.message || error).slice(0, 120) }, { status: 500 });
+    return NextResponse.json({ ok: true, replies }, { headers: { 'Cache-Control': 'private, no-store' } });
+  } catch {
+    return NextResponse.json({ error: 'replies_unavailable' }, { status: 503 });
   }
 }
 
@@ -65,7 +66,7 @@ export async function POST(req: Request) {
   const id = String(payload.id || '');
   const subject = String(payload.subject || '').trim();
   const body = String(payload.body || '').trim();
-  if (!/^B-[A-Z0-9-]{4,40}$/i.test(id)) return NextResponse.json({ error: 'invalid_id' }, { status: 400 });
+  if (!isEnquiryReference(id)) return NextResponse.json({ error: 'invalid_id' }, { status: 400 });
   if (!subject || subject.length > 200 || /[\r\n]/.test(subject)|| !body || body.length > 10_000 ||typeof payload.requestId!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(payload.requestId)) {
     return NextResponse.json({ error: 'invalid_message' }, { status: 400 });
   }
@@ -96,7 +97,7 @@ export async function POST(req: Request) {
     if(error?.message==='reply_details_changed')return NextResponse.json({error:'reply_details_changed'},{status:409});
     const message = String(error?.message || error).slice(0, 120);
     const status = message === 'gmail_not_connected' ? 409 : 502;
-    return NextResponse.json({ error: message }, { status });
+    return NextResponse.json({ error: status === 409 ? 'gmail_not_connected' : 'reply_unconfirmed' }, { status });
   }
 }
 

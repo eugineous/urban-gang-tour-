@@ -433,6 +433,22 @@ export default function AdminApp({
   const [rows, setRows] = useState<any[]>([]);
   const [planningId,setPlanningId]=useState('');
   const [bookingRows,setBookingRows]=useState<any[]>([]);
+  const [bookingCursor,setBookingCursor]=useState<string|null>(null);
+  const bookingVersion=useRef(0);
+  const extendBookings=async (kind:'before'|'reference',value:string)=>{
+    const version=bookingVersion.current;
+    const {status,data}=await api('/api/admin/data?view=bookings&'+kind+'='+encodeURIComponent(value));
+    if(version!==bookingVersion.current)return false;
+    if(status===401)setAuthed(false);
+    if(status!==200||!data.ok||!Array.isArray(data.rows))throw Error('unavailable');
+    if(kind==='before')setBookingCursor(data.next||null);
+    setBookingRows(current=>{
+      const merged=new Map(current.map(row=>[row.id,row]));
+      for(const row of data.rows)merged.set(row.id,row);
+      return Array.from(merged.values());
+    });
+    return data.rows.length>0;
+  };
   const [refundOrder,setRefundOrder]=useState<any>(null);
   const [stats, setStats] = useState<any>(null);
   const [busy, setBusy] = useState(false);
@@ -468,6 +484,7 @@ export default function AdminApp({
   const load = useCallback(async (view: string) => {
     setBusy(true);
     setLoadError('');
+    const version=view==='bookings'?++bookingVersion.current:0;
     const { status, data } = await api(`/api/admin/data?view=${view}`);
     setBusy(false);
     if (status === 401) {
@@ -478,7 +495,7 @@ export default function AdminApp({
       setLoadError('This list could not be loaded. Try again; existing records have not been removed.');
       return [];
     }
-    if(view==='bookings')setBookingRows(data.rows);
+    if(view==='bookings'&&version===bookingVersion.current){setBookingRows(data.rows);setBookingCursor(data.next||null)}
     return data.rows || [];
   }, []);
 
@@ -510,7 +527,7 @@ export default function AdminApp({
     void probeSession();
   }, [probeSession]);
   useEffect(()=>{
-    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);setBookingRows([]);setPlanningId('');setSettings({});setTix({});setStats(null)}return}
+    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setSettings({});setTix({});setStats(null)}return}
     if(['Events','Products','Gallery','Contacts','Inbox','Bookings','Pipeline','Website','Urban News'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
   },[authed,tab]);
   useEffect(()=>{
@@ -831,11 +848,11 @@ export default function AdminApp({
       {tab === "Reviews" && <Reviews />}
       {canSee('Bookings')&&(tab==='Bookings'||openedTools.includes('Bookings'))&&<div hidden={tab!=='Bookings'}>
         <BookingsInbox
-          rows={bookingRows}
+          rows={bookingRows} cursor={bookingCursor} extend={extendBookings}
           onPlan={canSee('Pipeline')?id=>{setPlanningId(id);setTab('Pipeline');window.scrollTo(0,0)}:undefined}
           googleClientId={googleClientId}
           say={say}
-          onChanged={() => {void load("bookings")}}
+          onChanged={id=>{void extendBookings('reference',id).catch(()=>say('Refresh the inbox to see the updated enquiry.'))}}
         />
       </div>}
       {tab === "Orders" && (

@@ -13,7 +13,7 @@ export const dynamic = 'force-dynamic';
 const TABLE_NAME_RE = /^[a-z_][a-z0-9_]*$/;
 
 const privateTables = new Set([
-  'admin_credentials', 'admin_integrations', 'admin_sessions', 'push_subscriptions',
+  'admin_credentials', 'admin_reply_drafts', 'admin_integrations', 'admin_sessions', 'push_subscriptions',
   'customer_email_proofs', 'customer_security_email_outbox', 'editor_tool_keys',
   'urban_news_provider_keys', 'urban_news_provider_lease',
 ]);

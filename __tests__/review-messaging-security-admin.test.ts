@@ -88,7 +88,7 @@ describe('holder contact audit (#47)',()=>{
 describe('private spreadsheet downloads',()=>{
  const download=()=>backup(new Request('https://urbangangtour.co.ke/api/admin/backup'));
  it('omits credential tables and protects payment fields and nested credentials',async()=>{
-  const blocked=['admin_integrations','admin_sessions','customer_passkey_accounts','urban_news_provider_keys','customer_security_email_outbox','organizer_reset_tokens','push_subscriptions'];
+  const blocked=['admin_reply_drafts','admin_integrations','admin_sessions','customer_passkey_accounts','urban_news_provider_keys','customer_security_email_outbox','organizer_reset_tokens','push_subscriptions'];
   const row={total:4500,authorization_url:'private-link',lease_token:'private-lease',secret:'private-secret',pass_hash:'private-hash',context:{items:[{apiKey:'private-api',name:'public-name'}]},name:'  =1+2'};
   state.q.mockImplementation(async(sql:string)=>{
    if(sql.includes('information_schema.tables'))return [...blocked,'orders'].map(table_name=>({table_name}));

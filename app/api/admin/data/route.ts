@@ -1,3 +1,4 @@
+import {enquiryLookup} from '@/lib/shared/enquiry-reference';
 import { NextResponse } from 'next/server';
 import { q, db } from '@/lib/server/db';
 import { isAdmin, isSuperAdmin, hasPerm, verifyAdminSession } from '@/lib/server/session';
@@ -7,7 +8,6 @@ import { ensureBookingsSchema } from '@/lib/server/bookings-schema';
 import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 
 const VIEWS: Record<string, string> = {
-  bookings: `SELECT * FROM bookings ORDER BY created_at DESC LIMIT 500`,
   orders: `SELECT * FROM orders ORDER BY created_at DESC LIMIT 500`,
   posts: `SELECT slug, headline, section, image, dek, body, published, date, editorial_status, submitted_by, reviewed_by, reviewed_at, updated_at::text AS version FROM posts WHERE COALESCE(to_jsonb(posts)->>'editorial_managed','false')<>'true' AND COALESCE(to_jsonb(posts)->>'urban_news_id','')='' ORDER BY date DESC LIMIT 500`,
   users: `SELECT id, email, phone, name, role, created_at FROM users ORDER BY created_at DESC LIMIT 500`,
@@ -212,8 +212,26 @@ export async function GET(req: Request) {
     }
   }
   if (view === 'bookings') {
+    if (!hasPerm(req, 'bookings')) return NextResponse.json({error:'forbidden'}, {status:403});
+    const params = new URL(req.url).searchParams;
+    const reference = enquiryLookup(params.get('reference') || '');
+    const before = params.get('before');
+    if ((params.has('reference') && (!reference || before !== null)) ||
+        (before !== null && !/^[a-zA-Z0-9_-]{1,100}$/.test(before))) {
+      return NextResponse.json({error:'invalid_reference'}, {status:400});
+    }
     try {
       await ensureBookingsSchema();
+      const fields = 'id,name,org,email,phone,type,message,preferred_date,expected_attendance,event_brief,source,status,created_at';
+      const limit = before ? 100 : 500;
+      // Compare both keys inside PostgreSQL so timestamps retain microseconds.
+      const rows = reference
+        ? await q(`SELECT ${fields} FROM bookings WHERE id=$1`, [reference])
+        : await q(`SELECT ${fields} FROM bookings
+            ${before ? 'WHERE (created_at,id) < (SELECT created_at,id FROM bookings WHERE id=$1)' : ''}
+            ORDER BY created_at DESC,id DESC LIMIT ${limit+1}`, before ? [before] : []);
+      const next = rows.length > limit ? rows[limit-1].id : null;
+      return NextResponse.json({ok:true, rows:rows.slice(0,limit),next}, {headers:{'Cache-Control':'private, no-store'}});
     } catch (e) {
       return failed(view, e);
     }

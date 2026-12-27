@@ -1,3 +1,4 @@
+import {isEnquiryReference} from '@/lib/shared/enquiry-reference';
 import {NextResponse} from 'next/server';
 import {adminActor,hasPerm,isSuperAdmin,verifyAdminSession} from '@/lib/server/session';
 import {requireOrigin} from '@/lib/server/origin';
@@ -7,7 +8,7 @@ import {readReplyDraft,writeReplyDraft,ReplyDraftConflict,type DraftChannel} fro
 import {createHash} from 'node:crypto';
 const reply=(body:object,status=200)=>NextResponse.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
 function validContext(channel:unknown,context:unknown):channel is DraftChannel{
- return (channel==='booking'||channel==='gmail')&&typeof context==='string'&&context.length>0&&context.length<=300&&!/[\x00-\x1f]/.test(context)&&(channel!=='booking'||/^B-[A-Z0-9-]{4,40}$/i.test(context));
+ return (channel==='booking'||channel==='gmail')&&typeof context==='string'&&context.length>0&&context.length<=300&&!/[\x00-\x1f]/.test(context)&&(channel!=='booking'||isEnquiryReference(context));
 }
 // Signed-in staff see ONLY their own drafts; booking permission or owner inbox.
 async function access(req:Request){
