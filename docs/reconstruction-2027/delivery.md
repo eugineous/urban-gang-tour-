@@ -134,3 +134,9 @@ Open until verified. Track each row with revision, test evidence, environment, o
 
 - Exclude credential, session, passkey, reset, integration and push subscription records from the operational ZIP. Mask known sensitive fields in SQL and nested JSON in the spreadsheet. Ticket rows retain attendance information without the admission code. Block partial downloads on table or audit errors and keep database error messages private. Downloads use no-store.
 - The ZIP still contains personal data and free text. Restrict access and use the encrypted PostgreSQL archive for recovery. Local tests covered redaction, formula handling and failures during table discovery, column discovery, row loading and audit logging. TypeScript and 24 focused tests passed. Production deployment remains outstanding.
+
+### School and contact handoff
+
+- The booking form now sends the required privacy acknowledgement, which the API checks independently of adult authority. Booking responses containing status capabilities are private and uncached. Footer and floating contact links use /book. The operations summary counts new enquiries using the same status as the inbox.
+- The isolated PostgreSQL test verified two saved requests after retries, a single queued contact notification, rejection of changed request content, a signed booking status lookup and restricted staff access with simulated roles. No email or owner notification was sent. TypeScript and 105 focused cases passed, including Chromium form and language checks.
+- Deploy the form and API together. Older forms omit privacyAccepted and must refresh before submitting. Verify the bundled Worker uses the updated form before enforcing the new API contract in production. No hosted changes in this step.

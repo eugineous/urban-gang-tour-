@@ -656,7 +656,7 @@ export async function GET(req: Request) {
             `SELECT COUNT(*)::int AS count FROM tickets WHERE created_at >= now() - interval '30 days'`,
           ),
           q<{ count: number }>(
-            `SELECT COUNT(*)::int AS count FROM bookings WHERE status='pending'`,
+            `SELECT COUNT(*)::int AS count FROM bookings WHERE status='new'`,
           ),
         ]);
         return NextResponse.json({

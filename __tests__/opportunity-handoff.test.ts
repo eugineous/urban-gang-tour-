@@ -22,7 +22,7 @@ it('offers a valid intake path for every partner role and keeps prospects privat
 });
 it('persists an agency booking once, acknowledges retries and limits the fields copied into a plan',async()=>{
  const origin='https://urbangangtour.co.ke';
- const body={type:'Partnership',org:'Fixture agency',name:'Test Producer',email:'office@example.org',message:'Private proposal for the event',eventBrief:'Agency production | Services — DJs and hype artists | Restricted document — https://example.org/private',requestId:'abcd1234abcd1234'};
+ const body={privacyAccepted:true,type:'Partnership',org:'Fixture agency',name:'Test Producer',email:'office@example.org',message:'Private proposal for the event',eventBrief:'Agency production | Services — DJs and hype artists | Restricted document — https://example.org/private',requestId:'abcd1234abcd1234'};
  const request=()=>new Request(origin+'/api/bookings',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify(body)});
  mock.q.mockResolvedValueOnce([{id:'B-ABCD1234ABCD1234'}]).mockResolvedValueOnce([]).mockResolvedValueOnce([{id:'B-ABCD1234ABCD1234'}]);
  const first=await (await POST(request())).json();

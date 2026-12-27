@@ -39,6 +39,12 @@ function cleanAttendance(value: unknown): number | null {
 }
 
 export async function POST(req: Request) {
+  const result = await submitBooking(req);
+  result.headers.set('Cache-Control', 'private, no-store');
+  return result;
+}
+
+async function submitBooking(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: 'bad_origin' }, { status: 403 });
   // Per device, not per IP — see lib/server/ratelimit.ts.
   if (!rateLimit('bookings:' + clientIp(req), 5, 60_000, req)) {
@@ -64,6 +70,7 @@ export async function POST(req: Request) {
     'expectedAttendance',
     'eventBrief',
     'schoolContactConfirmed',
+    'privacyAccepted',
     'requestId',
   ]);
   for (const k of Object.keys(body)) {
@@ -92,6 +99,8 @@ export async function POST(req: Request) {
     if (message.length < 10) return NextResponse.json({ error: 'school_request_details_required' }, { status: 400 });
     if (body.schoolContactConfirmed !== true) return NextResponse.json({ error: 'school_contact_confirmation_required' }, { status: 400 });
   }
+
+  if (body.privacyAccepted !== true) return NextResponse.json({ error: 'privacy_confirmation_required' }, { status: 400 });
 
   const booking = {
     id: bookingId(body.requestId),

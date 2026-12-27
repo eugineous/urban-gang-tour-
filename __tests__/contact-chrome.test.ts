@@ -13,7 +13,7 @@ describe('recovered public chrome',()=>{
  it('organizes essential footer links into two compact groups with direct contact and policies',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,{onCookies:()=>{},focusView:false,onFocus:()=>{}}));
   for(const group of FOOTER_NAVIGATION){expect(html).toContain('aria-label="'+group.title+'"');for(const [label,href] of group.items){expect(html).toContain('href="'+href+'"');expect(html).toContain(label.replaceAll('&','&amp;'));}}
-  expect(html).toContain('aria-label="Policies"');expect(html).toContain('href="/contact-us"');
+  expect(html).toContain('aria-label="Policies"');expect(html).toContain('href="/book"');
   expect(html).not.toContain('footer-secondary');expect(html).not.toContain('footer-socials');
   const external=[...html.matchAll(/<a\b([^>]+)>/g)].map(match=>match[1]).filter(attributes=>attributes.includes('href="https://'));
   expect(external.map(attributes=>attributes.match(/href="([^"]+)"/)?.[1])).toEqual([
@@ -30,13 +30,13 @@ describe('recovered public chrome',()=>{
  });
  it('restores direct desktop contact without an extra click or an unrequested video',()=>{
   const html=renderToStaticMarkup(createElement(FloatingTalk));
-  expect(html).toContain('href="/contact-us"');expect(html).toContain('Let’s talk');expect(html).not.toContain('<button');expect(html).not.toContain('<video');
+  expect(html).toContain('href="/book"');expect(html).toContain('Let’s talk');expect(html).not.toContain('<button');expect(html).not.toContain('<video');
  });
- it.each(['/','/experience','/events'])('leads the header with Get Tickets, keeps Book Us one click away and preserves the initially closed host invitation on %s',path=>{
+ it.each(['/','/experience','/events'])('leads the header with Get Tickets, keeps Contact one click away without duplicate host invitations on %s',path=>{
   vi.mocked(usePathname).mockReturnValue(path);
   const html=renderToStaticMarkup(createElement(AppShell,null,createElement('h1',null,'Example')));
   expect(html).toContain('class="start-link" href="/events?kind=ticketed" data-header-cta="true"');
-  expect(html).toContain('Get Tickets');expect(html).toContain('href="/apply"');expect(html).toContain('data-host-invitation');
+  expect(html).toContain('Get Tickets');expect(html).toContain('href="/book"');expect(html).not.toContain('data-host-invitation');
   expect(html).not.toMatch(/<dialog[^>]* open(?:[=> ])/);
   expect(html.match(/<main(?:\s|>)/g)).toHaveLength(1);
  });

@@ -56,7 +56,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled booking and login fo
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
  import React from 'react';import {createRoot} from 'react-dom/client';import {LanguageProvider} from './ui/i18n/LanguageProvider';import LanguageChooser from './app/_components/LanguageChooser';import {BookingForm} from './app/_components/BookingForm';import AccountApp from './app/account/AccountApp';
  createRoot(document.getElementById('app')).render(<LanguageProvider><LanguageChooser path="/book"/><div id="booking"><BookingForm/></div><div id="account"><AccountApp/></div></LanguageProvider>);
- `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'native-form-fixture',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/book";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
+ `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'native-form-fixture',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/book";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(5000);const requests:string[]=[],posts:unknown[]=[];
@@ -69,25 +69,26 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled booking and login fo
   });
   await page.goto('http://127.0.0.1/fixture');await page.addScriptTag({content:bundle.outputFiles[0].text});
   await page.locator('#account input[type="password"]').waitFor();
-  for(const [name,value]of Object.entries({name:'Original Buyer',org:'Original School',email:'buyer@example.test',message:'Original event brief retained.'}))await page.locator('#booking [name="'+name+'"]').fill(value);
+  for(const [name,value]of Object.entries({name:'Original Buyer',org:'Original School',email:'buyer@example.test',message:'Original event brief retained.'}))await page.locator('#booking-enquiry [name="'+name+'"]').fill(value);
+  await page.locator("#booking details:has(nav) summary").click();
   for (const [offer,service,slug] of [['Book the hosts','Event hosts','tibs-campus'],['Brand activations','Brand activations','tecno-uon'],['Book the tour','','school-loreto']]) {
    await page.locator('#booking nav').getByText(offer,{exact:true}).click();
-   expect(await page.locator('#booking form select').first().inputValue()).toBe(service?'Media':'School Booking');
-   if(service)expect(await page.locator('#booking form select').last().inputValue()).toBe(service);
+   expect(await page.locator('#booking-enquiry form select').first().inputValue()).toBe(service?'Media':'School Booking');
+   if(service)expect(await page.locator('#booking-enquiry form select').last().inputValue()).toBe(service);
    expect(await page.locator('#booking a[href="/gallery/'+slug+'"]').count()).toBe(1);
-   expect(await page.locator('#booking textarea').inputValue()).toBe('Original event brief retained.');
+   expect(await page.locator('#booking-enquiry textarea').inputValue()).toBe('Original event brief retained.');
    expect(posts).toHaveLength(0);
   }
-  await page.locator('#booking input[type="checkbox"]').nth(0).check();await page.locator('#booking input[type="checkbox"]').nth(1).check();
+  await page.locator('#booking-enquiry input[type="checkbox"]').nth(0).check();await page.locator('#booking-enquiry input[type="checkbox"]').nth(1).check();
   await page.locator('#account input[type="password"]').fill('OriginalPassword8');
-  await page.locator('#booking button[type="submit"]').click();await page.locator('#booking [role="alert"]').waitFor();
-  const baseline=[...requests];expect(posts).toHaveLength(1);expect(posts[0]).toMatchObject({name:'Original Buyer',org:'Original School',message:'Original event brief retained.',schoolContactConfirmed:true,type:'School Booking'});
-  await page.evaluate(()=>{const nodes=[...document.querySelectorAll('#booking form,#booking input,#booking textarea,#account input')];(window as any).preservedForm={nodes,values:nodes.map((node:any)=>[node.value,node.checked]),draft:sessionStorage.getItem('ugt-booking-draft'),id:sessionStorage.getItem('ugt-booking-request-id')};});
+  await page.locator('#booking-enquiry button[type="submit"]').click();await page.locator('#booking-enquiry [role="alert"]').waitFor();
+  const baseline=[...requests];expect(posts).toHaveLength(1);expect(posts[0]).toMatchObject({name:'Original Buyer',org:'Original School',message:'Original event brief retained.',schoolContactConfirmed:true,privacyAccepted:true,type:'School Booking'});
+  await page.evaluate(()=>{const nodes=[...document.querySelectorAll('#booking-enquiry form,#booking-enquiry input,#booking-enquiry textarea,#account input')];(window as any).preservedForm={nodes,values:nodes.map((node:any)=>[node.value,node.checked]),draft:sessionStorage.getItem('ugt-booking-draft'),id:sessionStorage.getItem('ugt-booking-request-id')};});
   for(const locale of INTERFACE_LOCALES){
-   await page.evaluate(locale=>{(document.querySelector('#booking input[name="name"]') as HTMLInputElement).focus();const chooser=document.querySelector('[data-language-control] select') as HTMLSelectElement;chooser.value=locale;chooser.dispatchEvent(new Event('change',{bubbles:true}));},locale);
+   await page.evaluate(locale=>{(document.querySelector('#booking-enquiry input[name="name"]') as HTMLInputElement).focus();const chooser=document.querySelector('[data-language-control] select') as HTMLSelectElement;chooser.value=locale;chooser.dispatchEvent(new Event('change',{bubbles:true}));},locale);
    const issue=factoryIssue('A request with this saved reference has different details. Contact us to update it; we have kept your current text.');
-   await page.locator('#booking [role="alert"]').filter({hasText:formatMessage(formsMessages,locale,issue.key).text}).waitFor();
-   expect(await page.evaluate(()=>{const b=(window as any).preservedForm,nodes=[...document.querySelectorAll('#booking form,#booking input,#booking textarea,#account input')];return nodes.length===b.nodes.length&&nodes.every((node:any,index)=>node===b.nodes[index]&&node.isConnected&&node.value===b.values[index][0]&&node.checked===b.values[index][1])&&sessionStorage.getItem('ugt-booking-draft')===b.draft&&sessionStorage.getItem('ugt-booking-request-id')===b.id&&document.activeElement===document.querySelector('#booking input[name="name"]');})).toBe(true);
+   await page.locator('#booking-enquiry [role="alert"]').filter({hasText:formatMessage(formsMessages,locale,issue.key).text}).waitFor();
+   expect(await page.evaluate(()=>{const b=(window as any).preservedForm,nodes=[...document.querySelectorAll('#booking-enquiry form,#booking-enquiry input,#booking-enquiry textarea,#account input')];return nodes.length===b.nodes.length&&nodes.every((node:any,index)=>node===b.nodes[index]&&node.isConnected&&node.value===b.values[index][0]&&node.checked===b.values[index][1])&&sessionStorage.getItem('ugt-booking-draft')===b.draft&&sessionStorage.getItem('ugt-booking-request-id')===b.id&&document.activeElement===document.querySelector('#booking-enquiry input[name="name"]');})).toBe(true);
    expect(requests).toEqual(baseline);expect(posts).toHaveLength(1);
   }
  }finally{await browser.close()}
@@ -104,7 +105,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('renders a fictional signed-in ticke
  window.fixtureErrors=[];window.addEventListener('error',event=>window.fixtureErrors.push(String(event.error)));
  const json=Response.prototype.json;Response.prototype.json=async function(){const data=await json.call(this);if(new URL(this.url).pathname==='/api/account')window.receivedWallet=data;return data};
  createRoot(document.getElementById('app')).render(<LanguageProvider><LanguageChooser path="/account"/><div id="wallet"><AccountApp/></div>{['collection','delivery','courier','other','unrecognized'].map(method=><div id={'tracking-'+method} key={method}><CustomerFulfillment orderId={method}/></div>)}</LanguageProvider>);
- `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'fictional-wallet',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/account";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
+ `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'fictional-wallet',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/account";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(5000);const requests:{path:string;method:string;body:unknown}[]=[],unexpected:string[]=[];
