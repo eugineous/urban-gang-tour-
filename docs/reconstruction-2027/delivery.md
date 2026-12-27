@@ -85,3 +85,10 @@ Open until verified. Track each row with revision, test evidence, environment, o
 
 - **05–07 and 19.** Main 95df625f on public Worker e0c82e8e-aecc-49a6-b42e-d5879551f207 removed old targets on the six main destinations. The catalogue outage persisted. All 101 sitemap entries returned 200, but 22 secondary pages still exposed retired links. Extend coverage and remove article lists from host page source. Hide the old list and disable its structured data on the retained renderer while preserving each portfolio.
 - Recheck with `python scripts/check-tour-sitemap.py`. This is a public HTML check. It cannot verify every interaction, sales availability, search engine indexing or rights to media.
+
+### Gallery withdrawal · 26 December 2026
+
+- **05–07.** Main dd42753, public Worker d534aab8-c004-47f0-a8a1-8721ea640b3b. All 102 sitemap destinations passed checks for public HTML and retired links. The two biographies remained visible without story lists at 360 and 1440 pixels.
+- **09 and 16.** Recheck publication and removal before each anonymous uploaded gallery read, including ranges, HEAD and conditional requests. Keep these responses private and uncached. This affects /media/gallery, not independent static portfolio files or copies already downloaded. A withdrawn static asset still needs a separate removal and cache review.
+- With the deployment assets present, `node scripts/check-portfolio-metadata.cjs` checked 310 portfolio files including nested images. None of the three metadata fields checked were present. This does not establish consent or detect identifying content in the images themselves.
+- The isolated suite passed 41 tests including PostgreSQL 17 and 10,000 synthetic rows. After the workspace restart, TypeScript and 39 tests passed again with two database tests skipped. Cloudflare retained staged version 0bc3598b-8304-4da5-8163-182e4f6d7f2c. Verified the staged authorization branch matches the recovered release script. No real customer data was used.
