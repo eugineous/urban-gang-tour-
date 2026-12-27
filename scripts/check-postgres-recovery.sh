@@ -45,4 +45,32 @@ check="SELECT count(*),sum(total),count(t.id),count(*) FILTER (WHERE (status='pa
 before=$(sql original "$check")
 after=$(sql restored "$check")
 [[ "$before" == '200|2010000|100|0|fixture|200' && "$before" == "$after" ]]
+# Only the disposable restored database changes. Exercise the private namespace
+# with a decoy in public to catch unqualified reads or misplaced inventory.
+sql restored "CREATE SCHEMA urban_gang;
+ ALTER TABLE public.orders SET SCHEMA urban_gang;
+ ALTER TABLE public.tickets SET SCHEMA urban_gang;
+ ALTER TABLE public.paystack_checkout_attempts SET SCHEMA urban_gang;
+ ALTER TABLE public.permissions SET SCHEMA urban_gang;
+ CREATE TABLE public.decoy(id integer);"
+inventory(){ PGSERVICE=restored psql -X -qAt -v app_schema="$1" -v exact=1 -f "$here/recovery-inventory.sql"; }
+inventory urban_gang >"$work/private.inventory"
+grep -qx 'urban_gang' "$work/private.inventory"
+grep -qx 'orders|200' "$work/private.inventory"
+grep -qx '200|0|0' "$work/private.inventory"
+grep -qx '100|0' "$work/private.inventory"
+if grep -q 'decoy' "$work/private.inventory"; then exit 1; fi
+if inventory missing >/dev/null 2>&1; then exit 1; fi
+sql restored "UPDATE urban_gang.paystack_checkout_attempts SET total=total+1 WHERE order_id=1"
+inventory urban_gang >"$work/mismatch.inventory"
+grep -qx '200|0|1' "$work/mismatch.inventory"
+sql restored "CREATE ROLE limited_reader;
+ GRANT USAGE ON SCHEMA urban_gang TO limited_reader;
+ GRANT SELECT ON ALL TABLES IN SCHEMA urban_gang TO limited_reader;
+ ALTER TABLE urban_gang.orders ENABLE ROW LEVEL SECURITY;
+ CREATE POLICY partial_orders ON urban_gang.orders FOR SELECT TO limited_reader USING (id < 10);"
+if PGOPTIONS='-c role=limited_reader' inventory urban_gang >"$work/limited.inventory" 2>"$work/limited.error"; then exit 1; fi
+grep -q 'row-level security' "$work/limited.error"
+echo 'Restricted reader rejected. Partial counts cannot pass as a complete inventory.'
+echo 'Private schema checks passed. Missing namespace rejected and single payment mismatch detected.'
 echo 'Encrypted restore passed. Matched 200 orders, value, 100 tickets, associations, permission row and sequence.'

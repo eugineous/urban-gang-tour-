@@ -119,3 +119,7 @@ Open until verified. Track each row with revision, test evidence, environment, o
 - Read-only access through Urban Gang confirmed a healthy PostgreSQL 17 project with no application tables or migrations. Both advisor warnings concern execute privileges on the built-in RLS event trigger function. No hosted changes.
 - Local PostgreSQL 17 tests caught purchase orders referencing missing supplier tables. Corrected creation order and included operations tables in initial admin setup. Verified published school events, hidden drafts, active and inactive products, rollback and schema isolation. TypeScript and 60 focused tests passed. Full Supabase Docker stack unverified due to disk limits.
 - See [migration gates and local setup](supabase.md). Production and customer data remain untouched.
+
+### Private database recovery rehearsal
+
+- PostgreSQL 17 encrypted restore matched 200 synthetic orders, 100 tickets, order values, permissions and sequence state. The inventory supports the private urban_gang namespace, rejects a missing schema or a row-filtered reader and identified one deliberately changed payment amount. No hosted queries, migration or customer records were involved in this rehearsal.

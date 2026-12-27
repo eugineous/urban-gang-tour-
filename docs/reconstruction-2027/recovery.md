@@ -16,3 +16,9 @@ Run `bash scripts/check-postgres-recovery.sh` as a non-root user with PostgreSQL
 6. Before a cutover, arrange an approved write freeze and capture final changes. Record the original bindings and all in-flight jobs. Permit only one writer and one reconciliation process. Test read-only routes first and check staff permissions and sandbox checkout before opening sales. If validation fails, keep sales closed and reconcile any writes on the candidate before switching back.
 
 A successful rehearsal does not establish a production backup, provider reset time, guaranteed free storage or successful recovery of customer records.
+
+## Comparing the private Supabase schema
+
+The default inventory uses public for the original database. For an isolated restore in the private schema, select its read-only service and run `psql -X -v app_schema=urban_gang -v exact=1 -f scripts/recovery-inventory.sql`. Verify the inspected schema in the first result. A missing schema, missing payment tables, insufficient grants or row-level filtering invalidate the exact inventory. Discard partial output on any error. Keep row-level security enabled.
+
+Compare per-table counts and order totals by status at the same recovery point. Investigate any orphan ticket, orphan payment attempt or mismatched amount before cutover. Equal counts and totals alone cannot verify individual payment references. The rehearsal moves only synthetic tables inside its disposable restore and checks that an unrelated public table is ignored.
