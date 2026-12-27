@@ -106,3 +106,10 @@ Open until verified. Track each row with revision, test evidence, environment, o
 ### Consent verification
 
 - **12 and 16.** Main 1447dc2, Worker 26b9d03f-5662-4704-83ae-65792285bec1. All three live recovery screens passed retry, no scripts and no-referrer checks. Probed ten additional pages and found the same automatic analytics insertion there. Extend the no-transform response directive across HTML and preserve existing caching settings. Use `python scripts/check-tour-consent.py` for the raw page check and `node scripts/check-school-contact.cjs` for the separate simulated SDK and contact checks.
+
+### Gate event selection
+
+- **16.** Main f6e258a, Worker f742fc66-6571-4565-b138-213c48375034. Confirmed no automatically injected analytics tag across 14 public and sensitive pages. Verified school consent, contact retries and simulated consented Meta pageview.
+- **12 and 18.** Staff now pick one event before starting the camera. Every camera, manual and retry check in this scanner includes the event ID and kind. The existing admission endpoint decides whether the event is open and the ticket matches it. A typed ID is only a selection, never proof of authority. Contact lookup is available after a matching valid or already-used response. Abort stale lookup requests at event and ticket changes.
+- **Release.** Retained renderer uses the same compiled GateApp through the private uncached gate shell. Run `node scripts/check-tour-gate.mjs` locally and `LIVE=1 node scripts/check-tour-gate.mjs` on the deployed client. The browser intercepts staff, event and verification endpoints. TypeScript and 35 gate tests passed. No real ticket was checked in.
+- **Open.** Existing integrations can still call the legacy API without a selection. The new staff interface always includes one. Do not admit from disconnected phones. Route unresolved scans to supervised review. Shared LAN authority, offline reconciliation and real-device testing remain open.

@@ -12,6 +12,23 @@ const catalogues=new Map([
  ['/api/site-data/products',{error:'catalog_unavailable'}],
  ['/api/site-data/events',{ok:false,events:[],error:'events_unavailable'}]
 ]);
+// Only the retained renderer needs this shell. The client checks the staff
+// session before enabling the camera. Every verdict comes from the existing
+// authenticated server endpoint, including retries.
+const legacyGateClient = null;
+function gateShell(path,head){
+ const script=path==='/admin/gate/scanner.js';
+ const headers={
+  ...expiry,'Cache-Control':'private, no-store, no-transform','Cloudflare-CDN-Cache-Control':'no-store',
+  'Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Permissions-Policy':'camera=(self), microphone=(), geolocation=()',
+  'Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self'; media-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",
+  'Content-Type':script?'application/javascript; charset=utf-8':'text/html; charset=utf-8'
+ };
+ const html=`<!doctype html><html lang="en-KE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Gate scanner | Urban Gang Tour</title>
+ <style>*{box-sizing:border-box}body{margin:0;background:#0c0c0c;color:white;font:16px system-ui}a{color:white}button,input,select{font:inherit}button{cursor:pointer}:focus-visible{outline:3px solid #21c7e6;outline-offset:3px}</style>
+ </head><body><div id="gate"><p>Opening the scanner… <a href="/admin">Return to staff sign-in</a></p></div><script src="/admin/gate/scanner.js" defer></script></body></html>`;
+ return new Response(head?null:script?legacyGateClient:html,{headers});
+}
 export function tourPublic(live,manifest,now=Date.now) {
  const retryAt=new Map();
  return {
@@ -20,6 +37,7 @@ export function tourPublic(live,manifest,now=Date.now) {
    const {pathname:path}=new URL(request.url);
    const head=request.method==='HEAD';
    if(!head&&request.method!=='GET')return live.fetch(request,env,ctx);
+   if(legacyGateClient&&['/admin/gate','/admin/gate/','/admin/gate/scanner.js'].includes(path))return gateShell(path,head);
    if(path==='/manifest.json'&&manifest)return new Response(head?null:manifest,{headers:{'Content-Type':'application/manifest+json','Cache-Control':'no-cache'}});
    if(/^\/explore\/?$/.test(path))return new Response(null,{status:302,headers:{Location:'/',...expiry}});
    if(/^\/advertise\/?$/.test(path))return new Response(null,{status:302,headers:{Location:'/partnerships',...expiry}});
