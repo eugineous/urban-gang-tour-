@@ -102,3 +102,7 @@ Open until verified. Track each row with revision, test evidence, environment, o
 ### Private document response headers
 
 - Main a5b43ee, Worker 2493fad4-2115-475b-bb07-f2cc3da626cc. The recovery screen arrived with the right error and privacy headers, but the live HTML included a Cloudflare Insights tag despite the restrictive script policy. Set no-transform for private ticket and receipt responses and retain the live assertion that requires zero scripts on the recovery screen. All 102 sitemap pages and the basket recovery checks passed. Product and event endpoints still returned 503.
+
+### Consent verification
+
+- **12 and 16.** Main 1447dc2, Worker 26b9d03f-5662-4704-83ae-65792285bec1. All three live recovery screens passed retry, no scripts and no-referrer checks. Probed ten additional pages and found the same automatic analytics insertion there. Extend the no-transform response directive across HTML and preserve existing caching settings. Use `python scripts/check-tour-consent.py` for the raw page check and `node scripts/check-school-contact.cjs` for the separate simulated SDK and contact checks.

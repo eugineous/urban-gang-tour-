@@ -4,7 +4,7 @@ import {runScheduledTick} from './scheduler.mjs';
 
 const archives=/^\/(?:news|urban-news|blog|for-you|news-preferences|editorial-policy|ownership)(?:\/|$)|^\/(?:feed|news-sitemap)\.xml\/?$/;
 const feeds=/^\/api\/site-data\/(?:news-[\w-]+|posts|breaking)(?:\/|$)/;
-const expiry={'Cache-Control':'no-store','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff'};
+const expiry={'Cache-Control':'no-store, no-transform','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff'};
 const gone='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page retired | Urban Gang Tour</title><main style="max-width:38rem;margin:12vh auto;padding:1.5rem;font:18px/1.6 system-ui;color:#29162a"><a href="/" style="color:#980058">Urban Gang Tour</a><h1>This page has closed.</h1><p>Find a show or browse photographs and films from the tour.</p><a href="/events" style="color:#980058">Events &amp; tickets</a> · <a href="/gallery" style="color:#980058">Gallery</a></main></html>';
 // Back off only on failed anonymous catalogue reads. Store a timestamp, never
 // a response, price, customer record or pending request from another invocation.
@@ -34,6 +34,17 @@ export function tourPublic(live,manifest,now=Date.now) {
     return result;
    }
    const response=await live.fetch(request,env,ctx);
+   // Keep the user's consent choice authoritative. Automatic beacon injection
+   // happens after the Worker, even on staff and school pages. Keep existing
+   // freshness and privacy directives, and never modify non-HTML assets.
+   if(/^text\/html(?:;|$)/i.test(response.headers.get('content-type')||'')){
+    const headers=new Headers(response.headers);
+    const policy=headers.get('Cache-Control')||'';
+    if(!policy.split(',').some(token=>token.trim().toLowerCase()==='no-transform')){
+     headers.set('Cache-Control',policy?policy+', no-transform':'no-transform');
+     return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+    }
+   }
    // Retained builds may still advertise old URLs. Keep all unrelated XML entries intact.
    if(!head&&response.status===200&&/^\/(?:robots\.txt|(?:image-|video-)?sitemap\.xml)$/.test(path)){
     const headers=new Headers(response.headers);

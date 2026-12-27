@@ -45,3 +45,17 @@ time+=15000;
 for(let i=0;i<2;i++)assert.equal((await read('/api/site-data/products')).status,200);
 assert.equal(calls,6);
 console.log('Catalogue failure isolation and recovery checks passed');
+
+for(const [type,policy,want] of [
+ ['text/html; charset=utf-8','private, no-store','private, no-store, no-transform'],
+ ['text/html','public, max-age=60','public, max-age=60, no-transform'],
+ ['text/html','no-store, no-transform','no-store, no-transform'],
+ ['image/webp','public','public'],
+ ['text/x-component','no-store','no-store']
+]){
+ const handler=tourPublic({fetch:async()=>new Response('unchanged',{headers:{'Content-Type':type,'Cache-Control':policy}})});
+ const response=await handler.fetch(new Request('https://urbangangtour.co.ke/account'));
+ assert.equal(response.headers.get('Cache-Control'),want);
+ assert.equal(await response.text(),'unchanged');
+}
+console.log('Consent protection preserves private headers, public TTL and assets');
