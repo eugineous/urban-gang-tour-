@@ -12,7 +12,7 @@ for(const path of cases){
   const response=await simulate(status).fetch(new Request(origin+path,{headers:{Accept:'text/html'}}));
   assert.equal(response.status,status);
   assert.equal(response.headers.get('Referrer-Policy'),'no-referrer');
-  assert.match(response.headers.get('Cache-Control'),/no-store/);
+  assert.match(response.headers.get('Cache-Control'),/no-store, no-transform/);
   const text=await response.text();
   assert(!text.includes('AAAA'));
   assert.match(text,/Don’t pay again/);
@@ -24,6 +24,7 @@ for(const path of cases){
  const pdf=await simulate(200,'application/pdf').fetch(new Request(origin+path,{headers:{Accept:'text/html'}}));
  assert.equal(await pdf.text(),'fixture');
  assert.equal(pdf.headers.get('Referrer-Policy'),'no-referrer');
+ assert.match(pdf.headers.get('Cache-Control'),/no-transform/);
 }
 const browser=await chromium.launch(existsSync('/usr/bin/chromium')?{executablePath:'/usr/bin/chromium'}:{});
 try{
