@@ -42,6 +42,8 @@ function timeline(head){
     'Content-Security-Policy':"sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; base-uri 'none'; frame-ancestors 'self'; style-src 'unsafe-inline'; frame-src https://syndication.twitter.com"}});
 }
 
+// Prevent intermediary HTML rewriting, including automatic analytics insertion.
+const privateDocument={...noStore,'Cache-Control':'private, no-store, no-transform','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow'};
 // An inaccessible document cannot establish payment or admission. Unknown,
 // unauthorized and unavailable references receive the same private guidance.
 function documentRecovery(kind,status){
@@ -68,9 +70,8 @@ nav a+a{background:white;color:#75003e;border:1px solid #bd9eae}a:focus-visible{
 <p>${receipt?'Need help with your order?':'At the gate? Show your confirmation privately to event staff.'} Keep your QR code, payment PIN and one-time codes private.</p>
 <a href="/book">Contact the team →</a>
 </main></body></html>`;
-  return new Response(html,{status,headers:{...noStore,
-    'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'no-referrer',
-    'X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+  return new Response(html,{status,headers:{...privateDocument,
+    'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
   }});
 }
 
@@ -107,9 +108,7 @@ export function installAppBridge(worker, assets) {
           return documentRecovery(documentPath[1],response.status);
         }
         const headers=new Headers(response.headers);
-        for(const [key,value] of Object.entries(noStore))headers.set(key,value);
-        headers.set('Referrer-Policy','no-referrer');
-        headers.set('X-Robots-Tag','noindex, nofollow');
+        for(const [key,value] of Object.entries(privateDocument))headers.set(key,value);
         response=new Response(response.body,{status:response.status,statusText:response.statusText,headers});
       }
       // Only confirmed public historical slugs have a recovery destination.
