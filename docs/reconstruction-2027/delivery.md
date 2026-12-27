@@ -123,3 +123,9 @@ Open until verified. Track each row with revision, test evidence, environment, o
 ### Private database recovery rehearsal
 
 - PostgreSQL 17 encrypted restore matched 200 synthetic orders, 100 tickets, order values, permissions and sequence state. The inventory supports the private urban_gang namespace, rejects a missing schema or a row-filtered reader and identified one deliberately changed payment amount. No hosted queries, migration or customer records were involved in this rehearsal.
+
+### Payment callbacks on private PostgreSQL
+
+- **11 and 12.** Signed test payloads for Paystack mobile money and card entered the production webhook handler using the private schema on local PostgreSQL 17. Wrong signatures, amounts and currencies left the test order pending. Failure followed by six concurrent successes produced one receipt job, one inventory job, one reservation job and one ticket job. Later failure left the paid state intact. Success replay after a simulated refund kept the refunded state. Dispatch was disabled.
+- The focused suite passed 266 cases. A separate native PostgreSQL run passed all 53 ticket and payment attempt integration cases including the nine opt-in tests skipped by the first command. TypeScript passed. These checks do not verify hosted pooler access, delivery to a real mailbox, production channel availability or the live Worker revision.
+- Run the new test with the disposable database in [local setup](supabase.md) using `TOUR_LOCAL_DB_TEST=1 npx vitest run __tests__/supabase-paystack.integration.test.ts`.
