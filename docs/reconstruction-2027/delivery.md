@@ -163,3 +163,8 @@ Open until verified. Track each row with revision, test evidence, environment, o
 - A clean production Next.js build passed with general news disabled. The development app now wraps the installed app and trivia with the shared public routing rules. The local environment example and all three Worker configuration files default to news off. The root README now covers Urban Gang Tour setup and release checks.
 - All 23 credential-free smoke checks passed, including home, shop, events, contact, ticket recovery, order lookup, gallery redirect, search, access controls and retired public routes. The shared wrapper also blocks direct requests to the three retired editorial jobs. Separate routing and scheduler tests verified the operational jobs still pass through and run on simulated responses.
 - The isolated Worker driver test bundles PostgreSQL with a dummy credential and checks the Worker socket, TLS configuration and session guard. It opens no connection. Hosted TLS and permissions, migration, the complete commerce Worker bundle and production traffic remain unverified. No hosted settings changed.
+
+### Recovery comparison before cutover
+
+- Added a read-only comparison of application records and sequence state across two isolated restore copies. The PostgreSQL 17 rehearsal verified an encrypted backup and restore with 200 synthetic orders, 100 tickets and 10,000 gallery metadata rows.
+- The rehearsal caught reassigned tickets with unchanged counts, a changed checkout attempt reference, gallery visibility drift, a changed permission and a reset sequence. It rejected partial reads. Hosted data, schema, policies and payment settlements remain untouched and unverified.

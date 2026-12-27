@@ -22,3 +22,15 @@ A successful rehearsal does not establish a production backup, provider reset ti
 The default inventory uses public for the original database. For an isolated restore in the private schema, select its read-only service and run `psql -X -v app_schema=urban_gang -v exact=1 -f scripts/recovery-inventory.sql`. Verify the inspected schema in the first result. A missing schema, missing payment tables, insufficient grants or row-level filtering invalidate the exact inventory. Discard partial output on any error. Keep row-level security enabled.
 
 Compare per-table counts and order totals by status at the same recovery point. Investigate any orphan ticket, orphan payment attempt or mismatched amount before cutover. Equal counts and totals alone cannot verify individual payment references. The rehearsal moves only synthetic tables inside its disposable restore and checks that an unrelated public table is ignored.
+
+## Check individual records before cutover
+
+Use two independent, idle restore copies from the same recovery point. Keep both offline from the application. Configure separate read-only PostgreSQL service profiles for them, verify their endpoints and provide protected temporary storage. Run the following command with the two profile names and application schemas.
+
+```sh
+bash scripts/compare-postgres-recovery.sh original_copy public candidate_copy urban_gang
+```
+
+A nonzero exit blocks cutover. The command scans every ordinary application table, including partition children, and compares canonical JSON row values in sorted batches of 4,096 fingerprints. It checks sequence positions and whether each sequence has been called. It requires orders, tickets, Paystack checkout attempts and admin credentials in both copies. A restricted view, missing required table, timeout or failed connection invalidates the result. The command prints no row values. Treat temporary fingerprints as private.
+
+Run this on isolated copies only. Sorting the rows uses database resources and sequence reads require idle writers. Both copies must have the same intended table set. Review intentional data transformations separately. A match does not validate database policies, grants, index definitions, constraints, file contents, provider settlement or the identity of the two endpoints. Complete the other recovery checks above.
