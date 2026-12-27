@@ -42,6 +42,38 @@ function timeline(head){
     'Content-Security-Policy':"sandbox allow-scripts allow-popups allow-popups-to-escape-sandbox; default-src 'none'; base-uri 'none'; frame-ancestors 'self'; style-src 'unsafe-inline'; frame-src https://syndication.twitter.com"}});
 }
 
+// An inaccessible document cannot establish payment or admission. Unknown,
+// unauthorized and unavailable references receive the same private guidance.
+function documentRecovery(kind,status){
+  const receipt=kind==='receipt';
+  const label=receipt?'receipt':'ticket';
+  const html=`<!doctype html><html lang="en-KE"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><title>${receipt?'Receipt':'Ticket'} help | Urban Gang Tour</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#faf7f9;color:#241721;font:1rem/1.5 system-ui}
+main{max-width:34rem;margin:auto;padding:clamp(1rem,5vw,2rem);overflow-wrap:anywhere}
+header{display:flex;align-items:center;gap:.75rem;font-weight:700;padding:1rem 0 2rem}
+img{width:4rem;height:auto}h1{font-size:clamp(1.85rem,7vw,2.5rem);line-height:1.1;letter-spacing:-.04em}
+aside{border-left:4px solid #ae0063;padding:.85rem 1rem;background:white;margin:1.5rem 0}
+a{color:#90004d;font-weight:600;display:inline-flex;align-items:center;min-height:48px}
+nav{display:grid;gap:.5rem}nav a{justify-content:center;border-radius:2rem;background:#aa005c;color:white;text-decoration:none;padding:.7rem 1rem}
+nav a+a{background:white;color:#75003e;border:1px solid #bd9eae}a:focus-visible{outline:3px solid #472d93;outline-offset:3px}
+</style></head><body><main>
+<header><img src="/assets/light-v1/ugt-logo.png.480.webp" alt="">Urban Gang Tour</header>
+<h1>We couldn’t open your ${label}.</h1>
+<p>Check the full link in your confirmation. If you bought through an account, sign in with that account.</p>
+<aside><strong>Already paid?</strong> Don’t pay again. This page can’t confirm your payment. Keep your confirmation and try again in a moment.</aside>
+<nav aria-label="Recovery"><a href="">Try again</a><a href="${receipt?'/account':'/my-tickets'}">${receipt?'Sign in':'Enter a ticket reference'}</a></nav>
+<p>${receipt?'Need help with your order?':'At the gate? Show your confirmation privately to event staff.'} Keep your QR code, payment PIN and one-time codes private.</p>
+<a href="/book">Contact the team →</a>
+</main></body></html>`;
+  return new Response(html,{status,headers:{...noStore,
+    'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'no-referrer',
+    'X-Robots-Tag':'noindex, nofollow','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+  }});
+}
+
 export function installAppBridge(worker, assets) {
   return {
     ...worker,
@@ -66,7 +98,20 @@ export function installAppBridge(worker, assets) {
       const accept=request.headers.get('Accept')||'';
       const documentRequest=read&&!head&&!request.headers.has('RSC')&&!url.searchParams.has('_rsc')&&
         (request.headers.get('Sec-Fetch-Dest')==='document'||accept.includes('text/html'));
-      const response=await worker.fetch(request,env,ctx);
+      const documentPath=read&&path.match(/^\/(tickets|receipt|t)\/[^/]+\/?$/);
+      let response=await worker.fetch(request,env,ctx);
+      if(documentPath){
+        if(documentRequest&&(response.status===404||[500,502,503,504].includes(response.status))&&
+           response.headers.get('Content-Type')?.includes('text/html')){
+          await response.body?.cancel().catch(()=>{});
+          return documentRecovery(documentPath[1],response.status);
+        }
+        const headers=new Headers(response.headers);
+        for(const [key,value] of Object.entries(noStore))headers.set(key,value);
+        headers.set('Referrer-Policy','no-referrer');
+        headers.set('X-Robots-Tag','noindex, nofollow');
+        response=new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+      }
       // Only confirmed public historical slugs have a recovery destination.
       // Never redirect POST, a protected route, a withdrawn event or a sale.
       if(read && response.status>=500 && response.status<=504 &&
