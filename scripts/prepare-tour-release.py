@@ -23,6 +23,20 @@ worker = worker[:worker.index(begin)] + (
     'const withTour = live => tourPublic(live,recoveryAssets["/manifest.json"]);\n'
     'var worker_default2 = withTour('
 ) + worker[worker.index(end)+len(end):]
+# The retained handler predates the gallery withdrawal rule. Match its entire
+# authorization branch or fail staging. Other media paths must stay unchanged.
+old_gallery = """if (await (0, e.XD)(a3) && (0, e.z9)(a3, "gallery")) s2 = true;
+                else if (!(0, g.hasDb)() || !(await (0, i.cached)("media-gallery:" + m2, 1e3, () => (0, g.q)("SELECT 1 FROM gallery_photos WHERE url=$1 AND published=true LIMIT 1", [m2]).catch(() => []))).length) return new Response("Not found", { status: 404 });"""
+new_gallery = """s2 = true;
+                if (!(await (0, e.XD)(a3) && (0, e.z9)(a3, "gallery"))) {
+                  if (!(0, g.hasDb)() || !(await (0, g.q)("SELECT 1 FROM gallery_photos WHERE url=$1 AND published=true AND to_jsonb(gallery_photos)->>'removed_at' IS NULL LIMIT 1", [m2]).catch(() => [])).length)
+                    return new Response("Not found", { status: 404, headers: { "Cache-Control": "private, no-store" } });
+                }"""
+if ('export const publicGalleryAccess = "' + new_gallery.split('g.q)("')[1].split('"')[0] + '";') not in Path('lib/server/gallery-access.ts').read_text():
+    raise SystemExit("Retained gallery access SQL differs from the tested source.")
+if worker.count(old_gallery) != 1:
+    raise SystemExit("Gallery delivery changed. Review withdrawal checks before staging.")
+worker = worker.replace(old_gallery, new_gallery)
 assets = ["/sw.js", "/release-client.js", "/manifest.json", "installed-app-entry.js",
           "installed-app-navigation.js", "installed-app.css"]
 files = {key: (Path("public") / key.lstrip("/")).read_text() for key in assets}

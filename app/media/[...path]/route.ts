@@ -1,3 +1,4 @@
+import {publicGalleryAccess} from '@/lib/server/gallery-access';
 import { mediaGet, mediaKey } from '@/lib/server/media';
 import { hasPerm, verifyAdminSession } from '@/lib/server/session';
 import { currentApprovedOrganizer } from '@/lib/server/organizer-session';
@@ -24,12 +25,14 @@ async function serve(req: Request, context: Context, head = false): Promise<Resp
     if (scope === 'documents') {
       if (!(await verifyAdminSession(req)) || !hasPerm(req, 'documents')) return new Response('Unauthorized', { status: 401 });
     } else if (scope === 'gallery') {
+      // A withdrawal takes precedence over prior reads, byte ranges and ETags.
+      privateAsset = true;
       const admin = await verifyAdminSession(req);
-      if (admin && hasPerm(req, 'gallery')) privateAsset = true;
-      else {
-        if (!hasDb()) return new Response('Not found', { status: 404 });
-        const rows = await cached('media-gallery:' + url, 1000, () => q(`SELECT 1 FROM gallery_photos WHERE url=$1 AND published=true LIMIT 1`, [url]).catch(() => []));
-        if (!rows.length) return new Response('Not found', { status: 404 });
+      if (!(admin && hasPerm(req, 'gallery'))) {
+        const rows = hasDb() && await q(publicGalleryAccess, [url]).catch(() => []);
+        if (!rows || !rows.length) return new Response('Not found', {
+          status: 404, headers: {'Cache-Control': 'private, no-store'}
+        });
       }
     } else if (scope === 'admin-stories') {
       // Both story and website editors use this upload scope. Knowing a draft

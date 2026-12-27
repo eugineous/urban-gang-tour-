@@ -1,3 +1,4 @@
+import {publicGalleryAccess} from '@/lib/server/gallery-access';
 import {afterAll,beforeAll,expect,it,vi} from 'vitest';
 import {DisposablePostgres} from './helpers/disposable-postgres';
 const adapter=vi.hoisted(()=>vi.fn());
@@ -43,3 +44,8 @@ it.skipIf(!enabled)('pages a ten-thousand-record collection with tied positions 
  expect((await photoWindow(null,'SHOW 10000')).photos.map(p=>p.id)).toEqual(['10000']);
  expect((await photoWindow(null,'%')).photos).toEqual([]);
 },30000);
+
+it.skipIf(!enabled)('withholds draft and removed bytes even when the published flag is stale',async()=>{
+ expect(await fixture.query(publicGalleryAccess,['/1'])).toHaveLength(1);
+ for(const item of ['/2','/3','/missing'])expect(await fixture.query(publicGalleryAccess,[item])).toHaveLength(0);
+});

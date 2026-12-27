@@ -70,3 +70,29 @@ it('keeps story/website draft uploads private, even for conditional requests',as
  mocks.queryFailure=true;
  expect((await GET(...request('admin-stories'))).status).toBe(404);
 });
+
+it('rechecks withdrawn gallery assets before GET, HEAD, ETag and video ranges', async () => {
+  mocks.rows = [{}];
+  const published = await GET(...request('gallery'));
+  expect(published.headers.get('cache-control')).toBe('private, no-store');
+  const conditional = {'if-none-match': published.headers.get('etag')!};
+  const range = {range:'bytes=0-1'};
+  expect((await GET(...request('gallery',range))).status).toBe(206);
+  expect((await GET(...request('gallery',conditional))).status).toBe(304);
+  mocks.rows = [];
+  for (const read of [GET, HEAD]) {
+    for (const headers of [{}, conditional, range]) {
+      const result = await read(...request('gallery',headers));
+      expect(result.status).toBe(404);
+      expect(result.headers.get('cache-control')).toBe('private, no-store');
+      expect(result.headers.has('etag')).toBe(false);
+    }
+  }
+  mocks.queryFailure = true;
+  expect((await GET(...request('gallery'))).status).toBe(404);
+  mocks.admin = true;
+  mocks.perm = false;
+  expect((await GET(...request('gallery'))).status).toBe(404);
+  mocks.perm = true;
+  expect((await HEAD(...request('gallery'))).status).toBe(200);
+});
