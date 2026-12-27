@@ -7,7 +7,7 @@ const dependencies=existsSync('node_modules/next/dist/bin/next');
 const state=name=>process.env[name]?.trim()?'configured':'missing';
 console.log(`Node ${process.versions.node}: ${supported?'ready':'requires Node 20.9 or newer'}`);
 console.log(`Dependencies: ${dependencies?'ready':'run npm ci'}`);
-console.log(`Database: ${state('DATABASE_URL')} (required to save content)`);
+console.log(`Database: ${state(process.env.DATABASE_PROVIDER==='supabase'?'SUPABASE_DB_URL':'DATABASE_URL')} (required to save content)`);
 console.log(`Session signing: ${state('SESSION_SECRET')} (required for authenticated admin)`);
 console.log(`Cron authorization: ${state('UGT_CRON_SECRET')} (required for scheduled work)`);
 console.log('Provider keys are optional for manual editing; owner-managed keys are checked in Control Room → Urban News.');

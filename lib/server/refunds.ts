@@ -1,6 +1,6 @@
 // Records attested EXTERNAL money returns. Never initiates a gateway refund.
 import {createHash} from 'node:crypto';
-import type {PoolClient} from '@neondatabase/serverless';
+import type {PoolClient} from './db';
 import {db,hasDb,qSchema} from './db';
 export interface RefundInput{orderId:string;amountKes:number;reason:string;actor:string;requestId:string;externalReference:string;externalConfirmed:boolean;ticketCodes:string[]}
 let ready:Promise<void>|undefined;

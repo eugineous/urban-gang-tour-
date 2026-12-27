@@ -149,7 +149,7 @@ export async function GET(req: Request) {
   try {
     const rows = await q<{ table_name: string }>(
       `SELECT table_name FROM information_schema.tables
-       WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+       WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
        ORDER BY table_name`
     );
     tableNames = rows.map((r) => r.table_name).filter((t) => TABLE_NAME_RE.test(t));
@@ -166,7 +166,7 @@ export async function GET(req: Request) {
     try {
       const colRows = await q<{ column_name: string }>(
         `SELECT column_name FROM information_schema.columns
-         WHERE table_schema = 'public' AND table_name = $1
+         WHERE table_schema = current_schema() AND table_name = $1
          ORDER BY ordinal_position`,
         [table]
       );

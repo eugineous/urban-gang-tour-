@@ -1,7 +1,7 @@
 // Owned-event capacity and hosted-payment boundaries. No provider cancellation
 // or refund API is called here. Event -> order -> attempt is the lock order.
 import {randomUUID} from 'node:crypto';
-import type {PoolClient} from '@neondatabase/serverless';
+import type {PoolClient} from './db';
 import {db,q,qSchema} from './db';
 import {CAPACITY_COUNTS_SQL,CAPACITY_COUNTS_PAID_SQL,MAX_TICKETS_PER_ORDER,canSellQty,ensureTicketInventorySchema,parseTierInventory} from './ticket-inventory';
 import {ensurePaystackAttemptSchema,type AttemptIdentity,type PaystackAttempt} from './paystack-attempts';

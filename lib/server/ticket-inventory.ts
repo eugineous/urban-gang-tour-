@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import {ensureMpesaAttemptSchema} from './mpesa-attempts';
 import {ensurePaystackAttemptSchema} from './paystack-attempts';
 import {isEventSellable} from './event-lifecycle';
-import type {PoolClient} from '@neondatabase/serverless';
+import type {PoolClient} from './db';
 
 export const RESERVATION_TTL_MS = 15 * 60_000;
 /** Pre-payment cart hold lifetime. Owner default pending confirmation (Release 4). */

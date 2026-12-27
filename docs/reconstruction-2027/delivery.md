@@ -113,3 +113,9 @@ Open until verified. Track each row with revision, test evidence, environment, o
 - **12 and 18.** Staff now pick one event before starting the camera. Every camera, manual and retry check in this scanner includes the event ID and kind. The existing admission endpoint decides whether the event is open and the ticket matches it. A typed ID is only a selection, never proof of authority. Contact lookup is available after a matching valid or already-used response. Abort stale lookup requests at event and ticket changes.
 - **Release.** Retained renderer uses the same compiled GateApp through the private uncached gate shell. Run `node scripts/check-tour-gate.mjs` locally and `LIVE=1 node scripts/check-tour-gate.mjs` on the deployed client. The browser intercepts staff, event and verification endpoints. TypeScript and 35 gate tests passed. No real ticket was checked in.
 - **Open.** Existing integrations can still call the legacy API without a selection. The new staff interface always includes one. Do not admit from disconnected phones. Route unresolved scans to supervised review. Shared LAN authority, offline reconciliation and real-device testing remain open.
+
+### Supabase preparation on main baseline bdc5929
+
+- Read-only access through Urban Gang confirmed a healthy PostgreSQL 17 project with no application tables or migrations. Both advisor warnings concern execute privileges on the built-in RLS event trigger function. No hosted changes.
+- Local PostgreSQL 17 tests caught purchase orders referencing missing supplier tables. Corrected creation order and included operations tables in initial admin setup. Verified published school events, hidden drafts, active and inactive products, rollback and schema isolation. TypeScript and 60 focused tests passed. Full Supabase Docker stack unverified due to disk limits.
+- See [migration gates and local setup](supabase.md). Production and customer data remain untouched.

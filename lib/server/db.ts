@@ -1,26 +1,14 @@
-// Postgres access (DATABASE_URL). All callers must tolerate db()==null / q()
-// throwing 'db_not_configured' (503s).
-//
-// Cloudflare Workers cannot open raw TCP sockets, so the old `pg` driver
-// (which connects to Neon over TCP) cannot run here. `@neondatabase/serverless`
-// is Neon's own driver and offers two modes:
-//  - `neon()`: stateless, one-shot queries over plain HTTP. No connection
-//    object of any kind - each call is an independent fetch(). This is what
-//    `q()` uses below for every non-transactional query (the vast majority
-//    of call sites).
-//  - `Pool` (WebSocket-based): needed only for real multi-statement
-//    transactions (pool.connect() + BEGIN/COMMIT/ROLLBACK - see
-//    createNumberedDocument in ops.ts, tickets.ts, docgen.ts).
-//
-// IMPORTANT: earlier versions of this file cached a single module-level
-// `Pool` and reused it across requests. That crashed in production with
-// "Cannot perform I/O on behalf of a different request" - Cloudflare
-// Workers forbids reusing an I/O object (like an open WebSocket) that was
-// created during one request's execution context from a *later* request,
-// even within the same warm isolate. `db()` below returns a brand-new Pool
-// on every call instead - callers that open one MUST pool.end() it in a
-// finally block once done (see the four call sites above), so no
-// connection ever outlives the request that created it.
+// Neon remains the default until the server explicitly selects Supabase.
+// Both drivers use request-scoped pools. Do not reuse connections across
+// Worker invocations or retry failed writes against a second database.
+import {supabasePool,runSupabaseSchema} from './supabase-postgres';
+function useSupabase(){
+  const provider=process.env.DATABASE_PROVIDER;
+  if(provider==='supabase')return true;
+  if(provider&&provider!=='neon')throw Error('invalid_database_provider');
+  if(process.env.DATABASE_URL?.includes('supabase.com')||process.env.DATABASE_URL?.includes('supabase.co/'))throw Error('use_supabase_db_url');
+  return false;
+}
 import { neon, Pool, neonConfig } from '@neondatabase/serverless';
 
 // The Pool needs a WebSocket implementation for pool.connect()-based
@@ -47,12 +35,23 @@ if (typeof process !== 'undefined' && process.versions?.node) {
  * being opened when none is needed.
  */
 export function hasDb(): boolean {
-  return !!process.env.DATABASE_URL;
+  return useSupabase()?!!process.env.SUPABASE_DB_URL:!!process.env.DATABASE_URL;
 }
 
 // Transactions only. Fresh Pool every call - never cache this at module
 // scope (see the comment above for why).
-export function db(): Pool | null {
+interface Queryable {
+  query<T=any>(text:string,values?:any[]):Promise<{rows:T[];rowCount:number|null}>;
+}
+export interface PoolClient extends Queryable {
+  release():void;
+}
+interface DatabasePool extends Queryable {
+  connect():Promise<PoolClient>;
+  end():Promise<void>;
+}
+export function db():DatabasePool|null {
+  if(useSupabase())return process.env.SUPABASE_DB_URL?supabasePool():null;
   if (!process.env.DATABASE_URL) return null;
   return new Pool({
     connectionString: process.env.DATABASE_URL,
@@ -61,8 +60,13 @@ export function db(): Pool | null {
 }
 
 export async function q<T = any>(sql: string, params: any[] = []): Promise<T[]> {
-  if (!process.env.DATABASE_URL) throw new Error('db_not_configured');
-  const client = neon(process.env.DATABASE_URL);
+  if (!hasDb()) throw new Error('db_not_configured');
+  if(useSupabase()){
+    const pool=supabasePool();
+    try{return (await pool.query(sql,params)).rows as T[]}
+    finally{await pool.end()}
+  }
+  const client=neon(process.env.DATABASE_URL!);
   const rows = await client.query(sql, params);
   return rows as T[];
 }
@@ -89,8 +93,7 @@ export async function q<T = any>(sql: string, params: any[] = []): Promise<T[]> 
 // this codebase's DDL uses dollar-quoted function bodies, block comments, or
 // string literals containing `--`.
 export async function qSchema(sql: string | readonly string[]): Promise<void> {
-  if (!process.env.DATABASE_URL) throw new Error('db_not_configured');
-  const client = neon(process.env.DATABASE_URL);
+  if (!hasDb()) throw new Error('db_not_configured');
   const withoutComments = (typeof sql==='string'?sql:'')
     .split('\n')
     .map((line) => {
@@ -103,6 +106,8 @@ export async function qSchema(sql: string | readonly string[]): Promise<void> {
   const statements = typeof sql==='string'?withoutComments.split(';').map((s) => s.trim()).filter(Boolean):sql.filter(s=>s.trim());
   if (!statements.length) return;
   try {
+    if(useSupabase())return await runSupabaseSchema(statements);
+    const client=neon(process.env.DATABASE_URL!);
     // Neon query promises are lazy: constructing this array issues no fetch.
     // transaction() sends one HTTP request and Postgres executes it in order.
     await client.transaction([

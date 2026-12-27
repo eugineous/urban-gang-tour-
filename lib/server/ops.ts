@@ -299,18 +299,6 @@ CREATE TABLE IF NOT EXISTS merch_order_settlements (
  order_id TEXT PRIMARY KEY REFERENCES orders(id) ON DELETE RESTRICT,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
-CREATE TABLE IF NOT EXISTS merch_purchase_orders (
-  id BIGSERIAL PRIMARY KEY,
-  supplier_id INT REFERENCES merch_suppliers(id) ON DELETE SET NULL,
-  quote_id INT REFERENCES merch_supplier_quotes(id) ON DELETE SET NULL,
-  product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
-  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','sent','in_production','received','cancelled')),
-  quantity INT,
-  reference TEXT DEFAULT '',
-  note TEXT DEFAULT '',
-  created_at TIMESTAMPTZ DEFAULT now(),
-  updated_at TIMESTAMPTZ DEFAULT now()
-);
 -- Private merchandise sourcing. These records never feed public catalog or
 -- checkout responses: they hold real vendor contacts and quotes entered by
 -- UGT staff, not generated pricing assumptions.
@@ -338,6 +326,18 @@ CREATE TABLE IF NOT EXISTS merch_supplier_quotes (
   unit_cost INT,
   setup_cost INT,
   valid_until DATE,
+  note TEXT DEFAULT '',
+  created_at TIMESTAMPTZ DEFAULT now(),
+  updated_at TIMESTAMPTZ DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS merch_purchase_orders (
+  id BIGSERIAL PRIMARY KEY,
+  supplier_id INT REFERENCES merch_suppliers(id) ON DELETE SET NULL,
+  quote_id INT REFERENCES merch_supplier_quotes(id) ON DELETE SET NULL,
+  product_id TEXT REFERENCES products(id) ON DELETE SET NULL,
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','sent','in_production','received','cancelled')),
+  quantity INT,
+  reference TEXT DEFAULT '',
   note TEXT DEFAULT '',
   created_at TIMESTAMPTZ DEFAULT now(),
   updated_at TIMESTAMPTZ DEFAULT now()

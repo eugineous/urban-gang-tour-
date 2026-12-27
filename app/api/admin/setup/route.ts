@@ -1,3 +1,4 @@
+import {OPS_SCHEMA} from '@/lib/server/ops';
 import { NextResponse } from 'next/server';
 import { q, db, qSchema, SCHEMA } from '@/lib/server/db';
 import { isSuperAdmin, verifyAdminSession } from '@/lib/server/session';
@@ -15,6 +16,7 @@ export async function POST(req: Request) {
   if (!requireOrigin(req)) return NextResponse.json({ error: 'bad_origin' }, { status: 403 });
   if (!db()) return NextResponse.json({ error: 'db_not_configured' }, { status: 503 });
   await qSchema(SCHEMA);
+  await qSchema(OPS_SCHEMA);
   await ensureBookingsSchema();
   await ensureContentWorkflowSchema();
   const seeded = 0;
@@ -22,6 +24,6 @@ export async function POST(req: Request) {
     `INSERT INTO settings (key, value) VALUES ('site', $1) ON CONFLICT (key) DO NOTHING`,
     [JSON.stringify({ heroTitle: 'YOU ALREADY KNOW US.', heroSub: 'WHERE THE CULTURE GETS MADE' })]
   );
-  const tables = await q(`SELECT table_name FROM information_schema.tables WHERE table_schema='public' ORDER BY 1`);
+  const tables = await q(`SELECT table_name FROM information_schema.tables WHERE table_schema=current_schema() ORDER BY 1`);
   return NextResponse.json({ ok: true, seeded, tables: tables.map((t: any) => t.table_name) });
 }

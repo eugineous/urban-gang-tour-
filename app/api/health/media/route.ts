@@ -17,7 +17,7 @@ export async function GET(req: Request) {
         marketplace_events: ['image'], ug_documents: ['pdf_url', 'png_url'],
       };
       const columns = await q<{ table_name: string; column_name: string }>(
-        `SELECT table_name,column_name FROM information_schema.columns WHERE table_schema='public' AND table_name=ANY($1::text[])`, [Object.keys(sources)],
+        `SELECT table_name,column_name FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=ANY($1::text[])`, [Object.keys(sources)],
       );
       const selects = columns.filter(c => sources[c.table_name]?.includes(c.column_name))
         .map(c => `SELECT ${c.column_name} AS url FROM ${c.table_name}`);

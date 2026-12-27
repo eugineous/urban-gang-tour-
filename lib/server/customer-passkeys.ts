@@ -4,7 +4,7 @@ import {
   verifyAuthenticationResponse,verifyRegistrationResponse,
   type AuthenticationResponseJSON,type RegistrationResponseJSON,
 } from '@simplewebauthn/server';
-import type {PoolClient} from '@neondatabase/serverless';
+import type {PoolClient} from './db';
 import {db,hasDb,q,qSchema} from './db';
 import {validatedCurrentBuyer} from './customer-account';
 import {checkPassword,currentUser,sessionCookie,signToken} from './session';

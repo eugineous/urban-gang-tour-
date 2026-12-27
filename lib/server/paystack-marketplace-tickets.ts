@@ -1,6 +1,6 @@
 // Marketplace capacity adapter. Never sends a provider request or issues refunds.
 import {randomUUID} from 'node:crypto';
-import type {PoolClient} from '@neondatabase/serverless';
+import type {PoolClient} from './db';
 import {db,q,qSchema} from './db';
 import {ensureMarketplaceColumns,getMarketplaceEventById,checkoutCommissionPercent,computeSplit} from './marketplace';
 import {CAPACITY_COUNTS_SQL,CAPACITY_COUNTS_PAID_SQL,MAX_TICKETS_PER_ORDER,canSellQty,ensureTicketInventorySchema} from './ticket-inventory';

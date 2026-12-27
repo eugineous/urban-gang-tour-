@@ -15,6 +15,8 @@ it('submits all operations DDL in one atomic HTTP batch, never awaiting each que
  expect(mock.transaction).toHaveBeenCalledOnce();
  const queries=mock.transaction.mock.calls[0][0];
   expect(queries).toHaveLength(90);
+  const tables=queries.map((q:{text:string})=>q.text.match(/^CREATE TABLE IF NOT EXISTS (\w+)/)?.[1]).filter(Boolean);
+  expect(tables.filter((name:string)=>['merch_suppliers','merch_supplier_quotes','merch_purchase_orders'].includes(name))).toEqual(['merch_suppliers','merch_supplier_quotes','merch_purchase_orders']);
   expect(queries.some((q:{text:string})=>q.text.includes('ALTER TABLE ops_leads ADD COLUMN IF NOT EXISTS partnership JSONB'))).toBe(true);
   expect(queries.some((q:{text:string})=>q.text.includes('made_to_order'))).toBe(true);
   expect(queries.some((q:{text:string})=>q.text.includes('merch_order_settlements'))).toBe(true);

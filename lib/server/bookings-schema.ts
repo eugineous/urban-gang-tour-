@@ -5,8 +5,8 @@ let ensured = false;
 export async function ensureBookingsSchema() {
   if (ensured) return;
   await q(`DO $$ BEGIN
-    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='type')
-       AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name='bookings' AND column_name='intent') THEN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='bookings' AND column_name='type')
+       AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema=current_schema() AND table_name='bookings' AND column_name='intent') THEN
       ALTER TABLE bookings RENAME COLUMN intent TO type;
     END IF;
   END $$;`);
