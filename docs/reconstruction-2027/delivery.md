@@ -145,3 +145,9 @@ Open until verified. Track each row with revision, test evidence, environment, o
 
 - The booking desk accepts both B- booking and C- contact references for history, reply drafts, replies and status updates. Staff can look up a full reference across dates or load older groups of 100 after the first 500. Text filters apply to loaded rows. Single-record refresh preserves older results after staff actions. Missing rows cannot return a successful status update. Private draft records are excluded from owner CSV exports.
 - Verified 503 synthetic enquiries including 502 identical timestamps on local PostgreSQL. Tested history, private drafts, updates, denied access and mobile Chromium at 375 pixels with a closed contact. All 57 focused tests and TypeScript passed. No external messages or hosted changes. The page cursor assumes the last record still exists and has its original creation timestamp. Refresh the list after a database restore.
+
+### Guest recovery and order tracking
+
+- My Tickets and order tracking now offer a receipt copy using the order reference plus checkout email or Kenyan phone. Only paid or fulfilled orders with matching contact details qualify. Delivery goes to the saved email. The interface never confirms that a particular order exists or that an email reached the customer. Storage outages preserve the form for retry. Lost references still require support.
+- Order tracking accepts manually entered references without changing browser history. Short historical references still require a signed-in owner for tracking. Both endpoints send no-store and no-referrer headers. Resend requests have a 4 KiB limit.
+- TypeScript and 65 focused tests passed, including 320-pixel Chromium recovery and retry with simulated network responses. No customer email was sent. Hosted delivery and deployed bundles remain unverified.

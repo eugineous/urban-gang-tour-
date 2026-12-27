@@ -1,4 +1,5 @@
 'use client';
+import ReceiptRecovery from './ReceiptRecovery';
 import {useEffect,useRef,useState,type FormEvent} from 'react';
 import {ArrowUpRight} from '@phosphor-icons/react';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
@@ -15,6 +16,7 @@ export default function GuestTicketAccess(){
   <div className={styles.grid}>
    <section className={styles.panel} aria-labelledby="guest-ticket-heading"><h2 id="guest-ticket-heading">{shell('nav.findTicket')}</h2>
     <form className={styles.form} onSubmit={open} aria-busy={!ready}><label htmlFor="guest-ticket-reference">{t('label')}</label><input ref={input} id="guest-ticket-reference" value={value} onChange={event=>{setValue(event.target.value);setInvalid(false)}} required maxLength={512} autoComplete="off" autoCapitalize="off" spellCheck={false} disabled={!ready} aria-invalid={invalid||undefined} aria-describedby={'guest-ticket-hint'+(invalid?' guest-ticket-error':'')}/><p className={styles.hint} id="guest-ticket-hint">{t('hint')}<br/>{t('example')} <code dir="ltr">ORD-12AB34CD56EF4789A012BC3456DE7890</code></p><button className="button" type="submit" disabled={!ready}>{t('open')}<ArrowUpRight size={18} aria-hidden="true"/></button>{invalid&&<p className={styles.error} id="guest-ticket-error" role="alert">{t('invalid')}</p>}</form>
+    <ReceiptRecovery/>
     <div className={styles.recovery}>
      <a href="/support#gate">{t('gate')}</a>
      <a href="/refund-policy">{shell('policy.refunds')}</a>

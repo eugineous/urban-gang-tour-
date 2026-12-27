@@ -1,3 +1,4 @@
+import {readJsonObject} from '@/lib/server/json-body';
 import { NextResponse } from 'next/server';
 import { q, hasDb } from '@/lib/server/db';
 import { rateLimit, clientIp } from '@/lib/server/ratelimit';
@@ -14,18 +15,31 @@ export const dynamic = 'force-dynamic';
 // and mismatched contacts are indistinguishable (no enumeration), and only
 // paid/fulfilled orders can produce tickets.
 export async function POST(req: Request) {
+  const response = await requestCopy(req);
+  response.headers.set('Cache-Control','private, no-store');
+  response.headers.set('Referrer-Policy','no-referrer');
+  return response;
+}
+
+async function requestCopy(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: 'bad_origin' }, { status: 403 });
   if (!rateLimit('ticket-resend:' + clientIp(req), 5, 60_000, req)) {
     return NextResponse.json({ error: 'too_many_requests' }, { status: 429 });
   }
   if (!hasDb()) return NextResponse.json({ error: 'db_not_configured' }, { status: 503 });
-  let body: any;
-  try { body = await req.json(); } catch { return NextResponse.json({ error: 'invalid_json' }, { status: 400 }); }
-  const id = typeof body?.orderId === 'string' ? body.orderId.trim().slice(0, 60) : '';
-  const contact = typeof body?.contact === 'string' ? body.contact.trim().toLowerCase().slice(0, 200) : '';
-  if (!id || !contact) return NextResponse.json({ ok: true });
+  const parsed = await readJsonObject(req,4096);
+  if (!parsed.ok) return NextResponse.json({error:parsed.error},{status:parsed.status});
+  const body = parsed.value;
+  const id = typeof body.orderId === 'string' ? body.orderId.trim().toUpperCase() : '';
+  const contact = typeof body.contact === 'string' ? body.contact.trim().toLowerCase() : '';
+  if (!/^ORD-[A-Z0-9-]{4,40}$/.test(id) || !contact || contact.length>254) return NextResponse.json({ ok: true });
+  let rows;
   try {
-    const rows = await q<any>(`SELECT * FROM orders WHERE id=$1`, [id]);
+    rows = await q(`SELECT * FROM orders WHERE id=$1`, [id]);
+  } catch {
+    return NextResponse.json({error:'recovery_unavailable'},{status:503});
+  }
+  try {
     const order = rows[0];
     // Both sides are normalised, and an empty/invalid value on either side
     // never matches, so a digit-free contact cannot satisfy a blank phone.
@@ -43,8 +57,8 @@ export async function POST(req: Request) {
     if (matches && rateLimit('ticket-resend-order:' + id, 3, 86_400_000)) {
       await sendReceiptEmail(order, 'resend-' + Math.floor(Date.now() / 28_800_000));
     }
-  } catch (e) {
-    console.error('[ticket-resend]', e);
+  } catch {
+    console.error('[ticket-resend] delivery unavailable');
   }
   return NextResponse.json({ ok: true });
 }

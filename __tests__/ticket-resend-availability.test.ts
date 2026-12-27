@@ -16,3 +16,17 @@ describe('ticket resend availability',()=>{
   expect(state.pool).not.toHaveBeenCalled();expect(state.q).not.toHaveBeenCalled();expect(state.send).not.toHaveBeenCalled();
  });
 });
+
+it('reports a database outage without returning the query error or a false acknowledgement',async()=>{
+ state.q.mockRejectedValueOnce(Error('private connection details'));
+ const response=await POST(request());
+ expect(response.status).toBe(503);
+ expect(response.headers.get('cache-control')).toContain('no-store');
+ expect(await response.text()).not.toContain('private connection');
+ expect(state.send).not.toHaveBeenCalled();
+});
+it('rejects oversized requests before querying orders',async()=>{
+ const req=new Request(request().url,{method:'POST',headers:request().headers,body:JSON.stringify({contact:'a'.repeat(5000)})});
+ expect((await POST(req)).status).toBe(413);
+ expect(state.q).not.toHaveBeenCalled();
+});
