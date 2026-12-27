@@ -110,6 +110,7 @@ const nextConfig = {
       { source: '/verify/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Referrer-Policy',value:'no-referrer'}] },
       { source: '/receipt/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Cloudflare-CDN-Cache-Control',value:'no-store'},{key:'Referrer-Policy',value:'no-referrer'},{key:'X-Robots-Tag',value:'noindex, nofollow'}] },
       { source: '/tickets/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Cloudflare-CDN-Cache-Control',value:'no-store'},{key:'Referrer-Policy',value:'no-referrer'},{key:'X-Robots-Tag',value:'noindex, nofollow'}] },
+      { source: '/t/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Cloudflare-CDN-Cache-Control',value:'no-store'},{key:'Referrer-Policy',value:'no-referrer'},{key:'X-Robots-Tag',value:'noindex, nofollow'}] },
       { source: '/my-tickets/:path*', headers: [{key:'Cache-Control',value:'private, no-store'},{key:'Cloudflare-CDN-Cache-Control',value:'no-store'},{key:'Referrer-Policy',value:'no-referrer'},{key:'X-Robots-Tag',value:'noindex, nofollow'}] },
       // Unhashed release files: never cached by a browser or the edge, so a
       // deploy reaches installed apps on their next check (worker-runtime.mjs
