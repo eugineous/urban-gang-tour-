@@ -3,12 +3,8 @@ import { isSuperAdmin, adminActor, verifyAdminSession } from '@/lib/server/sessi
 import { rateLimit, clientIp } from '@/lib/server/ratelimit';
 import { q, db } from '@/lib/server/db';
 
-// Full-database disaster-recovery backup: one ZIP, one CSV per table, every
-// table in the schema. Distinct from /api/admin/export (routine per-module
-// CSVs) - this is the "everything, one file" button for when the DB itself
-// is unavailable. Heavy (SELECT * across every table) so it is rate-limited
-// tighter than a normal admin action; it's an intentional manual click, not
-// something a page load should ever trigger.
+// Owner-only operational reports. Disaster recovery uses the encrypted
+// PostgreSQL archive, which is kept separate from spreadsheet downloads.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -16,20 +12,29 @@ export const dynamic = 'force-dynamic';
 // interpolating them into SQL is safe - this regex is defense-in-depth only.
 const TABLE_NAME_RE = /^[a-z_][a-z0-9_]*$/;
 
-// Columns that must never leave the building raw, even in an owner-initiated
-// backup: scrypt password hashes (stored as "salt:hash" strings - see
-// hashPassword in lib/server/session.ts). Matches pass_hash (users) and
-// password_hash (marketplace_organizers) plus any future *_hash/*_salt
-// variant. No table stores session secrets or API keys - those are env vars
-// only (SESSION_SECRET, STRIPE_SECRET_KEY, PAYSTACK_SECRET_KEY, etc.) and
-// never touch the database, so there is nothing else to redact here.
-const SENSITIVE_COL = /pass(word)?_?(hash|salt)/i;
+const privateTables = new Set([
+  'admin_credentials', 'admin_integrations', 'admin_sessions', 'push_subscriptions',
+  'customer_email_proofs', 'customer_security_email_outbox', 'editor_tool_keys',
+  'urban_news_provider_keys', 'urban_news_provider_lease',
+]);
+function exportable(table: string) {
+  return TABLE_NAME_RE.test(table) && !privateTables.has(table)
+    && !/(?:^|_)(?:tokens?|passkeys?|sessions?|credentials?|secrets?)(?:_|$)/.test(table);
+}
 const REDACTED = '[REDACTED]';
+function sensitive(name: string, table?: string) {
+  const key = name.toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (table === 'tickets' && key === 'code') return true;
+  return /(?:ticketcode|password|passhash|passsalt|secret|token|ciphertext|encrypted|authorization|apikey|privatekey|accesscode|nonce|sessionid|resetlink|magiclink|checkouturl|signature|otp|credential)/.test(key);
+}
+function redactJson(key: string, value: unknown) {
+  return value != null && sensitive(key) ? REDACTED : value;
+}
 
 function csvCell(v: unknown): string {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return v.toISOString();
-  if (typeof v === 'object') return JSON.stringify(v);
+  if (typeof v === 'object') return JSON.stringify(v, redactJson);
   return String(v);
 }
 // Public form text (booking names, pitches, order names) must not run as a
@@ -37,7 +42,7 @@ function csvCell(v: unknown): string {
 // guarded, and a plain number (pg returns NUMERIC as text) stays restorable.
 function csvEsc(v: unknown): string {
   const cell = csvCell(v);
-  const safe = typeof v === 'string' && /^[=+\-@\t\r]/.test(cell) && !/^[-+]?\d+(\.\d+)?$/.test(cell) ? "'" + cell : cell;
+  const safe = typeof v === 'string' && /^(?:[\t\r\n]|\s*[=+\-@])/.test(cell) && !/^[-+]?\d+(\.\d+)?$/.test(cell) ? "'" + cell : cell;
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
@@ -135,9 +140,13 @@ function buildZip(files: { name: string; data: Buffer }[]): Buffer {
 }
 // --- end ZIP writer ---
 
-// CRITICAL EXCEPTION (CLAUDE.md): the full database backup is always
-// super_admin-only, whatever perms a crew_admin holds - it dumps every
-// table, including customer contact info no single module perm covers.
+function exportError() {
+  return new Response('Export unavailable. No file was generated. Please retry.', {
+    status: 503, headers: { 'Cache-Control': 'private, no-store' },
+  });
+}
+
+// Super-admin only. Reports contain personal data from multiple modules.
 export async function GET(req: Request) {
   if (!(await verifyAdminSession(req)) || !isSuperAdmin(req)) return new Response('unauthorized', { status: 401 });
   if (!rateLimit('bak:' + clientIp(req), 2, 60_000)) {
@@ -152,9 +161,10 @@ export async function GET(req: Request) {
        WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'
        ORDER BY table_name`
     );
-    tableNames = rows.map((r) => r.table_name).filter((t) => TABLE_NAME_RE.test(t));
-  } catch (e: any) {
-    return new Response(String(e?.message || e).slice(0, 200), { status: 500 });
+    tableNames = rows.map((r) => r.table_name).filter(exportable);
+    if (!tableNames.length) return exportError();
+  } catch {
+    return exportError();
   }
 
   const files: { name: string; data: Buffer }[] = [];
@@ -171,26 +181,25 @@ export async function GET(req: Request) {
         [table]
       );
       const cols = colRows.map((c) => c.column_name);
-      const sensitive = new Set(cols.filter((c) => SENSITIVE_COL.test(c)));
-
-      const dataRows = await q(`SELECT * FROM "${table}"`);
+      if (!cols.length) return exportError();
+      // Explicit projections also exclude new fields added after discovery.
+      const projection = cols.map(c => {
+        const id = '"' + c.replace(/"/g, '""') + '"';
+        return sensitive(c, table) ? `'${REDACTED}' AS ${id}` : id;
+      });
+      const dataRows = await q(`SELECT ${projection.join(',')} FROM "${table}"`);
       totalRows += dataRows.length;
 
       const header = cols.map((c) => csvEsc(c)).join(',');
       const lines = dataRows.map((r: any) =>
         cols
-          .map((c) => (sensitive.has(c) && r[c] != null ? csvEsc(REDACTED) : csvEsc(r[c])))
+          .map((c) => (sensitive(c, table) && r[c] != null ? csvEsc(REDACTED) : csvEsc(r[c])))
           .join(',')
       );
       const csv = [header, ...lines].join('\n') + '\n';
       files.push({ name: `${table}.csv`, data: Buffer.from(csv, 'utf8') });
-    } catch (e: any) {
-      // Never let one bad table sink the whole backup - record the failure
-      // in its own file so it's visible instead of silently missing.
-      files.push({
-        name: `${table}.csv`,
-        data: Buffer.from(`error\n"${String(e?.message || e).replace(/"/g, '""').slice(0, 300)}"\n`, 'utf8'),
-      });
+    } catch {
+      return exportError();
     }
   }
 
@@ -198,16 +207,20 @@ export async function GET(req: Request) {
   const stamp = new Date().toISOString().slice(0, 10);
   const actor = adminActor(req);
 
-  q(
-    `INSERT INTO audit_log (actor, action, detail) VALUES ($1,'full_backup_download',$2)`,
-    [actor, JSON.stringify({ tableCount: tableNames.length, approxRowCount: totalRows })]
-  ).catch(() => {
-    // audit failures must never block the download itself
-  });
+  try {
+    await q(
+      `INSERT INTO audit_log (actor, action, detail) VALUES ($1,'full_backup_download',$2)`,
+      [actor, JSON.stringify({ tableCount: tableNames.length, approxRowCount: totalRows })]
+    );
+  } catch {
+    return exportError();
+  }
 
   return new Response(zipBuf, {
     headers: {
       'Content-Type': 'application/zip',
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': `attachment; filename="ugt-backup-${stamp}.zip"`,
       'Content-Length': String(zipBuf.length),
     },

@@ -16,7 +16,7 @@ export default function SystemPanel({ onOpen, onRepair, repairMessage }: { onOpe
     </section>
     <section className="cr-system-card" aria-labelledby="cr-system-tools">
       <h2 id="cr-system-tools">Maintenance</h2>
-      <p>Use repair and exports only when needed. Repair creates missing tables; it never adds sample records or removes data.</p>
+      <p>Repair creates missing tables. The CSV export omits credentials but contains personal data. Keep it private. Use encrypted backups for recovery.</p>
       <div className="cr-system-links"><button type="button" onClick={onRepair}>Check / repair database</button><a href="/api/admin/backup" className="cr-system-link">Download database CSV export</a></div>
       {repairMessage && <p role="status" className="cr-system-result">{repairMessage}</p>}
     </section>
