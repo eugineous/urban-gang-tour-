@@ -1,8 +1,9 @@
+import {publishedFilms} from '@/lib/server/published-gallery';
 import {publicGalleryAccess} from '@/lib/server/gallery-access';
 import {afterAll,beforeAll,expect,it,vi} from 'vitest';
 import {DisposablePostgres} from './helpers/disposable-postgres';
 const adapter=vi.hoisted(()=>vi.fn());
-vi.mock('@/lib/server/db',()=>({q:adapter}));
+vi.mock('@/lib/server/db',()=>({q:adapter,hasDb:()=>true}));
 import {photoCursor,photoWindow,PHOTO_BATCH} from '@/lib/server/gallery-window';
 const enabled=process.env.UGT_GALLERY_PG_FIXTURE==='1',fixture=new DisposablePostgres();
 beforeAll(async()=>{
@@ -48,4 +49,11 @@ it.skipIf(!enabled)('pages a ten-thousand-record collection with tied positions 
 it.skipIf(!enabled)('withholds draft and removed bytes even when the published flag is stale',async()=>{
  expect(await fixture.query(publicGalleryAccess,['/1'])).toHaveLength(1);
  for(const item of ['/2','/3','/missing'])expect(await fixture.query(publicGalleryAccess,[item])).toHaveLength(0);
+});
+
+it.skipIf(!enabled)('loads only published videos from a large photo library and respects withdrawal',async()=>{
+ await fixture.query("UPDATE gallery_photos SET media_type='youtube' WHERE id IN (2,3) RETURNING id");
+ expect((await publishedFilms()).map(row=>String(row.id))).toEqual(['4']);
+ await fixture.query("UPDATE gallery_photos SET removed_at=now() WHERE id=4 RETURNING id");
+ expect(await publishedFilms()).toEqual([]);
 });

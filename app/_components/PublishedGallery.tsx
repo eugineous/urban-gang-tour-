@@ -12,7 +12,7 @@ import ManagedFilms from './ManagedFilms';
 export default async function PublishedGallery({only}:{only?:'photos'}={}){
  if(only==='photos'){
    const first=await photoWindow(null,'').catch(()=>null);
-   return first?.photos.length?<TourPhotoStream first={first}/>:null;
+   return first===null||first.photos.length?<TourPhotoStream first={first}/>:null;
  }
  const photos=await publishedGallery();if(!photos.length)return null;
  const films=photos.filter(photo=>photo.mediaType),images=photos.filter(photo=>!photo.mediaType);

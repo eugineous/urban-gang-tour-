@@ -1,6 +1,7 @@
 import {defineCatalogue} from '@/lib/i18n/messages';
 // Canonical category/mode values stay in source components; these are display labels.
 const rows = [
+ ['previousPhotos','Previous photos','Picha zilizotangulia','Photos précédentes','上一组照片','Предыдущие фото','Fotos anteriores'],
  ['findPhotos','Search','Tafuta','Chercher','搜索','Найти','Buscar'],
  ['noPhotos','No matching photos.','Hakuna picha zinazolingana.','Aucune photo trouvée.','没有匹配的照片。','Нет подходящих фотографий.','No hay fotos coincidentes.'],
  ['photosUnavailable','Photos could not load.','Picha hazikupakiwa.','Chargement impossible.','无法加载照片。','Не удалось загрузить фото.','No se pudieron cargar las fotos.'],

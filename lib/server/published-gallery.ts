@@ -14,3 +14,17 @@ export async function publishedGallery(options:{strict?:boolean}={}):Promise<Pub
   if(snapshot.expires<=Date.now()){if(options.strict)throw Error('gallery_unavailable');return []}return snapshot.photos;
  }catch(error){if(options.strict)throw error;return []}
 }
+
+// The video tab needs no photo metadata, even for very large albums.
+// Legacy installations without media_type have no managed films.
+export async function publishedFilms():Promise<PublicGalleryPhoto[]>{
+ if(!hasDb())return [];
+ const rows=await q<{id:number;url:string;caption:string;category:string;alt_text:string;sort_order:number;media_type:'video'|'youtube'}>(`
+   SELECT id,url,caption,category,alt_text,sort_order,media_type
+   FROM gallery_photos
+   WHERE published IS TRUE AND removed_at IS NULL AND media_type IN ('video','youtube')
+     AND url IS NOT NULL AND url<>''
+   ORDER BY sort_order,id`);
+ return rows.map(row=>({id:row.id,url:row.url,caption:row.caption||'',category:row.category||'',
+   altText:row.alt_text||'',sortOrder:Number(row.sort_order)||0,mediaType:row.media_type}));
+}

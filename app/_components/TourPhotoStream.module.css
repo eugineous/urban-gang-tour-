@@ -4,3 +4,4 @@
 .stream>button{display:block;margin:20px auto}
 .stream>p:empty{margin:0}
 .stream :is(button,input):focus-visible{outline:3px solid #920456;outline-offset:4px}
+.stream h2{scroll-margin-top:110px}.stream>button:disabled{opacity:.6;cursor:wait}

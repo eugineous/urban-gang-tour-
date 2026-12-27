@@ -6,7 +6,7 @@ import { JsonLd } from '@/app/_components/JsonLd';
 import { SITE } from '@/lib/site';
 import PublishedGallery from '@/app/_components/PublishedGallery';
 import ManagedFilms from '@/app/_components/ManagedFilms';
-import { publishedGallery } from '@/lib/server/published-gallery';
+import { publishedFilms } from '@/lib/server/published-gallery';
 import { GALLERY_COLLECTIONS, galleryCollectionsByCategory, type GalleryCollection } from '@/data/gallery-collections';
 import { GalleryCollectionCard, type ExtraCollection } from '@/ui/components/GalleryCollections';
 import { GalleryThumb } from '@/ui/components/GalleryLightbox';
@@ -88,7 +88,7 @@ export default async function Page({ searchParams }: Props) {
   const type = viewOf((await searchParams).type);
   const [instagram, published] = await Promise.all([
     instagramGallery(),
-    type === 'videos' ? publishedGallery().catch(() => []) : Promise.resolve([]),
+    type === 'videos' ? publishedFilms().catch(() => []) : Promise.resolve([]),
   ]);
   const managed = published.filter(row => row.mediaType === 'video' || row.mediaType === 'youtube');
 
