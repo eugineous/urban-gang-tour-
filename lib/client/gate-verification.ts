@@ -29,8 +29,8 @@ function ticket(value:unknown):GateTicket|null{
  if(!object(value)||!['event','eventDate','tier','holder'].every(key=>typeof value[key]==='string'&&(value[key] as string).length<=1200)||!Number.isSafeInteger(value.position)||!Number.isSafeInteger(value.ofCount)||Number(value.position)<1||Number(value.position)>Number(value.ofCount))return null;
  return {event:String(value.event),eventDate:String(value.eventDate),tier:String(value.tier),holder:String(value.holder),position:Number(value.position),ofCount:Number(value.ofCount)};
 }
-export async function verifyGateTicket(code:string,signal?:AbortSignal):Promise<GateVerdict|{result:'signed_out'}|{result:'forbidden'}>{
- const reply=await request('/api/tickets/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code})},signal);
+export async function verifyGateTicket(code:string,signal?:AbortSignal,event?:{eventId:string;eventKind:'tour'|'marketplace'}):Promise<GateVerdict|{result:'signed_out'}|{result:'forbidden'}>{
+ const reply=await request('/api/tickets/verify',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(event?{code,eventId:event.eventId,eventKind:event.eventKind}:{code})},signal);
  if(reply.status===401)return {result:'signed_out'};if(reply.status===403)return {result:'forbidden'};
  if(reply.status!==200)return {result:'unverified',reason:reply.status===429?'rate_limited':reply.reason||'network'};
  const value=reply.value;if(!object(value))return {result:'unverified',reason:'response'};

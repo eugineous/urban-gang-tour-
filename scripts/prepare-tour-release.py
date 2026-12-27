@@ -6,6 +6,7 @@ import json
 from pathlib import Path
 import shutil
 import sys
+import subprocess
 
 source, target = map(Path, sys.argv[1:])
 worker = (source / "worker.js").read_text()
@@ -45,3 +46,5 @@ shutil.copytree(source, target)
 (target / "installed-app-assets.mjs").write_text("export default "+json.dumps(files)+";")
 for module in ["installed-app-bridge.mjs", "front-routing.mjs", "tour-public.mjs", "scheduler.mjs"]:
     shutil.copyfile(module, target / module)
+
+subprocess.run(["node","scripts/build-gate-release.mjs",str(target / "tour-public.mjs")],check=True)

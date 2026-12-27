@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import GateEvent,{type GateSelection} from './GateEvent';
 import jsQR from 'jsqr';
 import {getGateAccess,verifyGateTicket,type GateVerdict} from '@/lib/client/gate-verification';
 
@@ -28,7 +29,11 @@ export default function GateApp() {
   const [manual, setManual] = useState('');
   const [lastCode,setLastCode]=useState('');
   const [holderContact,setHolderContact]=useState<{holder:string;email:string;phone:string}|null>(null);
+  const lookupRef=useRef<AbortController|null>(null);
+  const [matched,setMatched]=useState(false);
+  useEffect(()=>()=>lookupRef.current?.abort(),[]);
   const [contactNotice,setContactNotice]=useState('');
+  const [selection,setSelection]=useState<GateSelection|null>(null);
   const [scans, setScans] = useState(0);
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -54,16 +59,19 @@ export default function GateApp() {
   useEffect(()=>{const update=()=>setOnline(navigator.onLine);update();addEventListener('online',update);addEventListener('offline',update);return()=>{removeEventListener('online',update);removeEventListener('offline',update)}},[]);
 
   const submitCode = useCallback(async (code: string,retry=false) => {
-    if (pausedRef.current&&!retry) return;
+    if (!selection||pausedRef.current&&!retry) return;
     pausedRef.current = true;
     setBusy(true);
+    lookupRef.current?.abort();
+    setMatched(false);
     setLastCode(code);setHolderContact(null);setContactNotice('');
     requestRef.current?.abort();const controller=new AbortController();requestRef.current=controller;
-    const reply=navigator.onLine?await verifyGateTicket(code,controller.signal):{result:'unverified' as const,reason:'offline' as const};
+    const reply=navigator.onLine?await verifyGateTicket(code,controller.signal,selection):{result:'unverified' as const,reason:'offline' as const};
     if(controller.signal.aborted)return;
     setBusy(false);
     if(reply.result==='signed_out'||reply.result==='forbidden'){setPermDenied(reply.result==='forbidden');setAccessError(false);setAuthed(false);pausedRef.current=false;return}
     const v=reply;
+    setMatched(v.result==='valid'||v.result==='used');
     setVerdict(v);
     if(v.result!=='unverified')setScans((n) => n + 1);
     try { navigator.vibrate?.(v.result === 'valid' ? [90] : [70, 60, 70]); } catch { /* no haptics */ }
@@ -75,7 +83,7 @@ export default function GateApp() {
       setVerdict(null);
       pausedRef.current = false;
     }, 2500);
-  }, []);
+  }, [selection]);
 
   const onDecoded = useCallback((text: string) => {
     // accept a full /t/<code> URL or a bare code
@@ -85,7 +93,7 @@ export default function GateApp() {
 
   // camera + jsQR loop
   useEffect(() => {
-    if (!authed) return;
+    if (!authed||!selection) return;
     let cancelled = false;
     (async () => {
       try {
@@ -129,7 +137,7 @@ export default function GateApp() {
       streamRef.current = null;
       if (resumeT.current) clearTimeout(resumeT.current);
     };
-  }, [authed, onDecoded]);
+  }, [authed, onDecoded, selection]);
 
   const headingFont = 'Inter,system-ui,sans-serif';
   const wrap: React.CSSProperties = {
@@ -161,6 +169,8 @@ export default function GateApp() {
     );
   }
 
+  if(!selection)return <main style={{...wrap,overflowY:'auto'}}><GateEvent start={setSelection}/></main>;
+
   const verdictBg = verdict?.result === 'valid' ? C.green : verdict?.result==='unverified'?'#28344a':C.red;
 
   return (
@@ -183,6 +193,11 @@ export default function GateApp() {
       </div>
       <p role="status" style={{position:'relative',zIndex:3,margin:'0 16px',padding:'8px 0',fontSize:13,color:online?'#ddd':'#fff'}}>{online?'Online verification required for admission.':'No connection. Restore internet or use the staffed exception lane.'}</p>
 
+      <button type="button" disabled={busy||!!verdict} onClick={()=>{
+        lookupRef.current?.abort();setMatched(false);setManual('');setLastCode('');setScans(0);setCamErr('');setHolderContact(null);setContactNotice('');setSelection(null);
+      }} style={{position:'relative',zIndex:3,background:'#38122c',color:'white',border:0,padding:'10px 16px',minHeight:44,overflowWrap:'anywhere',fontSize:15}}>
+        {selection.label} · Change event
+      </button>
       {/* scan box overlay */}
       <div style={{ position: 'relative', zIndex: 2, flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {camErr ? (
@@ -220,7 +235,11 @@ export default function GateApp() {
           />
           <button type="submit" disabled={busy||!online} style={{ background: C.pink, color: '#fff',minHeight:44,fontFamily: headingFont, fontSize: 14, padding: '0 18px', border: '1px solid #ddd', borderRadius: 12, cursor: 'pointer', textTransform: 'uppercase' }}>Check</button>
         </form>
-        {lastCode&&<details style={{maxWidth:440,margin:'12px auto',color:'#fff'}}><summary>Private holder contact lookup</summary><p style={{fontSize:13}}>For authorised event operations or safety only. Access is logged.</p><button onClick={async()=>{setContactNotice('Looking up…');try{const r=await fetch('/api/admin/tickets/'+encodeURIComponent(lastCode)+'/holder',{cache:'no-store'});const d=await r.json();if(!r.ok)throw Error();setHolderContact(d.holder);setContactNotice('')}catch{setContactNotice('Contact lookup unavailable.')}}}>View holder contacts</button>{holderContact&&<div><p>{holderContact.holder}</p><p>{holderContact.email||'No email supplied'}</p><p>{holderContact.phone||'No phone supplied'}</p><button onClick={()=>setHolderContact(null)}>Hide contacts</button></div>}<p role="status">{contactNotice}</p></details>}
+        {matched&&lastCode&&<details style={{maxWidth:440,margin:'12px auto',color:'#fff'}}><summary>Private holder contact lookup</summary><p style={{fontSize:13}}>For authorised event operations or safety only. Access is logged.</p><button onClick={async()=>{
+          lookupRef.current?.abort();
+          const controller=new AbortController();
+          lookupRef.current=controller;
+          setContactNotice('Looking up…');try{const r=await fetch('/api/admin/tickets/'+encodeURIComponent(lastCode)+'/holder',{cache:'no-store',signal:controller.signal});const d=await r.json();if(controller.signal.aborted)return;if(!r.ok)throw Error();setHolderContact(d.holder);setContactNotice('')}catch{if(!controller.signal.aborted)setContactNotice('Contact lookup unavailable.')}}}>View holder contacts</button>{holderContact&&<div><p>{holderContact.holder}</p><p>{holderContact.email||'No email supplied'}</p><p>{holderContact.phone||'No phone supplied'}</p><button onClick={()=>setHolderContact(null)}>Hide contacts</button></div>}<p role="status">{contactNotice}</p></details>}
 
       </div>
 
@@ -228,7 +247,7 @@ export default function GateApp() {
       {verdict ? (
         <div role="status" aria-live="polite" style={{ position: 'absolute', inset: 0, zIndex: 10, background: verdictBg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center',overflowY:'auto',overflowWrap:'anywhere' }}>
           <h1 style={{ fontFamily: headingFont, fontSize: 'clamp(28px, 8vw, 44px)', lineHeight: 1.2,margin:0 }}>
-            {verdict.result === 'valid' ? 'Valid ticket' : verdict.result === 'used' ? (verdict.message || 'Already used') : verdict.result==='unverified'?'Check-in not confirmed':'Invalid ticket'}
+            {verdict.result === 'valid' ? 'Valid ticket' : verdict.result === 'used' ? (verdict.message || 'Already used') : verdict.result==='unverified'?'Check-in not confirmed':verdict.result==='invalid'&&verdict.reason==='wrong_event'?'Wrong event':verdict.result==='invalid'&&verdict.reason==='event_not_open'?'Event unavailable':'Invalid ticket'}
           </h1>
           {'ticket' in verdict ? (
             <div style={{ marginTop: 18, background: 'rgba(0,0,0,.3)', border: '2px solid rgba(255,255,255,.5)', borderRadius: 14, padding: '14px 20px', fontSize: 15, lineHeight: 1.7, maxWidth: 340 }}>
@@ -245,7 +264,9 @@ export default function GateApp() {
             <div style={{ marginTop: 14, fontSize: 15, fontWeight: 700, opacity: .95 }}>
               {verdict.reason === 'order_not_paid' ? 'Ticket exists but the order is not paid.'
                 : verdict.reason === 'ticket_voided' ? 'This ticket has been voided. Ask the supervisor to review the order.'
-                : 'Not a real Urban Gang Tour ticket.'}
+                : verdict.reason === 'wrong_event' ? 'This ticket is for another event. It was not checked in here.'
+                : verdict.reason === 'event_not_open' ? 'Confirm the event ID and opening status with the gate lead.'
+                : 'Check the ticket code with the gate lead.'}
             </div>
           ) : null}
           {verdict.result==='unverified'?<>
