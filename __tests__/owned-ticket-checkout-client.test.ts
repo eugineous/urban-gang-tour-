@@ -20,7 +20,9 @@ const state=():State=>({values:[],refs:[],effects:[]});
 function render(s:State,component:()=>ReactNode){hooks.active=s;hooks.index=0;hooks.refIndex=0;s.effects=[];try{return component()}finally{hooks.active=null}}
 let online=true,requests:{path:string;body:any}[],data:Map<string,string>,session:Map<string,string>;
 const assign=vi.fn(),response=(value:unknown)=>new Response(JSON.stringify(value),{status:200});
+let ticketTotal=500;
 beforeEach(()=>{
+ ticketTotal=500;
  online=true;requests=[];assign.mockReset();data=new Map([['ugt-live-cart-v1',JSON.stringify([{id:'tee',qty:2}])]]);session=new Map();
  const storage=(s:Map<string,string>)=>({getItem:(k:string)=>s.get(k)||null,setItem:(k:string,v:string)=>{s.set(k,v)},removeItem:(k:string)=>{s.delete(k)}}),events=new EventTarget();
  vi.stubGlobal('localStorage',storage(data));vi.stubGlobal('sessionStorage',storage(session));vi.stubGlobal('location',{search:'?event=event'});
@@ -31,7 +33,7 @@ beforeEach(()=>{
   if(path==='/api/site-data/events')return response({ok:true,events:[{id:'event',name:'Fixture event',sellable:true,onlineCheckoutAvailable:online,tiers:[{name:'General',price:500,sellable:true,remaining:2,per_order_min:1,per_order_max:2}]}]});
   if(path==='/api/checkout/fulfillment')return response({pickup:{location:'Fixture'},delivery:{enabled:false,fee:null},payments:{mpesa:false,card:true,paystackMobileMoney:true}});
   if(path==='/api/checkout/session')return response({ok:true,created:false});
-  if(path==='/api/paystack/checkout')return response({ok:true,id:'ORD-TICKET123',total:500,attemptState:'ready',authorizationUrl:'https://checkout.paystack.com/fixture-ticket'});
+  if(path==='/api/paystack/checkout')return response({ok:true,id:'ORD-TICKET123',total:ticketTotal,attemptState:'ready',authorizationUrl:'https://checkout.paystack.com/fixture-ticket'});
   throw Error('network forbidden: '+path);
  });
 });
@@ -49,4 +51,13 @@ it('an eligible owned event dispatches exactly its ticket selection, never the m
 });
 it('known inventory without the separate online gate cannot create a ticket payment',async()=>{
  online=false;const checkout=await page();await checkout.submit();expect(requests.some(r=>r.path==='/api/paystack/checkout')).toBe(false);expect(checkout.html()).toContain('Ticket payments are currently unavailable');checkout.cleanup();
+});
+
+it('shows a revised ticket price before opening Paystack without touching the shop cart',async()=>{
+ ticketTotal=650;
+ const checkout=await page();await checkout.submit();
+ expect(assign).not.toHaveBeenCalled();
+ expect(checkout.html()).toContain('Continue to Paystack · KES 650');
+ expect(data.get('ugt-live-cart-v1')).toContain('tee');
+ checkout.cleanup();
 });

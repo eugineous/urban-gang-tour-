@@ -172,12 +172,12 @@ it('submits merchandise card checkout with its persisted idempotency key',async(
  expect(JSON.parse(data.get(PAYSTACK_ATTEMPT_KEY)!)).toEqual({key:submitted.body!.idempotencyKey,orderId:'ORD-CARD',state:'ready'});
  expect(assign).toHaveBeenCalledWith(url);expect(JSON.parse(sessionData.get('ugt-checkout-order')!)).toEqual({id:'ORD-CARD',items});page.cleanup();
 });
-it('opens an existing ready card URL instead of submitting another checkout',async()=>{
+it('requires a deliberate choice for a legacy saved checkout without a purchase fingerprint',async()=>{
  rememberPaystackOrder(key,'ORD-CARD','ready');
  replies['/api/checkout/recovery']=async()=>response({ok:true,id:'ORD-CARD',total:3500,attemptState:'ready',paymentStatus:'pending',authorizationUrl:url});
  const page=await checkout();page.method('card');
  expect(page.html()).toContain('/pay/success?ref=ORD-CARD');await page.submit();
- expect(assign).toHaveBeenCalledWith(url);expect(requests.some(request=>request.path==='/api/paystack/checkout')).toBe(false);
+ expect(assign).not.toHaveBeenCalled();expect(page.html()).toContain('Check your saved payment');expect(page.html()).toContain('href="'+url+'"');expect(requests.some(request=>request.path==='/api/paystack/checkout')).toBe(false);
  expect(requests.find(request=>request.path==='/api/checkout/recovery')?.body).toEqual({key,provider:'paystack'});page.cleanup();
 });
 it.each(['initiating','unknown','ready'])('sends unresolved recovered %s card checkout to its status reference without initiation',async attemptState=>{

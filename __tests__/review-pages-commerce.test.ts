@@ -149,3 +149,27 @@ it('requires an explicit choice before adding a multi-variant product',async()=>
  expect(JSON.parse(data.get('ugt-live-cart-v1')!)).toEqual([{id:'cb-fixture',qty:1,variant:'Black / M'},{id:'cb-fixture',qty:1,variant:'Black / 2XL'}]);
  page.cleanup();
 });
+
+it.each(['new','recovered'])('requires confirmation of a changed %s Paystack total before redirecting',async mode=>{
+ if(mode==='recovered'){
+  rememberPaystackOrder(key,'ORD-CARD','ready');
+  await saveRequest({items,fulfillment:{method:'pickup'}});
+ }
+ replies[mode==='new'?'/api/paystack/checkout':'/api/checkout/recovery']=async()=>response({ok:true,id:'ORD-CARD',total:4100,attemptState:'ready',paymentStatus:'pending',authorizationUrl:url});
+ const page=await checkout();page.method('card');await page.submit();
+ expect(assign).not.toHaveBeenCalled();
+ expect(page.html()).toContain('The order total differs');
+ expect(page.html()).toContain('Continue to Paystack · KES 4,100');
+ expect(page.html()).toContain('href="'+url+'"');
+ expect(JSON.parse(data.get('ugt-live-cart-v1')!)).toEqual(items);
+ expect(paystackStarted()).toBe(mode==='new');
+ page.cleanup();
+});
+it.each(['not a URL','https://example.org/pay','https://checkout.paystack.com.other.test/pay'])('keeps an invalid recovered link on order status (%s)',async authorizationUrl=>{
+ rememberPaystackOrder(key,'ORD-CARD','ready');
+ await saveRequest({items,fulfillment:{method:'pickup'}});
+ replies['/api/checkout/recovery']=async()=>response({ok:true,id:'ORD-CARD',total:3500,attemptState:'ready',paymentStatus:'pending',authorizationUrl});
+ const page=await checkout();page.method('card');await page.submit();
+ expect(assign).toHaveBeenCalledWith('/pay/success?ref=ORD-CARD');
+ expect(paystackStarted()).toBe(false);page.cleanup();
+});
