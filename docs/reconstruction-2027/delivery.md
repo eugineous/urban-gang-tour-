@@ -204,3 +204,14 @@ Open until verified. Track each row with revision, test evidence, environment, o
 
 - Added a separate [Node 24 venue journal](../../tools/venue/README.md). Two simultaneous synthetic scanner connections produced one admission. The five local tests cover signed roster validation, request conflicts, duplicate and void tickets, restart, response loss, clock rollback, expiry, truncated history, signed export and replay checks.
 - The online scanner still requires an authoritative server response. The module cannot independently prevent another copy or the cloud admitting a ticket. No live manifest issuer, cloud admission fence, device pairing, network endpoint, authenticated importer or venue commissioning has been enabled. Never use the test keys for an event.
+
+### Venue handoff rehearsal
+
+A disposable socket-only PostgreSQL fixture fences online ticket use during the
+transfer to one venue hub. The signed snapshot excludes attendee data and raw
+ticket codes. The online handler returns 503 for a fenced admission. Racing
+admissions, lost-response retry, signing-key mismatch, pending and void tickets,
+closed events and competing hubs were exercised locally. All 43 gate tests
+and 5 journal tests passed. No hosted schema changes or venue mode enabled.
+Live use still requires trusted devices, operator authorisation, revocation
+updates, online retry receipts, reconciliation and a staffed venue drill.

@@ -1,3 +1,5 @@
+import {readFileSync} from "node:fs";
+import {generateKeyPairSync,randomUUID} from "node:crypto";
 // Run as a non-root user with PostgreSQL server tools on PATH. A private
 // socket and a new data directory keep this independent of hosted databases.
 import {execFileSync} from 'node:child_process';
@@ -80,4 +82,57 @@ describe.skipIf(process.env.TOUR_GATE_LOCAL_PG!=='1')('gate SQL on a disposable 
   expect(JSON.stringify(log.rows)).not.toContain(code);
   expect(new Set(log.rows.map(r=>r.detail.scannerKey)).size).toBe(12);
  });
+ it('drains earlier scans and never grants overlapping authority',async()=>{
+  const {handoff}=await import('../tools/venue/handoff.mjs');
+  const {ticketDigest}=await import('../tools/venue/manifest.mjs');
+  const {publicKey,privateKey}=generateKeyPairSync('ed25519');
+  const opts={event:'show',operation:randomUUID(),hub:'north',cloudKey:publicKey,signingKey:privateKey,maxStaleMs:60000};
+  const codes=['AAAA','BBBB','CCCC','DDDD'].map(v=>'TKT-AAAAAAAAAA-'+v);
+  await pool.query(readFileSync('tools/venue/authority.sql','utf8'));
+  await pool.query("INSERT INTO tour_events VALUES ('show','published'),('standby','cancelled')");
+  await pool.query("INSERT INTO orders VALUES ('other','pending')");
+  for(const [i,code] of codes.entries()){
+   await pool.query("INSERT INTO tickets(code,event_id,order_id,voided_at,holder) VALUES ($1,'show',$2,$3,'Private name')",
+    [code,i===3?'other':'ORD-A',i===2?new Date():null]);
+  }
+  await expect(handoff(pool,{...opts,event:'standby'})).rejects.toThrow('event_not_open');
+  await expect(handoff(pool,{...opts,cloudKey:generateKeyPairSync('ed25519').publicKey})).rejects.toThrow('bad_signature');
+  const gate=await pool.connect();
+  const waitForBlocked=async()=>vi.waitFor(async()=>{
+   const {rowCount}=await pool.query("SELECT 1 FROM pg_stat_activity WHERE datname=current_database() AND wait_event_type='Lock'");
+   expect(rowCount).toBeGreaterThan(0);
+  },{timeout:2500,interval:20});
+  try{
+   await gate.query('BEGIN');
+   await gate.query('UPDATE tickets SET used_at=now() WHERE code=$1',[codes[0]]);
+   // Start a second gate scan while the uncommitted handoff owns the fence.
+   let late:Promise<Response>|undefined;
+   const switchingPool={connect:async()=>{
+    const db=await pool.connect();
+    return {release:()=>db.release(),query:async(sql:string,args?:unknown[])=>{
+     if(sql==='COMMIT'){
+      late=POST(new Request('http://localhost/api/tickets/verify',{method:'POST',
+       headers:{'Content-Type':'application/json','x-fixture-gate':'scanner-late'},
+       body:JSON.stringify({code:codes[1],eventId:'show',eventKind:'tour'})}));
+      await waitForBlocked();
+     }
+     return db.query(sql,args);
+    }};
+   }};
+   const pending=handoff(switchingPool,opts);
+   await waitForBlocked();
+   await gate.query('COMMIT');
+   const result=await pending;
+   expect(JSON.parse(result.payload).records).toEqual(codes.map((code,i)=>({
+    ticket:ticketDigest(opts.event,code),state:['used','eligible','void','void'][i]
+   })));
+   expect(result.payload).not.toMatch(/Private name|TKT-|ORD-A/);
+   expect(await handoff(pool,opts)).toEqual(result);
+   await expect(handoff(pool,{...opts,operation:randomUUID(),hub:'south'})).rejects.toThrow('authority_conflict');
+   const response=await late;
+   expect(response?.status).toBe(503);
+   expect(await response?.json()).toEqual({error:'venue_authority_active'});
+   expect((await pool.query("SELECT count(*)::int AS n FROM tickets WHERE event_id='show' AND used_at IS NOT NULL")).rows[0].n).toBe(1);
+  }finally{await gate.query('ROLLBACK');gate.release()}
+ },15000);
 });

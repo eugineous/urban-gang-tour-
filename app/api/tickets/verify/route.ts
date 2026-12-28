@@ -164,7 +164,10 @@ async function checkTicket(req: Request) {
     }
     await audit('invalid', { reason: 'order_not_paid', order_id: t.order_id });
     return NextResponse.json({ result: 'invalid', reason: 'order_not_paid' });
-  } catch {
+  } catch (error) {
+    if ((error as {code?:string} | null)?.code === 'PUG01') {
+      return NextResponse.json({ error: 'venue_authority_active' }, { status: 503 });
+    }
     console.error('[ticket-verify] verification unavailable');
     return NextResponse.json({ error: 'verify_failed' }, { status: 500 });
   }

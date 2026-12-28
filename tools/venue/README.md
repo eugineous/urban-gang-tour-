@@ -13,3 +13,15 @@ Run `node --test tools/venue/journal.test.mjs` from the repository root. Tests u
 5. Seal the journal before export. The same sealed file can be exported again without enabling admission. Validate its signature against the registered hub key and replay the sequence against the original signed roster. The future cloud importer must enforce a single accepted closure per event and epoch, reconcile every accepted ticket and surface any post-handoff refunds or revocations. Keep cloud admission fenced until reconciliation and closure are confirmed. If the hub is lost, escalate to the venue lead and account for every admission manually.
 
 Capacity bounds are defensive limits. They are not tested throughput guarantees. A venue drill with real phones, radio coverage, backup power and a lost-hub exercise is still required.
+
+## Local handoff drill
+
+With PostgreSQL 17 server binaries on PATH and a non-root account, run
+`TOUR_GATE_LOCAL_PG=1 node_modules/.bin/vitest run __tests__/gate-postgres.integration.test.ts`.
+The fixture creates its own socket-only database. Never apply authority.sql to a hosted database.
+The rehearsal takes an exclusive lock for one event, waits out committed admissions,
+then signs a snapshot and returns it only after commit. A caller recovering from
+response loss must reuse the operation UUID, hub and pinned key. Expiry cannot
+release the lock on cloud admission. The watermark identifies this snapshot only.
+It is not a change stream. Refund updates, scanner pairing, operator access,
+cloud retry receipts and a sealed journal import are required before live use.
