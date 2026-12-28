@@ -38,6 +38,8 @@ export default function GateApp() {
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const pausedRef = useRef(false);
+  const frameCode=useRef('');
+  const checking=useRef(false);
   const rafRef = useRef(0);
   const streamRef = useRef<MediaStream | null>(null);
   const resumeT = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -59,7 +61,9 @@ export default function GateApp() {
   useEffect(()=>{const update=()=>setOnline(navigator.onLine);update();addEventListener('online',update);addEventListener('offline',update);return()=>{removeEventListener('online',update);removeEventListener('offline',update)}},[]);
 
   const submitCode = useCallback(async (code: string,retry=false) => {
-    if (!selection||pausedRef.current&&!retry) return;
+    if (!selection||checking.current||pausedRef.current&&!retry) return;
+    checking.current=true;
+    frameCode.current=code;
     pausedRef.current = true;
     setBusy(true);
     lookupRef.current?.abort();
@@ -67,6 +71,7 @@ export default function GateApp() {
     setLastCode(code);setHolderContact(null);setContactNotice('');
     requestRef.current?.abort();const controller=new AbortController();requestRef.current=controller;
     const reply=navigator.onLine?await verifyGateTicket(code,controller.signal,selection):{result:'unverified' as const,reason:'offline' as const};
+    checking.current=false;
     if(controller.signal.aborted)return;
     setBusy(false);
     if(reply.result==='signed_out'||reply.result==='forbidden'){setPermDenied(reply.result==='forbidden');setAccessError(false);setAuthed(false);pausedRef.current=false;return}
@@ -88,7 +93,8 @@ export default function GateApp() {
   const onDecoded = useCallback((text: string) => {
     // accept a full /t/<code> URL or a bare code
     const m = String(text || '').match(CODE_RE);
-    if (m&&navigator.onLine) void submitCode(m[0].toUpperCase());
+    const code=m?.[0].toUpperCase();
+    if(code&&code!==frameCode.current&&navigator.onLine)void submitCode(code);
   }, [submitCode]);
 
   // camera + jsQR loop
@@ -109,10 +115,16 @@ export default function GateApp() {
         await video.play();
         const canvas = canvasRef.current!;
         const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+        // Require the previous QR to leave the frame before re-reading it.
+        // A different ticket is accepted immediately. Brief decode misses do
+        // not cause another check after the staff member sets a ticket aside.
+        let blankSince=0;
         const tick = () => {
           if (cancelled) return;
           rafRef.current = requestAnimationFrame(tick);
-          if (pausedRef.current || !video.videoWidth) return;
+          if (pausedRef.current || !navigator.onLine || document.hidden || !video.videoWidth){
+            blankSince=0;return;
+          }
           // sample the centre square of the frame (matches the scan box)
           const side = Math.min(video.videoWidth, video.videoHeight);
           const sx = (video.videoWidth - side) / 2;
@@ -123,7 +135,9 @@ export default function GateApp() {
           ctx.drawImage(video, sx, sy, side, side, 0, 0, size, size);
           const img = ctx.getImageData(0, 0, size, size);
           const hit = jsQR(img.data, size, size, { inversionAttempts: 'dontInvert' });
-          if (hit?.data) onDecoded(hit.data);
+          if(hit?.data){blankSince=0;onDecoded(hit.data)}
+          else if(!blankSince)blankSince=performance.now();
+          else if(performance.now()-blankSince>=1000)frameCode.current='';
         };
         rafRef.current = requestAnimationFrame(tick);
       } catch {
@@ -194,7 +208,7 @@ export default function GateApp() {
       <p role="status" style={{position:'relative',zIndex:3,margin:'0 16px',padding:'8px 0',fontSize:13,color:online?'#ddd':'#fff'}}>{online?'Online verification required for admission.':'No connection. Restore internet or use the staffed exception lane.'}</p>
 
       <button type="button" disabled={busy||!!verdict} onClick={()=>{
-        lookupRef.current?.abort();setMatched(false);setManual('');setLastCode('');setScans(0);setCamErr('');setHolderContact(null);setContactNotice('');setSelection(null);
+        lookupRef.current?.abort();setMatched(false);setManual('');setLastCode('');setScans(0);setCamErr('');setHolderContact(null);setContactNotice('');frameCode.current='';setSelection(null);
       }} style={{position:'relative',zIndex:3,background:'#38122c',color:'white',border:0,padding:'10px 16px',minHeight:44,overflowWrap:'anywhere',fontSize:15}}>
         {selection.label} · Change event
       </button>
@@ -245,7 +259,7 @@ export default function GateApp() {
 
       {/* verdict overlay */}
       {verdict ? (
-        <div role="status" aria-live="polite" style={{ position: 'absolute', inset: 0, zIndex: 10, background: verdictBg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', padding: 24, textAlign: 'center',overflowY:'auto',overflowWrap:'anywhere' }}>
+        <div role="status" aria-live="polite" style={{ position: 'absolute', inset: 0, zIndex: 10, background: verdictBg, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'safe center', padding: 20, textAlign: 'center',overflowY:'auto',overflowWrap:'anywhere' }}>
           <h1 style={{ fontFamily: headingFont, fontSize: 'clamp(28px, 8vw, 44px)', lineHeight: 1.2,margin:0 }}>
             {verdict.result === 'valid' ? 'Valid ticket' : verdict.result === 'used' ? (verdict.message || 'Already used') : verdict.result==='unverified'?'Check-in not confirmed':verdict.result==='invalid'&&verdict.reason==='wrong_event'?'Wrong event':verdict.result==='invalid'&&verdict.reason==='event_not_open'?'Event unavailable':'Invalid ticket'}
           </h1>
@@ -272,6 +286,7 @@ export default function GateApp() {
           {verdict.result==='unverified'?<>
             <p style={{maxWidth:360,lineHeight:1.6}}>{verdict.reason==='rate_limited'?'This scanner is temporarily rate limited.':verdict.reason==='timeout'?'The check timed out.':verdict.reason==='offline'?'The device is offline.':'A reliable result could not be received.'} The server may already have recorded this scan. This message does not authorize admission.</p>
             <p style={{maxWidth:360,lineHeight:1.6}}>Retry the check, or move the attendee to the staffed exception lane. An “already used” reply may be the original check-in; ask the supervisor to review it before admitting anyone again.</p>
+            {!online&&<strong>Offline. Keep this ticket aside until a check is confirmed.</strong>}
             <button type="button" disabled={busy||!online} onClick={()=>void submitCode(lastCode,true)} style={{minHeight:44,padding:'12px 24px',background:'#fff',color:'#172030',border:0,borderRadius:12,font:'inherit'}}>{busy?'Checking…':'Retry check'}</button>
             <button type="button" disabled={busy} onClick={()=>{setVerdict(null);pausedRef.current=false}} style={{minHeight:44,padding:'12px 24px',background:'transparent',color:'#fff',border:'1px solid #fff',borderRadius:12,font:'inherit',marginTop:12}}>Set aside and continue</button>
           </>:<div style={{ marginTop: 22, fontSize: 11, letterSpacing: '.2em', opacity: .85 }}>SCANNING AGAIN IN A MOMENT...</div>}

@@ -34,9 +34,8 @@ beforeEach(()=>{
    return [{...t,used_at:'2027-01-02T00:00:00Z'}];
   }
   if(s.includes('FROM tour_events')||s.includes('FROM marketplace_events')){
-   const id=String(params[0]),wantsClosed=/status IN \(/.test(s);
-   if(s.includes('FROM marketplace_events'))return state.closed.has(id)?[]:[{1:1}];
-   return wantsClosed?(state.closed.has(id)?[{1:1}]:[]):(state.closed.has(id)?[]:[{1:1}]);
+   const id=String(params[0]);
+   return state.closed.has(id)?[]:[{1:1}];
   }
   throw Error('unexpected sql '+s);
  });
@@ -50,12 +49,14 @@ describe('gate scan event scoping',()=>{
  });
  it('reports wrong_event for another tour event and does not burn it',async()=>{
   const r=await scan({code:'TKT-FIXTURE',eventKind:'tour',eventId:'tour-b'});
-  expect(await r.json()).toMatchObject({result:'invalid',reason:'wrong_event'});
+  expect(await r.json()).toEqual({result:'invalid',reason:'wrong_event'});
+  expect(r.headers.get('cache-control')).toContain('no-store');
   expect(state.ticket.used_at).toBeNull();
  });
  it('reports wrong_event for a tour ticket scanned at a marketplace event',async()=>{
   const r=await scan({code:'TKT-FIXTURE',eventKind:'marketplace',eventId:'mkt-other'});
-  expect(await r.json()).toMatchObject({result:'invalid',reason:'wrong_event'});
+  expect(await r.json()).toEqual({result:'invalid',reason:'wrong_event'});
+  expect(r.headers.get('cache-control')).toContain('no-store');
  });
  it('reports wrong_event for a marketplace ticket scanned at a tour event',async()=>{
   state.ticket=ticket({event_id:'mkt-show',marketplace_event_id:'mkt-show'});

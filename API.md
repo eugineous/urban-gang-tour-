@@ -329,14 +329,19 @@ Page-view counter (path only, no PII, no third-party trackers). 429 (60/min/IP).
   `{id,subject,body}` sends from the connected Gmail account, records the
   reply, audit-logs it, and advances a new/review booking to `replied`.
 - `GET /api/admin/data?view=bookings|orders|posts|users|submissions|subscribers|traffic|settings|audit|stats|tickets|today` (see Release 5 for `today`, rate limits and error bodies)
-- `POST /api/tickets/verify` `{code}` — gate check-in (admin session +
+- `POST /api/tickets/verify` `{code,eventId,eventKind}` — gate check-in (admin session +
   gate_scanner permission + strict Origin; 120/min/signed scanner session,
   4,800/min/network). Actual streamed JSON is limited to 1 KiB/5 seconds
   (413 oversized, 408 stalled, 400 malformed). Validates the code's HMAC tag,
   then atomically flips `used_at` once while unused, unvoided and the order
   is paid (or explicitly eligible after allocated partial refund). Returns
   `{result: valid|used|invalid, ticket?, usedAt?, reason?}`; every scan is
-  audit-logged. UI: `/admin/gate` (on-device jsQR camera scanner + manual
+  recorded on a best-effort basis using ticket and scanner hashes. The
+  current scanner requires an event. Legacy code-only submissions still
+  require an existing event with an eligible status. Tour admission allows
+  published, ongoing, sold_out, sales_paused and rescheduled events.
+  Marketplace admission requires published status. A wrong or unavailable
+  event response excludes holder details. The UI runs at `/admin/gate` (on-device jsQR camera scanner + manual
   entry; same `ugt_admin` session as the Control Room).
   Voided historical tickets return `invalid`/`ticket_voided` before `used`.
   The client bounds headers/body at 12 seconds/32 KiB and treats network,
