@@ -151,3 +151,32 @@ it('keeps provider-confirmed payment visible when a later delivery lookup fails'
  const html=render();expect(html).toContain('Payment confirmed');expect(html).toContain('latest status');
  expect(html).toContain('href="/receipt/ORD-STATUS-OWNED"');expect(html).not.toContain('Payment was not completed');
 });
+
+const purchased=[{id:'tee',qty:2,variant:'Black / M',printableName:'Lucy'}];
+it.each(['ugt_cart','ugt-live-cart-v1'])('clears only the verified matching basket from %s across app versions',async cartKey=>{
+ session.set('ugt-checkout-order',JSON.stringify({id:orderId,items:purchased}));
+ storage.set(cartKey,JSON.stringify([{printableName:'Lucy',size:'Black / M',qty:2,id:'tee'}]));
+ const refresh=vi.fn();events.addEventListener('ugt-cart-changed',refresh);
+ await check({status:'paid'});
+ expect(storage.get('ugt-live-cart-v1')).toBe('[]');
+ expect(storage.has('ugt_cart')).toBe(false);
+ expect(refresh).toHaveBeenCalledTimes(1);
+});
+it.each(['failed','pending','unknown','refunded'])('preserves the basket when status is %s',async status=>{
+ session.set('ugt-checkout-order',JSON.stringify({id:orderId,items:purchased}));
+ storage.set('ugt-live-cart-v1',JSON.stringify(purchased));
+ await check({status});
+ expect(storage.get('ugt-live-cart-v1')).toBe(JSON.stringify(purchased));
+});
+it.each([
+ {change:'quantity',items:[{...purchased[0],qty:1}]},
+ {change:'name',items:[{...purchased[0],printableName:'Amina'}]},
+ {change:'size',items:[{...purchased[0],variant:'Black / L'}]},
+ {change:'extra item',items:[...purchased,{id:'cap',qty:1}]},
+ {change:'ticket purchase',items:purchased,eventId:'EVT-1'}
+])('protects the merchandise basket on $change',async row=>{
+ session.set('ugt-checkout-order',JSON.stringify({id:orderId,items:purchased,eventId:'eventId' in row?row.eventId:undefined}));
+ storage.set('ugt-live-cart-v1',JSON.stringify(row.items));
+ await check({status:'paid'});
+ expect(storage.get('ugt-live-cart-v1')).toBe(JSON.stringify(row.items));
+});

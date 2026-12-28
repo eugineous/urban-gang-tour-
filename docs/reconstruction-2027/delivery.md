@@ -168,3 +168,9 @@ Open until verified. Track each row with revision, test evidence, environment, o
 
 - Added a read-only comparison of application records and sequence state across two isolated restore copies. The PostgreSQL 17 rehearsal verified an encrypted backup and restore with 200 synthetic orders, 100 tickets and 10,000 gallery metadata rows.
 - The rehearsal caught reassigned tickets with unchanged counts, a changed checkout attempt reference, gallery visibility drift, a changed permission and a reset sequence. It rejected partial reads. Hosted data, schema, policies and payment settlements remain untouched and unverified.
+
+### Paystack amount review and basket preservation
+
+- The shared merchandise and owned-event checkout compares the returned total with the displayed amount before opening Paystack. An unknown or different saved purchase also requires an explicit choice. The review displays the order reference and amount in the active interface language. Invalid hosted links fall back to the internal order status page.
+- After server-confirmed payment, the matching session can clear a merchandise cart saved in either supported format. Changed quantities, variants, printed names, extra items and separate ticket purchases retain the basket.
+- TypeScript passed and six simulated checkout, recovery and cart suites passed 115 checks. No provider requests or charges. This verifies the source implementation locally. The active Worker bundle, device behaviour and payment provider still need release verification.

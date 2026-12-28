@@ -1,6 +1,7 @@
 'use client';
 import {fetchWithTimeout} from '@/lib/client/fetch-with-timeout';
 import {useEffect,useState} from 'react';
+import {clearMatchingPaidCart} from '@/lib/client/live-cart';
 import {clearCheckoutAttempt} from '@/lib/client/checkout-attempt';
 import {clearPaystackAttempt} from '@/lib/client/paystack-checkout-attempt';
 import {paymentPresentation} from '@/lib/client/payment-presentation';
@@ -32,9 +33,7 @@ export default function PaymentStatus({orderId,ticket}:{orderId:string;ticket?:T
      try{
       const order=JSON.parse(sessionStorage.getItem('ugt-checkout-order')||'null');
       if(order?.id===orderId){
-       if(!order.eventId&&JSON.stringify(order.items)===localStorage.getItem('ugt-live-cart-v1')){
-        localStorage.setItem('ugt-live-cart-v1','[]');localStorage.removeItem('ugt_cart');window.dispatchEvent(new Event('ugt-cart-changed'));
-       }
+       if(!order.eventId)clearMatchingPaidCart(order.items);
        sessionStorage.removeItem('ugt-checkout-order');
       }
      }catch{}
