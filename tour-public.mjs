@@ -54,6 +54,16 @@ export function tourPublic(live,manifest,now=Date.now) {
     return result;
    }
    const response=await live.fetch(request,env,ctx);
+   // A signed booking receipt must not be replayed from shared caches,
+   // including the app router's data responses and invalid-link pages.
+   if(/^\/(?:book\/status|api\/bookings\/status)\/?$/.test(path)){
+    const headers=new Headers(response.headers);
+    headers.set('Cache-Control','private, no-store, no-transform');
+    headers.set('Cloudflare-CDN-Cache-Control','no-store');
+    headers.set('Referrer-Policy','no-referrer');
+    headers.set('X-Robots-Tag','noindex, nofollow');
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+   }
    // Keep the user's consent choice authoritative. Automatic beacon injection
    // happens after the Worker, even on staff and school pages. Keep existing
    // freshness and privacy directives, and never modify non-HTML assets.

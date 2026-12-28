@@ -21,7 +21,17 @@ export function BookingForm(){
   const [form,setForm]=useState({scope:'',season:'',position:'',county:'',audience:'',contribution:'',period:'',budget:'',document:'',role:'',name:'',org:'',email:'',phone:'',type:'School Booking',eventBrief:'',message:'',preferredDate:'',expectedAttendance:'',schoolContactConfirmed:false});
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState<CustomerIssue|null>(null),[id,setId]=useState(''),[statusToken,setStatusToken]=useState('');const request=useRef(''),pending=useRef(false);
-  useEffect(()=>{try{request.current=sessionStorage.getItem('ugt-booking-request-id')||'';const draft=JSON.parse(sessionStorage.getItem('ugt-booking-draft')||'null');if(draft&&typeof draft==='object')setForm(f=>({...f,...Object.fromEntries(Object.entries(draft).filter(([k,v])=>Object.hasOwn(f,k)&&k!=='schoolContactConfirmed'&&typeof v===typeof f[k as keyof typeof f]))}));}catch{}const q=new URLSearchParams(location.search),type=bookingTypeForIntent(q.get('type')||'');if(type)setForm(f=>{
+  const confirmation=useRef<HTMLDivElement|null>(null);
+  useEffect(()=>{if(id)confirmation.current?.focus()},[id]);
+  useEffect(()=>{
+   try{
+    const saved=history.state?.tourBooking;
+    if(saved&&typeof saved.id==='string'&&/^B-[A-Z0-9]{16,48}$/.test(saved.id)&&
+       saved.path===location.pathname+location.search&&Date.now()>=saved.at&&Date.now()-saved.at<1800000){
+     setId(saved.id);setStatusToken(saved.privateStatus?'private':'');setReady(true);return;
+    }
+   }catch{}
+   try{request.current=sessionStorage.getItem('ugt-booking-request-id')||'';const draft=JSON.parse(sessionStorage.getItem('ugt-booking-draft')||'null');if(draft&&typeof draft==='object')setForm(f=>({...f,...Object.fromEntries(Object.entries(draft).filter(([k,v])=>Object.hasOwn(f,k)&&k!=='schoolContactConfirmed'&&typeof v===typeof f[k as keyof typeof f]))}));}catch{}const q=new URLSearchParams(location.search),type=bookingTypeForIntent(q.get('type')||'');if(type)setForm(f=>{
     const chosen=programmes.find(p=>p[0]===q.get('programme')&&p[2]===q.get('type'));
     const role=roles.find(([key])=>key===q.get('role'))?.[1];
     return {...f,type,scope:type===f.type?f.scope:'',season:type==='School Booking'&&q.get('season')==='2027'?'2027':'',role:role||(!chosen&&type===f.type?f.role:''),eventBrief:chosen?.[5]||(q.get('type')==='commercial'?'Brand activations':q.get('type')==='hosts'?'Event hosts':!role&&type===f.type?f.eventBrief:'')};
@@ -36,7 +46,31 @@ export function BookingForm(){
   const hint=roles.find(([,label])=>label===role)?.[2];
   const brief=[partner?role:'',referral?'':form.eventBrief,season,production&&selected.length?'Services — '+selected.join(', '):'',
     ...(partner&&!referral?fields.map(([key,label])=>form[key]?.trim()?label+' — '+form[key].trim():''):[])].filter(Boolean).join(' | ');
-  async function submit(e:React.FormEvent<HTMLFormElement>){e.preventDefault();if(pending.current||brief.length>1000)return;pending.current=true;setBusy(true);setError(null);try{if(!request.current)request.current=crypto.randomUUID();try{sessionStorage.setItem('ugt-booking-request-id',request.current);}catch{}const r=await fetchWithTimeout('/api/bookings',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...booking,privacyAccepted:new FormData(e.currentTarget).has('privacyAccepted'),phone:referral?'':form.phone,eventBrief:brief,preferredDate:!referral&&form.preferredDate||undefined,expectedAttendance:!referral&&form.expectedAttendance?Number(form.expectedAttendance):undefined,requestId:request.current})});const d=await r.json();if(r.ok&&d.ok&&d.id){setId(d.id);setStatusToken(d.statusToken||'');try{sessionStorage.removeItem('ugt-booking-draft');sessionStorage.removeItem('ugt-booking-request-id')}catch{}}else setError(d.error==='request_details_changed'?{"key":"copy.a_request_with_this_saved_reference_has_different_details_contact_us"}:{"key":"copy.we_could_not_save_your_request_your_details_are_kept_please"})}catch{setError({"key":"copy.connection_interrupted_your_details_are_kept_retry_to_send_the_same"})}finally{setBusy(false);pending.current=false}}
+  function startAnother(){
+   try{history.replaceState({...history.state,tourBooking:null},'')}catch{}
+   location.reload();
+  }
+  async function submit(e:React.FormEvent<HTMLFormElement>){
+   e.preventDefault();
+   if(pending.current||id||brief.length>1000)return;
+   pending.current=true;setBusy(true);setError(null);
+   try{
+    if(!request.current)request.current=crypto.randomUUID();
+    try{sessionStorage.setItem('ugt-booking-request-id',request.current)}catch{}
+    const r=await fetchWithTimeout('/api/bookings',{
+     method:'POST',headers:{'Content-Type':'application/json','X-Booking-Receipt':'private'},
+     body:JSON.stringify({...booking,privacyAccepted:new FormData(e.currentTarget).has('privacyAccepted'),phone:referral?'':form.phone,eventBrief:brief,preferredDate:!referral&&form.preferredDate||undefined,expectedAttendance:!referral&&form.expectedAttendance?Number(form.expectedAttendance):undefined,requestId:request.current})
+    });
+    const d=await r.json();
+    if(r.ok&&d.ok===true&&typeof d.id==='string'&&/^B-[A-Z0-9]{16,48}$/.test(d.id)){
+     setId(d.id);setStatusToken(d.privateStatus===true?'private':d.statusToken||'');
+     // History belongs to this entry. Never persist a token or the submitted brief here.
+     try{history.replaceState({...history.state,tourBooking:{id:d.id,privateStatus:d.privateStatus===true,at:Date.now(),path:location.pathname+location.search}},'')}catch{}
+     try{sessionStorage.removeItem('ugt-booking-draft');sessionStorage.removeItem('ugt-booking-request-id')}catch{}
+    }else setError(d.error==='request_details_changed'?{key:'copy.a_request_with_this_saved_reference_has_different_details_contact_us'}:{key:'copy.we_could_not_save_your_request_your_details_are_kept_please'});
+   }catch{setError({key:'copy.connection_interrupted_your_details_are_kept_retry_to_send_the_same'})}
+   finally{setBusy(false);pending.current=false}
+  }
   const campus = form.type==='Campus Rave';
   const brand = form.type==='Media' && form.eventBrief==='Brand activations';
   const school = form.type==='School Booking';
@@ -68,7 +102,7 @@ export function BookingForm(){
     <a href={'/gallery/'+example.slug}>{m('tour.recap')} · {example.title} →</a>
   </details>}
   <details className={styles.process}><summary>{t('copy.get_a_quote')}</summary><ol className="booking-steps"><li><strong>{t("copy.send_your_details")}</strong><span>{t("copy.audience_venue_and_preferred_date")}</span></li><li><strong>{t("copy.get_a_quote")}</strong><span>{t("copy.we_confirm_availability_services_and_costs")}</span></li><li><strong>{t("copy.confirm_the_booking")}</strong><span>{t("copy.agree_the_scope_and_payment_before_the_date_is_reserved")}</span></li></ol><a className="text-link" href="/our-work">{t("copy.view_past_work")}</a></details></div>
-  <div id="booking-enquiry" tabIndex={-1}>{id?<div className="modern-card booking-confirmation" role="status"><p className="eyebrow">{t("copy.request_received")}</p><h2>{t("copy.let_s_plan_the_next_step")}</h2><p>{t("copy.your_reference")} <strong>{id}</strong></p><p>{t("copy.the_team_will_contact_you_using_the_details_you_provided_your")}</p>{statusToken&&<a className="button" href={"/book/status?token="+encodeURIComponent(statusToken)}>{t("copy.check_your_enquiry_progress")}</a>}<a className="button" href="/our-work">{t("copy.explore_our_work")}</a><a className="text-link" href="/">{t("copy.back_to_the_tour")}</a></div>:<form method="post" inert={!ready} className="modern-form booking2-form" onSubmit={submit} aria-busy={busy}><h2>{partner&&role?role:season?'2027 school enquiry':t("copy.what_are_you_planning")}</h2><p className="modern-muted">{t("copy.no_payment_is_needed_to_send_an_enquiry")} For urgent requests, <a href={enquiryEmail} style={{textDecoration:'underline'}}>email the team directly</a>. A reference number confirms we’ve received your form.</p><label>{t("copy.event_type")}<select value={form.type} onChange={e=>update('type',e.target.value)}>{types.map(([value,label])=><option key={value} value={value}>{t(factoryIssue(label).key)}</option>)}</select></label>
+  <div id="booking-enquiry" tabIndex={-1}>{id?<div ref={confirmation} tabIndex={-1} className="modern-card booking-confirmation" role="status"><p className="eyebrow">{t("copy.request_received")}</p><h2>{t("copy.let_s_plan_the_next_step")}</h2><p>{t("copy.your_reference")} <strong>{id}</strong></p><p>{t("copy.the_team_will_contact_you_using_the_details_you_provided_your")}</p>{statusToken&&<a className="button" href={statusToken==='private'?"/book/status?ref="+encodeURIComponent(id):"/book/status?token="+encodeURIComponent(statusToken)}>{t("copy.check_your_enquiry_progress")}</a>}<button type="button" className="text-link" onClick={startAnother}>{t("copy.new_enquiry")}</button><a className="text-link" href="/">{t("copy.back_to_the_tour")}</a></div>:<form method="post" inert={!ready||busy} className="modern-form booking2-form" onSubmit={submit} aria-busy={busy}><h2>{partner&&role?role:season?'2027 school enquiry':t("copy.what_are_you_planning")}</h2><p className="modern-muted">{t("copy.no_payment_is_needed_to_send_an_enquiry")} For urgent requests, <a href={enquiryEmail} style={{textDecoration:'underline'}}>email the team directly</a>. A reference number confirms we’ve received your form.</p><label>{t("copy.event_type")}<select value={form.type} onChange={e=>update('type',e.target.value)}>{types.map(([value,label])=><option key={value} value={value}>{t(factoryIssue(label).key)}</option>)}</select></label>
     {!referral&&form.type!=='Media'&&options.length>0&&<label>Programme<select name="programme" value={form.eventBrief} onChange={e=>update('eventBrief',e.target.value)}>
       <option value="">Help me choose</option>{options.map(p=><option key={p[0]}>{p[5]}</option>)}
     </select></label>}

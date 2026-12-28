@@ -159,10 +159,23 @@ signed cookie (30d). 200 `{ok,user}` · 400 invalid · 401 bad credentials ·
 GET → `{user}` for the current session (own data only — no other users').
 
 ### POST /api/bookings
-Body: `{name, email, type, org?, phone?, message?}` (`type` from fixed list).
-Persists to `bookings`; fires the opt-in `notifyNewBooking` owner email (see
-Routine notifications above) fire-and-forget on a successful insert.
-200 `{ok,id}` · 400 · 429 (5/min/IP).
+Send `name`, `email`, an accepted `type`, `privacyAccepted: true` and a
+random UUID `requestId`. Reuse the same UUID when retrying the same brief.
+Optional fields include `phone`, `preferredDate`, `expectedAttendance` and
+`eventBrief`. School bookings require `org`, a meaningful `message` of at
+least 10 characters and `schoolContactConfirmed: true` from an authorised adult.
+Leave out student records.
+
+After persistence, the response contains `{ok,id}`. An identical retry returns
+the original reference with `duplicate: true` and skips owner notification.
+Changed details under the same reference return 409. An unavailable database
+returns 503. A receipt confirms delivery of the brief only.
+
+The public form sends `X-Booking-Receipt: private`. When signing is configured,
+the response includes `privateStatus: true` and a 30-minute HttpOnly cookie
+scoped to `/book/status`. Use `/book/status?ref=B-…` in the same browser.
+The reference alone grants no access. Older clients receive a signed status
+token instead. Keep the form, API and status renderer on compatible releases.
 
 ### POST /api/orders
 Legacy direct M-Pesa initiation is disabled by the owner's Paystack-only policy.
@@ -444,7 +457,7 @@ Public organizer applications (`POST /api/organizer/signup`) also require boolea
   provider's signed channel is recorded in the existing private payment audit.
 - Order creation accepts `fulfillment: {method: "pickup" | "delivery", address?: {line1, city, postalCode?}}` for merchandise. Server validation determines the fee. Delivery addresses remain private in `order_delivery_preferences`.
 - `GET /api/orders/tracking?id=ORD-…`: public bearer capability limited to order references containing 24 random hexadecimal characters. Returns recorded payment and fulfillment state, handover method and reference; excludes names, contacts, addresses and internal notes. `no-store` response. `/orders/track?ref=…` presents the same record without implying an unrecorded delivery.
-- `POST /api/bookings`: a newly inserted enquiry additionally returns a signed `statusToken` when the signing secret is configured. Retry acknowledgements do not mint new follow-up credentials. Booking drafts remain in tab-scoped session storage until successful submission.
+- `POST /api/bookings` supports private browser receipts and legacy signed links as documented above. Successful submission clears the tab-scoped booking draft.
 - `GET /api/bookings/status?token=…`: signed, expiring 30-day capability; returns only enquiry reference, category, recorded status, preferred date and creation date. Predictable booking IDs and invalid/expired tokens are rejected. `/book/status?token=…` displays the enquiry progress. Both progress pages exclude indexing and send a no-referrer policy.
 
 ### Engagement additions

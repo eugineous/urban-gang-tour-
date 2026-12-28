@@ -68,3 +68,12 @@ for(const [type,policy,want] of [
  assert.equal(await response.text(),'unchanged');
 }
 console.log('Consent protection preserves private headers, public TTL and assets');
+
+for(const path of ['/book/status?ref=B-EXAMPLE','/book/status/?token=test','/api/bookings/status?token=test']){
+ const result=await get(path);
+ assert.equal(result.headers.get('Cache-Control'),'private, no-store, no-transform');
+ assert.equal(result.headers.get('Referrer-Policy'),'no-referrer');
+ assert.equal(result.headers.get('Cloudflare-CDN-Cache-Control'),'no-store');
+ assert.equal(await result.text(),'upstream');
+}
+console.log('Private enquiry responses bypass shared caches');

@@ -40,3 +40,16 @@ it('still requires an authorised adult before saving a school booking',async()=>
  const result=await POST(new Request(origin+'/api/bookings',{method:'POST',headers:{origin,'Content-Type':'application/json'},body:JSON.stringify({name:'Test Teacher',email:'teacher@example.org',org:'Test school',type:'School Booking',message:'Please send the school brief.'})}));
  expect(await result.json()).toMatchObject({error:'school_contact_confirmation_required'});
 });
+
+it('issues a short-lived private status cookie on both original and duplicate requests',async()=>{
+ const origin='https://urbangangtour.co.ke';
+ const id='B-ABCD1234ABCD1234';
+ mock.q.mockResolvedValueOnce([{id}]).mockResolvedValueOnce([]).mockResolvedValueOnce([{id}]);
+ for(const duplicate of [false,true]){
+  const res=await POST(new Request(origin+'/api/bookings',{method:'POST',headers:{origin,'X-Booking-Receipt':'private','Content-Type':'application/json'},body:JSON.stringify({name:'Sample Teacher',email:'teacher@example.test',org:'Sample campus',type:'School Booking',message:'School programme enquiry',schoolContactConfirmed:true,privacyAccepted:true,requestId:'abcd1234abcd1234'})}));
+  expect(await res.json()).toEqual({id,ok:true,privateStatus:true,...(duplicate?{duplicate:true}:{})});
+  const cookie=res.headers.get('set-cookie')||'';
+  for(const flag of ['tour_booking_'+id+'=','HttpOnly','Secure','SameSite=strict','Max-Age=1800','Path=/book/status'])expect(cookie).toContain(flag);
+  expect(res.headers.get('cache-control')).toContain('no-store');
+ }
+});

@@ -53,10 +53,7 @@ it.each(INTERFACE_LOCALES)('translates first-party fields without changing booki
 });
 it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled booking and login forms, consent, active errors and request identity through all native choices without resubmission',async()=>{
  const {formsMessages,factoryIssue}=await import('@/ui/i18n/catalogues/forms');
- const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
- import React from 'react';import {createRoot} from 'react-dom/client';import {LanguageProvider} from './ui/i18n/LanguageProvider';import LanguageChooser from './app/_components/LanguageChooser';import {BookingForm} from './app/_components/BookingForm';import AccountApp from './app/account/AccountApp';
- createRoot(document.getElementById('app')).render(<LanguageProvider><LanguageChooser path="/book"/><div id="booking"><BookingForm/></div><div id="account"><AccountApp/></div></LanguageProvider>);
- `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'native-form-fixture',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/book";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
+ const bundle=await bookingFixture();
  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(5000);const requests:string[]=[],posts:unknown[]=[];
@@ -139,5 +136,58 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('renders a fictional signed-in ticke
    }
    expect(await page.evaluate(()=>(window as any).receivedWallet)).toEqual(wallet);expect(await page.evaluate(()=>(window as any).fixtureErrors)).toEqual([]);expect(requests).toEqual(baseline);expect(unexpected).toEqual([]);
   }
+ }finally{await browser.close()}
+},30000);
+
+async function bookingFixture(){
+ return build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
+ import React from 'react';import {createRoot} from 'react-dom/client';import {LanguageProvider} from './ui/i18n/LanguageProvider';import LanguageChooser from './app/_components/LanguageChooser';import {BookingForm} from './app/_components/BookingForm';import AccountApp from './app/account/AccountApp';
+ createRoot(document.getElementById('app')).render(<LanguageProvider><LanguageChooser path="/book"/><div id="booking"><BookingForm/></div><div id="account"><AccountApp/></div></LanguageProvider>);
+ `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'native-form-fixture',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/book";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
+}
+
+it.skipIf(!existsSync('/usr/bin/chromium'))('recovers an interrupted mobile booking and restores the confirmation without reposting or storing the brief',async()=>{
+ const bundle=await bookingFixture();
+ const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ try{
+  const page=await browser.newPage({viewport:{width:320,height:700},serviceWorkers:'block'});
+  page.setDefaultTimeout(5000);
+  const posts:string[]=[];
+  const id='B-ABCD1234ABCD1234';
+  await page.route('**/*',route=>{
+   const request=route.request(),url=new URL(request.url());
+   if(url.origin!=='http://127.0.0.1')return route.abort();
+   if(url.pathname==='/fixture')return route.fulfill({contentType:'text/html',body:'<div id="app"></div>'});
+   if(url.pathname==='/api/bookings'){
+    expect(request.headers()['x-booking-receipt']).toBe('private');
+    posts.push(request.postDataJSON().requestId);
+    return posts.length===1?route.abort():route.fulfill({json:{ok:true,id,privateStatus:true,duplicate:true}});
+   }
+   return route.fulfill({json:{}});
+  });
+  const load=async()=>{await page.addScriptTag({content:bundle.outputFiles[0].text});await page.locator('#booking-enquiry').waitFor()};
+  await page.goto('http://127.0.0.1/fixture');await load();
+  const form=page.locator('#booking-enquiry form');
+  for(const [name,value] of Object.entries({name:'Test Teacher',org:'Sample School',email:'staff@example.test',message:'Private school event details.'}))await form.locator('[name="'+name+'"]').fill(value);
+  const send=async()=>{
+   for(const box of await form.locator('input[type=checkbox]').all())await box.check();
+   await form.locator('button[type=submit]').click();
+  };
+  await send();await form.locator('[role=alert]').waitFor();
+  await page.reload();await load();
+  await form.locator('input[name=name]').waitFor();
+  expect(await form.locator('input[type=checkbox]:checked').count()).toBe(0);
+  await send();
+  const confirmation=page.locator('.booking-confirmation');
+  await confirmation.waitFor();
+  expect(posts).toEqual([expect.any(String),posts[0]]);
+  await page.reload();await load();await confirmation.waitFor();
+  expect(await confirmation.locator('strong').textContent()).toBe(id);
+  expect(await confirmation.locator('a.button').getAttribute('href')).toBe('/book/status?ref='+id);
+  expect(await page.evaluate(()=>JSON.stringify([history.state,sessionStorage]))).not.toMatch(/Sample School|staff@example|Private school|statusToken/);
+  await Promise.all([page.waitForEvent('load'),confirmation.locator('button').click()]);
+  await load();await form.waitFor();
+  expect(await form.locator('input[name=name]').inputValue()).toBe('');
+  expect(posts).toHaveLength(2);
  }finally{await browser.close()}
 },30000);

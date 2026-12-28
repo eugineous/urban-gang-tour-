@@ -38,6 +38,20 @@ function cleanAttendance(value: unknown): number | null {
   return n;
 }
 
+function receipt(req:Request,id:string,duplicate=false){
+ const saved={ok:true,id,...(duplicate?{duplicate:true}:{})};
+ if(!sessionSecretConfigured())return NextResponse.json(saved);
+ // Older installed clients still expect a signed link.
+ if(req.headers.get('X-Booking-Receipt')!=='private'){
+  return NextResponse.json({...saved,statusToken:signToken({scope:'booking_status',bookingId:id},30)});
+ }
+ const response=NextResponse.json({...saved,privateStatus:true});
+ response.cookies.set('tour_booking_'+id,signToken({scope:'booking_status',bookingId:id},1/48),{
+  httpOnly:true,secure:new URL(req.url).protocol==='https:',sameSite:'strict',path:'/book/status',maxAge:1800,
+ });
+ return response;
+}
+
 export async function POST(req: Request) {
   const result = await submitBooking(req);
   result.headers.set('Cache-Control', 'private, no-store');
@@ -134,7 +148,7 @@ async function submitBooking(req: Request) {
     if (!inserted.length){
      const existing=await q<{id:string}>(`SELECT id FROM bookings WHERE id=$1 AND name=$2 AND org=$3 AND email=$4 AND phone=$5 AND type=$6 AND message=$7 AND preferred_date IS NOT DISTINCT FROM $8::date AND expected_attendance IS NOT DISTINCT FROM $9::integer AND event_brief=$10`,[booking.id,name,org,email,phone,type,message,preferredDate,expectedAttendance,eventBrief]);
      if(!existing.length)return NextResponse.json({error:'request_details_changed'},{status:409});
-     return NextResponse.json({ok:true,id:booking.id,duplicate:true,...(sessionSecretConfigured()?{statusToken:signToken({scope:'booking_status',bookingId:booking.id},30)}:{})});
+     return receipt(req,booking.id,true);
     }
   } catch (e) {
     console.error('[booking-db] persistence failed');
@@ -152,5 +166,5 @@ async function submitBooking(req: Request) {
   after(() => notifyNewBooking({ id: booking.id, name, org, email, phone, type, message: notificationMessage }));
 
   console.log('[booking] accepted', booking.id, booking.type);
-  return NextResponse.json({ ok: true, id: booking.id, ...(sessionSecretConfigured()?{statusToken:signToken({scope:'booking_status',bookingId:booking.id},30)}:{}) });
+  return receipt(req,booking.id);
 }
