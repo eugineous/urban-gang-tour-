@@ -80,6 +80,13 @@ export function savedPaystackRequest(key:string):string|undefined{
 export function rememberPaystackRequest(key:string,req:string){
  try{if(savedPaystackRequest(key)===undefined)localStorage.setItem(PAYSTACK_REQUEST_KEY,JSON.stringify({key,req}))}catch{}
 }
+function hostedCheckoutUrl(value:unknown){
+ if(typeof value!=='string')return null;
+ try{
+  const url=new URL(value);
+  return url.origin==='https://checkout.paystack.com'&&url.protocol==='https:'&&!url.username&&!url.password&&url.pathname!=='/'?url.href:null;
+ }catch{return null}
+}
 type CommerceProps={view?:'shop'|'cart'|'checkout';eventId?:string;embedded?:boolean;initialProducts?:LiveShopProduct[];categoryName?:string;inlinePaystack?:boolean};
 /** Keep the first server/client tree identical. Browser storage and fast
  * catalogue responses belong to a child mounted only after this shell hydrates. */
@@ -114,7 +121,9 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
  const [search,setSearch]=useState('');const [sort,setSort]=useState('featured');const [category,setCategory]=useState('');const [availability,setAvailability]=useState('all');const [printableNames,setPrintableNames]=useState<Record<string,string>>({});
  const [selected,setSelected]=useState('');const [products,setProducts]=useState<Product[]>(initialProducts||[]);const [event,setEvent]=useState<Event>();const [items,setCartItems]=useState<Item[]>([]);const [ready,setReady]=useState(false);const [loading,setLoading]=useState(initialProducts===undefined||!!eventId);const [error,setError]=useState<CommerceIssue|null>(null);const [notice,setNotice]=useState<CommerceIssue|null>(null);const [retry,setRetry]=useState(0);const [tier,setTier]=useState(0);const [qty,setQty]=useState(1);const [variants,setVariants]=useState<Record<string,string>>({});const [promo,setPromo]=useState('');const [busy,setBusy]=useState(false);const pending=useRef(false);const key=useRef('');const [form,setForm]=useState({name:'',email:'',phone:''});
  const cartRef=useRef<Item[]>([]);
- const [heldPayment,setHeldPayment]=useState<{id:string;total:number;href:string}|null>(null);
+ const [heldPayment,setHeldPayment]=useState<{id:string;total:number;href:string;changedPrice:boolean}|null>(null);
+ const reviewRef=useRef<HTMLDivElement|null>(null);
+ useEffect(()=>{if(heldPayment)reviewRef.current?.focus()},[heldPayment]);
  function setItems(update:Item[]|((current:Item[])=>Item[])){
   const next=typeof update==='function'?update(cartRef.current):update;
   cartRef.current=next;setCartItems(next);
@@ -221,13 +230,16 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
    const fingerprint=await paystackRequestFingerprint(purchase);
    const saved=await paystackCheckoutAttempt();key.current=saved.key;setHeldPayment(null);
    if(saved.recovered&&(paymentPresentation(saved.recovered.paymentStatus).terminal||saved.recovered.attemptState!=='prepared')){
-    const terminal=paymentPresentation(saved.recovered.paymentStatus).terminal,url=saved.recovered.authorizationUrl;
-    const href=!terminal&&saved.recovered.attemptState==='ready'&&typeof url==='string'&&new URL(url).protocol==='https:'?url:'/pay/success?ref='+encodeURIComponent(saved.recovered.id);
-    // An unfinished earlier order for a different selection is shown, not
-    // silently resumed: resuming it would pay for the old cart and total.
-    const earlier=savedPaystackRequest(saved.key);
-    if(!terminal&&earlier!==undefined&&earlier!==fingerprint){setHeldPayment({id:saved.recovered.id,total:saved.recovered.total,href});setError({key:'checkout.recoverFirst'});return}
-    window.location.assign(href);return;
+    const order=saved.recovered;
+    const hosted=!paymentPresentation(order.paymentStatus).terminal&&order.attemptState==='ready'
+     ?hostedCheckoutUrl(order.authorizationUrl):null;
+    // A matching amount alone cannot identify an older saved basket.
+    const samePurchase=savedPaystackRequest(saved.key)===fingerprint;
+    if(hosted&&(!samePurchase||order.total!==total)){
+     setHeldPayment({id:order.id,total:order.total,href:hosted,changedPrice:samePurchase});
+     return;
+    }
+    window.location.assign(hosted||'/pay/success?ref='+encodeURIComponent(order.id));return;
    }
    rememberPaystackRequest(saved.key,fingerprint);
    const contact=eventId?{name:form.name.trim()||undefined,phone:normalizedPhone||undefined,email:form.email.trim()||undefined}:{name:form.name||undefined,phone:form.phone||undefined,email:form.email||undefined};
@@ -241,7 +253,11 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
      try{sessionStorage.setItem('ugt-checkout-order',JSON.stringify({id,...(eventId?{eventId}:{items})}))}catch{}
      const url=d.authorizationUrl;
      const statusHref='/pay/success?ref='+encodeURIComponent(id);
-     const hosted=d.attemptState==='ready'&&typeof url==='string'&&new URL(url).origin==='https://checkout.paystack.com'?url:null;
+     const hosted=d.attemptState==='ready'&&Number.isSafeInteger(d.total)&&d.total>0?hostedCheckoutUrl(url):null;
+     if(hosted&&d.total!==total){
+      setHeldPayment({id,total:d.total,href:hosted,changedPrice:true});
+      return;
+     }
      if(hosted&&inlineCheckout&&window.location.pathname==='/checkout'&&
        await resumeInlinePaystack(d.accessCode,()=>window.location.assign(statusHref)))return;
      window.location.assign(hosted||statusHref);return;
@@ -368,7 +384,11 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
   {(view==='checkout'||eventId)&&<>{fulfillmentLoading?<p role="status">{t('checkout.loadingMethods')}</p>:!fulfillmentError&&!paymentAvailable&&<p role="status">{t(eventId?'checkout.ticketsUnavailable':'checkout.onlineUnavailable')} <a href="/contact-us">{t('checkout.getHelp')}</a></p>}{fulfillmentError&&<div role="alert"><p>{t(fulfillmentError.key)}</p><button type="button" onClick={()=>setFulfillmentRetry(value=>value+1)}>{t('fulfillment.retry')}</button></div>}</>}
   {error&&<div className="modern-alert" role="alert">{t(error.key,error.values)} {!busy&&<button type="button" onClick={()=>setRetry(n=>n+1)}>{t('checkout.reload')}</button>}</div>}
   {payIssue&&<div className="modern-alert" role="alert" data-ticket-issue>{copy(payIssue.key,payIssue.values)}</div>}
-  {heldPayment&&<p role="status" data-held-payment={heldPayment.id}><MessageText catalogue={commerceMessages} message="checkout.saved" values={{order:<a href={heldPayment.href}>{heldPayment.id}{heldPayment.total>0?' · '+money(heldPayment.total):''}</a>}}/></p>}
+  {heldPayment&&<div className="modern-alert" ref={reviewRef} tabIndex={-1} role="alert" data-held-payment={heldPayment.id}>
+   <strong>{t(heldPayment.changedPrice?'checkout.totalChanged':'checkout.reviewSaved')}</strong>
+   <p>{heldPayment.id} · {money(heldPayment.total)}</p>
+   <a className="button" href={heldPayment.href}>{t('checkout.continueAmount',{amount:money(heldPayment.total)})}</a>
+  </div>}
   {!loading&&!error&&view==='shop'&&!catalogue.some(product=>!product.preview)&&<div className={styles.empty}><ShopNoProductsNotice/></div>}
   {view==='shop'&&<ShopCatalogueView products={matches} categories={categories} availability={availability} search={search} sort={sort} category={categoryName||category} categoryPage={categoryName} printableNames={printableNames} onAvailability={setAvailability} onSearch={setSearch} onSort={setSort} onCategory={value=>{setSelected('');setCategory(value)}} onResetDiscovery={resetDiscovery} hasActiveDiscovery={!!(selected||search.trim()||category||availability!=='all'||sort!=='featured')} variationFor={variationFor} selectionFull={selectionFull} onVariation={(id,value)=>setVariants({...variants,[id]:value})} onName={(id,value)=>setPrintableNames({...printableNames,[id]:value})} onAdd={add}/>}
   {!loading&&!error&&view==='shop'&&catalogue.length>0&&!matches.length&&<div className={styles.empty} role="status"><h2>{selected?t('shop.unavailable'):t('shop.emptySearch')}</h2><p>{selected?t('shop.chooseAnother'):t('shop.trySearch')}</p>{categoryName?<a className="button" href="/shop">{t('shop.all')}</a>:<button type="button" className="button" onClick={resetDiscovery}>{t('shop.viewAll')}</button>}</div>}
