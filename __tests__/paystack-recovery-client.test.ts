@@ -119,3 +119,36 @@ it('an old checkout acknowledgement cannot overwrite a newer card reference',()=
  expect(()=>rememberPaystackOrder(key,'ORD-OLD','unknown')).toThrow('checkout_recovery_unavailable');
  expect(readPaystackAttempt()).toEqual({key:'b'.repeat(32),orderId:'ORD-NEW',state:'ready'});
 });
+
+const sessionWithScope=(scope:string)=>new Response(JSON.stringify({ok:true,created:false}),{headers:{'X-Checkout-Scope':scope}});
+it('keeps a lost acknowledgement bound to its session across repeated retries',async()=>{
+ const original='a'.repeat(32);
+ request.mockResolvedValueOnce(sessionWithScope(original));
+ const first=await paystackCheckoutAttempt();
+ expect(first.key).toMatch(/^v2_a{32}_[a-f0-9]{64}$/);
+ for(const result of [response({error:'checkout_recovery_session_lost'},428),sessionWithScope('b'.repeat(32)),response({ok:true,created:false})]){
+  request.mockResolvedValueOnce(result);
+  await expect(paystackCheckoutAttempt()).rejects.toThrow('checkout_recovery_session_lost');
+  expect(request.mock.calls.at(-1)?.[1].headers['X-Checkout-Recovery']).toBe('1');
+  expect(readPaystackAttempt()?.key).toBe(first.key);
+ }
+ expect(request).toHaveBeenCalledTimes(4);
+ request.mockResolvedValueOnce(sessionWithScope(original)).mockResolvedValueOnce(response({error:'attempt_not_found'},404));
+ expect(await paystackCheckoutAttempt()).toEqual(first);
+});
+it('does not accept an unrelated 404 as a missing Paystack attempt',async()=>{
+ data.set(PAYSTACK_ATTEMPT_KEY,JSON.stringify({key}));
+ request.mockResolvedValueOnce(response({ok:true,created:false})).mockResolvedValueOnce(response({error:'not_found'},404));
+ await expect(paystackCheckoutAttempt()).rejects.toThrow('checkout_recovery_unavailable');
+});
+it('sends an acknowledged prepared reference to status if its record cannot be found',async()=>{
+ rememberPaystackOrder(key,'ORD-CARD','prepared');
+ request.mockResolvedValueOnce(response({ok:true,created:false})).mockResolvedValueOnce(response({error:'attempt_not_found'},404));
+ expect((await paystackCheckoutAttempt()).recovered).toMatchObject({id:'ORD-CARD',attemptState:'unknown'});
+});
+it('does not replay a legacy key with no matching record after a server upgrade',async()=>{
+ data.set(PAYSTACK_ATTEMPT_KEY,JSON.stringify({key}));
+ request.mockResolvedValueOnce(sessionWithScope('b'.repeat(32))).mockResolvedValueOnce(response({error:'attempt_not_found'},404));
+ await expect(paystackCheckoutAttempt()).rejects.toThrow('checkout_recovery_session_lost');
+ expect(readPaystackAttempt()?.key).toBe(key);
+});

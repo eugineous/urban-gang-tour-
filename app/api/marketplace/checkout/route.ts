@@ -1,3 +1,4 @@
+import {matchesCheckoutScope} from '@/lib/server/checkout-scope';
 import {NextResponse} from 'next/server';
 import {randomUUID} from 'node:crypto';
 import {rateLimit,clientIp,PURCHASE_NETWORK_LIMIT} from '@/lib/server/ratelimit';
@@ -29,6 +30,7 @@ export async function POST(req:Request){
  if(email&&(email.length>200||!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)))return reply({error:'invalid_email'},400);
  if(typeof body.idempotencyKey!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(body.idempotencyKey))return reply({error:'invalid_idempotency_key'},400);
  const owner=checkoutPrincipal(req);if(!owner)return reply({error:'checkout_session_required'},428);
+ if(!matchesCheckoutScope(owner,body.idempotencyKey))return reply({error:'checkout_recovery_session_lost'},428);
  const identity=paystackAttemptIdentity(owner,body.idempotencyKey,{marketplace:selection,name,email});let attempt:PaystackAttempt|null=null;
  try{
   await ensureMarketplaceTicketSchema();await ensureCheckoutFulfillmentSchema();await ensureCustomerAccountSchema();

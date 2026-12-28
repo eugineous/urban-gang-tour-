@@ -267,3 +267,19 @@ describe('pure rules',()=>{
   expect(Object.keys(inventory)).toEqual(expect.arrayContaining(['placeCartHold','readCartHolds','expireCartHolds']));
  });
 });
+
+it('never issues a replacement cookie during payment recovery',async()=>{
+ const result=await POST(new Request(url,{method:'POST',headers:{'X-Checkout-Recovery':'1'}}));
+ expect(result.status).toBe(428);
+ expect(result.headers.has('set-cookie')).toBe(false);
+});
+it('labels a signed scope consistently without disclosing the guest cookie',async()=>{
+ const first=await POST(new Request(url,{method:'POST'}));
+ const cookie=first.headers.get('set-cookie')!.split(';')[0];
+ const second=await POST(new Request(url,{method:'POST',headers:{cookie,'X-Checkout-Recovery':'1'}}));
+ const other=await POST(new Request(url,{method:'POST',headers:{cookie:cookieFor()}}));
+ const label=first.headers.get('X-Checkout-Scope');
+ expect(label).toMatch(/^[a-f0-9]{32}$/);
+ expect(second.headers.get('X-Checkout-Scope')).toBe(label);
+ expect(other.headers.get('X-Checkout-Scope')).not.toBe(label);
+});

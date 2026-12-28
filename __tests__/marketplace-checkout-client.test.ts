@@ -18,4 +18,15 @@ it('a lost response retries the same key after a contact-free recovery check',as
 it('an unresolved shop attempt is recovered without creating a marketplace purchase',async()=>{records.set('ugt-paystack-attempt-v1',JSON.stringify({key:'a'.repeat(64),orderId:'ORD-SHOP123',state:'unknown'}));const base=handler;handler=(path,body)=>path==='/api/checkout/recovery'?response({ok:true,id:'ORD-SHOP123',total:1000,attemptState:'unknown',paymentStatus:'unknown'}):base(path,body);await page().submit();expect(sent.some(r=>r.path==='/api/marketplace/checkout')).toBe(false);expect(assign).toHaveBeenCalledWith('/pay/success?ref=ORD-SHOP123')});
 it('a legacy tier without explicit capacity cannot initiate checkout',async()=>{await page(null).submit();expect(sent).toHaveLength(0)});
 it('a saved prepared attempt may retry its original request because no provider send has been claimed',async()=>{records.set('ugt-paystack-attempt-v1',JSON.stringify({key:'a'.repeat(64),orderId:'ORD-MARKET123',state:'prepared'}));const base=handler;handler=(path,body)=>path==='/api/checkout/recovery'?response({ok:true,id:'ORD-MARKET123',total:500,attemptState:'prepared',paymentStatus:'pending'}):base(path,body);await page().submit();expect(sent.find(r=>r.path==='/api/marketplace/checkout')?.body.idempotencyKey).toBe('a'.repeat(64))});
-it('a saved ready attempt resumes its original trusted Paystack URL instead of abandoning the unpaid purchase',async()=>{records.set('ugt-paystack-attempt-v1',JSON.stringify({key:'b'.repeat(64),orderId:'ORD-MARKET123',state:'ready'}));const base=handler;handler=(path,body)=>path==='/api/checkout/recovery'?response({ok:true,id:'ORD-MARKET123',total:500,attemptState:'ready',paymentStatus:'pending',authorizationUrl:'https://checkout.paystack.com/original'}):base(path,body);await page().submit();expect(assign).toHaveBeenCalledWith('https://checkout.paystack.com/original');expect(sent.some(r=>r.path==='/api/marketplace/checkout')).toBe(false)});
+it('offers a saved ready payment for review without redirecting to a different purchase',async()=>{records.set('ugt-paystack-attempt-v1',JSON.stringify({key:'b'.repeat(64),orderId:'ORD-MARKET123',state:'ready'}));const base=handler;handler=(path,body)=>path==='/api/checkout/recovery'?response({ok:true,id:'ORD-MARKET123',total:500,attemptState:'ready',paymentStatus:'pending',authorizationUrl:'https://checkout.paystack.com/original'}):base(path,body);const p=page();await p.submit();expect(assign).not.toHaveBeenCalled();expect(nodes(p.tree()).find(n=>n.type==='a'&&n.props.href==='https://checkout.paystack.com/original')).toBeDefined();expect(sent.some(r=>r.path==='/api/marketplace/checkout')).toBe(false)});
+
+it.each([500,700])('requires review only for a changed new marketplace price of %i',async total=>{
+ const base=handler,url='https://checkout.paystack.com/start';
+ handler=(path,body)=>path==='/api/marketplace/checkout'?response({ok:true,id:'ORD-MARKET123',total,attemptState:'ready',authorizationUrl:url}):base(path,body);
+ const p=page();await p.submit();
+ if(total===500)expect(assign).toHaveBeenCalledWith(url);
+ else{
+  expect(assign).not.toHaveBeenCalled();
+  expect(nodes(p.tree()).find(n=>n.type==='a'&&n.props.href===url)).toBeDefined();
+ }
+});

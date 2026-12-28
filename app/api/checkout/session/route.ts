@@ -1,3 +1,4 @@
+import {checkoutScope} from '@/lib/server/checkout-scope';
 import {NextResponse} from 'next/server';
 import {sameOrigin} from '@/lib/server/origin';
 import {clientIp,rateLimit,PURCHASE_NETWORK_LIMIT,PUBLIC_READ_NETWORK_LIMIT} from '@/lib/server/ratelimit';
@@ -32,8 +33,12 @@ export async function POST(req:Request){
  if(!text.ok)return reply({error:text.error},text.status);
  if(!text.value.trim()){
   if(!rateLimit('checkout-session:'+clientIp(req),30,60000,req,PURCHASE_NETWORK_LIMIT))return reply({error:'too_many_requests'},429);
-  if(checkoutPrincipal(req))return reply({ok:true,created:false});
-  try{const {token}=issueCheckoutSession(),response=reply({ok:true,created:true});response.cookies.set(CHECKOUT_COOKIE,token,checkoutCookieOptions(req));return response}
+  const owner=checkoutPrincipal(req);
+  const scopeHeaders=(principal:string)=>({'X-Checkout-Scope':checkoutScope(principal)});
+  if(owner)return reply({ok:true,created:false},200,scopeHeaders(owner));
+  // A recovery check must never manufacture a replacement guest session.
+  if(req.headers.get('X-Checkout-Recovery')==='1')return reply({error:'checkout_recovery_session_lost'},428);
+  try{const {token,principal}=issueCheckoutSession(),response=reply({ok:true,created:true},200,scopeHeaders(principal));response.cookies.set(CHECKOUT_COOKIE,token,checkoutCookieOptions(req));return response}
   catch{return reply({error:'checkout_session_unavailable'},503)}
  }
  // Hold writes: 60 per device per minute (crowd tier) on the network backstop.

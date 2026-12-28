@@ -35,8 +35,12 @@ export async function paystackCheckoutAttempt():Promise<{key:string;recovered:Pa
  let stored=readPaystackAttempt();
  try{if(localStorage.getItem(PAYSTACK_ATTEMPT_KEY)&&!stored)throw Error()}
  catch{throw Error('checkout_recovery_unavailable')}
- const session=await fetchWithTimeout('/api/checkout/session',{method:'POST'},10000);
+ const session=await fetchWithTimeout('/api/checkout/session',{method:'POST',...(stored?{headers:{'X-Checkout-Recovery':'1'}}:{})},10000);
  const sessionData=await session.json();
+ if(stored&&session.status===428)throw Error('checkout_recovery_session_lost');
+ const scope=session.headers.get('X-Checkout-Scope');
+ if(scope!==null&&!/^[a-f0-9]{32}$/.test(scope))throw Error('checkout_session_unavailable');
+ if(stored?.key.startsWith('v2_')&&(!scope||!stored.key.startsWith('v2_'+scope+'_')))throw Error('checkout_recovery_session_lost');
  if(!session.ok||!sessionData.ok)throw Error('checkout_session_unavailable');
  requireCurrentKey(stored?.key);
  if(stored&&sessionData.created)throw Error('checkout_recovery_session_lost');
@@ -50,11 +54,14 @@ export async function paystackCheckoutAttempt():Promise<{key:string;recovered:Pa
    // so retrying checkout opens status instead of creating another purchase.
    rememberPaystackOrder(stored.key,data.id,data.attemptState);
    return {key:stored.key,recovered:{id:data.id,total:data.total,attemptState:data.attemptState,paymentStatus:data.paymentStatus,...(!paymentPresentation(data.paymentStatus).terminal&&data.attemptState==='ready'&&typeof data.authorizationUrl==='string'?{authorizationUrl:data.authorizationUrl}:{})}};
-  }else if(response.status===404){
-   if(stored.orderId&&stored.state!=='prepared')return {key:stored.key,recovered:{id:stored.orderId,total:0,attemptState:stored.state||'unknown',paymentStatus:'pending'}};
+  }else if(response.status===404&&data.error==='attempt_not_found'){
+   if(stored.orderId)return {key:stored.key,recovered:{id:stored.orderId,total:0,attemptState:'unknown',paymentStatus:'pending'}};
+   // A pre-upgrade key has no proof of session continuity. Once the
+   // server supports scope labels, a missing record cannot authorize replay.
+   if(scope&&!stored.key.startsWith('v2_'))throw Error('checkout_recovery_session_lost');
   }else throw Error('checkout_recovery_unavailable');
  }
- if(!stored){stored={key:crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')};save(stored)}
+ if(!stored){stored={key:(scope?'v2_'+scope+'_':'')+crypto.randomUUID().replaceAll('-','')+crypto.randomUUID().replaceAll('-','')};save(stored)}
  return {key:stored.key,recovered:null};
 }
 

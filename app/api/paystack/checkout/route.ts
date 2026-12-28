@@ -1,3 +1,4 @@
+import {matchesCheckoutScope} from '@/lib/server/checkout-scope';
 import {paystackCheckoutChannels} from '@/lib/server/paystack-checkout-channels';
 import {recordOrderReferral,attachAffiliateCode,normalizePromoterCode} from '@/lib/server/affiliate-program';
 import { NextResponse,after } from 'next/server';
@@ -128,6 +129,7 @@ async function checkout(req:Request){
   if(typeof idempotencyKey!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(idempotencyKey))return NextResponse.json({error:'invalid_idempotency_key'},{status:400});
   const owner=checkoutPrincipal(req);
   if(!owner)return NextResponse.json({error:'checkout_session_required'},{status:428});
+ if(!matchesCheckoutScope(owner,idempotencyKey))return NextResponse.json({error:'checkout_recovery_session_lost'},{status:428});
   if(!hasDb())return NextResponse.json({error:'db_not_configured'},{status:503});
   const identity=paystackAttemptIdentity(owner,idempotencyKey,{...Object.fromEntries(Object.entries(body).filter(([key])=>key!=='idempotencyKey'&&key!=='paymentMethod')),name:contact.name,phone:contact.phone,email:emailStr,fulfillment:fulfillment===undefined?{method:'pickup'}:fulfillment});
   let prior:PaystackAttempt|null;

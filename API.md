@@ -1096,6 +1096,13 @@ acceptance is distinct from delivery. Draft clearing is distinct from cancellati
 
 - `POST /api/checkout/session`: public same-origin. An empty body creates a
   signed HttpOnly guest-checkout cookie. Not an account or admin login. No-store.
+  Empty-body recovery calls send `X-Checkout-Recovery: 1`. They receive 428
+  when the original cookie is missing. They never mint a replacement cookie.
+  Successful empty-body responses include a non-authorizing `X-Checkout-Scope`
+  label. New Paystack keys include this label so server checkout can reject
+  a session switch between verification and submission. A key alone never
+  proves ownership. Keep labels and keys out of logs. Legacy keys without a
+  recoverable order may require support to verify the earlier transaction.
   Release 4 adds a ticket-hold body and a `GET`; see "Release 4: ticketing" →
   "POST/GET /api/checkout/session (ticket holds)" at the end of this file.
 - `POST /api/checkout/recovery`: same-origin signed guest scope; `{key,provider?}` is an

@@ -40,3 +40,15 @@ it('does not return an unpersisted authorization URL after a storage failure',as
 it('uses persisted original pricing when resuming a prepared order',async()=>{s.recover.mockResolvedValue(attempt);s.saved.mockResolvedValue({items:[{id:'tee',qty:1,unit:100}],total:100,context:{}});await POST(request());expect(s.price).not.toHaveBeenCalled();expect(s.init.mock.calls[0][0]).toMatchObject({amountKes:100,reference:'ORD-ORIGINAL'});});
 it('rechecks prepared saved stock before creating a hosted payment without repricing',async()=>{s.recover.mockResolvedValue(attempt);s.saved.mockResolvedValue({items:[{id:'tee',qty:1,unit:100}],total:100,context:{}});s.stock.mockRejectedValueOnce(Error('out_of_stock'));const response=await POST(request());expect(response.status).toBe(400);expect(await response.json()).toMatchObject({error:'out_of_stock'});expect(s.price).not.toHaveBeenCalled();expect(s.claim).not.toHaveBeenCalled();expect(s.init).not.toHaveBeenCalled();});
 it('does not initiate a prepared purchase whose product has since been retired',async()=>{s.recover.mockResolvedValue(attempt);s.saved.mockResolvedValue({items:[{id:'tee',qty:1,unit:100}],total:100,context:{}});s.products.mockResolvedValue({});const response=await POST(request());expect(response.status).toBe(400);expect(await response.json()).toMatchObject({error:'unknown_product'});expect(s.init).not.toHaveBeenCalled();});
+
+it('blocks a cookie replacement between session check and payment submission',async()=>{
+ const {checkoutScope}=await import('@/lib/server/checkout-scope');
+ const idempotencyKey='v2_'+checkoutScope('checkout:fixture')+'_'+'a'.repeat(64);
+ s.owner.mockReturnValue('checkout:changed');
+ expect((await POST(request({idempotencyKey}))).status).toBe(428);
+ expect(s.prepare).not.toHaveBeenCalled();
+ expect(s.init).not.toHaveBeenCalled();
+ s.owner.mockReturnValue('checkout:fixture');
+ expect((await POST(request({idempotencyKey}))).status).toBe(200);
+ expect(s.init).toHaveBeenCalledTimes(1);
+});

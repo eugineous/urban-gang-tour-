@@ -174,3 +174,9 @@ Open until verified. Track each row with revision, test evidence, environment, o
 - The shared merchandise and owned-event checkout compares the returned total with the displayed amount before opening Paystack. An unknown or different saved purchase also requires an explicit choice. The review displays the order reference and amount in the active interface language. Invalid hosted links fall back to the internal order status page.
 - After server-confirmed payment, the matching session can clear a merchandise cart saved in either supported format. Changed quantities, variants, printed names, extra items and separate ticket purchases retain the basket.
 - TypeScript passed and six simulated checkout, recovery and cart suites passed 115 checks. No provider requests or charges. This verifies the source implementation locally. The active Worker bundle, device behaviour and payment provider still need release verification.
+
+### Lost payment acknowledgements and organiser checkout
+
+- New Paystack keys carry a guest session label. An expired cookie cannot be replaced by the recovery call, and a changed session blocks checkout before provider initiation. Only an explicit attempt-not-found response can retry a scoped, unacknowledged key. A known order with a missing attempt opens status. Legacy keys without a matching record require support review when session continuity cannot be established.
+- Organiser checkout now asks before opening a recovered order or paying a changed ticket total. Confirm the reference against the provider and order ledger before advising a buyer to retry. Never ask buyers to clear browser storage to bypass an unresolved payment.
+- TypeScript and 170 simulated tests across nine suites passed locally. The deployed clients and API must both receive the change. Device, provider and hosted database testing remain outstanding.

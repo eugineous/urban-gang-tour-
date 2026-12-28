@@ -198,8 +198,9 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
   const stored=read();if(!stored){setError({key:'checkout.recoverFirst'});return}
   pending.current=true;setBusy(true);setError(null);
   try{
-   const session=await fetchWithTimeout('/api/checkout/session',{method:'POST'},10000);
+   const session=await fetchWithTimeout('/api/checkout/session',{method:'POST',headers:{'X-Checkout-Recovery':'1'}},10000);
    const scope=await session.json();
+   if(session.status===428)throw Error('checkout_recovery_session_lost');
    if(!session.ok||!scope.ok)throw Error('checkout_recovery_unavailable');
    if(scope.created)throw Error('checkout_recovery_session_lost');
    if(read()?.key!==stored.key)throw Error('checkout_recovery_unavailable');
@@ -262,6 +263,7 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
        await resumeInlinePaystack(d.accessCode,()=>window.location.assign(statusHref)))return;
      window.location.assign(hosted||statusHref);return;
     }
+   if(d.error==='checkout_recovery_session_lost'){setError({key:'checkout.recoverySessionLost'});return}
    if(eventId&&typeof d.error==='string'&&Object.prototype.hasOwnProperty.call(ticketIssueCodes,d.error)){setPayIssue(ticketIssueCodes[d.error]);return}
    setError({key:typeof d.error==='string'&&Object.prototype.hasOwnProperty.call(checkoutIssueCodes,d.error)?checkoutIssueCodes[d.error]:'checkout.cardUnavailable'});return;
  }catch(error){const code=error instanceof Error?error.message:'';setError({key:code==='checkout_recovery_session_lost'?'checkout.recoverySessionLost':code==='checkout_storage_unavailable'?'checkout.storageUnavailable':'checkout.cardUncertain'})}finally{pending.current=false;setBusy(false)}}

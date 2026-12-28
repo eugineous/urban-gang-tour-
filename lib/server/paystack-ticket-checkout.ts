@@ -1,3 +1,4 @@
+import {matchesCheckoutScope} from '@/lib/server/checkout-scope';
 import {paystackCheckoutChannels} from './paystack-checkout-channels';
 import {NextResponse} from 'next/server';
 import {randomUUID} from 'node:crypto';
@@ -27,6 +28,7 @@ export async function checkoutPaystackTicket(req:Request,body:Record<string,unkn
   if(typeof body.idempotencyKey!=='string'||!/^[A-Za-z0-9_-]{32,128}$/.test(body.idempotencyKey))throw Error('invalid_idempotency_key');
  }catch(error){return NextResponse.json({error:error instanceof Error?error.message:'invalid_ticket'},{status:400})}
  const owner=checkoutPrincipal(req);if(!owner)return NextResponse.json({error:'checkout_session_required'},{status:428});
+ if(!matchesCheckoutScope(owner,body.idempotencyKey as string))return NextResponse.json({error:'checkout_recovery_session_lost'},{status:428});
  const identity=paystackAttemptIdentity(owner,body.idempotencyKey as string,{ticket:selection,...contact,email});
  let attempt:PaystackAttempt|null=null;
  try{
