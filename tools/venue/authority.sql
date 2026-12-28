@@ -5,6 +5,7 @@ CREATE TABLE venue_authority (
  epoch integer NOT NULL DEFAULT 0 CHECK (epoch >= 0),
  operation uuid UNIQUE,
  hub text,
+ hub_pin text,
  envelope jsonb,
  CHECK (phase <> 'local' OR (operation IS NOT NULL AND hub IS NOT NULL AND envelope IS NOT NULL))
 );
@@ -29,3 +30,39 @@ END $$;
 CREATE TRIGGER fence_admission BEFORE UPDATE OF used_at ON tickets
  FOR EACH ROW WHEN (OLD.used_at IS DISTINCT FROM NEW.used_at)
  EXECUTE FUNCTION fence_admission();
+
+-- The sealed report and acknowledgement are retained across later epochs.
+CREATE TABLE venue_reports (
+ event_id text REFERENCES venue_authority(event_id),
+ epoch integer NOT NULL,
+ operation uuid UNIQUE NOT NULL,
+ envelope jsonb NOT NULL,
+ closure jsonb NOT NULL,
+ receipt text NOT NULL,
+ PRIMARY KEY(event_id,epoch)
+);
+CREATE TABLE venue_acknowledgements (
+ event_id text,
+ epoch integer,
+ outcome jsonb NOT NULL,
+ PRIMARY KEY(event_id,epoch),
+ FOREIGN KEY(event_id,epoch) REFERENCES venue_reports(event_id,epoch)
+);
+
+-- Never recycle a request ID, even if two events switch concurrently.
+CREATE TABLE venue_operations (
+ operation uuid PRIMARY KEY,
+ event_id text REFERENCES venue_authority(event_id),
+ epoch integer NOT NULL,
+ UNIQUE(event_id,epoch)
+);
+CREATE FUNCTION venue_history_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+ RAISE EXCEPTION 'venue_history_immutable';
+END $$;
+CREATE TRIGGER immutable_reports BEFORE UPDATE OR DELETE OR TRUNCATE ON venue_reports
+ FOR EACH STATEMENT EXECUTE FUNCTION venue_history_immutable();
+CREATE TRIGGER immutable_acknowledgements BEFORE UPDATE OR DELETE OR TRUNCATE ON venue_acknowledgements
+ FOR EACH STATEMENT EXECUTE FUNCTION venue_history_immutable();
+CREATE TRIGGER immutable_operations BEFORE UPDATE OR DELETE OR TRUNCATE ON venue_operations
+ FOR EACH STATEMENT EXECUTE FUNCTION venue_history_immutable();

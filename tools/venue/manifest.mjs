@@ -34,4 +34,37 @@ export function authenticate({payload,signature},config){
  }
  return m;
 }
-export {digest,id,hex,integer,requireValue,keys};
+export {digest,id,requireValue,replay};
+// Bound the signed report to the receiver's 64 MiB limit.
+export const maxScans=150000;
+
+// Verify before reconciliation. Validation alone must never reopen cloud gates.
+export function verifyClosure(closure,envelope,config,hubPublicKey){
+ const m=authenticate(envelope,config);
+ const {payload,signature}=closure;
+ requireValue(hubPublicKey?.type==='public'&&hubPublicKey.asymmetricKeyType==='ed25519'&&
+  typeof payload==='string'&&Buffer.byteLength(payload)<=64*1024*1024&&typeof signature==='string'&&
+  /^[A-Za-z0-9_-]{86}$/.test(signature)&&verify(null,Buffer.from(payload),hubPublicKey,Buffer.from(signature,'base64url')),'bad_closure_signature');
+ const data=JSON.parse(payload);
+ keys(data,'version phase manifest manifestHash hub event epoch watermark count records');
+ requireValue(data.version===1&&data.phase==='closed'&&data.manifestHash===digest(envelope.payload)&&
+  ['manifest','hub','event','epoch','watermark'].every(key=>data[key]===m[key])&&
+  Array.isArray(data.records)&&data.count<=maxScans&&data.count===data.records.length,'wrong_closure');
+ replay(m,data.records);
+ return data;
+}
+function replay(m,records){
+ const roster=new Map(m.records.map(row=>[row.ticket,row.state]));
+ const seen=new Set();
+ let last=m.issued;
+ for(const [i,row] of records.entries()){
+  keys(row,'seq request scanner ticket at outcome');
+  requireValue(row.seq===i+1&&id(row.scanner)&&hex(row.ticket)&&typeof row.request==='string'&&
+   /^[a-f0-9]{32}$/.test(row.request)&&!seen.has(row.request)&&integer(row.at)&&row.at>=last&&row.at<m.expires,'invalid_sequence');
+  const state=roster.get(row.ticket)??'unknown';
+  requireValue(row.outcome===(state==='eligible'?'admitted':state),'conflicting_outcome');
+  if(state==='eligible')roster.set(row.ticket,'used');
+  last=row.at;seen.add(row.request);
+ }
+ return roster;
+}

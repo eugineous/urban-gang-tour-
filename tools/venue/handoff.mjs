@@ -3,7 +3,12 @@ import {createHash,randomUUID,sign} from 'node:crypto';
 import {authenticate,ticketDigest} from './manifest.mjs';
 import {tourGateStatuses,marketplaceGateStatuses} from '../../lib/shared/gate-events.ts';
 
-export async function handoff(pool,{event,hub,operation,cloudKey,signingKey,maxStaleMs}) {
+function fingerprint(key){
+ if(key?.type!=='public'||key.asymmetricKeyType!=='ed25519')throw Error('invalid_hub_key');
+ return createHash('sha256').update(key.export({type:'spki',format:'der'})).digest('hex');
+}
+
+export async function lockedAuthority(pool,event,work) {
  const client=await pool.connect();
  try {
   await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
@@ -15,6 +20,19 @@ export async function handoff(pool,{event,hub,operation,cloudKey,signingKey,maxS
   if(!guard)throw Error('missing_local_fence');
   await client.query('INSERT INTO venue_authority(event_id) VALUES($1) ON CONFLICT DO NOTHING',[event]);
   const {rows:[previous]}=await client.query('SELECT * FROM venue_authority WHERE event_id=$1 FOR UPDATE',[event]);
+  const result=await work(client,previous);
+  await client.query('COMMIT');
+  return result;
+ }catch(error){
+  await client.query('ROLLBACK').catch(()=>{});
+  throw error;
+ }finally{client.release()}
+}
+
+export async function handoff(pool,{event,hub,operation,cloudKey,signingKey,hubKey,maxStaleMs}) {
+ const pin=fingerprint(hubKey);
+ if(pin===fingerprint(cloudKey))throw Error('separate_keys_required');
+ return lockedAuthority(pool,event,async(client,previous)=>{
   const market=event.startsWith('mkt-');
   const table=market?'marketplace_events':'tour_events';
   const {rows:[show]}=await client.query('SELECT status FROM '+table+' WHERE id=$1 FOR SHARE',[event]);
@@ -24,8 +42,11 @@ export async function handoff(pool,{event,hub,operation,cloudKey,signingKey,maxS
   let epoch=previous.epoch;
   if(previous.phase==='cloud'){
    epoch++;
-   await client.query(`UPDATE venue_authority SET phase='preparing',epoch=$2,operation=$3,hub=$4
-     WHERE event_id=$1`,[event,epoch,operation,hub]);
+   const reserved=await client.query(`INSERT INTO venue_operations(operation,event_id,epoch)
+    VALUES($1,$2,$3) ON CONFLICT DO NOTHING`,[operation,event,epoch]);
+   if(!reserved.rowCount)throw Error('operation_closed');
+   await client.query(`UPDATE venue_authority SET phase='preparing',epoch=$2,operation=$3,hub=$4,hub_pin=$5
+     WHERE event_id=$1`,[event,epoch,operation,hub,pin]);
    // Read a fresh statement snapshot AFTER taking the fence. Avoid ticket
    // row locks here since a waiting gate may already hold one.
    const {rows}=await client.query(`
@@ -46,15 +67,12 @@ export async function handoff(pool,{event,hub,operation,cloudKey,signingKey,maxS
     recordDigest:createHash('sha256').update(JSON.stringify(records)).digest('hex')});
    envelope={payload,signature:sign(null,Buffer.from(payload),signingKey).toString('base64url')};
    await client.query("UPDATE venue_authority SET phase='local', envelope=$2 WHERE event_id=$1",[event,envelope]);
-  }else if(previous.phase!=='local'||previous.operation!==operation||previous.hub!==hub){
+  }else if(previous.phase!=='local'||previous.operation!==operation||previous.hub!==hub||previous.hub_pin!==pin){
    throw Error('authority_conflict');
   }
   const manifest=authenticate(envelope,{cloudKey,event,hub,epoch,maxStaleMs});
   if(Date.now()>=manifest.expires)throw Error('expired_manifest');
-  await client.query('COMMIT');
   return envelope;
- }catch(error){
-  await client.query('ROLLBACK').catch(()=>{});
-  throw error;
- }finally{client.release()}
+ });
 }
+export {fingerprint};

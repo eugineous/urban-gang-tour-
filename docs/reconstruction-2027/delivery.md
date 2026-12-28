@@ -215,3 +215,15 @@ closed events and competing hubs were exercised locally. All 43 gate tests
 and 5 journal tests passed. No hosted schema changes or venue mode enabled.
 Live use still requires trusted devices, operator authorisation, revocation
 updates, online retry receipts, reconciliation and a staffed venue drill.
+
+### Venue return and recovery rehearsal
+
+Local PostgreSQL now receives a signed closure from a real SQLite journal,
+checks the hub public key pinned at handoff, and keeps online admission fenced
+until all uses and the final receipt commit. An injected failure on the last
+write rolled all admissions back. Concurrent retries returned one result.
+A post-handoff refund remained refunded and appeared in the exception list.
+The next session stayed fenced on replay of an old acknowledgement.
+All 44 gate tests and 5 journal tests passed locally. This is isolated
+rehearsal code. Device pairing, authenticated transport, staff permissions,
+online request recovery, live revocation updates and field testing remain open.
