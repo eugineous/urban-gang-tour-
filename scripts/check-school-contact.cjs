@@ -20,7 +20,7 @@ const site='https://urbangangtour.co.ke';
    const req=route.request(),url=new URL(req.url());
    if(url.origin===site&&url.pathname==='/api/contact'&&req.method()==='POST'){
     requests.push(req.postDataJSON().requestId);
-    return requests.length===1?route.fulfill({status:503,json:{error:'unavailable'}}):route.fulfill({json:{ok:true,id:'fixture-only'}});
+    return requests.length===1?route.fulfill({status:503,json:{error:'unavailable'}}):route.fulfill({json:{ok:true,id:'C-'+'a'.repeat(40)}});
    }
    if(req.method()!=='GET')return route.abort();
    if(url.href==='https://connect.facebook.net/en_US/fbevents.js')return route.fulfill({contentType:'text/javascript',body:'/* offline SDK */'});
@@ -54,7 +54,7 @@ const site='https://urbangangtour.co.ke';
   await form.locator('[role=alert]').waitFor();
   assert.equal(await form.locator('textarea').inputValue(),'Synthetic offline check');
   await send.click();
-  await form.getByText('fixture-only').waitFor();
+  await form.getByText('C-'+'a'.repeat(40)).waitFor();
   assert(requests[0]&&requests[0]===requests[1]&&requests.length===2);
   assert.equal(await page.locator('#ugt-meta-pixel').count(),0);
   await go('/about');

@@ -183,8 +183,8 @@ it.each([[false,false],[true,false],[false,true],[true,true]])('preserves exact 
 
 it('translates contact feedback without changing a draft, busy submission or retry reference',async()=>{
  const values=new Map<string,string>();
- vi.stubGlobal('localStorage',{getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value),removeItem:(key:string)=>values.delete(key)});
- vi.stubGlobal('FormData',class{get(){return ''}});
+ vi.stubGlobal('sessionStorage',{getItem:(key:string)=>values.get(key)??null,setItem:(key:string,value:string)=>values.set(key,value),removeItem:(key:string)=>values.delete(key)});
+ vi.stubGlobal('FormData',class{get(){return ''}has(){return true}});
  let finish!:(response:Response)=>void;
  const pending=new Promise<Response>(resolve=>{finish=resolve});
  const fetcher=vi.fn<(input:RequestInfo|URL,init?:RequestInit)=>Promise<Response>>(()=>pending);vi.stubGlobal('fetch',fetcher);
@@ -196,19 +196,19 @@ it('translates contact feedback without changing a draft, busy submission or ret
   form=renderHook(()=>ContactForm({}));
  }
  const submit=(form.props.onSubmit as (event:unknown)=>Promise<void>)({preventDefault:()=>{},currentTarget:{}});
- const attempt=values.get('ugt-contact-attempt');
+ const attempt=values.get('tour-enquiry-v2:contact');
  const payload=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
  expect(payload).toMatchObject({...draft,privacyAccepted:true});
  locale('fr');form=renderHook(()=>ContactForm({}));
  expect(form.props['aria-busy']).toBe(true);
  expect(nodes(form).find(node=>node.props.name==='name')!.props.value).toBe(draft.name);
- expect(values.get('ugt-contact-attempt')).toBe(attempt);
+ expect(values.get('tour-enquiry-v2:contact')).toBe(attempt);
  finish(new Response(JSON.stringify({error:'invalid_email'}),{status:400}));await submit;
  form=renderHook(()=>ContactForm({}));
  expect(renderToStaticMarkup(form)).toContain(formatMessage(shellMessages,'fr','contact.error.email').text);
  locale('es');form=renderHook(()=>ContactForm({}));
  expect(renderToStaticMarkup(form)).toContain(formatMessage(shellMessages,'es','contact.error.email').text);
- expect(values.get('ugt-contact-attempt')).toBe(attempt);
- expect(JSON.parse(values.get('ugt-contact-draft')!)).toEqual(draft);
+ expect(values.get('tour-enquiry-v2:contact')).toBe(attempt);
+ expect(JSON.parse(attempt!)).toMatchObject({draft,requestId:payload.requestId});
  expect(fetcher).toHaveBeenCalledOnce();
 });

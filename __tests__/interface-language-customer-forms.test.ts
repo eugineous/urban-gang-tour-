@@ -191,3 +191,75 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('recovers an interrupted mobile book
   expect(posts).toHaveLength(2);
  }finally{await browser.close()}
 },30000);
+
+it.skipIf(!existsSync('/usr/bin/chromium'))('isolates contact drafts by tab and clears personal details on confirmation or expiry',async()=>{
+ const bundle=await bookingFixture();
+ const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ try{
+  const context=await browser.newContext({viewport:{width:320,height:700},serviceWorkers:'block'});
+  const posts:{requestId:string;privacyAccepted:boolean}[]=[];
+  const ref='C-'+'f'.repeat(40);
+  await context.route('**/*',route=>{
+   const req=route.request(),url=new URL(req.url());
+   if(url.origin!=='http://127.0.0.1')return route.abort();
+   if(url.pathname==='/fixture')return route.fulfill({contentType:'text/html',body:'<div id="app"></div>'});
+   if(url.pathname==='/api/contact'){
+    posts.push(req.postDataJSON());
+    return route.fulfill({json:{ok:true,id:posts.length===1?'':ref}});
+   }
+   return route.fulfill({json:{}});
+  });
+  const page=await context.newPage();
+  const load=async(tab:typeof page)=>{
+   tab.setDefaultTimeout(5000);
+   await tab.goto('http://127.0.0.1/fixture');
+   await tab.addScriptTag({content:bundle.outputFiles[0].text});
+   await tab.locator('details:has(#direct-enquiry-name) summary').click();
+   const form=tab.locator('form.contact-compose:not([inert])').first();
+   await form.waitFor();
+   return form;
+  };
+  let form=await load(page);
+  const draft={name:'Test Teacher',email:'teacher@example.test',subject:'Programme',message:'School event request'};
+  for(const [name,value] of Object.entries(draft))await form.locator('[name='+name+']').fill(value);
+  await form.locator('input[type=checkbox]').check();
+  await form.locator('[type=submit]').click();
+  await form.locator('[role=alert]').waitFor();
+  expect(await page.evaluate(()=>JSON.stringify(localStorage))).not.toContain(draft.email);
+  const second=await context.newPage();
+  const other=await load(second);
+  expect(await other.locator('[name=email]').inputValue()).toBe('');
+  form=await load(page);
+  expect(await form.locator('[name=email]').inputValue()).toBe(draft.email);
+  expect(await form.locator('input[type=checkbox]').isChecked()).toBe(false);
+  await form.locator('input[type=checkbox]').check();
+  await form.locator('[type=submit]').click();
+  await form.getByText(ref).waitFor();
+  expect(posts).toHaveLength(2);
+  expect(posts[0].requestId).toBe(posts[1].requestId);
+  expect(posts.every(p=>p.privacyAccepted)).toBe(true);
+  expect(await page.evaluate(()=>JSON.stringify(sessionStorage))).not.toContain(draft.email);
+  expect(await form.locator('input,textarea').count()).toBe(0);
+  await form.getByRole('button',{name:'New message'}).click();
+  for(const field of Object.keys(draft))expect(await form.locator('[name='+field+']').inputValue()).toBe('');
+  expect(await form.locator('input[type=checkbox]').isChecked()).toBe(false);
+  expect(await form.getByText(ref).count()).toBe(0);
+  expect(posts).toHaveLength(2);
+  await other.locator('[name=email]').fill(draft.email);
+  await other.locator('input[type=checkbox]').check();
+  await other.getByRole('button',{name:'Clear draft'}).click();
+  expect(await other.locator('[name=email]').inputValue()).toBe('');
+  expect(await other.locator('input[type=checkbox]').isChecked()).toBe(false);
+  await other.locator('[name=email]').fill(draft.email);
+  await other.locator('input[type=checkbox]').check();
+  await second.evaluate(()=>{
+   const now=Date.now();Date.now=()=>now+31*60*1000;
+   window.dispatchEvent(new Event('pageshow'));
+  });
+  // Storage clears synchronously, then React commits the blank fields.
+  await second.waitForFunction(()=>!sessionStorage.getItem('tour-enquiry-v2:direct-enquiry')&&
+   document.querySelector<HTMLInputElement>('#direct-enquiry-email')?.value==='');
+  expect(await other.locator('[name=email]').inputValue()).toBe('');
+  expect(await other.locator('input[type=checkbox]').isChecked()).toBe(false);
+ }finally{await browser.close()}
+},30000);

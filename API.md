@@ -128,16 +128,23 @@ the site.
 
 Public create-only endpoint. Body: `{name,email,subject,message,requestId,privacyAccepted:true,website:''}`.
 Any supplied Origin must match a trusted origin; missing Origin follows the
-public native-client policy above. Streamed JSON is limited to16KiB, with exact fields,
+public native-client policy above. Streamed JSON is limited to 16 KiB, with exact fields,
 bounded text, valid reply email, no header controls and an empty honeypot.
-Limits: five submissions per device per10minutes,300 per network per10minutes,
+The route allows five submissions per device and 20 per network in ten minutes,
 plus the Worker's existing shared public-write backstop. No public read/list.
 
 A single SQL statement inserts a Contact enquiry in the existing Bookings desk
 and an immutable private `contact_email_outbox` job. The client retains its
-random attempt ID across uncertain retries; identical retries deduplicate and
-changed content under that ID returns409. A202 acknowledgement means saved,
-not inbox delivery: `{ok:true,id,delivery:'queued'|'accepted'|'attention'}`.
+random attempt ID across uncertain retries. Identical retries deduplicate and
+changed content under that ID returns 409. A 202 response confirms storage.
+Delivery may still be pending. The response includes `ok`, the contact reference
+and the delivery state (`queued`, `accepted` or `attention`).
+
+The public contact form keeps one tab-scoped draft per form, including its
+retry ID after submission. Drafts expire after 30 minutes without edits or
+submission. The form checks expiry on return and never restores consent.
+Closing the form by collapsing its panel keeps the draft. Clear draft removes
+it immediately. Successful submission removes the draft and shows the reference.
 Other outcomes:400 invalid,403 untrusted Origin,413 oversized,429 limited,
 503 persistence unavailable. All responses are private/no-store.
 
