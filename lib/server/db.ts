@@ -2,7 +2,7 @@
 // Both drivers use request-scoped pools. Do not reuse connections across
 // Worker invocations or retry failed writes against a second database.
 import {supabasePool,runSupabaseSchema} from './supabase-postgres';
-function useSupabase(){
+function isSupabaseSelected(){
   const provider=process.env.DATABASE_PROVIDER;
   if(provider==='supabase')return true;
   if(provider&&provider!=='neon')throw Error('invalid_database_provider');
@@ -35,7 +35,7 @@ if (typeof process !== 'undefined' && process.versions?.node) {
  * being opened when none is needed.
  */
 export function hasDb(): boolean {
-  return useSupabase()?!!process.env.SUPABASE_DB_URL:!!process.env.DATABASE_URL;
+  return isSupabaseSelected()?!!process.env.SUPABASE_DB_URL:!!process.env.DATABASE_URL;
 }
 
 // Transactions only. Fresh Pool every call - never cache this at module
@@ -51,7 +51,7 @@ interface DatabasePool extends Queryable {
   end():Promise<void>;
 }
 export function db():DatabasePool|null {
-  if(useSupabase())return process.env.SUPABASE_DB_URL?supabasePool():null;
+  if(isSupabaseSelected())return process.env.SUPABASE_DB_URL?supabasePool():null;
   if (!process.env.DATABASE_URL) return null;
   return new Pool({
     connectionString: process.env.DATABASE_URL,
@@ -61,7 +61,7 @@ export function db():DatabasePool|null {
 
 export async function q<T = any>(sql: string, params: any[] = []): Promise<T[]> {
   if (!hasDb()) throw new Error('db_not_configured');
-  if(useSupabase()){
+  if(isSupabaseSelected()){
     const pool=supabasePool();
     try{return (await pool.query(sql,params)).rows as T[]}
     finally{await pool.end()}
@@ -106,7 +106,7 @@ export async function qSchema(sql: string | readonly string[]): Promise<void> {
   const statements = typeof sql==='string'?withoutComments.split(';').map((s) => s.trim()).filter(Boolean):sql.filter(s=>s.trim());
   if (!statements.length) return;
   try {
-    if(useSupabase())return await runSupabaseSchema(statements);
+    if(isSupabaseSelected())return await runSupabaseSchema(statements);
     const client=neon(process.env.DATABASE_URL!);
     // Neon query promises are lazy: constructing this array issues no fetch.
     // transaction() sends one HTTP request and Postgres executes it in order.

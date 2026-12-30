@@ -177,7 +177,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled forms, live errors, 
    if(url.pathname==='/api/checkout/quote')return route.fulfill({json:{total:950,promoApplied:false,savings:350,deliveryFee:300}});
    if(paymentCase!=='none'){
     if(url.pathname==='/api/checkout/session')return route.fulfill({json:{ok:true,created:false}});
-    if(url.pathname==='/api/checkout/recovery')return route.fulfill({status:404,json:{ok:false}});
+    if(url.pathname==='/api/checkout/recovery')return route.fulfill({json:{ok:true,id:'original-order',total:950,attemptState:'prepared',paymentStatus:'pending'}});
     if(url.pathname==='/api/paystack/checkout')return paymentCase==='unknown'?route.fulfill({status:400,json:{error:'constructor',message:'PRIVATE PROVIDER DETAIL'}}):route.abort();
    }
    if(request.method()==='POST'||url.pathname.startsWith('/api/'))unexpected.push(url.pathname);

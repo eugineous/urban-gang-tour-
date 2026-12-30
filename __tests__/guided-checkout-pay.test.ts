@@ -167,8 +167,19 @@ describe('details and pay for tickets',()=>{
   expect(checkout.find(n=>n.type==='input'&&n.props.name==='phone')!.props['aria-invalid']).toBe(true);
   checkout.cleanup();
  });
+ it('holds two VIP tickets for review when Paystack returns the regular total',async()=>{
+  search='?event=event&tier=1&qty=2';
+  const checkout=await page();
+  checkout.type('phone','0712345678');
+  await checkout.submit();
+  expect(assign).not.toHaveBeenCalled();
+  expect(checkout.html()).toContain('data-held-payment="ORD-TICKET123"');
+  expect(paystackCalls()).toHaveLength(1);
+  checkout.cleanup();
+ });
  it('sends the normalised phone, method, referral and selection from the event page in one guest request',async()=>{
   search='?event=event&tier=1&qty=2';
+  paystackReply=()=>response({ok:true,id:'ORD-TICKET123',orderId:'ORD-TICKET123',total:tiers[1].price*2,attemptState:'ready',authorizationUrl:'https://checkout.paystack.com/fixture-ticket'});
   session.set(AFFILIATE_REFERRAL_KEY,JSON.stringify({code:'ab'.repeat(12),termsVersion:'v1',capturedAt:Date.now()}));
   const checkout=await page();checkout.type('name','Guest Buyer');checkout.type('phone','0712 345 678');checkout.type('email','guest@example.test');
   await checkout.submit();
