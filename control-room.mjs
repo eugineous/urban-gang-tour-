@@ -1,5 +1,5 @@
 import QR from 'qrcode/lib/core/qrcode.js';
-import {feedback} from './control-feedback.mjs';
+import {feedback,pageFeedback,interactions} from './control-feedback.mjs';
 import {randomBytes,randomInt,createHmac} from 'node:crypto';
 import {mac,seal,unseal} from './control-approval.mjs';
 import {loginPage} from './control-signin.mjs';
@@ -142,6 +142,12 @@ export function protectControlRoom(live){
   const key=env.SESSION_SECRET;
   const candidate=read(req,key,session);
   const current=candidate&&candidate.owner===mac(key,'owner:'+(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())?candidate:null;
+  if(path==='/tour-feedback-v2.css'||path==='/tour-feedback-v2.js'){
+   const css=path.endsWith('.css');
+   return new Response(css?pageFeedback:interactions,{headers:{
+    'Content-Type':css?'text/css':'application/javascript','Cache-Control':'public,max-age=86400','X-Content-Type-Options':'nosniff'
+   }});
+  }
   if(path==='/control-feedback-v1.css')return new Response(feedback,{headers:{'Content-Type':'text/css','Cache-Control':'public,max-age=86400'}});
   if(path==='/api/control-approval/refresh.js'&&req.method==='GET'){
    return new Response(`const observer=new MutationObserver(()=>{
@@ -176,7 +182,9 @@ export function protectControlRoom(live){
    return new HTMLRewriter().on('head',{element(el){
     const csp=result.headers.get('Content-Security-Policy');
     const inline=!csp||/style-src[^;]*'unsafe-inline'/.test(csp);
-    el.append(inline?'<style data-tour-feedback>'+feedback+'</style>':'<link rel="stylesheet" href="/control-feedback-v1.css">',{html:true});
+    el.append(inline?'<style data-tour-feedback>'+pageFeedback+'</style>':'<link rel="stylesheet" href="/tour-feedback-v2.css">',{html:true});
+    const scripts=['script-src-elem','script-src','default-src'].map(name=>csp?.split(';').find(rule=>rule.trim().startsWith(name+' '))).find(Boolean);
+    if(!scripts||scripts.includes("'self'"))el.append('<script defer src="/tour-feedback-v2.js"></script>',{html:true});
     if(current&&path==='/admin')el.append('<script src="/api/control-approval/refresh.js"></script>',{html:true});
    }}).transform(result);
   }
