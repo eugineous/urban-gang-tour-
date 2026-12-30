@@ -259,3 +259,10 @@ untested. No new endpoint, gallery write, provider call or migration.
 
 - All 16 public HTML checks passed on Worker eba7b94b-ebdf-4a4b-bad9-32ccb234860a, main 72a55e3, including direct and repeated admin login. The 102 URLs in the live sitemap passed GET checks. These checks cover the served HTML only.
 - Scanner staging candidate d5430d97-7b97-4c20-a25e-da6f2bd666c7 changes the client only. Seven browser checks and simulations at 320, 390 and 768 pixels passed with mocked admission decisions. Keep offline admission disabled. Roll back to the previous version above if camera behaviour regresses.
+
+### Integrated source and retained Worker
+
+- Verified e809112 on Cloudflare d5430d97-7b97-4c20-a25e-da6f2bd666c7. The live scanner matched the built script byte for byte. Live HTML and JavaScript passed simulations at 320, 390 and 768 pixels. Only simulated verification responses were used. Gate API changes and database enforcement require a separate coordinated release.
+- Combined the previously isolated database and checkout work with the live approval and public routing changes. Fixed stale fixtures for two VIP tickets, a saved prepared order and a booking reference. Updated tests preserve the price review and private reference checks. Across the changed Vitest files and reruns, 384 passed and 13 database-dependent cases skipped. The separate discovery language suite passed 42 checks. The full repository run was interrupted under resource contention. The isolated driver construction and five journal tests passed.
+- The 30 December production release still uses the retained application and the original database. The integrated source must be validated with the production renderer bindings, installed-app assets and recoverable ledger before replacing that application. Do not point existing sessions at an empty schema.
+- The production Next.js build completed with general news disabled. TypeScript and all 162 static page builds passed. ESLint found no remaining errors in the changed files after targeted reruns. Existing warnings remain. This build does not establish live database access.
