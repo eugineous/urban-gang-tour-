@@ -13,8 +13,11 @@ configuration and the existing shared Durable Object binding in place.
 2. Match the short request reference to the owner's email. Verify the requester
    independently before sharing the eight-digit code. The code expires after
    five minutes or five failed entries. A new request has a different reference.
-3. To pair Google Authenticator, the owner first signs in with an email code.
-   Enter the setup key as a time-based account and confirm the six-digit code.
+3. To pair Google Authenticator, select the setup checkbox before submitting
+   the owner's email code. Scan the QR in the app, or open the manual option
+   and copy the setup key on the same device. Choose a time-based account
+   and confirm the six-digit code. The QR is generated locally on the Worker.
+   Without the checkbox, approval opens the dashboard automatically.
    Never share the setup key. After pairing, use the current app code instead
    of the email code when desired. App codes are single-use across all requests.
    Only share an email code for a particular staff request. A current app code

@@ -39,9 +39,15 @@ it('blocks legacy credentials and requires a single browser-bound code for the o
  expect((await (await call('/staff',undefined,'ugt_admin=old')).json()).cookie).toBeNull();
  const r=await start(),pending=cookies(r);
  expect(mail[0].to).toEqual([owner]);
- expect(await r.text()).not.toContain(code());
+ const challenge=await r.json();
+ expect(challenge.expires-challenge.now).toBe(300000);
+ expect(challenge.canPair).toBe(true);
+ expect(challenge.code).toBeUndefined();
+ expect(mail[0].html).toContain(code());
  const verify={method:'mail',code:code()};
- expect((await approve('verify',verify)).status).toBe(400);
+ const missing=await approve('verify',verify);
+ expect(missing.status).toBe(401);
+ expect(await missing.json()).toEqual({error:'expired'});
  const session=cookies(await approve('verify',verify,pending));
  expect((await approve('verify',verify,pending)).status).toBe(401);
  expect(await (await call('/api/admin/me',undefined,session)).json()).toEqual({actor:owner});

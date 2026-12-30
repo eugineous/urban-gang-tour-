@@ -30,6 +30,11 @@ export async function approvalStorage(state,request,key){
  const result=await state.storage.transaction(async tx=>{
   const device='device:'+owner;
   const paired=await tx.get(device);
+  if((action==='begin'||action==='pair')&&tx.setAlarm){
+   await tx.put('approval-clock',true);
+   const alarm=await tx.getAlarm();
+   if(!alarm||alarm>now+300000)await tx.setAlarm(now+300000);
+  }
   if(action==='begin'){
    const bucket=await tx.get('budget');
    const attempts=bucket?.reset>now?bucket:{count:0,reset:now+600000};
@@ -38,18 +43,19 @@ export async function approvalStorage(state,request,key){
    await tx.put('budget',{...attempts,count:attempts.count+1});
    await tx.put('cool:'+subject,{reset:now+30000});
    await tx.put('request:'+id,{subject,hash,owner,tries:0,reset:now+300000});
-   return {paired:!!paired};
+   return {paired:!!paired,expires:now+300000};
   }
   if(action==='pair'){
    if(paired)return {error:'already_paired'};
    const secret=randomBytes(20).toString('hex');
    await tx.put('pair:'+id,{secret:seal(key,secret),reset:now+300000,tries:0,owner});
-   return {setup:base32(secret)};
+   return {setup:base32(secret),expires:now+300000};
   }
   const pairing=action==='confirm';
   const name=(pairing?'pair:':'request:')+id;
   const row=await tx.get(name);
-  if(!row||row.reset<=now||row.owner!==owner||row.tries>=5||(!pairing&&row.subject!==subject))return {error:'expired'};
+  if(!row||row.owner!==owner||(!pairing&&row.subject!==subject))return {error:'expired'};
+  if(row.reset<=now||row.tries>=5){await tx.delete(name);return {error:'expired'}}
   let valid=false,matched;
   if(pairing||method==='app'){
    const stored=pairing?row:paired;
@@ -60,21 +66,12 @@ export async function approvalStorage(state,request,key){
    }
   }else if(method==='mail')valid=equal(row.hash,mac(key,'mail:'+id+':'+code));
   if(!valid){
-   await tx.put(name,{...row,tries:row.tries+1});
+   if(row.tries===4)await tx.delete(name);else await tx.put(name,{...row,tries:row.tries+1});
    return {error:row.tries===4?'expired':'invalid'};
   }
   await tx.delete(name);
   if(matched!==undefined)await tx.put(device,{secret:pairing?row.secret:paired.secret,last:matched});
   return {ok:true};
  });
- // This dedicated object never schedules the generic rate limiter alarm.
- // Sweep only ephemeral records. Keep the encrypted device across restarts.
- if(action==='begin'){
-  for(const [k,v] of await state.storage.list()){
-   if(v.reset<=now)await state.storage.transaction(async tx=>{
-    if((await tx.get(k))?.reset<=now)await tx.delete(k);
-   });
-  }
- }
  return Response.json(result);
 }

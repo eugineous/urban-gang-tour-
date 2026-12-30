@@ -1,3 +1,5 @@
+import QR from 'qrcode/lib/core/qrcode.js';
+import {feedback} from './control-feedback.mjs';
 import {randomBytes,randomInt,createHmac} from 'node:crypto';
 import {mac,seal,unseal} from './control-approval.mjs';
 import {loginPage} from './control-signin.mjs';
@@ -34,6 +36,15 @@ async function bodyOf(req){
   buffer.set(value,length);length+=value.length;
  }
  try{return JSON.parse(new TextDecoder().decode(buffer.subarray(0,length)))}catch{return null}
+}
+function approvalMail(email,reference,code,expires){
+ const safe=email.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;');
+ const until=new Date(expires+10800000).toISOString().slice(11,19);
+ return `<div style="max-width:420px;margin:auto;padding:24px;font:16px/1.5 Arial,sans-serif;color:#241326">
+ <strong style="color:#ac0057">Urban Gang Tour</strong><h1 style="font-size:24px">Control Room approval</h1>
+ <p>${safe} requested access. Match request <b>${reference}</b> before sharing this code.</p>
+ <div dir="ltr" style="background:#fff0f7;padding:16px;text-align:center;border-radius:14px"><span style="font:bold 30px monospace;letter-spacing:3px;user-select:all">${code}</span></div>
+ <p>Expires at ${until} EAT. Use once only.</p><p style="color:#645760">Ignore this request if you haven’t confirmed who is signing in.</p></div>`;
 }
 async function signIn(req,env,live,ctx,action,current){
  const origin=new URL(req.url).origin;
@@ -80,27 +91,41 @@ async function signIn(req,env,live,ctx,action,current){
     const sent=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
      body:JSON.stringify({from:env.BOOKINGS_FROM||'Urban Gang Tour <admin@urbangangtour.co.ke>',to:[owner],
       subject:'Control Room approval · '+id.slice(0,6),
+      html:approvalMail(email,id.slice(0,6),code,result.expires),
       text:'Sign-in request from '+email+'\nRequest '+id.slice(0,6)+'\n\nApproval code: '+code+'\nExpires in five minutes. Only share this code after independently confirming the person and matching the request number. Ignore unrecognised requests.'}),
      signal:AbortSignal.timeout(7000)});
     mail=sent.ok;
    }catch{}
   }
   if(!mail&&!result.paired)return reply({error:'delivery'},503);
-  const r=reply({mail,paired:result.paired,reference:id.slice(0,6)});
-  r.headers.append('Set-Cookie',cookie(pending,seal(key,{kind:pending,id,subject,email,token,exp:Date.now()+300000}),300));
+  const r=reply({mail,isOwner:email===owner,paired:result.paired,reference:id.slice(0,6),canPair:email===owner&&!result.paired&&mail,
+   expires:result.expires,now:Date.now()});
+  r.headers.append('Set-Cookie',cookie(pending,seal(key,{kind:pending,id,subject,email,token,exp:result.expires}),Math.max(1,Math.ceil((result.expires-Date.now())/1000))));
   return r;
  }
  if(action==='pair'||action==='confirm'){
   if(!current||current.email!==owner||!current.canPair||current.started+300000<Date.now())return reply({error:'denied'},403);
   const result=await storage({action,id:current.id,code:body.code});
+  if(result.setup){
+   const uri='otpauth://totp/Urban%20Gang%20Tour:Control%20Room?secret='+result.setup+'&issuer=Urban%20Gang%20Tour&digits=6&period=30';
+   const {size,data}=QR.create(uri,{errorCorrectionLevel:'M'}).modules;
+   result.qr={size,bits:data.join('')};
+   result.expires=Math.min(result.expires,current.started+300000);
+   result.now=Date.now();
+  }
   return reply(result,result.error?400:200);
  }
  if(action!=='verify')return reply({error:'invalid'},400);
  const challenge=read(req,key,pending);
- if(!challenge||!['mail','app'].includes(body.method)||typeof body.code!=='string'||!/^\d{6,8}$/.test(body.code))return reply({error:'invalid'},400);
+ if(!challenge)return reply({error:'expired'},401);
+ if(!['mail','app'].includes(body.method)||typeof body.code!=='string'||!/^\d{6,8}$/.test(body.code))return reply({error:'invalid'},400);
  const {id,subject,email,token}=challenge;
  const outcome=await storage({action,id,subject,method:body.method,code:body.code});
- if(!outcome.ok)return reply({error:outcome.error||'invalid'},401);
+ if(!outcome.ok){
+  const r=reply({error:outcome.error||'invalid'},401);
+  if(outcome.error==='expired')r.headers.append('Set-Cookie',cookie(pending,'',0));
+  return r;
+ }
  const isOwner=email===owner;
  if(!isOwner&&!token)return reply({error:'expired'},401);
  const started=Date.now(),seconds=isOwner?840:82800;
@@ -117,6 +142,7 @@ export function protectControlRoom(live){
   const key=env.SESSION_SECRET;
   const candidate=read(req,key,session);
   const current=candidate&&candidate.owner===mac(key,'owner:'+(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())?candidate:null;
+  if(path==='/control-feedback-v1.css')return new Response(feedback,{headers:{'Content-Type':'text/css','Cache-Control':'public,max-age=86400'}});
   if(path==='/api/control-approval/refresh.js'&&req.method==='GET'){
    return new Response(`const observer=new MutationObserver(()=>{
      if(document.getElementById('control-room-password')){
@@ -146,9 +172,12 @@ export function protectControlRoom(live){
    for(const name of [session,pending])r.headers.append('Set-Cookie',cookie(name,'',0));
    return r;
   }
-  if(current&&path==='/admin'&&result.headers.get('content-type')?.includes('text/html')&&typeof HTMLRewriter!=='undefined'){
+  if(req.method==='GET'&&result.status===200&&result.headers.get('content-type')?.includes('text/html')&&typeof HTMLRewriter!=='undefined'){
    return new HTMLRewriter().on('head',{element(el){
-    el.append('<script src="/api/control-approval/refresh.js"></script>',{html:true});
+    const csp=result.headers.get('Content-Security-Policy');
+    const inline=!csp||/style-src[^;]*'unsafe-inline'/.test(csp);
+    el.append(inline?'<style data-tour-feedback>'+feedback+'</style>':'<link rel="stylesheet" href="/control-feedback-v1.css">',{html:true});
+    if(current&&path==='/admin')el.append('<script src="/api/control-approval/refresh.js"></script>',{html:true});
    }}).transform(result);
   }
   return result;
@@ -158,6 +187,20 @@ export function protectControlRoom(live){
 import {approvalStorage} from './control-approval.mjs';
 export const withApprovals=Base=>class extends Base {
  constructor(state,env){super(state,env);this.approvalState=state;this.approvalKey=env.SESSION_SECRET}
+ async alarm(){
+  const storage=this.approvalState.storage;
+  if(!await storage.get('approval-clock'))return super.alarm();
+  await storage.transaction(async tx=>{
+   const now=Date.now();
+   let next=Infinity;
+   for(const [k,v] of await tx.list()){
+    if(!Number.isFinite(v.reset))continue;
+    if(v.reset<=now)await tx.delete(k);
+    else next=Math.min(next,v.reset);
+   }
+   if(Number.isFinite(next))await tx.setAlarm(next);
+  });
+ }
  async fetch(request){
   if(new URL(request.url).hostname==='approval.internal')return approvalStorage(this.approvalState,request,this.approvalKey);
   return super.fetch(request);
