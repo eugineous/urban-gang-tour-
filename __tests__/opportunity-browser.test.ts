@@ -15,7 +15,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('routes public briefs to a reviewed,
   root.render(<LanguageProvider><BookingForm/></LanguageProvider>);
   window.older=booking=>{
     const rows=[booking];
-    const render=()=>root.render(<BookingsInbox rows={[...rows]} cursor="B-TESTONLY" onChanged={()=>{}} googleClientId="" say={()=>{}} extend={async(kind,value)=>{
+    const render=()=>root.render(<BookingsInbox rows={[...rows]} cursor="B-TESTONLY2027TOUR01" onChanged={()=>{}} googleClientId="" say={()=>{}} extend={async(kind,value)=>{
       rows.push({...booking,name:kind==='before'?'Earlier request':'Archived contact',id:kind==='before'?'B-EARLIER':value,status:kind==='before'?'new':'closed'});
       render();return true;
     }}/>);
@@ -41,7 +41,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('routes public briefs to a reviewed,
     firstAttempt=false;
     return route.fulfill({status:503,json:{error:'booking_unavailable'}});
    }
-   if(path==='/api/bookings'){saved.push(req.postDataJSON());return route.fulfill({json:{ok:true,id:'B-TESTONLY'}})}
+   if(path==='/api/bookings'){saved.push(req.postDataJSON());return route.fulfill({json:{ok:true,id:'B-TESTONLY2027TOUR01'}})}
    if(path==='/api/admin/ops'&&req.method()==='POST')leads.push(req.postDataJSON());
    return route.fulfill({json:{ok:true,rows:[],replies:[]}});
   });
@@ -66,22 +66,22 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('routes public briefs to a reviewed,
     expect(await form.locator('[name="message"]').inputValue()).toBe('A private meeting request');
     await form.locator('button[type=submit]').click();
    }
-   await page.getByText('B-TESTONLY').waitFor();
+   await page.getByText('B-TESTONLY2027TOUR01').waitFor();
   }
   expect(saved[0].eventBrief).toContain('School introduction');
   expect(saved[1].eventBrief).toContain('Stage, sound and lighting');
   expect(saved[1].eventBrief).toContain('Dancers and live acts');
   expect(saved[1]).not.toHaveProperty('scope');
-  await page.evaluate(row=>Reflect.get(window,'desk')(row),{...saved[1],id:'B-TESTONLY',event_brief:saved[1].eventBrief,status:'new',created_at:'2026-12-01'});
+  await page.evaluate(row=>Reflect.get(window,'desk')(row),{...saved[1],id:'B-TESTONLY2027TOUR01',event_brief:saved[1].eventBrief,status:'new',created_at:'2026-12-01'});
   await page.getByText('Review in pipeline',{exact:false}).click();
   await page.getByText('Prepare lead').click();
   expect(leads).toHaveLength(0);
   await page.getByText('Save lead',{exact:true}).click();
   await expect.poll(()=>leads.length).toBe(1);
   expect(leads[0].kind).toBe('lead.save');
-  expect(parsePlan(leads[0].data.partnership)).toMatchObject({related:'B-TESTONLY',programme:'Agency production'});
+  expect(parsePlan(leads[0].data.partnership)).toMatchObject({related:'B-TESTONLY2027TOUR01',programme:'Agency production'});
   expect(JSON.stringify(leads)).not.toContain('private meeting');
-  await page.evaluate(()=>Reflect.get(window,'older')({name:'Latest',email:'fixture@example.test',id:'B-TESTONLY',type:'School Booking',status:'new',created_at:'2026-12-01'}));
+  await page.evaluate(()=>Reflect.get(window,'older')({name:'Latest',email:'fixture@example.test',id:'B-TESTONLY2027TOUR01',type:'School Booking',status:'new',created_at:'2026-12-01'}));
   await page.getByRole('button',{name:'Load older enquiries'}).click();
   await page.getByText('Earlier request',{exact:true}).first().waitFor();
   const ref='C-'+'a'.repeat(40);
