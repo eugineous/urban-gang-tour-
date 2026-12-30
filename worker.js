@@ -1,3 +1,4 @@
+import {protectControlRoom,withApprovals} from './control-room.mjs';
 import {tourPublic} from './tour-public.mjs';
 import app from './.open-next/worker.js';
 import { createWorker } from './worker-runtime.mjs';
@@ -10,5 +11,6 @@ async function publicAsset(asset,request,env) {
   return (await env.ASSETS.fetch(new Request(new URL(path,request.url)))).text();
 }
 
-export default tourPublic(installAppBridge(serveFanTrivia(createWorker(app),publicAsset),publicAsset));
-export { SharedRateLimiter } from './shared-rate-limit.mjs';
+export default protectControlRoom(tourPublic(installAppBridge(serveFanTrivia(createWorker(app),publicAsset),publicAsset)));
+import { SharedRateLimiter as BaseLimiter } from './shared-rate-limit.mjs';
+export const SharedRateLimiter=withApprovals(BaseLimiter);

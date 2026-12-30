@@ -1,0 +1,165 @@
+import {randomBytes,randomInt,createHmac} from 'node:crypto';
+import {mac,seal,unseal} from './control-approval.mjs';
+import {loginPage} from './control-signin.mjs';
+import {authoritativeGoogleIdentity} from './lib/server/google-identity.ts';
+
+const session='__Host-tour-staff',pending='__Host-tour-pending';
+const headers={'Cache-Control':'private, no-store','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'};
+const reply=(body,status=200)=>Response.json(body,{status,headers});
+const cookie=(name,value,seconds)=>name+'='+value+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+seconds;
+const nonce=()=>randomBytes(24).toString('hex');
+function read(req,key,name){
+ const value=(req.headers.get('cookie')||'').split(';').map(s=>s.trim()).find(s=>s.startsWith(name+'='));
+ if(!value||!key)return null;
+ try{
+  const data=unseal(key,value.slice(name.length+1));
+  return data.kind===name&&data.exp>Date.now()?data:null;
+ }catch{return null}
+}
+function ownerToken(env,email){
+ const now=Date.now(),key=env.SESSION_SECRET;
+ if(!env.ADMIN_ACCESS_CODE)throw Error('unavailable');
+ const payload=Buffer.from(JSON.stringify({role:'admin',scope:'super_admin',email,authSource:'access_code',
+  recovery:true,recoveryStamp:mac(key,'ugt-recovery:'+env.ADMIN_ACCESS_CODE),iat:now,exp:now+840000})).toString('base64url');
+ return payload+'.'+createHmac('sha256',key).update(payload).digest('base64url');
+}
+async function bodyOf(req){
+ if(!req.body||!req.headers.get('content-type')?.startsWith('application/json'))return null;
+ const reader=req.body.getReader(),buffer=new Uint8Array(5200);
+ let length=0;
+ for(;;){
+  const {value,done}=await reader.read();
+  if(done)break;
+  if(length+value.length>buffer.length){void reader.cancel();return null}
+  buffer.set(value,length);length+=value.length;
+ }
+ try{return JSON.parse(new TextDecoder().decode(buffer.subarray(0,length)))}catch{return null}
+}
+async function signIn(req,env,live,ctx,action,current){
+ const origin=new URL(req.url).origin;
+ if(req.method!=='POST'||req.headers.get('origin')!==origin||!['https://urbangangtour.co.ke','https://www.urbangangtour.co.ke'].includes(origin))return reply({error:'origin'},403);
+ const body=await bodyOf(req);
+ if(!body)return reply({error:'invalid'},400);
+ const key=env.SESSION_SECRET,owner=env.CONTROL_ROOM_APPROVER?.trim().toLowerCase();
+ const client=env.GOOGLE_OAUTH_CLIENT_ID||env.NEXT_PUBLIC_GOOGLE_CLIENT_ID;
+ if(!key||!owner||!client||!env.UGT_RATE_LIMITER)return reply({error:'unavailable'},503);
+ const ns=env.UGT_RATE_LIMITER,stub=ns.get(ns.idFromName('control-approval-v1'));
+ async function storage(input){
+  const r=await stub.fetch('https://approval.internal/check',{method:'POST',body:JSON.stringify({...input,owner:mac(key,'owner:'+owner)})});
+  if(!r.ok)throw Error('unavailable');
+  return r.json();
+ }
+ if(action==='begin'){
+  const credential=body.credential;
+  if(typeof credential!=='string'||credential.length<20||credential.length>4096)return reply({error:'invalid'},400);
+  const limit=ns.get(ns.idFromName(mac(key,'start:'+req.headers.get('cf-connecting-ip'))));
+  const rate=await limit.fetch('https://limiter.internal/take',{method:'POST',body:JSON.stringify({scope:'admin-google'})});
+  if(!rate.ok||!(await rate.json()).allowed)return reply({error:'wait'},429);
+  const check=await fetch('https://oauth2.googleapis.com/tokeninfo?id_token='+encodeURIComponent(credential),{cache:'no-store',signal:AbortSignal.timeout(8000)});
+  if(!check.ok)return reply({error:'google'},401);
+  const identity=await check.json();
+  const email=authoritativeGoogleIdentity(identity,client);
+  if(!email||!Number.isSafeInteger(Number(identity.exp)))return reply({error:'google'},401);
+  let token='';
+  if(email!==owner){
+   // Resolve staff through the existing directory and session registry.
+   // Keep its cookie inside the encrypted pending challenge until approved.
+   const response=await live.fetch(new Request(new URL('/api/admin/google',origin),{
+    method:'POST',headers:{Origin:origin,'Content-Type':'application/json','CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||''},
+    body:JSON.stringify({credential})}),env,ctx);
+   if(!response.ok)return reply({error:response.status===503?'directory':'denied'},response.status);
+   token=response.headers.get('set-cookie')?.match(/(?:^|,\s*)ugt_admin=([\w.-]+)/)?.[1];
+   if(!token)return reply({error:'directory'},503);
+  }
+  const id=nonce(),subject=mac(key,'subject:'+email),code=String(randomInt(10000000,100000000));
+  const result=await storage({action,id,subject,hash:mac(key,'mail:'+id+':'+code)});
+  if(result.error)return reply(result,429);
+  let mail=false;
+  if(env.RESEND_API_KEY){
+   try{
+    const sent=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json'},
+     body:JSON.stringify({from:env.BOOKINGS_FROM||'Urban Gang Tour <admin@urbangangtour.co.ke>',to:[owner],
+      subject:'Control Room approval · '+id.slice(0,6),
+      text:'Sign-in request from '+email+'\nRequest '+id.slice(0,6)+'\n\nApproval code: '+code+'\nExpires in five minutes. Only share this code after independently confirming the person and matching the request number. Ignore unrecognised requests.'}),
+     signal:AbortSignal.timeout(7000)});
+    mail=sent.ok;
+   }catch{}
+  }
+  if(!mail&&!result.paired)return reply({error:'delivery'},503);
+  const r=reply({mail,paired:result.paired,reference:id.slice(0,6)});
+  r.headers.append('Set-Cookie',cookie(pending,seal(key,{kind:pending,id,subject,email,token,exp:Date.now()+300000}),300));
+  return r;
+ }
+ if(action==='pair'||action==='confirm'){
+  if(!current||current.email!==owner||!current.canPair||current.started+300000<Date.now())return reply({error:'denied'},403);
+  const result=await storage({action,id:current.id,code:body.code});
+  return reply(result,result.error?400:200);
+ }
+ if(action!=='verify')return reply({error:'invalid'},400);
+ const challenge=read(req,key,pending);
+ if(!challenge||!['mail','app'].includes(body.method)||typeof body.code!=='string'||!/^\d{6,8}$/.test(body.code))return reply({error:'invalid'},400);
+ const {id,subject,email,token}=challenge;
+ const outcome=await storage({action,id,subject,method:body.method,code:body.code});
+ if(!outcome.ok)return reply({error:outcome.error||'invalid'},401);
+ const isOwner=email===owner;
+ if(!isOwner&&!token)return reply({error:'expired'},401);
+ const started=Date.now(),seconds=isOwner?840:82800;
+ const data={kind:session,id:nonce(),email,started,canPair:isOwner&&body.method==='mail',
+  owner:mac(key,'owner:'+owner),token:isOwner?ownerToken(env,email):token,exp:started+seconds*1000};
+ const r=reply({ok:true,canPair:data.canPair});
+ r.headers.append('Set-Cookie',cookie(session,seal(key,data),seconds));
+ r.headers.append('Set-Cookie',cookie(pending,'',0));
+ return r;
+}
+export function protectControlRoom(live){
+ return {...live,async fetch(req,env,ctx){
+  const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
+  const key=env.SESSION_SECRET;
+  const candidate=read(req,key,session);
+  const current=candidate&&candidate.owner===mac(key,'owner:'+(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())?candidate:null;
+  if(path==='/api/control-approval/refresh.js'&&req.method==='GET'){
+   return new Response(`const observer=new MutationObserver(()=>{
+     if(document.getElementById('control-room-password')){
+       observer.disconnect();location.replace('/admin?signin=1');
+     }
+   });observer.observe(document.documentElement,{childList:true,subtree:true});`,
+    {headers:{...headers,'Content-Type':'application/javascript'}});
+  }
+  if(path.startsWith('/api/control-approval/')){
+   try{return await signIn(req,env,live,ctx,path.split('/').pop(),current)}
+   catch{return reply({error:'unavailable'},503)}
+  }
+  if(path==='/admin'&&req.method==='GET'&&(!current||url.searchParams.get('signin')==='1'))return loginPage(env);
+  if(['/api/admin/google','/api/admin/login'].includes(path)&&req.method!=='DELETE')return reply({error:'approval_required'},403);
+  // Raw admin cookies from legacy clients must never reach the application.
+  const raw=req.headers.get('cookie')||'';
+  if(current||/(?:^|;)\s*(?:ugt_admin|__Host-tour-staff|__Host-tour-pending)\s*=/i.test(raw)){
+   const clean=raw.split(';').map(s=>s.trim()).filter(s=>s&&!/^(ugt_admin|__Host-tour-staff|__Host-tour-pending)\s*=/i.test(s));
+   if(current)clean.push('ugt_admin='+current.token);
+   const h=new Headers(req.headers);
+   if(clean.length)h.set('cookie',clean.join('; '));else h.delete('cookie');
+   req=new Request(req,{headers:h});
+  }
+  const result=await live.fetch(req,env,ctx);
+  if(path==='/api/admin/login'&&req.method==='DELETE'&&result.ok){
+   const r=new Response(result.body,result);
+   for(const name of [session,pending])r.headers.append('Set-Cookie',cookie(name,'',0));
+   return r;
+  }
+  if(current&&path==='/admin'&&result.headers.get('content-type')?.includes('text/html')&&typeof HTMLRewriter!=='undefined'){
+   return new HTMLRewriter().on('head',{element(el){
+    el.append('<script src="/api/control-approval/refresh.js"></script>',{html:true});
+   }}).transform(result);
+  }
+  return result;
+ }};
+}
+
+import {approvalStorage} from './control-approval.mjs';
+export const withApprovals=Base=>class extends Base {
+ constructor(state,env){super(state,env);this.approvalState=state;this.approvalKey=env.SESSION_SECRET}
+ async fetch(request){
+  if(new URL(request.url).hostname==='approval.internal')return approvalStorage(this.approvalState,request,this.approvalKey);
+  return super.fetch(request);
+ }
+};
