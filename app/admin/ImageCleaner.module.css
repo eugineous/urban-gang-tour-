@@ -1,0 +1,14 @@
+.cleaner{display:grid;gap:12px;padding-block:14px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.cleaner p,.cleaner ol{margin:0;padding:0}
+.cleaner small{display:block;line-height:1.5;color:#615760;font-size:14px}
+.drop{border:1px dashed #bc8ea9;background:#fff6fb;border-radius:16px;padding:20px;display:grid;justify-items:center;text-align:center;gap:10px}
+.bar,.cleaner li{display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.bar span{margin-right:auto}
+.cleaner ol{max-height:min(55vh,480px);overflow:auto;overscroll-behavior:contain}
+.cleaner li{border-top:1px solid #e6dde3;padding:12px 4px}
+.cleaner img{object-fit:cover;border-radius:8px}
+.cleaner li div{flex:1 1 140px;min-width:0;overflow-wrap:anywhere}
+.cleaner a,.cleaner button{display:inline-flex;align-items:center;min-height:44px;justify-content:center}
+.cleaner li a{color:#940455;font-weight:650;text-decoration:underline}
+.cleaner progress{width:100%;accent-color:#ac005b}
+.cleaner [role=alert],.cleaner li span{color:#98273c}

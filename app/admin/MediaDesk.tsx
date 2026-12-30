@@ -7,6 +7,7 @@ import { isDraftId } from "@/lib/story-draft";
 import {chronological,type Chronology} from '@/lib/chronology';
 import InstagramImport from './InstagramImport';
 import MediaAdditions from './MediaAdditions';
+import ImageCleaner from './ImageCleaner';
 type Photo = {
   id: number;
   url: string;
@@ -260,6 +261,7 @@ export default function MediaDesk() {
   const shown=chronological(filtered,sort,row=>row.created_at,row=>row.caption,row=>String(row.id));
   return (
     <div className="cr-media-desk">
+      <details className="cr-panel"><summary>Image metadata cleaner · up to 50 photos</summary><ImageCleaner/></details>
       <details className="cr-panel"><summary>Import from Instagram</summary><InstagramImport/></details>
       <section className="cr-panel">
         <div className="cr-toolbar">

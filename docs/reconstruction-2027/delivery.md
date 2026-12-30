@@ -227,3 +227,19 @@ The next session stayed fenced on replay of an old acknowledgement.
 All 44 gate tests and 5 journal tests passed locally. This is isolated
 rehearsal code. Device pairing, authenticated transport, staff permissions,
 online request recovery, live revocation updates and field testing remain open.
+
+### Private batch image export
+
+Control Room → Media → Image metadata cleaner processes up to 50 still JPEG,
+PNG or WebP files on the device. It checks common metadata containers before
+and after browser re-encoding. Current limits are 20 MB and 16 megapixels per
+file, 8,192 pixels per side and 120 MB of output. It skips animated files.
+Keep originals and required attribution. Copies may change colour or quality
+and lose provenance. Visual signals, invisible watermarks and AI classification
+remain outside the tool's checks. No detector score or removal guarantee.
+
+A Chromium test at 320 px rejected a 51-file batch and exported 50 images,
+checked ZIP entries, orientation, transparency and common tag removal, and
+verified a mixed damaged/valid batch, individual download and clear. No
+network requests were observed. Physical iOS and Android devices remain
+untested. No new endpoint, gallery write, provider call or migration.
