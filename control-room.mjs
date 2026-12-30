@@ -1,3 +1,4 @@
+import {photoBundle,photoPage,mediaLink} from './control-photos.mjs';
 import QR from 'qrcode/lib/core/qrcode.js';
 import {feedback,pageFeedback,interactions} from './control-feedback.mjs';
 import {randomBytes,randomInt,createHmac} from 'node:crypto';
@@ -142,6 +143,7 @@ export function protectControlRoom(live){
   const key=env.SESSION_SECRET;
   const candidate=read(req,key,session);
   const current=candidate&&candidate.owner===mac(key,'owner:'+(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())?candidate:null;
+  if(photoBundle&&path==='/admin/photo-tools')return photoPage(req,current,live,env,ctx);
   if(path==='/tour-feedback-v2.css'||path==='/tour-feedback-v2.js'){
    const css=path.endsWith('.css');
    return new Response(css?pageFeedback:interactions,{headers:{
@@ -150,7 +152,9 @@ export function protectControlRoom(live){
   }
   if(path==='/control-feedback-v1.css')return new Response(feedback,{headers:{'Content-Type':'text/css','Cache-Control':'public,max-age=86400'}});
   if(path==='/api/control-approval/refresh.js'&&req.method==='GET'){
-   return new Response(`const observer=new MutationObserver(()=>{
+   return new Response(`${photoBundle?mediaLink:''}
+    const observer=new MutationObserver(()=>{
+     ${photoBundle?'offerPhotoTools();':''}
      if(document.getElementById('control-room-password')){
        observer.disconnect();location.replace('/admin?signin=1');
      }

@@ -1,6 +1,8 @@
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {build} from 'esbuild';
 import assert from 'node:assert/strict';
+import sharp from 'sharp';
+import {unzipSync} from 'fflate';
 import jsQR from 'jsqr';
 import {chromium} from 'playwright';
 const origin='https://urbangangtour.co.ke';
@@ -51,6 +53,43 @@ try{
  assert.match(pairing.setup,/^[A-Z2-7]{32}$/);
  let enrol=false,timeout=300000;
  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ if(root){
+  const url=origin+'/admin/photo-tools';
+  assert.equal((await mf.dispatchFetch(url,{redirect:'manual'})).status,302);
+  assert.equal((await mf.dispatchFetch(url,{method:'POST',headers:{cookie}})).status,405);
+  const photos=await mf.dispatchFetch(url,{headers:{cookie}});
+  assert.equal(photos.status,200);
+  assert.match(photos.headers.get('Content-Security-Policy'),/connect-src 'none'/);
+  const content=await photos.text();
+  const client=await (await mf.dispatchFetch(origin+'/api/control-approval/refresh.js',{headers:{cookie}})).text();
+  const desk=await browser.newPage({viewport:{width:320,height:740}});
+  desk.setDefaultTimeout(12000);
+  const outgoing=[],errors=[];
+  desk.on('pageerror',err=>errors.push(err.message));
+  await desk.route('**/*',route=>{
+   const path=route.request().url();
+   if(path===origin+'/admin?tab=Gallery')return route.fulfill({contentType:'text/html',body:'<div class="cr-media-desk"></div>'});
+   if(path===url)return route.fulfill({headers:Object.fromEntries(photos.headers),body:content});
+   outgoing.push(path);return route.abort();
+  });
+  await desk.goto(origin+'/admin?tab=Gallery');
+  await desk.addScriptTag({content:client});
+  await desk.getByText(/Image metadata cleaner/).click();
+  const sample=await sharp({create:{width:32,height:24,channels:3,background:'#bb005c'}}).withExif({IFD0:{Artist:'Test'}}).jpeg().toBuffer();
+  const batch=Array.from({length:50},(_,i)=>({name:i+'.jpg',mimeType:'image/jpeg',buffer:sample}));
+  await desk.locator('input[type=file]').setInputFiles(batch);
+  await desk.getByText('50 ready · 0 skipped').waitFor();
+  assert.equal(await desk.evaluate(()=>document.documentElement.scrollWidth),320);
+  await desk.getByText('Prepare ZIP').click();
+  const pendingZip=desk.waitForEvent('download');
+  await desk.getByText('Download ZIP').click();
+  const files=Object.values(unzipSync(readFileSync(await (await pendingZip).path())));
+  assert.equal(files.length,50);
+  for(const file of files)assert.equal((await sharp(file).metadata()).exif,undefined);
+  assert.deepEqual(errors,[]);assert.deepEqual(outgoing,[]);
+  await desk.close();
+  console.log('Private photo page passed approval, local processing and ZIP checks.');
+ }
  const tab=await browser.newPage({viewport:{width:320,height:680}});
  tab.setDefaultTimeout(5000);
  await tab.context().grantPermissions(['clipboard-read','clipboard-write']);

@@ -8,7 +8,18 @@ if(!src||!dest||resolve(src)===resolve(dest))throw Error('Specify two distinct d
 const source=await readFile(resolve(src,'worker.js'),'utf8');
 const marker='export {\n  LiveHub,\n  SharedRateLimiter,\n  worker_default2 as default\n};';
 if(source.split(marker).length!==2)throw Error('Review the active Worker exports');
-const result=await build({entryPoints:['control-room.mjs'],bundle:true,platform:'node',format:'esm',write:false});
+const media=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
+ import {createRoot} from 'react-dom/client';
+ import ImageCleaner from './app/admin/ImageCleaner';
+ const root=createRoot(document.getElementById('photos'));
+ root.render(<ImageCleaner/>);
+ window.addEventListener('pagehide',()=>root.unmount(),{once:true});
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+ `},bundle:true,write:false,outfile:'photos.js',jsx:'automatic',minify:true,target:'es2020',define:{'process.env.NODE_ENV':'"production"'}});
+const js=media.outputFiles.find(f=>f.path.endsWith('.js')).text;
+const css=media.outputFiles.find(f=>f.path.endsWith('.css')).text;
+if(/<\/script/i.test(js)||/<\/style/i.test(css))throw Error('Review inline photo assets');
+const result=await build({define:{TOUR_PHOTO_BUNDLE:JSON.stringify({js,css})},entryPoints:['control-room.mjs'],bundle:true,platform:'node',format:'esm',write:false});
 await cp(src,dest,{recursive:true,errorOnExist:true,force:false});
 await writeFile(resolve(dest,'control-room.mjs'),result.outputFiles[0].contents);
 await writeFile(resolve(dest,'worker.js'),source.replace(marker,`
