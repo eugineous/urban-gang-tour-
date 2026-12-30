@@ -99,5 +99,5 @@ export function loginPage(env){
  <section hidden id="expired"><h2>Request closed</h2><p id="reason"></p><button id="again">Start again</button></section>
  <div id="status" role="status"></div><div id="error" role="alert"></div></div>
  <footer><svg width="14" height="16" viewBox="0 0 16 18" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="2" y="8" width="12" height="9" rx="2"/><path d="M4 8V5a4 4 0 0 1 8 0v3M8 11v3"/></svg>Urban Gang Tour · Staff only</footer></main>
- <script nonce="${nonce}">const googleClient=${client};${approvalClient}</script></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy,'Cache-Control':'private, no-store','X-Robots-Tag':'noindex','Referrer-Policy':'strict-origin-when-cross-origin','Cross-Origin-Opener-Policy':'same-origin-allow-popups'}});
+ <script nonce="${nonce}">const googleClient=${client};${approvalClient}</script></body></html>`,{headers:{'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':policy,'Cache-Control':'private, no-store, no-transform','Cloudflare-CDN-Cache-Control':'no-store','X-Robots-Tag':'noindex','Referrer-Policy':'strict-origin-when-cross-origin','Cross-Origin-Opener-Policy':'same-origin-allow-popups'}});
 }
