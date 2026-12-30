@@ -16,3 +16,9 @@ Run `bash scripts/check-postgres-recovery.sh` as a non-root user with PostgreSQL
 6. Before a cutover, arrange an approved write freeze and capture final changes. Record the original bindings and all in-flight jobs. Permit only one writer and one reconciliation process. Test read-only routes first and check staff permissions and sandbox checkout before opening sales. If validation fails, keep sales closed and reconcile any writes on the candidate before switching back.
 
 A successful rehearsal does not establish a production backup, provider reset time, guaranteed free storage or successful recovery of customer records.
+
+## Production catalogue check
+
+Run `node scripts/check-tour-readiness.mjs` from a trusted network after each release or database recovery. With a required environment proxy on Node 24 use `NODE_USE_ENV_PROXY=1 node scripts/check-tour-readiness.mjs`. The command sends three anonymous GETs, refuses redirects and prints only status and counts. It exits nonzero on transport, response format or availability failure. An empty array means the query returned no rows. Compare it to the approved inventory before reopening sales.
+
+The `X-Health-Scope: runtime-configuration` header on /api/health identifies the lightweight configuration check. A 200 there alone says nothing about query success. A successful catalogue check still leaves staff authentication, writes, payment reconciliation and ticket delivery to be verified independently.
