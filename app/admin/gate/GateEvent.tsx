@@ -1,4 +1,5 @@
 'use client';
+import {tourGateStatuses} from '@/lib/shared/gate-events';
 import {useEffect,useState} from 'react';
 
 export type GateSelection={eventId:string;eventKind:'tour'|'marketplace';label:string};
@@ -20,7 +21,7 @@ export default function GateEvent({start}:{start:(selection:GateSelection)=>void
     const choices:GateSelection[]=[];
     for(const event of data.events){
      if(typeof event?.id!=='string'||!validId(event.id)||event.id.startsWith('mkt-')||
-        typeof event.name!=='string'||!['published','ongoing','sold_out','sales_paused','rescheduled'].includes(event.status))continue;
+        typeof event.name!=='string'||!tourGateStatuses.includes(event.status))continue;
      choices.push({eventId:event.id,eventKind:'tour',label:[event.name,event.eventDate,event.city].filter(v=>typeof v==='string'&&v).join(' · ')});
     }
     if(active){setEvents(choices);setStatus(choices.length?'':'No public ticketed dates are listed.')}
