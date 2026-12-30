@@ -4,7 +4,7 @@ import subprocess
 
 PAGES = [
     "/", "/events", "/shop", "/gallery", "/about", "/book", "/experiences/schools",
-    "/cart", "/checkout", "/orders/track", "/account", "/my-tickets", "/admin", "/membership"
+    "/cart", "/checkout", "/orders/track", "/account", "/my-tickets", "/admin", "/admin?signin=1", "/book/status", "/membership"
 ]
 
 

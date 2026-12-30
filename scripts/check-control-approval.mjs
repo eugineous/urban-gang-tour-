@@ -30,6 +30,8 @@ const mf=new Miniflare(convertV4MiniflareOptions({name:'test',compatibilityDate:
 let browser;
 try{
  const page=await mf.dispatchFetch(origin+'/admin');
+ assert.equal(page.headers.get('Cache-Control'),'private, no-store, no-transform');
+ assert.equal(page.headers.get('Cloudflare-CDN-Cache-Control'),'no-store');
  const html=await page.text();
  assert.ok(html.includes('Control Room'));
  const post=(action,data,cookie='')=>mf.dispatchFetch(origin+'/api/control-approval/'+action,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',cookie},body:JSON.stringify(data)});

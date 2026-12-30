@@ -249,3 +249,8 @@ untested. No new endpoint, gallery write, provider call or migration.
 - The full submitted reconstruction command is accessible again in the December attachments. Its six destinations, organizational roles, measurement, migration and release criteria remain in scope above. The separate A5 PDF and original 21-section conversation still need source verification.
 - Supabase management returned ACTIVE_HEALTHY on PostgreSQL 17. The public schema had zero tables and urban_gang was absent. No database or credential changes. The 30 December check returned HTTP 200 for runtime configuration and HTTP 503 for both events and products. Preserve the original ledger and require a reconciled recovery before switching.
 - Run the [catalogue check](recovery.md) independently of liveness. Recheck signed booking responses for private cache headers. Retired publishing jobs must return 410, with the payment, ticket and mail jobs still routed.
+
+### Verification and approval privacy
+
+- Cloudflare version 37ac81fa-bb51-4888-83b7-82aab882b436 with main 6fd2b19 returned 410 on GET for all three retired jobs and /news. Booking status HTML and API responses had private, no-store, no-transform, no-referrer and noindex. The unauthenticated status API returned 401. No real booking or scheduled operation was submitted. Independent production reads still returned 503 for events and products.
+- The consent regression found no automatic beacon on /admin but the standalone approval page omitted no-transform. Include both login modes and booking status in the consent regression. The staged Worker passed the local mobile and concurrent approval checks. For an approval-header regression, the previous version above preserves the booking and retirement fixes.
