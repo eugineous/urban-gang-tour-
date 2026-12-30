@@ -254,3 +254,8 @@ untested. No new endpoint, gallery write, provider call or migration.
 
 - Cloudflare version 37ac81fa-bb51-4888-83b7-82aab882b436 with main 6fd2b19 returned 410 on GET for all three retired jobs and /news. Booking status HTML and API responses had private, no-store, no-transform, no-referrer and noindex. The unauthenticated status API returned 401. No real booking or scheduled operation was submitted. Independent production reads still returned 503 for events and products.
 - The consent regression found no automatic beacon on /admin but the standalone approval page omitted no-transform. Include both login modes and booking status in the consent regression. The staged Worker passed the local mobile and concurrent approval checks. For an approval-header regression, the previous version above preserves the booking and retirement fixes.
+
+### Admission camera and production privacy checks
+
+- All 16 public HTML checks passed on Worker eba7b94b-ebdf-4a4b-bad9-32ccb234860a, main 72a55e3, including direct and repeated admin login. The 102 URLs in the live sitemap passed GET checks. These checks cover the served HTML only.
+- Scanner staging candidate d5430d97-7b97-4c20-a25e-da6f2bd666c7 changes the client only. Seven browser checks and simulations at 320, 390 and 768 pixels passed with mocked admission decisions. Keep offline admission disabled. Roll back to the previous version above if camera behaviour regresses.
