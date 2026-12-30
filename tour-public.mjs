@@ -54,6 +54,14 @@ export function tourPublic(live,manifest,now=Date.now) {
     return result;
    }
    const response=await live.fetch(request,env,ctx);
+   // Liveness is cheap. A configured provider may still be out of quota.
+   if(path==='/api/health'||path==='/api/health/'){
+    const headers=new Headers(response.headers);
+    headers.set('X-Health-Scope','runtime-configuration');
+    headers.set('Cache-Control','no-store');
+    headers.set('Cloudflare-CDN-Cache-Control','no-store');
+    return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
+   }
    // A signed booking receipt must not be replayed from shared caches,
    // including the app router's data responses and invalid-link pages.
    if(/^\/(?:book\/status|api\/bookings\/status)\/?$/.test(path)){

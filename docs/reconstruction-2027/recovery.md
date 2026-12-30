@@ -34,3 +34,9 @@ bash scripts/compare-postgres-recovery.sh original_copy public candidate_copy ur
 A nonzero exit blocks cutover. The command scans every ordinary application table, including partition children, and compares canonical JSON row values in sorted batches of 4,096 fingerprints. It checks sequence positions and whether each sequence has been called. It requires orders, tickets, Paystack checkout attempts and admin credentials in both copies. A restricted view, missing required table, timeout or failed connection invalidates the result. The command prints no row values. Treat temporary fingerprints as private.
 
 Run this on isolated copies only. Sorting the rows uses database resources and sequence reads require idle writers. Both copies must have the same intended table set. Review intentional data transformations separately. A match does not validate database policies, grants, index definitions, constraints, file contents, provider settlement or the identity of the two endpoints. Complete the other recovery checks above.
+
+## Production catalogue check
+
+Run `node scripts/check-tour-readiness.mjs` from a trusted network after each release or database recovery. With a required environment proxy on Node 24 use `NODE_USE_ENV_PROXY=1 node scripts/check-tour-readiness.mjs`. The command sends three anonymous GETs, refuses redirects and prints only status and counts. It exits nonzero on transport, response format or availability failure. An empty array means the query returned no rows. Compare it to the approved inventory before reopening sales.
+
+The `X-Health-Scope: runtime-configuration` header on /api/health identifies the lightweight configuration check. A 200 there alone says nothing about query success. A successful catalogue check still leaves staff authentication, writes, payment reconciliation and ticket delivery to be verified independently.

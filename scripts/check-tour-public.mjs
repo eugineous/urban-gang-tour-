@@ -77,3 +77,9 @@ for(const path of ['/book/status?ref=B-EXAMPLE','/book/status/?token=test','/api
  assert.equal(await result.text(),'upstream');
 }
 console.log('Private enquiry responses bypass shared caches');
+
+for(const method of ['GET','HEAD']){
+ const result=await get('/api/health',method);
+ assert.equal(result.headers.get('X-Health-Scope'),'runtime-configuration');
+ assert.equal(result.headers.get('Cache-Control'),'no-store');
+}

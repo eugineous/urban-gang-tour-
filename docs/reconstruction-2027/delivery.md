@@ -243,3 +243,9 @@ checked ZIP entries, orientation, transparency and common tag removal, and
 verified a mixed damaged/valid batch, individual download and clear. No
 network requests were observed. Physical iOS and Android devices remain
 untested. No new endpoint, gallery write, provider call or migration.
+
+### Read-only recovery checkpoint and publication controls
+
+- The full submitted reconstruction command is accessible again in the December attachments. Its six destinations, organizational roles, measurement, migration and release criteria remain in scope above. The separate A5 PDF and original 21-section conversation still need source verification.
+- Supabase management returned ACTIVE_HEALTHY on PostgreSQL 17. The public schema had zero tables and urban_gang was absent. No database or credential changes. The 30 December check returned HTTP 200 for runtime configuration and HTTP 503 for both events and products. Preserve the original ledger and require a reconciled recovery before switching.
+- Run the [catalogue check](recovery.md) independently of liveness. Recheck signed booking responses for private cache headers. Retired publishing jobs must return 410, with the payment, ticket and mail jobs still routed.
