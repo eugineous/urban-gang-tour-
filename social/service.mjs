@@ -214,7 +214,7 @@ export async function socialAction(storage,env,d){
  const alarm=async when=>{const old=await storage.getAlarm();if(!old||old>when)await storage.setAlarm(when)};
  const config=await get(storage,'instagram-app'),fbConfig=await get(storage,'facebook-app');
  const selectionKey='facebook-select:'+mac(key,d.session);
- const account=async (ref)=>{check(typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref),'Select an account.');const a=await get(storage,'account:'+ref);check(a,'Account disconnected.');return a};
+ const account=async (ref)=>{check(typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref),'Select an account.');if(d.allowedAccount!==undefined)check(ref===d.allowedAccount,'Account not authorized for this operator.');const a=await get(storage,'account:'+ref);check(a,'Account disconnected.');if(d.allowedAccount!==undefined)check(a.profile===d.allowedProfile&&providerOf(a)===d.allowedProvider,'Account permission changed.');return a};
  const access=async a=>{
   check(a.expires>Date.now(),label(providerOf(a))+' token expired. Connect the account again.');
   if(providerOf(a)==='facebook')return a;
