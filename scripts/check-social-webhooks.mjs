@@ -25,5 +25,6 @@ const state=await act('state');assert.equal(state.notifications.length,2);assert
 const oldFetch=globalThis.fetch;globalThis.fetch=async(url,opt)=>{assert.equal(new URL(url).pathname,'/v27.0/12345/subscribed_apps');assert.equal(opt.headers.Authorization,'Bearer token-fixture');assert.equal(new URL(url).searchParams.get('subscribed_fields'),'messages,comments');return Response.json({success:true})};
 try{await act('webhook-subscribe',{id:accountId,confirm:true})}finally{globalThis.fetch=oldFetch};
 const rotate=await act('webhook-configure',{provider:'instagram',signingSecret:secret,confirm:true});assert.notEqual(rotate.token,ig.token);assert.equal((await challenge('instagram',ig.token)).status,403);assert.equal((await post(body,mac(secret,body))).status,403);
+const shared=await act('webhook-configure',{provider:'instagram',useSavedMetaSecret:true,confirm:true});assert.equal(await (await challenge('instagram',shared.token)).text(),'12345');assert.equal((await post(body,mac(secret,body))).status,403);assert.equal((await post(body,mac('fixture-oauth-secret-1234',body))).status,200);
 await act('disconnect',{id:accountId,confirm:true});assert.equal((await act('state')).notifications.length,0);
 console.log('PASS Meta signed callbacks, exact challenge, invalid signatures, deduplication, account scoping, minimal alerts and subscription');
