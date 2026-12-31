@@ -89,6 +89,18 @@ export async function runWatch(storage,env,mail,read=fetch){
   if(!w?.checks||w.revision!==before.revision||current?.hash!==config?.hash)return;
   w.pages=pages;w.checked=now;w.mailStatus=mailStatus;
   let count=0;
+  // Migrate only superseded *generated review tasks* after a successful inbox
+  // fetch. Keep all manual tasks and all provider emails. Re-evaluate the
+  // fetched messages once so the stricter classifier does not lose real leads.
+  if(selected&&mailStatus==='Inbox checked'&&w.classifierVersion!==2){
+   for(const [id,box] of await tx.list({prefix:'work:',reverse:true,limit:100})){
+    const item=unseal(key,box);
+    if(item.status==='pending'&&item.type==='work'&&item.source==='Inbox rules'&&item.mailbox===selected.id&&!item.caseKey){
+     await put(tx,id,{...item,status:'dismissed',dismissReason:'Superseded by inbox triage quality update'});
+    }
+   }
+   w.seen=[];w.classifierVersion=2;
+  }
   const pendingCases=new Set([...(await tx.list({prefix:'work:',reverse:true,limit:100})).values()].map(v=>unseal(key,v)).filter(x=>selected&&x.status==='pending'&&x.source==='Inbox rules'&&x.mailbox===selected.id).map(x=>x.caseKey||mac(key,JSON.stringify([selected.id,caseSubject(String(x.title||'').split(' · ').slice(1).join(' · '))]))));
   for(const m of messages){
    const match=classify(m,config.mailboxes.map(x=>x.from));
