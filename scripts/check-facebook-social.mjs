@@ -25,6 +25,7 @@ globalThis.fetch=async(url,opt={})=>{
  assert.equal(u.host,'graph.facebook.com');
  const path=u.pathname.replace('/v27.0/','');
  const bearer=opt.headers?.Authorization;
+ if(path==='1234567'){assert.equal(bearer,'Bearer 1234567|'+secret);return Response.json({id:'1234567',name:'Fixture app'})}
  if(path==='oauth/access_token'){
   assert.equal(u.searchParams.get('client_id'),'1234567');
   assert.equal(u.searchParams.get('client_secret'),secret);
@@ -73,7 +74,7 @@ try{
  // Existing Instagram credentials are separately configurable and survive.
  await act('configure',{appId:'9876543',secret:'fixture-ig-app-secret-123',confirm:true});
  await act('configure',{provider:'facebook',appId:'1234567',secret,confirm:true});
- assert.equal((await act('state')).configured,true);assert.equal((await act('state')).facebookConfigured,true);
+ assert.equal((await act('state')).configured,true);assert.equal((await act('state')).facebookConfigured,true);assert.equal((await act('verify-facebook-app')).verified,true);
  let c=await act('connect',{provider:'facebook',profile:'ugt'}),url=new URL(c.url),state=url.searchParams.get('state');
  assert.equal(url.origin,'https://www.facebook.com');
  assert.equal(url.searchParams.get('redirect_uri'),'https://urbangangtour.co.ke/admin/social/callback/facebook');
