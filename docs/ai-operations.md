@@ -14,4 +14,4 @@ Communications: authorised mailbox metadata and optional read, one-recipient dra
 
 ## Tests
 node --test scripts/check-ai-ops.mjs
-Existing full Control Room/Mail Studio production-compatible staging checks must pass before deployment. No test email to real recipients.
+For the integration fixture, run `node scripts/check-ai-ops-worker.mjs` (Miniflare and esbuild; mock Gmail, no real sends). Existing full Control Room/Mail Studio production-compatible staging checks must pass before deployment. No test email to real recipients.
