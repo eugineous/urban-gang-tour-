@@ -1,0 +1,44 @@
+import assert from 'node:assert/strict';
+import {mac,seal,unseal} from '../control-approval.mjs';
+import {socialAction} from '../social/service.mjs';
+import {handleSocial,socialStorage} from '../social/gateway.mjs';
+class Store{rows=new Map();alarm=undefined;queue=Promise.resolve();async get(k){return this.rows.get(k)} async put(k,v){this.rows.set(k,v)} async delete(k){this.rows.delete(k)} async list({prefix='',limit=Infinity}={}){return new Map([...this.rows].filter(([k])=>k.startsWith(prefix)).slice(0,limit))} async getAlarm(){return this.alarm} async setAlarm(t){this.alarm=t} transaction(fn){const r=this.queue.then(()=>fn(this));this.queue=r.catch(()=>{});return r}}
+const s=new Store(),env={SESSION_SECRET:'fixture-key',CONTROL_ROOM_APPROVER:'owner@example.org'},key=mac(env.SESSION_SECRET,'social-v1:'+env.CONTROL_ROOM_APPROVER),secret='fixture-fb-secret-12345',oldId='1180158298212801',nextId='1515281575009567';
+env.UGT_RATE_LIMITER={idFromName:x=>x,get:()=>({fetch:(url,opt)=>socialStorage(s,new Request(url,opt),env)})};
+const session=mac(env.SESSION_SECRET,'social-session:owner'),act=(action,args={})=>socialAction(s,env,{action,...args,session}),put=(k,v)=>s.put(k,{until:0,box:seal(key,v)}),get=async k=>unseal(key,(await s.get(k)).box);
+const root='https://urbangangtour.co.ke',owner={id:'owner',token:'fixture',email:'owner@example.org'},staff={id:'staff',token:'fixture',email:'staff@example.org'},live={fetch:()=>Response.json({ok:true,scope:'super_admin',email:'owner@example.org'})};
+const post=(who,data,origin=root)=>handleSocial(new Request(root+'/admin/social/action',{method:'POST',headers:{Origin:origin,'X-Tour-Social':'1','Content-Type':'application/json'},body:JSON.stringify(data)}),who,live,env,{});
+await act('configure',{provider:'facebook',appId:'1234567',secret,configId:oldId,confirm:true});
+await act('configure',{appId:'7654321',secret:'fixture-ig-secret-12345',confirm:true});
+const h=await act('webhook-configure',{provider:'facebook',confirm:true}),ih=await act('webhook-configure',{provider:'instagram',signingSecret:'fixture-ig-signing-secret-1234',confirm:true});
+const callback=(token)=>handleSocial(new Request(root+'/api/social/webhook/facebook?hub.mode=subscribe&hub.challenge=12345&hub.verify_token='+token),null,live,env,{});
+assert.equal(await (await callback(h.token)).text(),'12345');
+const a={id:'a'.repeat(64),provider:'facebook',profile:'ugt',username:'Urban Gang Tour',userId:'12345',scopedId:'12345',token:'dummy-fb-token',proof:'fixture-proof',expires:Date.now()+86400000,capabilities:{comments:true},webhookSubscribedAt:Date.now()};
+const b={...a,id:'b'.repeat(64),profile:'personal',username:'Eugine Micah',userId:'23456',scopedId:'23456'};
+const i={...a,id:'c'.repeat(64),provider:'instagram',profile:'ugt',username:'urbangangtour',userId:'34567',scopedId:'34567'};
+await put('account:'+a.id,a);await put('account:'+b.id,b);await put('account:'+i.id,i);
+const preserved=['account:'+a.id,'account:'+b.id,'account:'+i.id,'instagram-app','webhook-config:instagram'];const before=await Promise.all(preserved.map(k=>s.get(k)));const hookBefore=await get('webhook-config:facebook');
+const c=await act('connect',{provider:'facebook',profile:'ugt'}),state=new URL(c.url).searchParams.get('state');assert.equal(new URL(c.url).searchParams.get('config_id'),oldId);
+await put('facebook-select:'+mac(key,session),{profile:'ugt',configProof:mac(secret,'1234567:'+oldId),pages:[{page:'12345',name:'Fixture Page'}]});
+assert((await act('state')).facebookPending);
+const payload={action:'update-facebook-config-id',configId:nextId,expectedConfigId:oldId,confirm:true};
+assert.equal((await post(null,payload)).status,401);assert.equal((await post(staff,payload)).status,403);assert.equal((await post(owner,payload,'https://invalid.example')).status,403);
+assert.equal((await post(owner,{...payload,configId:'not-valid'})).status,400);assert.equal((await post(owner,{...payload,confirm:false})).status,400);assert.equal((await post(owner,{...payload,expectedConfigId:'999999'})).status,400);
+assert.equal((await post(owner,payload)).status,200);
+assert.equal((await get('facebook-app')).secret,secret);assert.equal((await get('facebook-app')).configId,nextId);
+assert((await get('facebook-app')).configGeneration);
+assert.deepEqual(await Promise.all(preserved.map(k=>s.get(k))),before);
+const hookAfter=await get('webhook-config:facebook');assert.equal(hookAfter.tokenHash,hookBefore.tokenHash);assert.equal(hookAfter.verifiedAt,hookBefore.verifiedAt);assert.notEqual(hookAfter.appProof,hookBefore.appProof);
+assert.equal(await (await callback(h.token)).text(),'12345');
+const body=JSON.stringify({object:'page',entry:[{id:'12345',messaging:[{sender:{id:'99999'},recipient:{id:'12345'},message:{mid:'fixture-new-message',text:'not persisted'}}]}]});
+const event=await handleSocial(new Request(root+'/api/social/webhook/facebook',{method:'POST',headers:{'Content-Type':'application/json','X-Hub-Signature-256':'sha256='+mac(secret,body)},body}),null,live,env,{});assert.equal(event.status,200);
+const result=await act('state');assert.equal(result.facebookPending,null);assert.equal(result.facebookConfigId,nextId);assert.equal(result.notifications.length,1);assert(!JSON.stringify(result).includes(secret));
+const rawFetch=globalThis.fetch;globalThis.fetch=async()=>{throw Error('No network calls allowed in fixture')};
+try{
+ await assert.rejects(act('callback',{provider:'facebook',state,code:'fixture-code'}),/expired/i);
+ assert.equal(new URL((await act('connect',{provider:'facebook',profile:'personal'})).url).searchParams.get('config_id'),nextId);
+ await act('update-facebook-config-id',{configId:oldId,expectedConfigId:nextId,confirm:true});
+ await assert.rejects(act('callback',{provider:'facebook',state,code:'fixture-code'}),/expired/i);
+}finally{globalThis.fetch=rawFetch;}
+assert.deepEqual(await Promise.all(preserved.map(k=>s.get(k))),before);
+console.log('PASS owner-only config-ID update, input/origin/expected-ID checks, encrypted account and app retention, valid webhook token/signature, stale nonce and selection invalidation');
