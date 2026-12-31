@@ -6,7 +6,7 @@ import {publishedGallery} from '@/lib/server/published-gallery';
 import { GALLERY_ARCHIVE } from '@/lib/gallery-archive';
 
 // Published-only gallery DTO. The page uses the same reader, with five-second
-// coalescing and a fifteen-second absolute stale fallback limit. No retired
+// coalescing, but a failed refresh never becomes a successful empty list. No retired
 // frontend bridge or intermediary cache is needed to display admin uploads.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -23,22 +23,20 @@ export async function GET(req: Request) {
   if (params.get('view') === 'photos') {
     try {
       const page=await photoWindow(params.get('after'),params.get('q')||'');
-      return NextResponse.json({ok:true,...page},{headers:CACHE_HEADERS});
+      return NextResponse.json({ok:true,verified:true,...page},{headers:CACHE_HEADERS});
     } catch(error) {
       const bad=error instanceof Error&&error.message==='invalid_photo_cursor';
       return NextResponse.json({ok:false,error:bad?'invalid_photo_cursor':'gallery_unavailable'},
         {status:bad?400:503,headers:CACHE_HEADERS});
     }
   }
-  if (!hasDb()) {
-    return NextResponse.json({ ok: true, source: 'archive', photos: GALLERY_ARCHIVE }, { headers: CACHE_HEADERS });
-  }
   try {
-    const photos = await publishedGallery();
-    return NextResponse.json({ ok: true, source: 'published', photos }, { headers: CACHE_HEADERS });
+    if (!hasDb()) return NextResponse.json({ ok: true, source: 'archive', photos: GALLERY_ARCHIVE }, { headers: CACHE_HEADERS });
+    const photos = await publishedGallery({strict:true});
+    return NextResponse.json({ ok: true, verified:true, source: 'published', photos }, { headers: CACHE_HEADERS });
   } catch {
-    // DB hiccup: the desktop and mobile clients render their explicit empty
-    // gallery state. Do not revive retired photos from a static fallback.
-    return NextResponse.json({ ok: true, photos: [] });
+    // A genuinely empty successful query is distinct from a failed query;
+    // never resurrect retired gallery records or imply an empty database.
+    return NextResponse.json({ok:false,error:'gallery_unavailable'},{status:503,headers:CACHE_HEADERS});
   }
 }
