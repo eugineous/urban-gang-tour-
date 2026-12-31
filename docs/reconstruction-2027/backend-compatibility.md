@@ -8,10 +8,12 @@ a full independent backup/restore is proven, and payment reconciliation is
 complete. Budget API and UI must be released together (or backend first, since
 old UI fails closed with 428). No paid service is assumed.
 
-Observed Cloudflare production Worker module **worker.js**, 26,794,026 chars,
-UTF-8 SHA-256 **6bb89bfb2c7246e5a4cfcdd910fe9b1cf6ebe4ea6ce41b442e363a849b292ce2**.
+Observed post-Magazine Cloudflare production Worker module **worker.js**,
+26,794,221 chars, UTF-8 SHA-256
+**b943c9b5cc055497de013df8485f600441484c001a51747314307e1cdd0bb0e1**.
 At read-only staging rehearsal deployment was
-18894d05-9f8a-4562-81f9-ae4f9c844b07, 100%. The production module inventory was
+790df65f-eb92-4fa4-9dbc-603029bb4328, 100%. This supersedes the earlier
+pre-Magazine worker hash 6bb89bfb2c7246e5a4cfcdd910fe9b1cf6ebe4ea6ce41b442e363a849b292ce2. The production module inventory was
 50; the known existing binding inventory was 62. No credential values were read
 or logged. The release ID can change while the specific module remains exact;
 recheck the single active version and exact module hash every time.
@@ -51,7 +53,10 @@ The backend script compiles the actual budget transaction helper to a scoped
 no-import CJS closure appended within existing worker.js; no new CF module,
 export, binding or route. Three unique anchors add the exact event revision,
 pre-schema input validation *after the existing role check*, and replace the
-old non-atomic budget.save case. All other bytes retained. User-facing
+old non-atomic budget.save case. All other bytes retained. The new plan
+requires the three already-deployed Magazine replacements plus the original
+permission and deletion guard to occur uniquely before and after staging.
+The reverse transformation must reconstruct exact original bytes. User-facing
 auth/permission gates, other ops routes and existing DB driver unchanged.
 
 Example staging command, using an authorized local export of exact live source
@@ -69,9 +74,11 @@ It has **no network or deployment capability**. For a connector-only
 production source snapshot, makePlan yields a JSON-safe plan and
 patchBudgetWorker is pure portable JS. Pin SHA-256 separately in the
 connector before invoking it. In an actual read-only Cloudflare rehearsal
-the exact patch produced 26,798,749 chars, SHA-256
-**9678e580160359cd5c74629da2de6c6594e7a8743095603980849b469d2b5797**,
-with one preserved Worker export marker and no upload. Synthetic compiled
+the exact post-Magazine patch produced 26,798,944 chars, SHA-256
+**78d43f32bf3a940aa77299844da0a0e2f1467b22e53066d6af4fe28f11dff7c8**,
+with all five Magazine anchors uniquely preserved, exact original byte
+reconstruction on inversion, one preserved Worker export marker, all 50
+existing module names, and no upload. Synthetic compiled
 route tests pass; source helper and actual source POST tests pass. Full
 patch syntax/actual local Worker fixture against the 26MB source still must
 be verified before release. No real authenticated DB call or live save tested.
