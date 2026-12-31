@@ -3758,22 +3758,18 @@ function BudgetForm({
         Money in ({moneyIn.length} / 5) - amount = count x rate
         (server-computed)
       </label>
-      <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
+      <div className="cr-doc-budget-rows" style={{ display: "grid", gap: 6, marginBottom: 8 }}>
         {moneyIn.map((r: InRow, i: number) => {
           const amt = num(r.count) * num(r.rate);
           return (
             <div
               key={i}
-              style={{
-                display: "grid",
-                gridTemplateColumns: "1fr 64px 84px 84px 28px",
-                gap: 6,
-                alignItems: "center",
-              }}
+              className="cr-doc-budget-line cr-doc-budget-income"
             >
               <input
                 style={{ ...inp, padding: "7px 9px" }}
                 placeholder="Source"
+                aria-label={"Income source "+(i+1)}
                 value={r.source}
                 onChange={setIn(i, "source")}
               />
@@ -3782,6 +3778,7 @@ function BudgetForm({
                 type="number"
                 min={0}
                 placeholder="Count"
+                aria-label={"Income count "+(i+1)}
                 value={r.count}
                 onChange={setIn(i, "count")}
               />
@@ -3790,6 +3787,7 @@ function BudgetForm({
                 type="number"
                 min={0}
                 placeholder="Rate"
+                aria-label={"Income rate "+(i+1)}
                 value={r.rate}
                 onChange={setIn(i, "rate")}
               />
@@ -3805,7 +3803,9 @@ function BudgetForm({
               </div>
               <button
                 onClick={() => delIn(i)}
-                title="Remove"
+                aria-label={"Remove income line "+(i+1)}
+                disabled={moneyIn.length<=1}
+                title="Remove income line"
                 style={{ ...btnSmall, background: "#eee", padding: "5px 7px" }}
               >
                 x
@@ -3825,26 +3825,23 @@ function BudgetForm({
       <label style={{ ...label, marginTop: 14 }}>
         Money out ({moneyOut.length} / 11)
       </label>
-      <div style={{ display: "grid", gap: 6, marginBottom: 8 }}>
+      <div className="cr-doc-budget-rows" style={{ display: "grid", gap: 6, marginBottom: 8 }}>
         {moneyOut.map((r: OutRow, i: number) => (
           <div
             key={i}
-            style={{
-              display: "grid",
-              gridTemplateColumns: "1fr 100px 84px 28px",
-              gap: 6,
-              alignItems: "center",
-            }}
+            className="cr-doc-budget-line cr-doc-budget-expense"
           >
             <input
               style={{ ...inp, padding: "7px 9px" }}
               placeholder="Line item"
+              aria-label={"Expense item "+(i+1)}
               value={r.item}
               onChange={setOut(i, "item")}
             />
             <input
               style={{ ...inp, padding: "7px 9px" }}
               placeholder="Supplier"
+              aria-label={"Expense supplier "+(i+1)}
               value={r.supplier}
               onChange={setOut(i, "supplier")}
             />
@@ -3853,12 +3850,15 @@ function BudgetForm({
               type="number"
               min={0}
               placeholder="Amount"
+              aria-label={"Expense amount "+(i+1)}
               value={r.amount}
               onChange={setOut(i, "amount")}
             />
             <button
               onClick={() => delOut(i)}
-              title="Remove"
+              aria-label={"Remove expense line "+(i+1)}
+              disabled={moneyOut.length<=1}
+              title="Remove expense line"
               style={{ ...btnSmall, background: "#eee", padding: "5px 7px" }}
             >
               x
