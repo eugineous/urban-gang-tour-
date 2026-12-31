@@ -1,0 +1,56 @@
+{
+  "scope": "Dry-run staging instructions for exact retained compiled worker only. No live deploy performed. Root must re-verify current active version and source, all bindings/other modules, post-release tests; not applicable to a different compiled baseline.",
+  "worker": "worker.js",
+  "baselineVersion": "102a949e-223d-4d96-9e82-c354bdd346f7",
+  "shaBefore": "7b5a42a8ce340253fac1083b421d8e295fdbda32e78fe297b4c4cbf250f52630",
+  "shaAfter": "bf3af6267de06c95ef88fbfbf8eeabb918bb770eca73977d4c778bf6481e5501",
+  "oldLength": 26804057,
+  "newLength": 26805384,
+  "replacements": [
+    {
+      "old": "AND EXISTS (SELECT 1 FROM orders o WHERE o.id=tickets.order_id AND (o.status IN ('paid','fulfilled') OR (o.status='partially_refunded' AND to_jsonb(o)->>'ticket_refund_policy'='allocated')))",
+      "new": "AND EXISTS (SELECT 1 FROM orders o WHERE o.id=tickets.order_id AND COALESCE(to_jsonb(o)->>'ticket_fulfillment_status','')<>'refund_review' AND (o.status IN ('paid','fulfilled') OR (o.status='partially_refunded' AND to_jsonb(o)->>'ticket_refund_policy'='allocated')))",
+      "count": 1
+    },
+    {
+      "old": "await s(b4) ? b4.used_at ? (await v2(\"used\",",
+      "new": "await s(b4) ? b4.ticket_fulfillment_status === \"refund_review\" ? (await v2(\"invalid\", { reason: \"ticket_review\", order_id: b4.order_id }), d.NextResponse.json({ result: \"invalid\", reason: \"ticket_review\" })) : b4.used_at ? (await v2(\"used\",",
+      "count": 1
+    },
+    {
+      "old": "to_jsonb(o)->>'ticket_refund_policy' AS ticket_refund_policy\n       FROM tickets t LEFT JOIN orders",
+      "new": "to_jsonb(o)->>'ticket_refund_policy' AS ticket_refund_policy,to_jsonb(o)->>'ticket_fulfillment_status' AS ticket_fulfillment_status\n       FROM tickets t LEFT JOIN orders",
+      "count": 1
+    },
+    {
+      "old": "Number.isSafeInteger(d2) && d2 >= c3 ? b3.tickets = \"ready\" : g2?.some((a5) => a5.effect === \"tickets\" && a5.status === \"blocked\") ? b3.tickets = \"review\" : g2?.some((a5) => a5.effect === \"tickets\" && [\"queued\", \"processing\", \"complete\"].includes(a5.status)) && (b3.tickets = \"preparing\");",
+      "new": "g2?.some((a5) => a5.effect === \"tickets\" && a5.status === \"blocked\") ? b3.tickets = \"review\" : Number.isSafeInteger(d2) && d2 === c3 ? b3.tickets = \"ready\" : Number.isSafeInteger(d2) && d2 > 0 ? b3.tickets = \"review\" : g2?.some((a5) => a5.effect === \"tickets\" && [\"queued\", \"processing\", \"complete\"].includes(a5.status)) && (b3.tickets = \"preparing\");",
+      "count": 2
+    },
+    {
+      "old": "if (!d2?.length) return [];\n          await w();\n          let e2 = a2.marketplace_event_id",
+      "new": "if (!d2?.length) return [];\n          let f2 = d2.reduce((a3, b4) => a3 + Number(b4.qty), 0);\n          if (!Number.isSafeInteger(f2) || f2 < 1) throw Error(\"ticket_entitlement_mismatch\");\n          await w();\n          let e2 = a2.marketplace_event_id",
+      "count": 1
+    },
+    {
+      "old": "if (c3.rows.length) return await m2.query(\"COMMIT\"), c3.rows;\n            let f2 = d2.reduce((a3, b4) => a3 + Number(b4.qty), 0), i2 =",
+      "new": "if (c3.rows.length) {\n              if (c3.rows.length !== f2 || c3.rows.some((t, i) => t.order_id !== a2.id || Number(t.position) !== i+1 || Number(t.of_count) !== f2 || (t.marketplace_event_id ?? null) !== e2)) throw Error(\"ticket_entitlement_mismatch\");\n              let offset = 0;\n              for (const line of d2) { const eventId = line.id.split(\":\")[1]; for(let i=0;i<line.qty;i++) if(c3.rows[offset++]?.event_id !== eventId) throw Error(\"ticket_entitlement_mismatch\"); }\n              return await m2.query(\"COMMIT\"), c3.rows;\n            }\n            let i2 =",
+      "count": 1
+    },
+    {
+      "old": "return !a2.voided_at && ([\"paid\", \"fulfilled\"].includes(a2.order_status) || a2.order_status === \"partially_refunded\" && a2.ticket_refund_policy === \"allocated\");",
+      "new": "return !a2.voided_at && a2.ticket_fulfillment_status !== \"refund_review\" && ([\"paid\", \"fulfilled\"].includes(a2.order_status) || a2.order_status === \"partially_refunded\" && a2.ticket_refund_policy === \"allocated\");",
+      "count": 1
+    },
+    {
+      "old": "return !a3.voided_at && ([\"paid\", \"fulfilled\"].includes(a3.order_status) || a3.order_status === \"partially_refunded\" && a3.ticket_refund_policy === \"allocated\");",
+      "new": "return !a3.voided_at && a3.ticket_fulfillment_status !== \"refund_review\" && ([\"paid\", \"fulfilled\"].includes(a3.order_status) || a3.order_status === \"partially_refunded\" && a3.ticket_refund_policy === \"allocated\");",
+      "count": 4
+    }
+  ],
+  "limitations": [
+    "Cloudflare read-only dry-run checked counts and reverse equivalence; full retained Worker execution not tested.",
+    "Source GateApp review wording needs actual compatible client bundle; existing client generic invalid verdict still fails closed.",
+    "Database rows, actual gate sessions, payment and refund effects not accessed."
+  ]
+}
