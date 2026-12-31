@@ -310,3 +310,8 @@ Reviewed 16 non-merge changes since 8afa7ee. Retained owner session approvals, M
 - Contact opens with phone, WhatsApp, email and separate paths for general messages and event planning. Programme links retain the booking form. Switching paths preserves input in the current page. Failed general enquiries offer an explicit clipboard action for manual email.
 - Chromium checked the school link and unchecked consent fields, preserved message, simulated 503, copy action, retry with the same request ID and simulated Meta consent behaviour. No messages sent. Browser coverage uses anonymous GETs with writes intercepted in scripts/check-school-contact.cjs. Live delivery still needs a functioning backend.
 - Cloudflare candidate f817a777-c0f7-4195-8127-5d164e74be29 changes only the installed-app bridge and assets. Previous version 9a6fbd24-c730-4768-ba0e-78dc86a7cf55.
+
+### 31 December · recovery integrity checks
+
+- **03, 04, 11, 18.** PostgreSQL 17.12 disposable encrypted restore passed with 200 synthetic orders, 100 tickets and 10,000 gallery rows. With identical customer rows, the comparison rejected a missing partial unique payment index, missing and unvalidated ticket relationships, nullable order totals, disabled gallery row security and a policy allowing unpublished photos. Restoring each protection returned the comparison to a match.
+- Production readiness still returned 200 for the runtime and 503 for both catalogues. No production database was changed. Real recovery still needs readable primary records or a verified backup, followed by an isolated comparison and reconciliation.

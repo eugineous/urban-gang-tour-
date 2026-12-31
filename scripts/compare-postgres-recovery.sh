@@ -25,7 +25,7 @@ for report in "$work/source" "$work/target"; do
  fi
 done
 if ! cmp -s "$work/source" "$work/target"; then
- echo 'Recovery mismatch in table data or sequence state. Keep the candidate offline.' >&2
+ echo 'Recovery mismatch in table data, integrity rules or sequence state. Keep the candidate offline.' >&2
  exit 1
 fi
-echo 'Application rows and sequence positions match across the two snapshots.'
+echo 'Application rows, checked integrity rules and sequence positions match across the two snapshots.'

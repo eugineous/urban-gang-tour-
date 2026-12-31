@@ -38,4 +38,41 @@ SELECT format('SELECT %L,last_value,is_called FROM %I.%I',
 FROM pg_class WHERE relnamespace=quote_ident(:'app_schema')::regnamespace
  AND relkind='S' ORDER BY relname COLLATE "C"
 \gexec
+-- Resolve in-schema references consistently when moving public to urban_gang.
+-- No application SQL runs with this search path. Compare definitions, not OIDs.
+SET LOCAL search_path=pg_catalog, :"app_schema";
+WITH tables AS (
+ SELECT oid,relname,relrowsecurity,relforcerowsecurity FROM pg_class
+ WHERE relnamespace=quote_ident(:'app_schema')::regnamespace AND relkind IN ('r','p')
+), rules AS (
+ SELECT jsonb_build_array('security',relname,relrowsecurity,relforcerowsecurity) AS definition
+ FROM tables
+ UNION ALL
+ SELECT jsonb_build_array('policy',t.relname,p.polcmd,p.polpermissive,
+   ARRAY(SELECT CASE WHEN r=0 THEN 'PUBLIC' ELSE pg_get_userbyid(r)::text END
+         FROM unnest(p.polroles) r ORDER BY 1),
+   pg_get_expr(p.polqual,p.polrelid,false),pg_get_expr(p.polwithcheck,p.polrelid,false))
+ FROM tables t JOIN pg_policy p ON p.polrelid=t.oid
+ UNION ALL
+ SELECT jsonb_build_array('constraint',t.relname,c.contype,c.convalidated,
+   pg_get_constraintdef(c.oid,false),
+   (SELECT array_agg(g.tgenabled ORDER BY g.tgtype,g.tgenabled)
+      FROM pg_trigger g WHERE g.tgconstraint=c.oid)) AS definition
+ FROM tables t JOIN pg_constraint c ON c.conrelid=t.oid
+ WHERE c.contype IN ('p','u','f','c','x')
+ UNION ALL
+ -- A standalone partial unique index also guards against duplicate writes.
+ SELECT jsonb_build_array('unique',t.relname,i.indisvalid,i.indisready,i.indimmediate,
+   i.indnullsnotdistinct,pg_get_expr(i.indpred,i.indrelid,false),
+   ARRAY(SELECT pg_get_indexdef(i.indexrelid,n,false)
+         FROM generate_series(1,i.indnkeyatts) n ORDER BY n))
+ FROM tables t JOIN pg_index i ON i.indrelid=t.oid WHERE i.indisunique
+ UNION ALL
+ SELECT jsonb_build_array('column',t.relname,a.attname,format_type(a.atttypid,a.atttypmod),
+   a.attnotnull,a.attidentity,a.attgenerated)
+ FROM tables t JOIN pg_attribute a ON a.attrelid=t.oid
+ WHERE a.attnum>0 AND NOT a.attisdropped
+)
+SELECT 'rule.'||encode(sha256(convert_to(definition::text,'UTF8')),'hex')
+FROM rules ORDER BY 1;
 ROLLBACK;

@@ -28,7 +28,10 @@ sql original "CREATE TABLE orders(id serial PRIMARY KEY, total integer NOT NULL,
  INSERT INTO tickets(order_id) SELECT id FROM orders WHERE status='paid';
  CREATE TABLE paystack_checkout_attempts(id text PRIMARY KEY,order_id integer UNIQUE REFERENCES orders(id),total integer);
  INSERT INTO paystack_checkout_attempts SELECT 'attempt-'||id,id,total FROM orders;
+ CREATE UNIQUE INDEX active_attempt ON paystack_checkout_attempts (lower(id)) WHERE total>0;
  CREATE TABLE gallery_photos(id integer PRIMARY KEY,published boolean);
+ ALTER TABLE gallery_photos ENABLE ROW LEVEL SECURITY;
+ CREATE POLICY visible_photos ON gallery_photos FOR SELECT USING (published);
  INSERT INTO gallery_photos SELECT i,true FROM generate_series(1,10000) i;
  CREATE TABLE admin_credentials(id text PRIMARY KEY,password_hash text);
  INSERT INTO admin_credentials VALUES ('owner','fixture-only');
@@ -73,6 +76,30 @@ expect_difference(){
  if compare >"$work/output" 2>"$work/difference"; then exit 1; fi
  grep -q 'Recovery mismatch' "$work/difference"
 }
+# Identical data can still permit invalid future writes after a partial restore.
+sql restored "ALTER TABLE urban_gang.gallery_photos DISABLE ROW LEVEL SECURITY;"
+expect_difference
+sql restored "ALTER TABLE urban_gang.gallery_photos ENABLE ROW LEVEL SECURITY;
+ ALTER POLICY visible_photos ON urban_gang.gallery_photos USING (true);"
+expect_difference
+sql restored "ALTER POLICY visible_photos ON urban_gang.gallery_photos USING (published);"
+compare
+echo 'Disabled gallery row security and broadened photo visibility detected.'
+sql restored "DROP INDEX urban_gang.active_attempt;"
+expect_difference
+sql restored "CREATE UNIQUE INDEX active_attempt ON urban_gang.paystack_checkout_attempts (lower(id)) WHERE total>0;"
+compare
+sql restored "ALTER TABLE urban_gang.tickets DROP CONSTRAINT tickets_order_id_fkey;"
+expect_difference
+sql restored "ALTER TABLE urban_gang.tickets ADD FOREIGN KEY(order_id) REFERENCES urban_gang.orders(id) NOT VALID;"
+expect_difference
+sql restored "ALTER TABLE urban_gang.tickets VALIDATE CONSTRAINT tickets_order_id_fkey;"
+compare
+sql restored "ALTER TABLE urban_gang.orders ALTER COLUMN total DROP NOT NULL;"
+expect_difference
+sql restored "ALTER TABLE urban_gang.orders ALTER COLUMN total SET NOT NULL;"
+compare
+echo 'Missing payment index, missing or unvalidated ticket relationship and nullable order total detected.'
 # No change to totals, row counts, or foreign key validity.
 sql restored "UPDATE urban_gang.paystack_checkout_attempts SET id='wrong-reference' WHERE order_id=1;"
 expect_difference
