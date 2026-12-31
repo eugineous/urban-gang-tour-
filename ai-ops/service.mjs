@@ -5,7 +5,13 @@ const origin='https://urbangangtour.co.ke';
 export const departments=['Communications','Editorial','Bookings','Events','Finance','Commerce','Website operations'];
 const DAY=86400000;
 export const resource=origin+'/api/ai-ops/mcp', oauthScope='ugt.operations';
-const redirectAllowed=v=>typeof v==='string'&&(/^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,120}$/.test(v)||v==='https://chatgpt.com/connector_platform_oauth_redirect');
+// ChatGPT's exact callbacks and native OAuth loopback clients only.
+const redirectAllowed=v=>{
+ if(typeof v!=='string'||/[\r\n\t]/.test(v))return false;
+ if(/^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,120}$/.test(v)||v==='https://chatgpt.com/connector_platform_oauth_redirect')return true;
+ const m=/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):([1-9][0-9]{0,4})\/callback(?:\/[A-Za-z0-9_-]{1,120})?$/.exec(v);
+ return !!m&&m[0]===v&&Number(m[1])<=65535;
+};
 const tokenValue=()=>randomBytes(32).toString('base64url');
 const tokenShape=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const pkce=v=>createHash('sha256').update(v).digest('base64url');

@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {conversationDeskClient} from '../social/conversation-desk-screen.mjs';
+class El{constructor(tag='div'){this.tag=tag;this.children=[];this._value='';this.textContent='';this.style={};this.hidden=false}get value(){return this._value||this.children[0]?._value||''}set value(x){this._value=x}append(...x){this.children.push(...x)}replaceChildren(...x){this.children=x;if(this.tag==='select')this._value=''}}
+const nodes=new Map(),get=id=>{if(!nodes.has(id))nodes.set(id,new El(id==='desk-account'?'select':'div'));return nodes.get(id)};
+globalThis.document={getElementById:get,createElement:t=>new El(t)};
+const accounts=[{id:'A',username:'UGT',profile:'ugt',provider:'facebook',expires:Date.now()+100000},{id:'B',username:'Eugine',profile:'personal',provider:'instagram',expires:Date.now()+100000}],state={accounts,notifications:[]};
+const requests=[],api=(action,data)=>{if(action==='state')return Promise.resolve(state);return new Promise((resolve,reject)=>requests.push({action,data,resolve,reject}))};
+const desk=conversationDeskClient(api),settle=()=>new Promise(r=>setTimeout(r,0));
+const response=(id,n)=>({account:{id},rows:Array.from({length:n},(_,i)=>({key:id+i,contact:id+' person '+i,ref:id+i,updated:'2026-12-31T10:00:00Z'})),next:null});
+const start=desk.start(state);await settle();requests.shift().resolve(response('A',20));await start;assert.match(get('desk-count').textContent,/20 conversations loaded/);
+let p=get('desk-refresh').onclick();await settle();assert.match(get('desk-count').textContent,/20 conversations loaded/);assert.match(get('desk-status').textContent,/Refreshing/);requests.shift().reject(Error('provider offline'));await p;assert.match(get('desk-count').textContent,/20 conversations loaded/);assert.match(get('desk-status').textContent,/previously loaded/);
+p=get('desk-refresh').onclick();await settle();requests.shift().resolve(response('A',0));await p;assert.match(get('desk-count').textContent,/0 conversations loaded/);assert.match(get('desk-status').textContent,/Meta returned no conversations/);
+p=get('desk-refresh').onclick();await settle();const stale=requests.shift();get('desk-account').value='B';const switched=get('desk-account').onchange();await settle();assert.match(get('desk-count').textContent,/Loading conversation count/);assert(!get('desk-list').children.some(x=>x.textContent.startsWith('A person')));const active=requests.shift();active.resolve(response('B',3));await switched;stale.reject(Error('old failure'));await p;assert.match(get('desk-count').textContent,/3 conversations loaded/);assert.equal(get('desk-status').textContent,'Live Meta list refreshed.');assert(get('desk-list').children.every(x=>x.textContent.startsWith('B person')));
+p=get('desk-refresh').onclick();await settle();requests.shift().resolve(response('A',20));await p;assert.match(get('desk-count').textContent,/3 conversations loaded/);assert.match(get('desk-status').textContent,/Invalid account/);
+console.log('PASS same-account loading and failed refresh retains 20, true zero distinguished, switch clears private rows, stale failure ignored and wrong account response rejected');
