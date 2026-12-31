@@ -1,5 +1,5 @@
 import {handleOps,opsLink} from './ai-ops/gateway.mjs';
-import {opsStorage} from './ai-ops/service.mjs';
+import {opsStorage,opsAlarm} from './ai-ops/service.mjs';
 import {mailAsset} from './mail/assets.mjs';
 import {handleMail,mailLink,mailStorage} from './mail/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
@@ -149,7 +149,7 @@ export function protectControlRoom(live){
   const key=env.SESSION_SECRET;
   const candidate=read(req,key,session);
   const current=candidate&&candidate.owner===mac(key,'owner:'+(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())?candidate:null;
-  if(path==='/admin/ai-ops'||path.startsWith('/admin/ai-ops/')||path==='/api/ai-ops/mcp')return handleOps(req,current,live,env,ctx);
+  if(path==='/admin/ai-ops'||path.startsWith('/admin/ai-ops/')||path.startsWith('/api/ai-ops/')||path==='/.well-known/oauth-protected-resource'||path==='/.well-known/oauth-protected-resource/api/ai-ops/mcp'||path==='/.well-known/oauth-authorization-server')return handleOps(req,current,live,env,ctx);
   if(path==='/admin/mail'||path.startsWith('/admin/mail/')||path.startsWith('/mail/unsubscribe/'))return handleMail(req,current,live,env,ctx);
   if(photoBundle&&path==='/admin/photo-tools')return photoPage(req,current,live,env,ctx);
   if(path==='/tour-feedback-v2.css'||path==='/tour-feedback-v2.js'){
@@ -213,6 +213,7 @@ export const withApprovals=Base=>class extends Base {
  constructor(state,env){super(state,env);this.approvalState=state;this.approvalKey=env.SESSION_SECRET;this.mailEnv=env}
  async alarm(){
   const storage=this.approvalState.storage;
+  if(await storage.get('ops-clock'))return opsAlarm(storage,this.mailEnv);
   if(await storage.get('mail-clock'))return mailAlarm(storage);
   if(!await storage.get('approval-clock'))return super.alarm();
   await storage.transaction(async tx=>{
