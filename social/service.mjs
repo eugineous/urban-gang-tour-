@@ -381,8 +381,10 @@ export async function socialAction(storage,env,d){
   check(Array.isArray(d.targets)&&d.targets.length>=1&&d.targets.length<=8,'Choose one to eight connected accounts.');
   const group=randomUUID(),seen=new Set(),jobs=[];
   for(const t of d.targets){
-   const a=await account(t.id),p=providerOf(a),at=Number(t.at);
+   let a=await account(t.id);const p=providerOf(a),at=Number(t.at);
    check(a.capabilities?.publish&&a.expires>Date.now()&&['facebook','instagram'].includes(p),'Reconnect an account with publication permission.');
+   // Backfill a stable connection generation on legacy grants; token refresh preserves it, reauthorization rotates it.
+   if(!a.connectionId)a=await storage.transaction(async tx=>{const current=await get(tx,'account:'+a.id);check(current&&current.token===a.token,'Connection changed. Review again.');if(current.connectionId)return current;const updated={...current,connectionId:randomUUID()};await put(tx,'account:'+a.id,updated);return updated;});
    check(!seen.has(a.id),'Choose each account once per draft.');seen.add(a.id);
    check(Number.isSafeInteger(at)&&at>=Date.now()+60000&&at<=Date.now()+30*day,'Schedule between one minute and 30 days from now.');
    check(typeof t.text==='string'&&t.text.trim()&&Buffer.byteLength(t.text.trim())<=1500,'Enter a caption within the size limit.');
