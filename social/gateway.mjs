@@ -16,7 +16,7 @@ export async function socialStorage(storage,request,env){
   if(!await storage.get('social-clock'))await storage.put('social-clock',true);
   if(['/webhook/instagram','/webhook/facebook'].includes(new URL(request.url).pathname))return await socialWebhook(storage,request,env);
   return json(await socialAction(storage,env,await request.json()));
- }catch(e){return json({error:e instanceof SocialError?e.message:'Social Operator unavailable. Check the connection before retrying.'},e instanceof SocialError?400:503)}
+ }catch(e){return json({error:e instanceof SocialError?e.message:'Social Operator unavailable. Check the connection before retrying.',...(['code-exchange','long-token','permissions','pages'].includes(e?.connectionStage)?{connectionStage:e.connectionStage}:{})},e instanceof SocialError?400:503)}
 }
 export async function handleSocial(req,current,live,env,ctx){
  const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
@@ -49,7 +49,9 @@ export async function handleSocial(req,current,live,env,ctx){
   if(req.method==='GET'&&['/admin/social/callback/instagram','/admin/social/callback/facebook'].includes(path)){
    const provider=path.endsWith('/facebook')?'facebook':'instagram';
    const result=await call({action:'callback',provider,state:url.searchParams.get('state'),code:url.searchParams.get('code')});
-   return redirect('/admin/social?connection='+(result.ok?(provider==='facebook'?'pending-facebook':'linked'):'failed'));
+   const failure=result.ok?null:await result.json().catch(()=>null);
+   const stage=['code-exchange','long-token','permissions','pages'].includes(failure?.connectionStage)?failure.connectionStage:null;
+   return redirect('/admin/social?connection='+(result.ok?(provider==='facebook'?'pending-facebook':'linked'):'failed')+(stage?'&stage='+stage:''));
   }
   if(req.method!=='POST'||path!=='/admin/social/action')return json({error:'Method unavailable.'},405);
   if(!req.headers.get('Content-Type')?.startsWith('application/json')||!req.body)return json({error:'JSON required.'},400);

@@ -43,15 +43,16 @@ const fbGet=(token,path,params={},proof)=>request(fbGraph+path+'?'+new URLSearch
 const accountGraph=(a,path,params={})=>providerOf(a)==='facebook'?fbGet(a.token,path,params,a.proof):getGraph(a.token,path,params);
 async function facebookAuthorization(config,code){
  // Meta's confidential-server OAuth flow uses state plus a code exchange with the app secret.
+ let stage='code-exchange';try{
  const short=await request(fbGraph+'oauth/access_token?'+new URLSearchParams({client_id:config.appId,client_secret:config.secret,redirect_uri:fbCallback,code}));
  check(pageToken(short.access_token),'Facebook token exchange failed.');
- const long=await request(fbGraph+'oauth/access_token?'+new URLSearchParams({client_id:config.appId,client_secret:config.secret,grant_type:'fb_exchange_token',fb_exchange_token:short.access_token}));
+ stage='long-token';const long=await request(fbGraph+'oauth/access_token?'+new URLSearchParams({client_id:config.appId,client_secret:config.secret,grant_type:'fb_exchange_token',fb_exchange_token:short.access_token}));
  check(pageToken(long.access_token),'Facebook long-lived token exchange failed.');
  const token=long.access_token, proof=mac(config.secret,token);
- const granted=await fbGet(token,'me/permissions',{},proof);
+ stage='permissions';const granted=await fbGet(token,'me/permissions',{},proof);
  const permissions=(granted.data||[]).filter(x=>x.status==='granted').map(x=>x.permission);
  check(fbBaseScopes.every(p=>permissions.includes(p)),'Grant Facebook Page Messaging permissions.');
- const result=[];
+ stage='pages';const result=[];
  let storedBytes=0;let cursor;for(let i=0;i<5;i++){
   const batch=await fbGet(token,'me/accounts',{fields:'id,name,access_token,tasks',limit:'25',...(cursor?{after:cursor}:{})},proof);
   for(const p of batch.data||[]){
@@ -67,6 +68,7 @@ async function facebookAuthorization(config,code){
  }
  check(result.length,'No Facebook Pages with the Messaging task were returned. Select the Page and permissions in Meta first.');
  return result;
+ }catch(e){const error=new SocialError('Facebook '+stage+' failed. '+(e instanceof SocialError?e.message:'Check the connection.'));error.connectionStage=stage;throw error}
 }
 async function verifyFacebookPage(config,page){
  const identity=await fbGet(page.token,'me',{fields:'id,name'},page.proof);
