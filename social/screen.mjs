@@ -51,7 +51,7 @@ function socialClient(exp,deskClient){
   const rows=(state.notifications||[]).filter(r=>byId.has(r.account));$('webhook-alerts').replaceChildren(...rows.map(r=>el('p',new Date(r.at).toLocaleString()+' · '+display(byId.get(r.account))+' · Incoming '+r.kind)));
   if(!rows.length)$('webhook-alerts').append(el('p','No recent incoming alerts in this profile. Open inbox or comments to check current activity.'));
  }
- async function refresh(){state=await api('state');desk?.updateState(state);renderAccounts();renderConnections();renderWebhooks();$('log').replaceChildren(...state.recent.map(x=>el('p',new Date(x.at).toLocaleString()+' · '+(x.kind||'message')+' · '+(x.status==='pending'?'Unconfirmed — check native provider':x.status))))}
+ async function refresh(){state=await api('state');desk?.updateState(state);renderAccounts();renderConnections();renderWebhooks();$('log').replaceChildren(...state.recent.map(x=>el('p',new Date(x.at).toLocaleString()+' · '+(x.kind||'message')+' · '+(x.actor||'Actor not recorded')+' · '+(x.status==='pending'?'Unconfirmed — check native provider':x.status))))}
  async function load(more){
   if(!active)return;
   const selected=active;
@@ -149,7 +149,7 @@ function socialClient(exp,deskClient){
   const list=reader.querySelector('.messages');
   if(!list)return;
   const previous=reader.querySelector('.more-comments');if(previous)previous.remove();
-  for(const c of x.rows){const card=el('article',null,'bubble');card.append(el('small',c.name+' · '+(c.at?new Date(c.at).toLocaleString():'')),el('p',c.text));if(c.ref){const box=el('div',null,'review');card.append(button('Write public reply',async()=>{box.replaceChildren();publicComposer(x.account,'comment',box,c.ref,n)}),box)}list.append(card)}
+  for(const c of x.rows){const card=el('article',null,'bubble');card.append(el('small',c.name+' · '+(c.at?new Date(c.at).toLocaleString():'')),el('p',c.text));if(c.attempt){const a=c.attempt;card.append(el('small','Recorded reply attempt · '+(a.actor||'Not recorded')+' · '+(a.status==='accepted'?'Provider accepted; visibility not confirmed':a.status==='declined'?'Provider declined':'Outcome not confirmed; check native provider')+' · '+new Date(a.at).toLocaleString()),el('p',a.text===null?'Exact text not retained':a.text,'bubble own'))}if(c.ref){const box=el('div',null,'review');card.append(button('Write public reply',async()=>{box.replaceChildren();publicComposer(x.account,'comment',box,c.ref,n)}),box)}list.append(card)}
   if(!x.rows.length&&!more)list.append(el('p','No public comments were returned.'));
   if(x.next)reader.append(button('Load older comments',async()=>openComments(x.next,true),'more-comments'));
  }
