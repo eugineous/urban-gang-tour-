@@ -6,7 +6,7 @@ import { JsonLd } from '@/app/_components/JsonLd';
 import { SITE } from '@/lib/site';
 import PublishedGallery from '@/app/_components/PublishedGallery';
 import ManagedFilms from '@/app/_components/ManagedFilms';
-import { publishedFilms } from '@/lib/server/published-gallery';
+import { photoCursor,publishedMediaWindow } from '@/lib/server/gallery-window';
 import { GALLERY_COLLECTIONS, galleryCollectionsByCategory, type GalleryCollection } from '@/data/gallery-collections';
 import { GalleryCollectionCard, type ExtraCollection } from '@/ui/components/GalleryCollections';
 import { GalleryThumb } from '@/ui/components/GalleryLightbox';
@@ -21,7 +21,7 @@ import styles from './gallery.module.css';
 
 const PATH = '/gallery';
 const EVENT_CATEGORIES = new Set(['High schools', 'Campus', 'Live events', 'Brand activation']);
-type Props = { searchParams: Promise<{ type?: string | string[] }> };
+type Props = { searchParams: Promise<{ type?: string | string[]; after?: string | string[]; q?: string | string[] }> };
 
 export const revalidate = 0;
 
@@ -85,12 +85,20 @@ function CollectionGrid({ collections, extra = [] }: { collections: readonly Gal
 }
 
 export default async function Page({ searchParams }: Props) {
-  const type = viewOf((await searchParams).type);
-  const [instagram, published] = await Promise.all([
+  const params=await searchParams;
+  const type=viewOf(params.type);
+  const validInput=(params.after===undefined||typeof params.after==='string')&&(params.q===undefined||typeof params.q==='string');
+  const term=typeof params.q==='string'?params.q.trim().slice(0,100):'';
+  const after=typeof params.after==='string'?params.after:null;
+  let validCursor=validInput;
+  try{photoCursor(after)}catch{validCursor=false}
+  const [instagram, filmPage]=await Promise.all([
     instagramGallery(),
-    type === 'videos' ? publishedFilms().catch(() => []) : Promise.resolve([]),
+    type==='videos'&&validCursor?publishedMediaWindow(after,term,'films').catch(()=>null):Promise.resolve(null),
   ]);
-  const managed = published.filter(row => row.mediaType === 'video' || row.mediaType === 'youtube');
+  const managed=filmPage?.photos||[];
+  const base="/gallery?type=videos"+(term?"&q="+encodeURIComponent(term):"");
+
 
   // Instagram reels that repeat a YouTube upload (same caption) are shown once.
   const library = libraryVideos();
@@ -115,12 +123,12 @@ export default async function Page({ searchParams }: Props) {
   const groups = galleryCollectionsByCategory();
   const eventGroups = groups.filter(group => EVENT_CATEGORIES.has(group.category));
   const eventCollections = eventGroups.flatMap(group => group.collections);
-  const photoCount = GALLERY_COLLECTIONS.reduce((sum, c) => sum + c.images.length + c.posters.length, 0);
+
 
   const chips: Array<{ type: GalleryType; label: string; count?: number }> = [
     { type: 'all', label: 'All' },
-    { type: 'videos', label: 'Videos', count: videos.length + managed.length + (clip?.poster ? 1 : 0) },
-    { type: 'photos', label: 'Photos', count: photoCount },
+    { type: 'videos', label: 'Videos' },
+    { type: 'photos', label: 'Photos' },
     { type: 'events', label: 'Events', count: eventCollections.length },
   ];
 
@@ -168,7 +176,7 @@ export default async function Page({ searchParams }: Props) {
 
         {type === 'all' && <>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-films">
-            <SectionHead id="gallery-latest-films" title="Latest films" more={{ href: `${PATH}?type=videos`, label: `All ${videos.length + managed.length + (clip?.poster ? 1 : 0)} videos` }}/>
+            <SectionHead id="gallery-latest-films" title="Latest films" more={{ href: `${PATH}?type=videos`, label: 'All videos' }}/>
             <VideoGrid videos={films.slice(0, 6)}/>
           </section>
           {reels.length > 0 && <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-reels">
@@ -180,7 +188,7 @@ export default async function Page({ searchParams }: Props) {
             <CollectionGrid collections={eventCollections.slice(0, 6)}/>
           </section>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-photos-preview">
-            <SectionHead id="gallery-photos-preview" title="Photos" more={{ href: `${PATH}?type=photos`, label: `All ${photoCount} photos` }}/>
+            <SectionHead id="gallery-photos-preview" title="Photos" more={{ href: `${PATH}?type=photos`, label: 'All photos' }}/>
             <CollectionGrid collections={GALLERY_COLLECTIONS.filter(c => !EVENT_CATEGORIES.has(c.category)).slice(0, 6)} extra={instagram.collections.slice(0, 3)}/>
           </section>
         </>}
@@ -199,7 +207,18 @@ export default async function Page({ searchParams }: Props) {
             <SectionHead id="gallery-reels-title" title="Reels" note={`${reels.length} vertical films`}/>
             <VideoGrid videos={reels} reels/>
           </section>}
-          {managed.length > 0 && <ManagedFilms films={managed}/>}
+          <section id="latest-published-films" className="wrap section" aria-label="Published films">
+            <form role="search" method="get" action="/gallery#latest-published-films">
+              <input type="hidden" name="type" value="videos"/>
+              <input type="search" name="q" defaultValue={term} maxLength={100} aria-label="Search published films"/>
+              <button>Search</button>
+            </form>
+            {!validCursor?<p role="status">Invalid page link.</p>:filmPage===null?<p role="status">Published films could not be checked right now.</p>:!managed.length?<p role="status">No published films on this page.</p>:<ManagedFilms films={managed}/>}
+            <nav aria-label="Published films pages">
+              {after&&<a className={styles.more} href={base+"#latest-published-films"}>Back to first page</a>}
+              {filmPage?.next&&<a className={styles.more} href={base+"&after="+encodeURIComponent(filmPage.next)+"#latest-published-films"}>Next page</a>}
+            </nav>
+          </section>
         </>}
 
         {type === 'photos' && <>
@@ -214,7 +233,7 @@ export default async function Page({ searchParams }: Props) {
             <SectionHead id="gallery-photos-instagram" title="Instagram"/>
             <CollectionGrid collections={[]} extra={instagram.collections}/>
           </section>}
-          <PublishedGallery only="photos"/>
+          {validCursor?<PublishedGallery only="photos" after={after} term={term}/>:<p role="status">Invalid page link. <a href="/gallery?type=photos">Back to photos</a></p>}
         </>}
 
         {type === 'events' && <>
