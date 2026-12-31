@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import {test} from 'node:test';
-import {registryOperation,IDLE,MAX} from '../control-owner-registry-candidate.mjs';
+import {registryOperation,registryAlarm,REGISTRY_KEY,IDLE,MAX} from '../control-owner-registry-candidate.mjs';
 function fixture(){
  const config={cutover:MAX*10,binding:'a'.repeat(64)};let state,tail=Promise.resolve();
  const storage={transaction(fn){const run=tail.then(()=>fn({get:async()=>structuredClone(state),put:async(_k,x)=>{state=structuredClone(x)}}));tail=run.catch(()=>{});return run}};
@@ -51,4 +51,16 @@ test('migration deadline immutable, new epoch cannot reactivate old registry',as
  const {call,handles:[a,b],config,storage}=fixture();await call('create',a);
  assert(!(await registryOperation(storage,{...config,cutover:config.cutover+1},{action:'create',handle:b,binding:config.binding},config.cutover+1)).ok);
  assert(!(await registryOperation(storage,{...config,binding:'f'.repeat(64)},{action:'create',handle:b,binding:'f'.repeat(64)},config.cutover)).ok);
+});
+
+test('replayed signed bulk revocation cannot revoke a newly-created session',async()=>{
+ const {call,handles:[a,b,c]}=fixture();await call('create',a);await call('create',b);
+ const nonce='f'.repeat(64);assert((await call('revoke-others',a,{nonce})).ok);
+ assert((await call('create',c)).ok);assert(!(await call('revoke-others',a,{nonce})).ok);
+ assert((await call('check',c)).ok);
+});
+test('alarm removes expired rows but preserves immutable migration barrier',async()=>{
+ const {call,handles:[a],config,storage}=fixture();await call('create',a);await call('revoke-others',a);
+ await registryAlarm(storage,config.cutover+MAX);
+ const s=await storage.transaction(tx=>tx.get(REGISTRY_KEY));assert.deepEqual(s.rows,{});assert.equal(s.cutover,config.cutover);assert.equal(s.legacyBlocked,true);
 });
