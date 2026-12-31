@@ -38,7 +38,8 @@ const TICKET_WINDOW = 2000;
 const PAID = new Set(['paid', 'fulfilled']);
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
-const count = (value: unknown) => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : 0);
+const nullableCount = (value: unknown): number | null => (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null);
+const count = (value: unknown) => nullableCount(value) ?? 0;
 const n = (value: unknown) => Number(value || 0).toLocaleString('en-KE');
 
 /** Calendar day in East Africa Time as YYYY-MM-DD, or null for an unreadable timestamp. */
@@ -60,7 +61,7 @@ export type TodaySales = {
   revenue: number;
   pendingOrders: number;
   ticketsIssued: number | null;
-  complimentaryTickets: number;
+  complimentaryTickets: number | null;
   partial: boolean;
 };
 
@@ -91,9 +92,10 @@ export function summariseTodaySales(orders: unknown, tickets: unknown, now = new
   }
   const oldest = (rows: unknown[]) => (object(rows[rows.length - 1]) ? eatDay((rows[rows.length - 1] as Record<string, unknown>).created_at as string) : null);
   let partial = orders.length >= ORDER_WINDOW && oldest(orders) === day;
-  let ticketsIssued: number | null = null, complimentaryTickets = 0;
+  let ticketsIssued: number | null = null, complimentaryTickets: number | null = null;
   if (Array.isArray(tickets)) {
     ticketsIssued = 0;
+    complimentaryTickets = 0;
     for (const ticket of tickets) {
       if (!object(ticket) || eatDay(ticket.created_at as string) !== day) continue;
       if (comp.has(String(ticket.order_id ?? ''))) complimentaryTickets++;
@@ -110,7 +112,8 @@ export function parseTodaySales(data: unknown): TodaySales | null {
   const t = data.today;
   if (typeof t.day !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(t.day)) return null;
   const money = typeof t.revenue === 'number' && Number.isFinite(t.revenue) && t.revenue >= 0 ? t.revenue : 0;
-  return { day: t.day, paidOrders: count(t.paidOrders), revenue: money, pendingOrders: count(t.pendingOrders), ticketsIssued: t.ticketsIssued === null ? null : count(t.ticketsIssued), complimentaryTickets: count(t.complimentaryTickets), partial: t.partial === true };
+  const ticketsIssued = nullableCount(t.ticketsIssued);
+  return { day: t.day, paidOrders: count(t.paidOrders), revenue: money, pendingOrders: count(t.pendingOrders), ticketsIssued, complimentaryTickets: ticketsIssued === null ? null : nullableCount(t.complimentaryTickets), partial: t.partial === true };
 }
 
 export type NewsRun = { at: string; state: string; code: string | null };
@@ -325,7 +328,7 @@ export default function ControlRoomHome({ stats, scope, perms, onOpen }: Props) 
         <header className="cr-card-head"><h2 id="cr-home-sales">Today&apos;s sales</h2><span className="cr-chip">East Africa Time</span></header>
         {sales.state === 'loading' && <Status>Checking today&apos;s orders…</Status>}
         {sales.state === 'error' && <Failure>Today&apos;s sales could not be loaded. The ledger itself is unaffected; open Tickets to check it.</Failure>}
-        {sales.state === 'ready' && sales.data && (sales.data.paidOrders || sales.data.pendingOrders || sales.data.ticketsIssued || sales.data.complimentaryTickets
+        {sales.state === 'ready' && sales.data && (sales.data.paidOrders || sales.data.pendingOrders || sales.data.ticketsIssued || sales.data.complimentaryTickets || sales.data.ticketsIssued === null || sales.data.complimentaryTickets === null
           ? <>
             <p className="cr-figure"><span className="cr-figure-unit">KES</span> <data value={sales.data.revenue}>{n(sales.data.revenue)}</data></p>
             <p className="cr-figure-label">paid today{sales.data.partial ? ' (at least)' : ''}</p>
@@ -334,7 +337,8 @@ export default function ControlRoomHome({ stats, scope, perms, onOpen }: Props) 
               <div><dt>Tickets issued</dt><dd>{sales.data.ticketsIssued === null ? 'Unavailable' : <data value={sales.data.ticketsIssued}>{n(sales.data.ticketsIssued)}</data>}</dd></div>
               <div><dt>Awaiting payment</dt><dd><data value={sales.data.pendingOrders}>{n(sales.data.pendingOrders)}</data></dd></div>
             </dl>
-            {sales.data.complimentaryTickets > 0 && <p className="cr-card-note">{n(sales.data.complimentaryTickets)} complimentary ticket{sales.data.complimentaryTickets === 1 ? '' : 's'} issued today, not counted as sales.</p>}
+            {sales.data.complimentaryTickets === null && <p className="cr-card-note">Complimentary tickets: Unavailable.</p>}
+            {sales.data.complimentaryTickets !== null && sales.data.complimentaryTickets > 0 && <p className="cr-card-note">{n(sales.data.complimentaryTickets)} complimentary ticket{sales.data.complimentaryTickets === 1 ? '' : 's'} issued today, not counted as sales.</p>}
             {sales.data.partial && <p className="cr-card-note">Today is busier than the latest records this card reads, so the true totals are higher. Open Tickets for the full ledger.</p>}
           </>
           : <div className="cr-card-empty"><p className="cr-figure-label">No paid orders yet today.</p><p className="cr-card-note">Sales appear here as soon as a payment is confirmed.</p></div>)}

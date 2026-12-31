@@ -41,7 +41,7 @@ describe('summariseTodaySales', () => {
     expect(summary).toMatchObject({ day: '2026-12-03', paidOrders: 2, revenue: 4000, pendingOrders: 1, ticketsIssued: 2, complimentaryTickets: 1, partial: false });
   });
   it('reports tickets as unavailable rather than zero when the ticket list failed', () => {
-    expect(summariseTodaySales(orders, null, NOW)!.ticketsIssued).toBeNull();
+    expect(summariseTodaySales(orders, null, NOW)).toMatchObject({ ticketsIssued: null, complimentaryTickets: null });
   });
   it('returns null (an error state) when the ledger is unreadable', () => {
     expect(summariseTodaySales({ error: 'forbidden' }, [], NOW)).toBeNull();
@@ -53,7 +53,7 @@ describe('summariseTodaySales', () => {
     expect(summary.revenue).toBe(50000);
   });
   it('is an honest empty day when nothing was paid today', () => {
-    expect(summariseTodaySales([{ id: 'ORD-F', status: 'paid', total: 4000, created_at: '2026-12-01T10:00:00Z' }], [], NOW)).toMatchObject({ paidOrders: 0, revenue: 0, ticketsIssued: 0 });
+    expect(summariseTodaySales([{ id: 'ORD-F', status: 'paid', total: 4000, created_at: '2026-12-01T10:00:00Z' }], [], NOW)).toMatchObject({ paidOrders: 0, revenue: 0, ticketsIssued: 0, complimentaryTickets: 0 });
   });
 });
 
@@ -123,7 +123,10 @@ describe('parseTodaySales (GET /api/admin/data?view=today)', () => {
   it('accepts the server aggregate and rejects anything malformed', () => {
     const today = { day: '2026-12-03', paidOrders: 3, revenue: 4500, pendingOrders: 1, ticketsIssued: 7, complimentaryTickets: 2, partial: false };
     expect(parseTodaySales({ ok: true, today })).toEqual(today);
-    expect(parseTodaySales({ ok: true, today: { ...today, ticketsIssued: null } })!.ticketsIssued).toBeNull();
+    expect(parseTodaySales({ ok: true, today: { ...today, ticketsIssued: null } })).toMatchObject({ ticketsIssued: null, complimentaryTickets: null });
+    expect(parseTodaySales({ ok: true, today: { ...today, ticketsIssued: 0, complimentaryTickets: 0 } })).toMatchObject({ ticketsIssued: 0, complimentaryTickets: 0 });
+    expect(parseTodaySales({ ok: true, today: { ...today, ticketsIssued: undefined, complimentaryTickets: undefined } })).toMatchObject({ ticketsIssued: null, complimentaryTickets: null });
+    expect(parseTodaySales({ ok: true, today: { ...today, complimentaryTickets: -1 } })).toMatchObject({ ticketsIssued: 7, complimentaryTickets: null });
     expect(parseTodaySales({ ok: true, today: { ...today, revenue: -5, paidOrders: 1.5 } })).toMatchObject({ revenue: 0, paidOrders: 0 });
     expect(parseTodaySales({ ok: true, today: { ...today, day: 'today' } })).toBeNull();
     expect(parseTodaySales({ error: 'admin_data_unavailable' })).toBeNull();

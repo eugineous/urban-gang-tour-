@@ -62,6 +62,11 @@ const TODAY_TICKETS = `SELECT COUNT(*) FILTER (WHERE COALESCE(to_jsonb(o)->>'pay
   FROM tickets t LEFT JOIN orders o ON o.id::text = t.order_id::text
   WHERE (t.created_at AT TIME ZONE 'Africa/Nairobi')::date = (now() AT TIME ZONE 'Africa/Nairobi')::date`;
 const whole = (value: unknown) => { const n = Number(value ?? 0); return Number.isFinite(n) && n >= 0 ? n : 0; };
+const nullableTicketCount = (value: unknown): number | null => {
+  if (typeof value !== 'number' && (typeof value !== 'string' || !/^\d+$/.test(value))) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n >= 0 ? n : null;
+};
 
 /** Never send database error text (table and column names) to the browser. */
 function failed(scope: string, error: unknown) {
@@ -167,7 +172,7 @@ export async function GET(req: Request) {
       const tickets = await q<any>(TODAY_TICKETS).then((rows) => rows[0] ?? null).catch(() => null);
       return NextResponse.json({ ok: true, today: {
         day: String(orders?.day ?? ''), paidOrders: whole(orders?.paid_orders), revenue: whole(orders?.revenue), pendingOrders: whole(orders?.pending_orders),
-        ticketsIssued: tickets ? whole(tickets.tickets_issued) : null, complimentaryTickets: tickets ? whole(tickets.complimentary_tickets) : 0, partial: false,
+        ticketsIssued: nullableTicketCount(tickets?.tickets_issued), complimentaryTickets: nullableTicketCount(tickets?.complimentary_tickets), partial: false,
       } }, { headers: { 'Cache-Control': 'private, no-store' } });
     } catch (e) {
       return failed('today', e);
