@@ -15,6 +15,15 @@ export function deskPage(url){
   return url.pathname==='/admin'&&['Pipeline','Bookings'].includes(url.searchParams.get('tab'));
 }
 
+// Meta verifies the raw HTML before JavaScript executes. The separate front
+// renderer may use an older Next.js build; insert the same public ownership
+// token server-side on the homepage only, avoiding duplicate meta elements.
+export function withMetaDomainVerification(request,response){
+  const url=new URL(request.url);
+  if(request.method!=='GET'||url.protocol!=='https:'||!['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname)||url.pathname!=='/'||response.status!==200||!response.headers.get('Content-Type')?.includes('text/html'))return response;
+  return new HTMLRewriter().on('meta[name="facebook-domain-verification"]',{element(element){element.remove()}}).on('head',{element(element){element.append('<meta name="facebook-domain-verification" content="o2p89yxg50ingzhglicy4t70nv3wqg" />',{html:true})}}).transform(response);
+}
+
 export function withFront(live) {
   return {
     ...live,
@@ -47,10 +56,10 @@ export function withFront(live) {
           if(!asset)out.headers.set('Cache-Control','private, no-store');
           if(url.pathname==='/search')out.headers.set('Referrer-Policy','no-referrer');
           out.headers.set('X-UGT-Front','programmes-v1');
-          return out;
+          return withMetaDomainVerification(request,out);
         }
       }catch{console.warn('UGT front service unavailable')}
-      return live.fetch(request,env,ctx);
+      return withMetaDomainVerification(request,await live.fetch(request,env,ctx));
     },
   };
 }

@@ -93,6 +93,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <head><script dangerouslySetInnerHTML={{__html:PAGE_ENTRY_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:DISPLAY_PREFERENCES_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:MEDIA_LIFECYCLE_BOOTSTRAP}}/><script dangerouslySetInnerHTML={{__html:VIEWPORT_BOOTSTRAP}}/>
         {/* Meta app binding — enables FB share insights + Graph API attribution */}
         <meta property="fb:app_id" content="1338478978482580" />
+        <meta name="facebook-domain-verification" content="o2p89yxg50ingzhglicy4t70nv3wqg" />
         {/* Large image previews in Google Discover and Top Stories, on every
             page. A raw tag rather than metadata.robots, which any page's own
             robots field would replace; Google combines it with a page's
