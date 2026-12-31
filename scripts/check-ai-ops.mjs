@@ -70,3 +70,14 @@ test('gateway refuses anonymous owner and MCP requests, and cross-origin owner a
  const owner=await handleOps(req('/admin/ai-ops'),{email:env.CONTROL_ROOM_APPROVER,token:'test'},live,e,{});
  assert.equal(owner.status,200);assert.match(await owner.text(),/AI Operations/);
 });
+test('school prospect saves are mailbox scoped and never send or subscribe',async()=>{
+ const s=setup();await s.activate(false);let {access_token:token}=await s.authorize();
+ await assert.rejects(s.call(token,'save_prospect',{mailbox_id:'a',ref:'fixture',school:'Example School'}),/not approved/);
+ await s.activate(true);({access_token:token}=await s.authorize());
+ await assert.rejects(s.call(token,'save_prospect',{mailbox_id:'other',ref:'fixture',school:'Example School'}),/authorised mailbox/);
+ await s.call(token,'save_prospect',{mailbox_id:'a',ref:'fixture',school:'Example School'});
+ await s.call(token,'list_prospects',{mailbox_id:'b'});
+ assert.equal(s.calls.find(x=>x.action==='prospect_save').id,'a');
+ assert.equal(s.calls.find(x=>x.action==='prospect_list').id,'b');
+ assert(!s.calls.some(x=>x.action==='next'||x.action==='newsletter_import'));
+});

@@ -6,6 +6,7 @@ export function mailClient(expiry){
  const frames=document.querySelector('#send iframe');
  let state,ref='',ticket='',version=0,messages=[],pages={},loading=0,reading=0,selectedMessage=null,running='',reviewing=false;
  let newsletterDraft=false,bulkDraft=false,subscribers=[],newsletterNext=null,selectedSchools=new Set();
+ let prospects=[],prospectNext=null;
  const names={gmail:'Gmail',zoho:'Zoho Mail',outlook:'Outlook',resend:'Official sender'};
  function element(tag,text,cls){
   const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;
@@ -43,6 +44,7 @@ export function mailClient(expiry){
   if(key==='brand')preview();
   if(key==='activity')showJobs();
   if(key==='newsletter')newsletterLoad().catch(e=>notify(e.message,true));
+  if(key==='prospects')prospectLoad().catch(e=>notify(e.message,true));
  }
  function invalidate(){
   ticket='';version++;
@@ -79,7 +81,13 @@ export function mailClient(expiry){
     if(selection!==reading||!messages.includes(m))return;
     const metadata=element('div',null,'reader-meta stack');
     metadata.append(element('span',m.box.email,'tag'),element('h2',m.subject||'No subject'),element('p',m.from),element('small',new Date(m.date).toLocaleString()));
-    reader.replaceChildren(metadata,element('p',result.body||'No readable text. Open the original in your mail provider.','body'),button('Reply',()=>reply(m),'primary'));
+    const actions=element('div',null,'row');
+    actions.append(button('Reply',()=>reply(m),'primary'),button('Save school contact',async()=>{
+     const school=prompt('Verified school or institution name');
+     if(!school?.trim())return;
+     const saved=await api('prospect_save',{id:m.box.id,ref:m.ref,school:school.trim()});notify('✓ Saved '+saved.school+' · '+saved.email+' in School contacts.');
+    }));
+    reader.replaceChildren(metadata,element('p',result.body||'No readable text. Open the original in your mail provider.','body'),actions);
     reader.focus({preventScroll:true});
     if(matchMedia('(max-width:740px)').matches)reader.scrollIntoView({block:'start'});
    },'message');
@@ -198,6 +206,36 @@ export function mailClient(expiry){
   }
   for(const [key,value] of Object.entries(state.style))style.elements.namedItem(key).value=value;
  }
+ function prospectRows(){
+  const list=$('prospect-list'),query=$('prospect-search').value.trim().toLowerCase();list.replaceChildren();
+  const labels={contacted:'Outbound only',warm:'Warm relationship',inbound:'Inbound inquiry',replied:'Replied'};
+  for(const s of prospects.filter(s=>[s.school,s.email,s.status,...s.evidence.map(e=>e.source)].join(' ').toLowerCase().includes(query)).sort((a,b)=>b.date.localeCompare(a.date))){
+   const panel=element('div',null,'panel stack'),top=element('div',null,'bar');
+   top.append(element('b',s.school),element('span',labels[s.status]||s.status,'status-pill '+(['warm','inbound','replied'].includes(s.status)?'accepted':'inactive')));
+   panel.append(top,element('p',s.email),element('small','Evidence date: '+s.date));
+   const details=element('details');details.append(element('summary','Evidence'));for(const e of s.evidence)details.append(element('p',e.date+' · '+e.source));panel.append(details);
+   panel.append(button('Prepare follow-up',async()=>{
+    if(!discard())return;
+    reset();const company=state.accounts.find(a=>a.provider==='zoho'&&a.addresses.includes('admin@urbangangtour.co.ke'));if(company)field.sender.value=company.id+'|admin@urbangangtour.co.ke';
+    field.to.value=s.email;invalidate();tab('send');field.subject.focus();
+   }));
+   list.append(panel);
+  }
+  if(!list.children.length)list.append(element('p',query?'No matching schools.':'No school contacts saved yet.','reader-placeholder'));
+  $('prospect-count').textContent=prospects.length+' loaded contacts'+(prospectNext?' · More available':'');
+  $('prospect-more').hidden=!prospectNext;
+ }
+ async function prospectLoad(more=false){
+  if(!more){prospects=[];prospectNext=null}
+  const r=await api('prospect_list',more&&prospectNext?{cursor:prospectNext}:{});
+  prospects=[...prospects,...r.rows];prospectNext=r.next;prospectRows();
+ }
+ $('prospect-file').onchange=async()=>{try{const file=$('prospect-file').files[0];if(!file)return;if(file.size>90000)throw Error('Choose a text import under 90 KB.');$('prospect-rows').value=await file.text()}catch(e){notify(e.message,true)}};
+ $('prospect-import').onsubmit=e=>{e.preventDefault();busy($('prospect-add'),async()=>{
+  const rows=$('prospect-rows').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const parts=x.split('|').map(y=>y.trim());if(parts.length!==5)throw Error('Use School | email | relationship | date | evidence.');return {school:parts[0],email:parts[1],status:parts[2],date:parts[3],source:parts[4]}});
+  const r=await api('prospect_import',{rows,verified:$('prospect-verified').checked});$('prospect-import').reset();await prospectLoad();notify('✓ '+r.added+' added · '+r.updated+' updated. No newsletter subscriptions changed.');
+ })};
+ $('prospect-refresh').onclick=()=>busy($('prospect-refresh'),()=>prospectLoad());$('prospect-more').onclick=()=>busy($('prospect-more'),()=>prospectLoad(true));$('prospect-search').oninput=prospectRows;
  function newsletterRows(){
   const list=$('newsletter-list'),query=$('newsletter-search').value.trim().toLowerCase(),scroll=list.scrollTop;list.replaceChildren();
   for(const s of subscribers.filter(s=>[s.school,s.email,s.source].join(' ').toLowerCase().includes(query))){
@@ -365,7 +403,7 @@ export function mailClient(expiry){
  for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);
  refresh().then(()=>{
   const params=new URL(location.href).searchParams,status=params.get('connection'),requested=params.get('tab');
-  tab(status?'settings':['inbox','send','newsletter','activity','brand','settings'].includes(requested)?requested:'inbox');
+  tab(status?'settings':['inbox','send','prospects','newsletter','activity','brand','settings'].includes(requested)?requested:'inbox');
   if(status)notify(status==='alias'?'✓ Zoho accepted the alias. Refresh senders after verification.':status==='linked'?'✓ Mailbox connected.':'Could not confirm the request. Check your account at the provider before retrying.',status==='failed');
   return load();
  }).catch(e=>notify(e.message,true));

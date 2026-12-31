@@ -131,7 +131,7 @@ export function mailScreen(env,exp,google){
  <script src="https://accounts.google.com/gsi/client"></script>
  <script nonce="${nonce}">(${gmailConnect.toString()})(${JSON.stringify(env.GOOGLE_OAUTH_CLIENT_ID).replace(/</g,'\\u003c')},${JSON.stringify(gmailScope)})</script>`:`
  <div class="workspace-hero"><div><div class="kicker">Urban Gang Tour / Communications</div><h1>Mail studio</h1><p>One workspace for conversations, school newsletters and reviewed campaigns.</p></div><div class="row"><button id="bulk-compose">Bulk messaging</button><button class="primary" id="compose">＋ Compose</button></div></div>
- <nav aria-label="Mail workspace"><button data-tab="inbox">Inbox</button><button data-tab="send">Write</button><button data-tab="newsletter">School newsletter</button><button data-tab="activity">Activity</button><button data-tab="brand">Signature & themes</button><button data-tab="settings">Accounts</button></nav>
+ <nav aria-label="Mail workspace"><button data-tab="inbox">Inbox</button><button data-tab="send">Write</button><button data-tab="prospects">School contacts</button><button data-tab="newsletter">School newsletter</button><button data-tab="activity">Activity</button><button data-tab="brand">Signature & themes</button><button data-tab="settings">Accounts</button></nav>
  <div id="feedback"></div>
  <section id="inbox" class="split" hidden>
  <div class="panel stack inbox-list"><div class="bar"><h2>Inbox</h2><button id="refresh">Refresh</button></div><select id="account" aria-label="Mailbox"></select><input id="search" type="search" aria-label="Search loaded messages" placeholder="Search loaded messages">
@@ -148,6 +148,15 @@ export function mailScreen(env,exp,google){
  <button class="primary" id="review">Review email</button><button id="discard" type="button">Discard draft</button></form>
  <div class="panel stack"><h2>Review</h2><p id="details">Check the recipients and branded email before sending.</p><iframe class="preview" title="Email preview" sandbox hidden></iframe><button id="copy" hidden>Copy formatted email</button><button id="approve" class="primary" hidden>Confirm send</button></div>
  </section>
+ <section id="prospects" class="split" hidden>
+ <form id="prospect-import" class="panel stack"><div class="newsletter-intro"><div class="kicker">School relationships</div><h2>School contacts</h2><p class="meta">Save genuine school inquiries, relationships and prior outreach separately from the newsletter. Importing never sends mail or subscribes anyone.</p></div>
+ <label>Import prepared school contacts<input type="file" id="prospect-file" accept=".txt,text/plain"></label>
+ <label>Contact records<textarea id="prospect-rows" rows="7" required placeholder="School | email | warm | YYYY-MM-DD | evidence"></textarea></label>
+ <small>One contact per line, up to 100. Relationship: contacted, warm, inbound or replied. Use the actual evidence date and source.</small>
+ <label class="row"><input type="checkbox" id="prospect-verified" required>I have checked these school contact records.</label>
+ <button class="primary" id="prospect-add">Save school contacts</button></form>
+ <div class="panel stack"><div class="bar"><h2>Contact book</h2><button id="prospect-refresh">Refresh</button></div><p id="prospect-count" class="meta">Loading contacts…</p><input type="search" id="prospect-search" placeholder="Search school or address" aria-label="Search school contacts">
+ <div id="prospect-list" class="stack" style="max-height:55vh;overflow:auto;overscroll-behavior:contain"></div><button id="prospect-more" hidden>Load more contacts</button><p class="meta">A saved prospect is not an opted-in newsletter subscriber.</p></div></section>
  <section id="newsletter" class="split" hidden>
  <form id="newsletter-import" class="panel stack"><div class="newsletter-intro"><div class="kicker">Subscriber management</div><h2>School newsletter</h2><p class="meta">Maintain a permission-based list of schools. Only add contacts who agreed to receive your newsletter. No email is sent when a contact is added.</p></div>
  <label>School contacts<textarea id="newsletter-rows" rows="7" required placeholder="School name | email address | consent source"></textarea></label>

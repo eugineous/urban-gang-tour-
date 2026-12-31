@@ -49,7 +49,7 @@ export function renderLetter({subject,body,style,from,theme,reply,bannerId},unsu
  const name=personal?'Eugine Micah':legacy?defaults.name:style.name;
  const role=personal?'':legacy?defaults.role:style.role;
  const poster=!personal&&(style.layout==='poster'||(!reply&&style.layout!=='compact'));
- const media=site+'/mail-media/v4/',loops=media,original=site+'/mail-media/v2/';
+ const media=site+'/mail-media/v4/',loops=media,original=site+'/mail-media/v2/',marks=site+'/mail-media/v5/';
  const reels=[['studio','Behind the scenes'],['school','High school tour']];
  const lines=[name,role,personal?'':'Urban Gang Tour',personal?'':style.phone,from,personal?'':'urbangangtour.co.ke'].filter(Boolean);
  const text=[!personal?title:'',body,lines.join('\n'),...(poster?reels.map(([id,label])=>label+' — '+media+id+'.mp4'):[]),...(!personal?socials.map(([label,url])=>label+' — '+url):[]),unsubscribe?'Unsubscribe: '+unsubscribe:''].filter(Boolean).join('\n\n');
@@ -92,7 +92,7 @@ export function renderLetter({subject,body,style,from,theme,reply,bannerId},unsu
  </td></tr>`:''}
  ${!personal?`<tr><td class="ugt-surface" align="center" style="padding:14px 8px;font:13px/1.6 Arial,sans-serif;background:#ffffff">
  <a href="${site}" class="ugt-ink" style="color:${ink};font-weight:bold"><img src="${site}/mail-media/v1/logo.jpg" alt="Urban Gang Tour" width="76" style="display:block;margin:0 auto 5px;border-radius:4px;border:0;background:white">urbangangtour.co.ke</a>
- <div class="ugt-social" style="margin-top:8px;line-height:1.7">${socials.map(([label,url])=>`<a href="${url}" aria-label="${label}" title="${label}" style="display:inline-block;margin:0 5px;text-decoration:none"><img src="${media}${label.toLowerCase()}.png" width="32" height="32" alt="${label}" style="display:block;width:32px;height:32px;background:#ffffff;border-radius:6px;border:0"></a>`).join('')}</div>
+ <div class="ugt-social" style="margin-top:8px;line-height:1.7">${socials.map(([label,url])=>`<a href="${url}" aria-label="${label}" title="${label}" style="display:inline-block;margin:0 5px;text-decoration:none"><img src="${marks}${label.toLowerCase()}.png" width="32" height="32" alt="${label}" style="display:block;width:32px;height:32px;background:#ffffff;border-radius:6px;border:0"></a>`).join('')}</div>
  ${unsubscribe?'<br><a class="ugt-link" style="color:#534551" href="'+esc(unsubscribe)+'">Unsubscribe from group emails</a>':''}
  </td></tr>`:unsubscribe?`<tr><td align="left" style="padding:10px"><a href="${esc(unsubscribe)}">Unsubscribe from group emails</a></td></tr>`:''}
  </table></td></tr></table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;

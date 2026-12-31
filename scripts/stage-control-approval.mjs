@@ -25,6 +25,7 @@ for(const name of ['studio.mp4','school.mp4','hosts.jpg','logo.jpg','studio.jpg'
 for(const name of ['studio.mp4','school.mp4','banner.jpg','studio.jpg','school.jpg'])files['v2/'+name]=(await readFile('public/mail-media/v2/'+name)).toString('base64');
 for(const name of ['studio.gif','school.gif'])files['v3/'+name]=(await readFile('public/mail-media/v3/'+name)).toString('base64');
 for(const name of ['studio.mp4','school.mp4','studio.jpg','school.jpg','studio.gif','school.gif','instagram.png','tiktok.png','facebook.png','x.png','youtube.png'])files['v4/'+name]=(await readFile('public/mail-media/v4/'+name)).toString('base64');
+for(const name of ['instagram.png','tiktok.png','facebook.png','x.png','youtube.png'])files['v5/'+name]=(await readFile('public/mail-media/v5/'+name)).toString('base64');
 const result=await build({define:{TOUR_LETTER_FILES:JSON.stringify(files),TOUR_PHOTO_BUNDLE:JSON.stringify({js,css})},entryPoints:['control-room.mjs'],bundle:true,platform:'node',format:'esm',write:false});
 await cp(src,dest,{recursive:true,errorOnExist:true,force:false});
 await writeFile(resolve(dest,'control-room.mjs'),result.outputFiles[0].contents);

@@ -35,6 +35,47 @@ export async function mailAction(storage,env,data){
  };
  const list=async(prefix,limit)=>[...await storage.list({prefix,limit,reverse:true}).then(m=>m.values())].filter(r=>!r.until||r.until>Date.now()).map(r=>unseal(key,r.box));
  const suppression=email=>'stop:'+mac(env.SESSION_SECRET,'optout:'+email);
+ const prospectKey=email=>'prospect:'+mac(key,'school-prospect:'+email);
+ const relationship=['contacted','warm','inbound','replied'];
+ const saveProspect=async(tx,r,mailboxId='')=>{
+  const id=prospectKey(r.email),prior=await get(tx,id);
+  const evidence={source:r.source,date:r.date,mailbox:mailboxId};
+  const evidenceList=[...prior?.evidence||[]].filter(e=>JSON.stringify(e)!==JSON.stringify(evidence)).slice(-4);
+  const status=prior&&relationship.indexOf(prior.status)>relationship.indexOf(r.status)?prior.status:r.status;
+  const row={email:r.email,school:prior?.school||r.school,status,date:[r.date,prior?.date||''].sort().at(-1),evidence:[...evidenceList,evidence],mailboxes:[...new Set([...(prior?.mailboxes||[]),...(mailboxId?[mailboxId]:[])])],updatedAt:Date.now()};
+  await put(tx,id,row);
+  return {added:!prior,row};
+ };
+ if(action==='prospect_import'){
+  check(data.verified===true,'Confirm these are verified school contacts.');
+  check(Array.isArray(data.rows)&&data.rows.length&&data.rows.length<=100,'Import between 1 and 100 school contacts.');
+  const contacts=data.rows.map(r=>({school:line(r.school,140),email:address(r.email),status:line(r.status,20),source:line(r.source,400),date:line(r.date,10)}));
+  check(contacts.every(r=>r.school&&r.source&&relationship.includes(r.status)&&/^\d{4}-\d{2}-\d{2}$/.test(r.date)&&Number.isFinite(Date.parse(r.date))&&new Date(r.date).toISOString().startsWith(r.date)),'Check school name, email, relationship, source and date.');
+  return storage.transaction(async tx=>{let added=0,updated=0;for(const r of contacts){if((await saveProspect(tx,r)).added)added++;else updated++}return {added,updated}});
+ }
+ if(action==='prospect_save'){
+  let m;try{m=unseal(key,data.ref)}catch{throw new MailError('Refresh the original authorised mailbox and message.')}
+  check(m&&m.box===data.id&&m.expires>Date.now(),'Refresh the original authorised mailbox and message.');
+  const box=await get(storage,'box:'+m.box);
+  check(box&&['gmail','zoho'].includes(box.provider),'Original mailbox unavailable.');
+  const school=line(data.school,140);check(school,'Enter the verified school name.');
+  const email=address(String(m.from||'').match(/<([^<>]+)>\s*$/)?.[1]||m.from);
+  check(!box.addresses.includes(email),'This is your own sender, not a school contact.');
+  const date=Number.isFinite(m.date)&&Number.isFinite(new Date(m.date).getTime())?new Date(m.date).toISOString().slice(0,10):day();
+  const r={school,email,status:'inbound',date,source:'Inbound message: '+String(m.subject||'No subject').replace(/[\x00-\x1f\x7f]/g,' ').slice(0,280)};
+  return (await storage.transaction(tx=>saveProspect(tx,r,box.id))).row;
+ }
+ if(action==='prospect_list'){
+  const cursor=data.cursor;check(cursor===undefined||typeof cursor==='string'&&/^prospect:[a-f0-9]{64}$/.test(cursor),'Invalid contact page.');
+  const page=[...await storage.list({prefix:'prospect:',limit:101,...(cursor?{startAfter:cursor}:{})})];
+  const filter=data.id;
+  const rows=await Promise.all(page.slice(0,100).map(async ([,v])=>{
+   const row=unseal(key,v.box);
+   if(filter&&!row.mailboxes.includes(filter))return null;
+   return filter?{...row,evidence:row.evidence.filter(x=>x.mailbox===filter),mailboxes:[filter]}:row;
+  }));
+  return {rows:rows.filter(Boolean),next:page.length>100?page[99][0]:null};
+ }
  const subscriberKey=email=>'newsletter:'+mac(key,'subscriber:'+email);
  const approvedSubscribers=async emails=>{
   check(Array.isArray(emails)&&emails.length>0&&emails.length<=100,'Choose up to 100 school subscribers.');
@@ -226,7 +267,7 @@ export async function mailAction(storage,env,data){
   if(action==='inbox'){
    const result=await inbox(a,token,env,data.cursor);
    return {...result,messages:result.messages.map(m=>{
-    const message={id:m.id,folder:m.folder,thread:m.thread,messageId:m.messageId,from:String(m.from||'').slice(0,350),subject:String(m.subject||'').slice(0,300),box:a.id,expires:Date.now()+3600000};
+    const message={id:m.id,folder:m.folder,thread:m.thread,messageId:m.messageId,from:String(m.from||'').slice(0,350),subject:String(m.subject||'').slice(0,300),box:a.id,date:Number(m.date),expires:Date.now()+3600000};
     return {from:message.from,subject:message.subject,date:m.date,snippet:String(m.snippet||'').slice(0,170),ref:seal(key,message)};
    })};
   }
