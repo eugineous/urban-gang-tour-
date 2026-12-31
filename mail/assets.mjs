@@ -6,7 +6,7 @@ export function mailAsset(req,path){
  if(!Object.hasOwn(TOUR_LETTER_FILES,name))return;
  if(!['GET','HEAD'].includes(req.method))return new Response(null,{status:405});
  const data=Buffer.from(TOUR_LETTER_FILES[name],'base64');
- const headers={'Content-Type':name.endsWith('.jpg')?'image/jpeg':'video/mp4','Cache-Control':'public,max-age=31536000,immutable','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'};
+ const headers={'Content-Type':name.endsWith('.jpg')?'image/jpeg':name.endsWith('.gif')?'image/gif':'video/mp4','Cache-Control':'public,max-age=31536000,immutable','Accept-Ranges':'bytes','X-Content-Type-Options':'nosniff'};
  const range=/^bytes=(\d+)-(\d*)$/.exec(req.headers.get('Range')||'');
  const start=range?Number(range[1]):0;
  const end=Math.min(range?.[2]?Number(range[2]):data.length-1,data.length-1);

@@ -42,54 +42,58 @@ const socials=[
  ['YouTube','https://www.youtube.com/@urban_newsgang/playlists']
 ];
 export function renderLetter({subject,body,style,from,theme,reply,bannerId},unsubscribe=''){
- const [,accent,paper,banner]=themes[theme];
- const color=theme==='custom'?style.accent:accent;
+ const [,accent,paper,banner]=themes[theme],color=theme==='custom'?style.accent:accent;
  const title=theme==='custom'?style.line:banner;
  const personal=from.toLowerCase()==='euginemicah@gmail.com';
  const legacy=style.name==='Urban Gang Tour'&&style.role==='Events & production';
- const name=legacy?defaults.name:style.name,role=legacy?defaults.role:style.role;
- const signatureName=personal?'Eugine Micah':name,signatureRole=personal?'':role;
+ const name=personal?'Eugine Micah':legacy?defaults.name:style.name;
+ const role=personal?'':legacy?defaults.role:style.role;
  const poster=!personal&&(style.layout==='poster'||(!reply&&style.layout!=='compact'));
- const media=site+'/mail-media/v2/';
- const cards=[
- ['studio','On air','Urban News with Eugine & Lucy · Mon–Fri, 2 pm on PPP TV','https://www.youtube.com/@urban_newsgang/playlists'],
- ['school','On tour','School talent showcases, mentorship and live production',site+'/gallery?type=photos']
- ];
- const lines=[signatureName,signatureRole,personal?'':'Urban Gang Tour',personal?'':style.phone,from,personal?'':'urbangangtour.co.ke'].filter(Boolean);
- const text=[!personal?title:'',body,lines.join('\n'),poster?'From potential to purpose — School tours, campus concerts, live hosting and brand activations.':'',
-  ...(poster?cards.map(([,label,description,url])=>label+' — '+description+' · '+url):[]),
-  ...(!personal?socials.map(([label,url])=>label+' — '+url):[]),unsubscribe?'Unsubscribe: '+unsubscribe:''].filter(Boolean).join('\n\n');
+ const media=site+'/mail-media/v2/',loops=site+'/mail-media/v3/';
+ const reels=[['studio','Behind the scenes','40s'],['school','High school tour','23s']];
+ const lines=[name,role,personal?'':'Urban Gang Tour',personal?'':style.phone,from,personal?'':'urbangangtour.co.ke'].filter(Boolean);
+ const text=[!personal?title:'',body,lines.join('\n'),...(poster?reels.map(([id,label])=>label+' — '+media+id+'.mp4'):[]),...(!personal?socials.map(([label,url])=>label+' — '+url):[]),unsubscribe?'Unsubscribe: '+unsubscribe:''].filter(Boolean).join('\n\n');
  const art=bannerId?site+'/admin/mail/banner/'+encodeURIComponent(bannerId):media+'banner.jpg';
- const message=body.split(/\n{2,}/).map(p=>esc(p).replace(/\n/g,'<br>')).join('<br><br>');
+ const ink='#b60066',outline=theme==='classic'?'#af235f':color;
+ const sections=body.split(/\n{2,}/);
+ const greeting=poster&&sections.length>1&&sections[0].length<52?sections.shift():'';
+ const center=poster&&body.length<360;
+ const message=sections.map(p=>esc(p).replace(/\n/g,'<br>')).join('<br><br>');
  const html=`<!doctype html><html lang="en"><head><meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><meta name="color-scheme" content="light dark"><meta name="supported-color-schemes" content="light dark"><title>${esc(subject)}</title>
  <style>
  :root{color-scheme:light dark;supported-color-schemes:light dark}
- @media only screen and (max-width:480px){.ugt-outer{padding:6px 4px!important}.ugt-pad{padding-left:16px!important;padding-right:16px!important}.ugt-card{display:block!important;width:100%!important;box-sizing:border-box!important;padding:0 0 16px!important}.ugt-social{line-height:2.1!important}.ugt-cta{display:block!important;margin-bottom:5px!important}.ugt-shell{border-radius:8px!important}}
- @media(prefers-color-scheme: dark){.ugt-outer{background:#151417!important}.ugt-shell,.ugt-surface{background:#242226!important;color:#f4f1f3!important}.ugt-panel{background:#302a30!important;color:#f4f1f3!important}.ugt-ink{color:#f4f1f3!important}.ugt-link{color:#ffb6db!important}.ugt-divider{border-color:#554653!important}}
- [data-ogsc] .ugt-surface,[data-ogsc] .ugt-shell{background:#242226!important;color:#f4f1f3!important}[data-ogsc] .ugt-ink{color:#f4f1f3!important}[data-ogsc] .ugt-link{color:#ffb6db!important}
+ @media only screen and (max-width:480px){.ugt-outer{padding:4px 2px!important}.ugt-shell{border-width:4px!important;border-radius:15px!important}.ugt-body{padding-left:14px!important;padding-right:14px!important}.ugt-card{display:block!important;width:100%!important;padding:0 0 14px!important;box-sizing:border-box!important}.ugt-social{line-height:2!important}}
+ @media(prefers-color-scheme: dark){.ugt-outer{background:#171519!important}.ugt-shell,.ugt-surface{background:#252226!important;color:#f4f1f3!important}.ugt-panel{background:#302730!important;color:#f4f1f3!important}.ugt-text{color:#f4f1f3!important}.ugt-ink{color:#ffabd6!important}.ugt-link{color:#ffb6db!important}}
+ [data-ogsc] .ugt-surface,[data-ogsc] .ugt-shell{background:#252226!important;color:#f4f1f3!important}[data-ogsc] .ugt-ink{color:#ffabd6!important}[data-ogsc] .ugt-text{color:#f4f1f3!important}
+ /* A separate fallback survives clients that strip video elements and advanced CSS. */
+ @supports (-webkit-appearance:none) and (not (-ms-ime-align:auto)){.ugt-video{display:block!important;max-height:none!important;overflow:visible!important}.ugt-loop{display:none!important}}
+ @media(prefers-reduced-motion:reduce){.ugt-video,.ugt-loop{display:none!important}.ugt-still{display:block!important}}
  </style></head>
- <body style="margin:0;padding:0;background:#f5f3f4;color:#201c20;-webkit-text-size-adjust:100%"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f5f3f4" class="ugt-outer"><tr><td align="center" class="ugt-outer" style="padding:12px 8px">
+ <body style="margin:0;padding:0;background:#f5f1f4;-webkit-text-size-adjust:100%"><table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#f5f1f4" class="ugt-outer"><tr><td class="ugt-outer" align="center" style="padding:10px 6px">
  <!--[if mso]><table role="presentation" width="760" cellpadding="0" cellspacing="0"><tr><td><![endif]-->
- <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" class="ugt-shell" style="width:100%;max-width:760px;background:#ffffff;color:#201c20;border-top:4px solid ${color};border-radius:12px;font:16px/1.65 Arial,Helvetica,sans-serif;overflow-wrap:anywhere;word-break:break-word">
- ${poster?`<tr><td style="padding:8px 8px 0"><a href="https://www.youtube.com/@urban_newsgang/playlists"><img src="${art}" width="744" alt="Urban News with Eugine Micah and Lucy Ogunde · Mon–Fri at 2 pm EAT on PPP TV" style="display:block;width:100%;max-width:744px;height:auto;border:0;border-radius:8px"></a></td></tr>`:''}
- ${title&&!personal?`<tr><td class="ugt-pad ugt-ink" style="padding:12px 28px 0;color:#201c20;font:bold 15px Arial,Helvetica,sans-serif">${esc(title)}</td></tr>`:''}
- <tr><td align="left" class="ugt-pad ugt-surface" style="padding:20px 28px 14px;color:#201c20;background:#ffffff;font:16px/1.65 Arial,Helvetica,sans-serif">${message}</td></tr>
- <tr><td align="left" class="ugt-pad ugt-surface" style="padding:4px 28px 22px;font:14px/1.65 Arial,Helvetica,sans-serif;background:#ffffff;color:#201c20">
- <strong class="ugt-ink" style="font-size:16px;color:#201c20">${esc(signatureName)}</strong><br>
- ${signatureRole?esc(signatureRole)+'<br>':''}${!personal?'Urban Gang Tour<br>':''}
- <a class="ugt-link" style="color:#8c1455;text-decoration:underline" href="mailto:${esc(from)}">${esc(from)}</a>${!personal&&style.phone?'<br><a class="ugt-link" style="color:#8c1455;text-decoration:none" href="tel:'+style.phone.replace(/[^+0-9]/g,'')+'">'+esc(style.phone)+'</a>':''}
+ <table role="presentation" width="100%" cellpadding="0" cellspacing="0" bgcolor="#ffffff" class="ugt-shell" style="width:100%;max-width:760px;box-sizing:border-box;background:#ffffff;color:#211423;border:${poster?'8px solid '+outline:'1px solid #e8dce3'};border-radius:22px;font:16px/1.5 Arial,Helvetica,sans-serif;overflow-wrap:anywhere">
+ ${poster?`<tr><td style="padding:5px"><a href="https://www.youtube.com/@urban_newsgang/playlists" style="color:${ink}"><img src="${art}" width="730" alt="Urban Gang with Eugine Micah and Lucy Ogunde · Mon–Fri at 2 pm EAT on PPP TV" style="border-radius:14px;display:block;width:100%;height:auto;border:0"></a></td></tr>`:''}
+ ${!personal&&(title||!poster||theme==='custom')?`<tr><td align="center" bgcolor="${color}" style="padding:10px;color:white;font:bold 15px Arial,sans-serif">${esc(title||'Urban Gang Tour')}</td></tr>`:''}
+ <tr><td class="ugt-body ugt-surface" align="${center?'center':'left'}" style="padding:18px 4% 12px;color:#211423;background:#ffffff">
+ ${greeting?`<div style="font:bold 20px/1.3 Arial,sans-serif;margin-bottom:9px">${esc(greeting)}</div>`:''}${message}
  </td></tr>
- ${poster?`<tr><td class="ugt-pad ugt-divider ugt-panel" bgcolor="#f8f5f7" style="padding:20px 24px 10px;border-top:1px solid #e7dce2;color:#201c20">
- <strong class="ugt-ink" style="font-size:20px;line-height:1.3;color:#201c20">From potential to purpose.</strong><br>
- <span style="font-size:14px">Urban Gang Tour is a Kenyan youth events and media production team. School tours · Campus concerts · Live hosting · Brand activations.</span>
- <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:16px;table-layout:fixed"><tr>${cards.map(([id,label,description,url])=>`<td class="ugt-card" width="50%" valign="top" align="left" style="padding:0 6px 14px"><a href="${url}" style="text-decoration:none"><img src="${media}${id}.jpg" width="336" alt="${esc(label)} — ${esc(description)}" style="display:block;width:100%;height:auto;max-width:336px;border:0;border-radius:6px"></a><strong class="ugt-ink" style="display:block;font-size:15px;margin:7px 0 2px;color:#201c20">${label}</strong><span style="font-size:13px;line-height:1.5">${esc(description)}</span><br><a class="ugt-link" href="${url}" style="color:#8c1455;font:bold 13px Arial,sans-serif;text-decoration:underline">${id==='studio'?'Watch &amp; subscribe':'Explore school highlights'} →</a></td>`).join('')}</tr></table>
- <a class="ugt-link ugt-cta" href="${site}/experiences" style="display:inline-block;font-weight:bold;color:#8c1455;text-decoration:underline">Explore our experiences&nbsp;→</a> &nbsp; <a class="ugt-link ugt-cta" href="mailto:admin@urbangangtour.co.ke" style="display:inline-block;font-weight:bold;color:#8c1455;text-decoration:underline">Book the team&nbsp;→</a>
+ <tr><td class="ugt-body ugt-surface" align="${center?'center':'left'}" style="padding:0 4% 20px;font:14px/1.55 Arial,sans-serif;background:#ffffff;color:#211423">
+ <b class="ugt-ink" style="font-size:16px;color:${ink}">${esc(name)}</b><br>${role?esc(role)+'<br>':''}${!personal?'Urban Gang Tour<br>':''}
+ <a class="ugt-link" style="color:#50263f" href="mailto:${esc(from)}">${esc(from)}</a>${!personal&&style.phone?'<br><a class="ugt-link" style="color:#50263f;text-decoration:none" href="tel:'+style.phone.replace(/[^+0-9]/g,'')+'">'+esc(style.phone)+'</a>':''}
+ </td></tr>
+ ${poster?`<tr><td class="ugt-panel ugt-body" align="center" bgcolor="#fff1f7" style="padding:18px 3% 20px;border-top:1px solid #facde2;color:#211423">
+ <div class="ugt-ink" style="font:900 23px/1.2 Arial,sans-serif;letter-spacing:-1px;color:${ink};margin-bottom:14px">ON AIR &amp; ON TOUR</div>
+ <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed"><tr>${reels.map(([id,label,duration])=>`<td class="ugt-card" width="50%" valign="top" align="center" style="padding:0 2%">
+ <div class="ugt-video" style="display:none;max-height:0;overflow:hidden;mso-hide:all"><video autoplay muted loop playsinline controls preload="metadata" poster="${media}${id}.jpg" width="340" style="display:block;width:100%;height:auto;border-radius:12px;background:#211423"><source src="${media}${id}.mp4" type="video/mp4"></video></div>
+ <a class="ugt-loop" href="${media}${id}.mp4" style="display:block;text-decoration:none"><img src="${loops}${id}.gif" width="340" alt="${esc(label)}" style="display:block;width:100%;height:auto;border-radius:12px;border:0"></a>
+ <a class="ugt-still" href="${media}${id}.mp4" style="display:none;mso-hide:all"><img src="${media}${id}.jpg" width="340" alt="${esc(label)}" style="display:block;width:100%;height:auto;border-radius:12px;border:0"></a>
+ <div class="ugt-text" style="font:bold 14px/1.3 Arial,sans-serif;color:#25121e;margin:9px 0">${label}</div><a aria-label="Watch ${esc(label)}" href="${media}${id}.mp4" style="display:inline-block;background:${ink};color:white;text-decoration:none;font:bold 12px/1 Arial,sans-serif;padding:12px 16px;border-radius:30px">WATCH · ${duration}</a></td>`).join('')}</tr></table>
  </td></tr>`:''}
- ${!personal?`<tr><td align="left" class="ugt-pad ugt-surface ugt-divider" style="padding:14px 28px 18px;font:13px/1.7 Arial,Helvetica,sans-serif;border-top:1px solid #e7dce2;color:#201c20;background:#ffffff">
- <a href="${site}" class="ugt-link" style="color:#8c1455;font-weight:bold">${poster?`<img src="${site}/mail-media/v1/logo.jpg" alt="Urban Gang Tour" width="76" style="display:block;margin:0 0 8px;border:0;background:#ffffff;border-radius:4px">`:''}urbangangtour.co.ke</a>
- <div class="ugt-social" style="font-size:13px;line-height:2;margin-top:7px">${socials.map(([label,url])=>`<a class="ugt-link" href="${url}" style="color:#8c1455;font-weight:bold;text-decoration:underline;display:inline-block;margin-right:12px">${label}</a>`).join('')}</div>
- ${unsubscribe?'<a class="ugt-link" style="color:#5b5058" href="'+esc(unsubscribe)+'">Unsubscribe from group emails</a>':''}
- </td></tr>`:unsubscribe?`<tr><td class="ugt-pad" style="padding:10px 28px"><a href="${esc(unsubscribe)}">Unsubscribe from group emails</a></td></tr>`:''}
+ ${!personal?`<tr><td class="ugt-surface" align="center" style="padding:14px 8px;font:13px/1.6 Arial,sans-serif;background:#ffffff">
+ <a href="${site}" class="ugt-ink" style="color:${ink};font-weight:bold"><img src="${site}/mail-media/v1/logo.jpg" alt="Urban Gang Tour" width="76" style="display:block;margin:0 auto 5px;border-radius:4px;border:0;background:white">urbangangtour.co.ke</a>
+ <div class="ugt-social" style="margin-top:8px;line-height:1.7">${socials.map(([label,url])=>`<a class="ugt-link" href="${url}" style="color:#50263f;font-size:12px;display:inline-block;margin:0 6px;text-decoration:underline">${label}</a>`).join('')}</div>
+ ${unsubscribe?'<br><a class="ugt-link" style="color:#534551" href="'+esc(unsubscribe)+'">Unsubscribe from group emails</a>':''}
+ </td></tr>`:unsubscribe?`<tr><td align="left" style="padding:10px"><a href="${esc(unsubscribe)}">Unsubscribe from group emails</a></td></tr>`:''}
  </table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>`;
  return {html,text};
 }
