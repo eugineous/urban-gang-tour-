@@ -120,7 +120,7 @@ function shopLabels(){
     '/experiences':['Plan an event','/book'],
     '/experiences/schools':['2027 enquiry','/book?type=school&programme=schools&season=2027#booking-enquiry'],
     '/experiences/production':['Get a quote','/book?type=public&programme=production#booking-enquiry'],
-    '/book':['Start enquiry','#booking-enquiry'],
+    '/book':['My tickets','/my-tickets'],
     '/apply':['Start enquiry','#booking-enquiry'],
     '/shop':['View cart','/cart'],
     '/events':['My tickets','/my-tickets'],
@@ -771,6 +771,69 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     form.addEventListener('change',reset);
     form.append(box);
   }
+  // Keep both React forms mounted so switching intent never discards a draft.
+  function contactPaths(main){
+    const pitch=main.querySelector('.booking2-pitch');
+    const direct=pitch?.querySelector('form.contact-compose')?.closest('details');
+    const booking=main.querySelector('#booking-enquiry');
+    if(!direct||!booking||pitch.parentElement!==booking.parentElement)return;
+    const section=pitch.parentElement;
+    const url=new URL(location.href);
+    const intent=url.searchParams.get('type');
+    const specific=(intent&&intent!=='general')||url.searchParams.has('programme')||url.searchParams.has('role');
+    const message=url.hash==='#direct-enquiry'||(!url.hash&&intent==='general'&&!specific);
+    const plan=!message&&(url.hash==='#booking-enquiry'||specific||url.pathname==='/apply'||booking.querySelector('.booking-confirmation'));
+    const mode=plan?'booking':message?'message':'choose';
+    if(!pitch.querySelector('.tour-plan')){
+      direct.classList.add('tour-message');
+      const start=link('Plan an event','#booking-enquiry');
+      start.className='tour-plan';
+      start.setAttribute('aria-controls','booking-enquiry');
+      const arrow=make('span','');
+      arrow.setAttribute('aria-hidden','true');
+      start.append(arrow);
+      direct.after(start);
+      const back=link('Send a general enquiry','#direct-enquiry');
+      back.className='tour-general';
+      direct.before(back);
+      direct.addEventListener('toggle',()=>{
+        if(!direct.open&&location.hash==='#direct-enquiry'){
+          history.replaceState(history.state,'',location.pathname+location.search);
+          schedule();
+        }
+      });
+    }
+    if(section.dataset.contactPath!==mode){
+      section.dataset.contactPath=mode;
+      if(plan)direct.open=false;
+      if(message){
+        direct.open=true;
+        direct.querySelector('summary')?.focus();
+      }
+      if(plan&&url.hash==='#booking-enquiry')booking.scrollIntoView({block:'start'});
+    }
+    const form=direct.querySelector('form');
+    const problem=form.querySelector('[role=alert]');
+    if(problem&&!problem.querySelector('.tour-email-copy')){
+      const copy=make('button','Copy message for email','tour-email-copy');
+      copy.type='button';
+      copy.onclick=async()=>{
+        const body=['name','email','subject','message'].map(k=>form.elements.namedItem(k)?.value?.trim()).filter(Boolean).join('\n');
+        if(!body)return;
+        try{
+          await navigator.clipboard.writeText(body);
+          if(copy.isConnected)copy.textContent='Copied · Email admin@urbangangtour.co.ke';
+        }catch{
+          const text=form.elements.namedItem('message');
+          text?.focus();text?.select();
+          copy.textContent='Select Copy, then email admin@urbangangtour.co.ke';
+        }
+      };
+      problem.append(copy);
+    }
+  }
+  addEventListener('hashchange',schedule);
+  addEventListener('popstate',schedule);
   function update(){
     const path=location.pathname.replace(/\/$/,'');
     const main=document.querySelector('main');
@@ -815,6 +878,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
         heading.after(channels);
       }
       const form=main.querySelector('#booking-enquiry form');
+      contactPaths(main);
       if(form&&!form.querySelector('.tour-assist'))enquiry(form);
     }
     if(path==='/cart'||path==='/checkout')showPendingPrices(main);

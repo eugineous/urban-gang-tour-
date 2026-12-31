@@ -737,3 +737,29 @@ main .tour-direct-contact a:is(:hover,:focus-visible,:active){background:#990058
  #main-content [class*="ShopCatalogue_page__"] .tour-assist{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:4px}
  #main-content [class*="ShopCatalogue_page__"] .tour-assist a{font-size:13px;margin:0}
 }
+
+/* Contact comes first. Programme deep links go straight to planning. */
+[data-contact-path]:not([data-contact-path="booking"]) #booking-enquiry,
+[data-contact-path]:not([data-contact-path="booking"]) .booking2-pitch>details:not(.tour-message),
+[data-contact-path]:not([data-contact-path="booking"]) .tour-general,
+[data-contact-path="booking"] :is(.tour-message,.tour-plan),
+[data-contact-path] .tour-message .contact-compose>h3{display:none!important}
+html[data-ugt-section] #main-content [data-contact-path]:not([data-contact-path="booking"]){
+ display:block;width:100%;max-width:690px;min-height:0;margin-inline:auto;box-sizing:border-box;
+}
+[data-contact-path] .tour-general{display:inline-flex;align-items:center;min-height:44px;color:#960052;text-decoration:underline}
+[data-contact-path] .tour-message{border:0;padding:0;margin:14px 0}
+[data-contact-path] .tour-message>summary,[data-contact-path] .tour-plan{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;box-sizing:border-box;
+ padding:16px 20px;min-height:56px;background:white;color:#191218;border-radius:18px;
+ font:650 17px/1.35 var(--font-body,Arial),sans-serif;text-decoration:none;list-style:none;cursor:pointer;
+}
+.tour-message>summary::-webkit-details-marker{display:none}
+.tour-message>summary::after{content:'+';font-size:22px}
+.tour-message[open]>summary::after{content:'−'}
+[data-contact-path] .tour-plan{color:white;background:#aa005b}
+[data-contact-path] .tour-plan span{width:9px;height:9px;border:solid currentColor;border-width:2px 2px 0 0;transform:rotate(45deg)}
+[data-contact-path] .tour-message[open]{background:white;border-radius:18px;padding-bottom:16px}
+[data-contact-path] .tour-message form{padding-inline:16px;box-sizing:border-box}
+[data-contact-path] .tour-email-copy{display:block;margin-top:10px;padding:10px;background:white;color:#8a0048;border:1px solid;border-radius:12px;min-height:44px;overflow-wrap:anywhere}
+html[data-ugt-section] #main-content [data-contact-path] #booking-enquiry{scroll-margin-top:100px}

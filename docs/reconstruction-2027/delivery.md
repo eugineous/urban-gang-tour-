@@ -304,3 +304,9 @@ Reviewed 16 non-merge changes since 8afa7ee. Retained owner session approvals, M
 - **01, 03, 04.** The A5 findings are in the 31 December reference checkpoint. Supabase management reported a healthy project with no tables in public or urban_gang. The primary products and events APIs still returned 503. No cutover, new stock, payment tests or hosted database writes.
 - **13, 18, 19.** Mobile shop header condensed. View designs opens the lookbook on a catalogue failure and normal shop navigation returns after the error clears. The local browser regression covers 320, 360, 390, 768 and 1280 pixels. Checked the lookbook, cart and saved-design destinations via anonymous GET. Prices and purchase controls remain subject to inventory verification.
 - **20.** Rebased the release on Dot's WhatsApp and Instagram integration at bc7f77d. Candidate 9a6fbd24-c730-4768-ba0e-78dc86a7cf55 replaces installed-app assets and bridge only. Rollback version cdd88de4-2870-4538-80a4-a5f7f0f70874. No live social actions.
+
+### 31 December · direct contact and school enquiries
+
+- Contact opens with phone, WhatsApp, email and separate paths for general messages and event planning. Programme links retain the booking form. Switching paths preserves input in the current page. Failed general enquiries offer an explicit clipboard action for manual email.
+- Chromium checked the school link and unchecked consent fields, preserved message, simulated 503, copy action, retry with the same request ID and simulated Meta consent behaviour. No messages sent. Browser coverage uses anonymous GETs with writes intercepted in scripts/check-school-contact.cjs. Live delivery still needs a functioning backend.
+- Cloudflare candidate f817a777-c0f7-4195-8127-5d164e74be29 changes only the installed-app bridge and assets. Previous version 9a6fbd24-c730-4768-ba0e-78dc86a7cf55.
