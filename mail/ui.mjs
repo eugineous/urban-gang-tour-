@@ -6,7 +6,7 @@ export function mailClient(expiry){
  const frames=document.querySelector('#send iframe');
  let state,ref='',ticket='',version=0,messages=[],pages={},loading=0,reading=0,selectedMessage=null,running='',reviewing=false;
  let newsletterDraft=false,bulkDraft=false,subscribers=[],newsletterNext=null,selectedSchools=new Set();
- let prospects=[],prospectNext=null;
+ let prospects=[],prospectNext=null,prospectLoaded=false;
  const names={gmail:'Gmail',zoho:'Zoho Mail',outlook:'Outlook',resend:'Official sender'};
  function element(tag,text,cls){
   const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;
@@ -41,7 +41,7 @@ export function mailClient(expiry){
    if(on)btn.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   notify();
-  if(key==='history')historyFill();
+  if(key==='history'){historyFill();historyDesk();}
   if(key==='brand')preview();
   if(key==='activity')showJobs();
   if(key==='newsletter')newsletterLoad().catch(e=>notify(e.message,true));
@@ -68,36 +68,63 @@ export function mailClient(expiry){
   field.subject.value=(/^re:/i.test(message.subject)?'':'Re: ')+message.subject;
   letter.querySelector('h2').textContent='Reply';tab('send');field.body.focus();
  }
- let historyEpoch=0,historyRead=0,historyContact='',historyScope='',historyRecords=new Map(),historyPages=new Map(),historyErrors=new Map();
+ let historyEpoch=0,historyRead=0,historyContact='',historyScope='',historyRecords=new Map(),historyPages=new Map(),historyErrors=new Map(),historyBodies=new Map(),historyThreads=new Map();
  function historyFill(){
   const select=$('history-account'),old=select.value;
   select.replaceChildren(new Option('All connected mailboxes',''));
   for(const a of state.accounts.filter(a=>['gmail','zoho'].includes(a.provider)))select.append(new Option(a.email,a.id));
   if([...select.options].some(o=>o.value===old))select.value=old;
  }
- function historyReset(){historyEpoch++;historyRead++;historyContact='';historyRecords=new Map();historyPages=new Map();historyErrors=new Map();$('history-list').replaceChildren();$('history-count').textContent='Choose a correspondent.';$('history-reader').replaceChildren(element('h2','Conversation'),element('p','Select a message.','meta'));$('history-more').hidden=true;}
+ function historyReset(){historyBodies.clear();historyThreads.clear();$('history-last').hidden=true;historyEpoch++;historyRead++;historyContact='';historyRecords=new Map();historyPages=new Map();historyErrors=new Map();$('history-list').replaceChildren();$('history-count').textContent='Choose a correspondent.';$('history-reader').replaceChildren(element('h2','Conversation'),element('p','Select a message.','meta'));$('history-more').hidden=true;}
  function historyOpen(message){
   tab('history');$('history-contact').value=message.from.match(/<([^<>]+)>\s*$/)?.[1]||message.from;$('history-account').value='';return historyLoad(false);
  }
  async function historyReadMessage(m){
   const epoch=historyEpoch,selection=++historyRead;
-  const body=await api('read',{id:m.box.id,ref:m.ref});
+  let body=historyBodies.get(m.stableId);if(!body){body=await api('read',{id:m.box.id,ref:m.ref});if(epoch===historyEpoch)historyBodies.set(m.stableId,body);}
   if(epoch!==historyEpoch||selection!==historyRead)return;
   const metadata=element('div',null,'reader-meta stack');
-  metadata.append(element('span',names[m.box.provider]+' · '+m.box.email+' · '+m.direction,'tag'),element('h2',m.subject||'No subject'),element('p',m.from),element('small',new Date(m.date).toLocaleString()));
-  const actions=element('div',null,'row');if(m.direction==='inbound')actions.append(button('Reply',()=>reply(m),'primary'));
+  metadata.append(element('span',names[m.box.provider]+' · '+m.box.email+' · '+m.direction,'tag'),element('h2',m.subject||'No subject'),element('p','From: '+(m.from||'Not returned')),element('p','To: '+(m.to||'Not returned')),element('small',new Date(m.date).toLocaleString()));
+  if(m.cc)metadata.append(element('p','Cc: '+m.cc));if(m.bcc)metadata.append(element('p','Bcc: '+m.bcc));const actions=element('div',null,'row');if(m.direction==='inbound')actions.append(button('Reply',()=>reply(m),'primary'));if(m.threadKey&&m.box.provider==='gmail')actions.append(button('Open exact Gmail thread',()=>historyThread(m)));
   $('history-reader').replaceChildren(metadata,element('p',body.body||'No readable text. Open the original in your mail provider.','body'),actions);
   $('history-reader').focus({preventScroll:true});if(matchMedia('(max-width:740px)').matches)$('history-reader').scrollIntoView({block:'start'});
+ }
+ async function historyThread(m){
+  const epoch=historyEpoch,selection=++historyRead;let data=historyThreads.get(m.threadKey);
+  if(!data){data=await api('thread',{id:m.box.id,ref:m.ref});if(epoch===historyEpoch)historyThreads.set(m.threadKey,data);}
+  if(epoch!==historyEpoch||selection!==historyRead)return;
+  const reader=$('history-reader');reader.replaceChildren(element('h2','Exact Gmail thread'),element('p',data.truncated?'Latest 40 messages shown, older messages remain in Gmail.':'Provider thread · drafts, spam and trash excluded.','meta'));
+  for(const row of data.messages){const card=element('article',null,'panel stack');card.append(element('span',row.direction==='sent'?'Sent':'Received','tag'),element('b',row.subject||'No subject'),element('p','From: '+(row.from||'Not returned')),element('p','To: '+(row.to||'Not returned')),element('small',new Date(row.date).toLocaleString()));if(row.cc)card.append(element('p','Cc: '+row.cc));if(row.bcc)card.append(element('p','Bcc: '+row.bcc));card.append(element('p',row.body||'No readable text','body'));reader.append(card);}
+  reader.focus({preventScroll:true});
+ }
+ function historyDesk(){
+  const jobs=state?.jobs||[],entries=jobs.flatMap(j=>j.entries||[]),counts={accepted:0,unknown:0,ready:0,failed:0};
+  for(const e of entries)if(Object.hasOwn(counts,e.status))counts[e.status]++;
+  $('history-activity').textContent=jobs.length+' retained jobs · '+counts.accepted+' provider accepted · '+counts.ready+' ready · '+(counts.unknown+counts.failed)+' need attention. Accepted is not delivery.';
+  if(prospectLoaded)historyProspects();
+  historyRecent();
+ }
+ function historyRecent(){
+  const area=$('history-recent'),contacts=new Map();area.replaceChildren();
+  for(const m of messages){const email=(m.from.match(/<([^<>]+)>\s*$/)?.[1]||m.from).trim().toLowerCase();if(!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(email))continue;if(!contacts.has(email))contacts.set(email,m);}
+  $('history-recent-count').textContent=contacts.size+' distinct correspondents in loaded inbox pages (not lifetime total).';
+  for(const m of [...contacts.values()].slice(0,30)){area.append(button((m.from||'Correspondent')+' · '+m.box.email,()=>historyOpen(m)))}
+  if(!contacts.size)area.append(element('p','No correspondents returned by the loaded inboxes.','meta'));
+ }
+ function historyProspects(){
+  const box=$('history-prospects');box.replaceChildren();$('history-prospect-count').textContent=prospects.length+' verified register contacts loaded'+(prospectNext?' · more in School contacts':'');
+  for(const p of prospects.slice(0,20)){const b=button((p.school||'School contact')+' · '+(p.status||'recorded'),async()=>{historyReset();$('history-contact').value=p.email;$('history-account').value='';await historyLoad(false)});box.append(b);}
+  if(!prospects.length)box.append(element('p','No verified contacts returned.','meta'));
  }
  function historyRows(){
   const groups=new Map();for(const m of historyRecords.values()){if(!groups.has(m.duplicateKey))groups.set(m.duplicateKey,[]);groups.get(m.duplicateKey).push(m)}
   const sorted=[...groups.values()].sort((a,b)=>Math.max(...a.map(m=>m.date))-Math.max(...b.map(m=>m.date)));
   const sent=sorted.filter(c=>c[0].direction==='sent').length,last=sorted.at(-1)?.[0];
-  const complete=[...historyPages.values()].every(v=>v===null)&&historyErrors.size===0;
+  const complete=[...historyPages.values()].every(v=>v===null)&&historyErrors.size===0;const latestSent=sorted.filter(c=>c[0].direction==='sent').at(-1)?.[0];const lastButton=$('history-last');lastButton.hidden=!latestSent;if(latestSent){lastButton.textContent='Read latest sent '+(complete?'message':'message loaded')+' · '+new Date(latestSent.date).toLocaleString();lastButton.onclick=()=>busy(lastButton,()=>historyReadMessage(latestSent));}
   $('history-count').textContent=sorted.length+' unique messages loaded · '+(sorted.length-sent)+' received · '+sent+' sent'+(last?' · Latest '+last.direction+' '+new Date(last.date).toLocaleDateString():'')+(complete?' · Search complete':' · Partial search');
   const list=$('history-list');list.replaceChildren();
   for(const copies of sorted){
-   const m=copies[0],item=element('div',null,'panel stack');item.append(element('small',new Date(m.date).toLocaleString()+' · '+(m.direction==='sent'?'Sent':'Received'),'meta'),element('b',m.subject||'No subject'),element('p',m.snippet||'No preview','meta'));
+   const m=copies[0],item=element('div',null,'panel stack');item.append(element('small',new Date(m.date).toLocaleString()+' · '+(m.direction==='sent'?'Sent':'Received'),'meta'),element('b',m.subject||'No subject'),element('p','From: '+(m.from||'Not returned')+' · To: '+(m.to||'Not returned'),'meta'),element('p',m.snippet||'No preview','meta'));
    const actions=element('div',null,'row');for(const copy of copies)actions.append(button('Open '+names[copy.box.provider]+' · '+copy.box.email,()=>historyReadMessage(copy)));item.append(actions);list.append(item);
   }
   if(!sorted.length)list.append(element('p','No matches loaded. Try another address or load more.','meta'));
@@ -107,7 +134,7 @@ export function mailClient(expiry){
   const epoch=++historyEpoch;
   if(!more){
    const contact=$('history-contact').value.trim().toLowerCase();if(!$('history-contact').checkValidity()||!contact)throw Error('Enter the exact correspondent email address.');
-   historyContact=contact;historyScope=$('history-account').value;historyRecords=new Map();historyPages=new Map();historyErrors=new Map();historyRead++;
+   historyContact=contact;historyScope=$('history-account').value;historyBodies.clear();historyThreads.clear();$('history-last').hidden=true;historyRecords=new Map();historyPages=new Map();historyErrors=new Map();historyRead++;
    $('history-reader').replaceChildren(element('h2','Conversation'),element('p','Select a message to read it.','meta'));$('history-list').textContent='Looking for conversation…';$('history-more').hidden=true;
    const selected=state.accounts.filter(a=>['gmail','zoho'].includes(a.provider)&&(!historyScope||a.id===historyScope));for(const a of selected)historyPages.set(a.id,'');if(!selected.length)throw Error('Connect a Gmail or Zoho mailbox first.');
   }else if(historyContact!==$('history-contact').value.trim().toLowerCase()||historyScope!==$('history-account').value)throw Error('Run a new history search first.');
@@ -121,6 +148,7 @@ export function mailClient(expiry){
 
  function rows(preserve=false){
   const list=$('list'),query=$('search').value.trim().toLowerCase(),oldScroll=preserve?list.scrollTop:0;
+  historyRecent();
   list.replaceChildren();
   const shown=messages.filter(m=>[m.subject,m.from,m.snippet,m.box.email].join(' ').toLowerCase().includes(query));
   $('mail-count').textContent=query?shown.length+' matching · '+messages.length+' loaded':messages.length+' loaded'+(Object.values(pages).some(Boolean)?' · More available':'');
@@ -132,7 +160,7 @@ export function mailClient(expiry){
     const result=await api('read',{id:m.box.id,ref:m.ref});
     if(selection!==reading||!messages.includes(m))return;
     const metadata=element('div',null,'reader-meta stack');
-    metadata.append(element('span',m.box.email,'tag'),element('h2',m.subject||'No subject'),element('p',m.from),element('small',new Date(m.date).toLocaleString()));
+    metadata.append(element('span',m.box.email,'tag'),element('h2',m.subject||'No subject'),element('p','From: '+(m.from||'Not returned')),element('p','To: '+(m.to||'Not returned')),element('small',new Date(m.date).toLocaleString()));
     const actions=element('div',null,'row');
     actions.append(button('Reply',()=>reply(m),'primary'),button('History',()=>historyOpen(m)),button('Save school contact',async()=>{
      const school=prompt('Verified school or institution name');
@@ -280,7 +308,7 @@ export function mailClient(expiry){
  async function prospectLoad(more=false){
   if(!more){prospects=[];prospectNext=null}
   const r=await api('prospect_list',more&&prospectNext?{cursor:prospectNext}:{});
-  prospects=[...prospects,...r.rows];prospectNext=r.next;prospectRows();
+  prospects=[...prospects,...r.rows];prospectNext=r.next;prospectLoaded=true;prospectRows();historyProspects();
  }
  $('prospect-file').onchange=async()=>{try{const file=$('prospect-file').files[0];if(!file)return;if(file.size>90000)throw Error('Choose a text import under 90 KB.');$('prospect-rows').value=await file.text()}catch(e){notify(e.message,true)}};
  $('prospect-import').onsubmit=e=>{e.preventDefault();busy($('prospect-add'),async()=>{
@@ -450,7 +478,7 @@ export function mailClient(expiry){
  $('discard').onclick=()=>{if(discard())reset()};
  $('compose').onclick=()=>{if(discard()){reset();tab('send');field.to.focus()}};
  $('reload').onclick=()=>busy($('reload'),async()=>{state.jobs=(await api('state')).jobs;showJobs()});
- $('history-form').onsubmit=e=>{e.preventDefault();return busy($('history-search'),()=>historyLoad(false));}; $('history-more').onclick=()=>busy($('history-more'),()=>historyLoad(true)); $('history-contact').oninput=historyReset; $('history-account').onchange=historyReset;
+ $('history-load-prospects').onclick=()=>busy($('history-load-prospects'),async()=>{if(!prospectLoaded)await prospectLoad();else historyProspects()}); $('history-form').onsubmit=e=>{e.preventDefault();return busy($('history-search'),()=>historyLoad(false));}; $('history-more').onclick=()=>busy($('history-more'),()=>historyLoad(true)); $('history-contact').oninput=historyReset; $('history-account').onchange=historyReset;
  $('search').oninput=()=>rows();$('account').onchange=()=>load();
  $('refresh').onclick=()=>busy($('refresh'),()=>load());$('more').onclick=()=>busy($('more'),()=>load(true));
  for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);

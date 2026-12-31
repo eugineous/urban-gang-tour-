@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {mac,seal,unseal} from '../control-approval.mjs';
-import {addZohoAlias,config,grant,identify,deliver,inbox,localSender,readMessage,correspondentHistory} from './providers.mjs';
+import {addZohoAlias,config,grant,identify,deliver,inbox,localSender,readMessage,correspondentHistory,readGmailThread} from './providers.mjs';
 import {site,cleanStyle,defaults,day,resolveTheme,renderLetter,MailError,address,line,check} from './letter.mjs';
 
 const week=7*86400000,dispatchInterval=1000,dispatchLease=90000;
@@ -24,6 +24,7 @@ export function optOutEmail(key,value){
  try{return address(unseal(signatureKey(key),value).email)}catch{return null}
 }
 const accountView=({id,email,addresses,provider})=>({id,email,addresses,provider});
+const participantText=x=>Array.isArray(x)?x.map(participantText).filter(Boolean).join(', ').slice(0,2000):x&&typeof x==='object'?String(x.address||x.email||x.mailId||'').slice(0,350):String(x||'').slice(0,2000);
 const summary=job=>({id:job.id,subject:job.subject,from:job.from,created:job.created,entries:job.entries,theme:job.theme,group:job.group});
 export async function mailAction(storage,env,data){
  const {action,session,origin}=data;
@@ -277,9 +278,16 @@ export async function mailAction(storage,env,data){
   return {next:result.next?seal(key,{box:a.id,contact,page:result.next,expires}):null,messages:result.messages.map(m=>{
    const message={id:m.id,folder:m.folder,thread:m.thread,messageId:m.messageId,from:String(m.from||'').slice(0,350),subject:String(m.subject||'').slice(0,300),box:a.id,date:Number(m.date),direction:m.direction,expires};
    const stableId=mac(key,'history-copy:'+a.id+':'+m.id);
+   const threadKey=m.thread?mac(key,'provider-thread:'+a.id+':'+m.thread):null;
    const duplicateKey=/^<[^<>\s]{1,512}>$/.test(m.messageId||'')?mac(key,'history-message:'+m.direction+':'+m.messageId):stableId;
-   return {stableId,duplicateKey,from:message.from,subject:message.subject,date:message.date,direction:m.direction,snippet:String(m.snippet||'').slice(0,170),ref:seal(key,message)};
+   return {stableId,duplicateKey,threadKey,to:participantText(m.to),cc:participantText(m.cc),bcc:participantText(m.bcc),from:message.from,subject:message.subject,date:message.date,direction:m.direction,snippet:String(m.snippet||'').slice(0,170),ref:seal(key,message)};
   })};
+ }
+ if(action==='thread'){
+  const a=await account(data.id);check(a.provider==='gmail','Exact provider thread view is available for Gmail.');
+  let m;try{m=unseal(key,data.ref)}catch{throw new MailError('Refresh history to open the thread.')}
+  check(m.box===a.id&&m.expires>Date.now()&&m.thread,'Refresh history to open the thread.');
+  const result=await readGmailThread(a,await access(a),env,m);return {...result,messages:result.messages.map(r=>({from:String(r.from||'').slice(0,350),to:participantText(r.to),cc:participantText(r.cc),bcc:participantText(r.bcc),subject:String(r.subject||'').slice(0,300),date:r.date,direction:r.direction,body:r.body}))};
  }
  if(action==='inbox'||action==='read'){
   const a=await account(data.id);check(a.provider!=='resend');

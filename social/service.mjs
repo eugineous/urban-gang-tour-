@@ -1,3 +1,4 @@
+import {deskActions,conversationDesk} from './conversation-desk.mjs';
 import {mac,seal,unseal} from '../control-approval.mjs';
 import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
 
@@ -280,6 +281,7 @@ export async function socialAction(storage,env,d){
  };
  const openRef=value=>{check(typeof value==='string'&&value.length<=5000);let r;try{r=unseal(key,value)}catch{throw new SocialError('Review this item again.')}
   check(r.session===d.session&&r.expires>Date.now(),'Review this item again.');return r};
+ if(deskActions.includes(d.action))return conversationDesk(d,{account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,mac,key,dateMs,list});
  if(d.action==='state'){
   const pending=await get(storage,selectionKey),accounts=await list('account:'),webhooks={},notifications=[];
   for(const p of ['instagram','facebook']){const cfg=await get(storage,'webhook-config:'+p);webhooks[p]={configured:!!cfg,verifiedAt:cfg?.verifiedAt||null};}
@@ -607,7 +609,7 @@ export async function socialAction(storage,env,d){
    check(count<50,'Daily social reply limit reached. Resume tomorrow.');
    await put(tx,dayKey,count+1,Date.now()+2*day);
    await put(tx,pace,{until:Date.now()+60000},Date.now()+day);
-   await put(tx,slot,{status:'pending',fingerprint,account:a.id,at:Date.now()},Date.now()+30*day);
+   await put(tx,slot,{status:'pending',fingerprint,account:a.id,at:Date.now(),kind:'message',conversationKey:mac(key,'desk:'+a.id+':'+r.conversation),recipientName:r.recipientName,replyText:r.text,actor:d.allowedAccount===a.id?'Dot connector':'Control Room'},Date.now()+30*day);
    return {ok:true};
   });
   if(claim.already)return {status:claim.already};
