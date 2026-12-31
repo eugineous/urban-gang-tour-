@@ -1,7 +1,7 @@
 import {readPublicEvents} from './public-events';
 import {readPublicProducts} from './public-products';
 import {frontCatalogue} from './front-catalogue';
-import {publishedGallery} from './published-gallery';
+import {publishedFilms} from './published-gallery';
 import {GALLERY_COLLECTIONS} from '@/data/gallery-collections';
 import {PRESENTER_BIOGRAPHIES} from '@/ui/lib/presenter-biography';
 import library from '@/ui/data/media-library.json';
@@ -14,7 +14,7 @@ export async function readSiteSearch(query:unknown,now:number){
  const [events,products,gallery]=await Promise.allSettled([
    isolated?frontCatalogue<SiteSearchInput['events'][number]>('events'):readPublicEvents(),
    isolated?frontCatalogue<SiteSearchInput['products'][number]>('products'):readPublicProducts(),
-   isolated?Promise.resolve([]):publishedGallery({strict:true})
+   isolated?Promise.resolve([]):publishedFilms({strict:true})
  ]);
  return {
    query:q,

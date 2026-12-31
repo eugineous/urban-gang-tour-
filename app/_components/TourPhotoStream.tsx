@@ -14,15 +14,15 @@ const empty:Page={photos:[],next:null};
 const initial:Load={term:'',after:null,move:'search'};
 const batchesPerGroup=3;
 
-export default function TourPhotoStream({first}:{first:Page|null}){
+export default function TourPhotoStream({first,initialAfter=null,initialTerm=''}:{first:Page|null;initialAfter?:Cursor;initialTerm?:string}){
  const t=useMessages(mediaMessages);
  const [page,setPage]=useState(first??empty);
- const [query,setQuery]=useState('');
- const [failed,setFailed]=useState<Load|null>(first?null:initial);
+ const [query,setQuery]=useState(initialTerm);
+ const [failed,setFailed]=useState<Load|null>(first?null:{...initial,term:initialTerm,after:initialAfter});
  const [busy,setBusy]=useState(false);
  const [batches,setBatches]=useState(1);
  // Keep navigation cursors, never a second copy of earlier photos or captions.
- const [starts,setStarts]=useState<Cursor[]>([null]);
+ const [starts,setStarts]=useState<Cursor[]>([initialAfter]);
  const marker=useRef<HTMLButtonElement>(null);
  const heading=useRef<HTMLHeadingElement>(null);
  const active=useRef<AbortController|null>(null);
@@ -86,17 +86,20 @@ export default function TourPhotoStream({first}:{first:Page|null}){
 
  return <section className={'wrap section '+styles.stream} aria-labelledby="latest-published-photos">
   <h2 ref={heading} tabIndex={-1} id="latest-published-photos">{t('latestPhotos')}</h2>
-  <form role="search" onSubmit={e=>{
+  <form role="search" method="get" action="/gallery#latest-published-photos" onSubmit={e=>{
     e.preventDefault();
-    const term=String(new FormData(e.currentTarget).get('term')||'').trim();
+    const term=String(new FormData(e.currentTarget).get('q')||'').trim();
     void load({...initial,term});
   }}>
-    <input type="search" name="term" maxLength={100} aria-label={t('searchArchive')} placeholder={t('searchArchive')}/>
+    <input type="hidden" name="type" value="photos"/>
+    <input type="search" name="q" defaultValue={initialTerm} maxLength={100} aria-label={t('searchArchive')} placeholder={t('searchArchive')}/>
     <button>{t('findPhotos')}</button>
   </form>
+  {initialAfter&&starts.length===1&&<a href={"/gallery?type=photos"+(query?"&q="+encodeURIComponent(query):"")+"#latest-published-photos"}>{t('previousPhotos')}</a>}
   {starts.length>1&&<button type="button" disabled={busy} onClick={()=>void load({term:query,after:starts[starts.length-2],move:'back'})}>{t('previousPhotos')}</button>}
   {page.photos.length>0&&<PhotoGallery key={attempt} photos={page.photos} showCategories={false}/>}
   <p role="status">{busy?t('loadingPhoto'):failed?t('photosUnavailable'):!page.photos.length?t('noPhotos'):''}</p>
+  <noscript>{page.next&&<a href={"/gallery?type=photos"+(query?"&q="+encodeURIComponent(query):"")+"&after="+encodeURIComponent(page.next)+"#latest-published-photos"}>{t('morePhotos')}</a>}</noscript>
   {(failed||page.next)&&<button ref={marker} type="button" disabled={busy} onClick={()=>void load(failed??{term:query,after:page.next,move:batches>=batchesPerGroup?'next':'append'})}>{t(failed?'retry':'morePhotos')}</button>}
  </section>;
 }

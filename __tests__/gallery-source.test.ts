@@ -32,7 +32,6 @@ describe('public gallery source', () => {
   it('does not replace database errors with archived inventory', async () => {
     state.configured = true; state.fail = true;
     const data = await (await GET(new Request('https://example.test/api/site-data/gallery'))).json();
-    expect(data.photos).toEqual([]);
-    expect(data.source).not.toBe('archive');
+    expect(data).toEqual({ok:false,error:'gallery_unavailable'});
   });
 });
