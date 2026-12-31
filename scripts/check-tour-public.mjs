@@ -6,12 +6,12 @@ const worker=tourPublic({
  async fetch(req){
   const {pathname}=new URL(req.url);
   seen.push(pathname);
-  if(pathname==='/sitemap.xml')return new Response('<urlset><url><loc>https://urbangangtour.co.ke/news/archive</loc></url><url><loc>https://urbangangtour.co.ke/events</loc></url></urlset>');
+  if(pathname==='/sitemap.xml')return new Response('<urlset><url><loc>https://urbangangtour.co.ke/news/archive</loc></url><url><loc>https://urbangangtour.co.ke/events</loc></url><url><loc>https://urbangangtour.co.ke/gallery/urban-news</loc></url><url><loc>https://urbangangtour.co.ke/gallery/urban-news/archive</loc></url><url><loc>https://urbangangtour.co.ke/gallery/films</loc></url></urlset>');
   return new Response('upstream');
  },
 },'{"id":"/"}');
 const get=(path,method='GET')=>worker.fetch(new Request('https://urbangangtour.co.ke'+path,{method}),{},{});
-for(const path of ['/news','/news?a=1','/news/slug','/blog/a','/urban-news','/newsroom','/jobs','/careers','/news-sitemap.xml','/feed.xml','/api/site-data/news-wire','/api/site-data/breaking']){
+for(const path of ['/news','/news?a=1','/news/slug','/blog/a','/urban-news','/newsroom','/gallery/urban-news','/gallery/urban-news/','/gallery/urban-news?source=archive','/gallery/urban-news/archive','/jobs','/careers','/news-sitemap.xml','/feed.xml','/api/site-data/news-wire','/api/site-data/breaking']){
  const r=await get(path);
  assert.equal(r.status,410,path);
  assert.equal(r.headers.get('X-Robots-Tag'),'noindex');
@@ -36,12 +36,12 @@ for(const job of ['payment-reconcile','ticket-sweeper','email-delivery','magazin
  const r=await get('/api/internal/cron/'+job,'POST');
  assert.equal(await r.text(),'upstream',job);
 }
-for(const path of ['/api/paystack/webhook','/api/contact','/api/admin/urban-news','/api/orders','/admin','/my-tickets','/gallery','/events','/shop','/book','/newsletters','/api/magazine/download']){
+for(const path of ['/api/paystack/webhook','/api/contact','/api/admin/urban-news','/api/orders','/admin','/my-tickets','/gallery','/gallery/films','/gallery/photos','/gallery/urban-newsroom','/magazine','/events','/shop','/book','/newsletters','/api/magazine/download']){
  const r=await get(path,path.startsWith('/api/')?'POST':'GET');
  assert.equal(await r.text(),'upstream',path);
 }
 const map=await (await get('/sitemap.xml')).text();
-assert.ok(map.includes('/events')&&!map.includes('/news'));
+assert.ok(map.includes('/events')&&map.includes('/gallery/films')&&!map.includes('/news')&&!map.includes('/gallery/urban-news'));
 console.log('Tour retirement and passthrough checks passed');
 
 let time=1000, calls=0;
