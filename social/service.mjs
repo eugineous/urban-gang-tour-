@@ -259,7 +259,7 @@ export async function socialAction(storage,env,d){
  const getComments=async(a,post,cursor)=>accountGraph(a,encodeURIComponent(post)+'/comments',{fields:'id,from,message,created_time,can_comment,is_private,is_hidden',filter:'toplevel',limit:'25',...(cursor?{after:cursor}:{})});
  const commentEligible=(a,c)=>c?.can_comment===true&&c?.is_private!==true&&c?.is_hidden!==true&&typeof c.from?.id==='string'&&c.from.id!==a.userId&&typeof c.message==='string'&&Boolean(c.message)&&typeof c.id==='string';
  const commentFingerprint=c=>mac(key,JSON.stringify([c.id,c.from?.id,c.message,c.created_time]));
- const claimWrite=async(a,slot,fingerprint,kind)=>{
+ const claimWrite=async(a,slot,fingerprint,kind,commentAudit=null)=>{
   return storage.transaction(async tx=>{
    const prior=await get(tx,slot);if(prior){check(prior.fingerprint===fingerprint,'Another action is already recorded.');return {already:prior.status}}
    const pace='budget:pace',dayKey='budget:'+new Date(Date.now()).toISOString().slice(0,10),current=await get(tx,pace),count=await get(tx,dayKey)||0;
@@ -267,18 +267,26 @@ export async function socialAction(storage,env,d){
    check(count<50,'Daily social action limit reached. Resume tomorrow.');
    await put(tx,dayKey,count+1,Date.now()+2*day);
    await put(tx,pace,{until:Date.now()+60000},Date.now()+day);
-   await put(tx,slot,{status:'pending',fingerprint,account:a.id,kind,at:Date.now()},Date.now()+30*day);
+   await put(tx,slot,{status:'pending',fingerprint,account:a.id,kind,at:Date.now(),...(commentAudit||{})},Date.now()+30*day);
    return {ok:true};
   });
  };
  const finishWrite=async(a,slot,perform)=>{
   await alarm(Date.now()+day);
-  let status='accepted',cooldown=1500;
-  try{check((await account(a.id)).token===a.token,'Account connection changed.');await perform()}
+  let status='accepted',cooldown=1500,providerReplyId;
+  try{check((await account(a.id)).token===a.token,'Account connection changed.');providerReplyId=await perform()}
   catch(e){status=e instanceof SocialError?'declined':'unknown';if(e.retryAfterMs)cooldown=Math.max(cooldown,e.retryAfterMs)}
-  await storage.transaction(async tx=>{const existing=await get(tx,slot);await put(tx,slot,{...existing,status},Date.now()+30*day);await put(tx,'budget:pace',{until:Date.now()+cooldown},Date.now()+Math.max(day,cooldown+1000))});
+  await storage.transaction(async tx=>{const existing=await get(tx,slot);await put(tx,slot,{...existing,status,...(typeof providerReplyId==='string'?{providerReplyId}: {})},Date.now()+30*day);await put(tx,'budget:pace',{until:Date.now()+cooldown},Date.now()+Math.max(day,cooldown+1000))});
   return {status};
  };
+ const recordedComment=async(a,comment)=>{
+  const prefix=providerOf(a)==='facebook'?'comment:':'ig-comment:';
+  if(typeof comment!=='string'||!comment||comment.length>512)return null;
+  const row=await get(storage,'dispatch:'+mac(key,a.id+':'+prefix+comment));
+  if(!row||row.account!==a.id||!['comment','instagram-comment'].includes(row.kind))return null;
+  return {status:row.status,at:row.at,actor:row.actor==='Dot connector'?'Dot connector':row.actor==='Control Room'?'Control Room':'Not recorded',text:typeof row.replyText==='string'?row.replyText:null};
+ };
+ const commentAudit=(a,r)=>({replyText:r.text,actor:d.allowedAccount===a.id?'Dot connector':'Control Room'});
  const openRef=value=>{check(typeof value==='string'&&value.length<=5000);let r;try{r=unseal(key,value)}catch{throw new SocialError('Review this item again.')}
   check(r.session===d.session&&r.expires>Date.now(),'Review this item again.');return r};
  if(deskActions.includes(d.action))return conversationDesk(d,{account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,mac,key,dateMs,list});
@@ -286,7 +294,7 @@ export async function socialAction(storage,env,d){
   const pending=await get(storage,selectionKey),accounts=await list('account:'),webhooks={},notifications=[];
   for(const p of ['instagram','facebook']){const cfg=await get(storage,'webhook-config:'+p);webhooks[p]={configured:!!cfg,verifiedAt:cfg?.verifiedAt||null};}
   for(const a of accounts)for(const r of await get(storage,'webhook-inbox:'+a.id)||[])if(r.at>Date.now()-7*day)notifications.push({account:a.id,provider:providerOf(a),kind:r.kind,at:r.at});
-  return {webhooks,notifications:notifications.sort((a,b)=>b.at-a.at).slice(0,60),configured:!!config,facebookConfigured:!!fbConfig,facebookConfigId:fbConfig?.configId||'',facebookPending:pending&&fbConfig&&pending.configProof===appConfigProof(fbConfig)?{profile:pending.profile,pages:pending.pages.map(x=>({id:x.page,name:x.name}))}:null,accounts:(await list('account:')).map(accountView),recent:(await list('dispatch:')).map(x=>({status:x.status,at:x.at,account:x.account,kind:x.kind||'message'})).sort((a,b)=>b.at-a.at).slice(0,30)};
+  return {webhooks,notifications:notifications.sort((a,b)=>b.at-a.at).slice(0,60),configured:!!config,facebookConfigured:!!fbConfig,facebookConfigId:fbConfig?.configId||'',facebookPending:pending&&fbConfig&&pending.configProof===appConfigProof(fbConfig)?{profile:pending.profile,pages:pending.pages.map(x=>({id:x.page,name:x.name}))}:null,accounts:(await list('account:')).map(accountView),recent:(await list('dispatch:')).map(x=>({status:x.status,at:x.at,account:x.account,kind:x.kind||'message',actor:x.actor==='Dot connector'?'Dot connector':x.actor==='Control Room'?'Control Room':null})).sort((a,b)=>b.at-a.at).slice(0,30)};
  }
  if(d.action==='configure'){
   const p=provider(d.provider);
@@ -452,7 +460,7 @@ export async function socialAction(storage,env,d){
   const media=await ownedIgMedia(a,r.media),cursor=r.kind==='ig-comment-cursor'?plain(r.value,2000):'';
   const data=await getIgComments(a,r.media,cursor);
   check(Array.isArray(data.data),'Instagram did not return comments.');
-  return {account:accountView(a),post:plain(media.caption||'[Instagram media]',2000),rows:data.data.slice(0,25).map(c=>({text:plain(c.text||'[No plain text]',4000),name:plain(c.from?.username||c.username||'Instagram user',120),at:plain(c.timestamp,100),ref:media.is_comment_enabled!==false&&igEligible(a,c,r.media)?reference({kind:'ig-comment',account:a.id,media:r.media,comment:igNumeric(c.id),fingerprint:igFingerprint(c),cursor,name:plain(c.from?.username||c.username,120)}):null})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'ig-comment-cursor',account:a.id,media:r.media,value:plain(data.paging.cursors.after,2000)}):null};
+  return {account:accountView(a),post:plain(media.caption||'[Instagram media]',2000),rows:await Promise.all(data.data.slice(0,25).map(async c=>{const attempt=await recordedComment(a,c.id);return {attempt,text:plain(c.text||'[No plain text]',4000),name:plain(c.from?.username||c.username||'Instagram user',120),at:plain(c.timestamp,100),ref:!attempt&&media.is_comment_enabled!==false&&igEligible(a,c,r.media)?reference({kind:'ig-comment',account:a.id,media:r.media,comment:igNumeric(c.id),fingerprint:igFingerprint(c),cursor,name:plain(c.from?.username||c.username,120)}):null}})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'ig-comment-cursor',account:a.id,media:r.media,value:plain(data.paging.cursors.after,2000)}):null};
  }
  if(d.action==='instagram-review'){
   check(['comment','photo'].includes(d.kind),'Choose the Instagram action to review.');
@@ -509,8 +517,8 @@ export async function socialAction(storage,env,d){
    check(igEligible(a,c,r.media)&&igFingerprint(c)===r.fingerprint,'The Instagram comment changed, disappeared, or cannot receive a public reply.');
    const replies=await accountGraph(a,encodeURIComponent(igNumeric(r.comment))+'/replies',{fields:'id,from,username',limit:'50'});
    check(Array.isArray(replies.data)&&!replies.paging?.next&&replies.data.every(x=>x.from?.id&&!owns(a,x.from.id)&&Boolean(x.from?.username||x.username)&&String(x.from?.username||x.username).toLowerCase()!==a.username.toLowerCase()),'This comment may already have an account reply. Check Instagram directly.');
-   const claim=await claimWrite(a,slot,fingerprint,'instagram-comment');if(claim.already)return {status:claim.already};
-   return finishWrite(a,slot,async()=>{const result=await igWrite(a,encodeURIComponent(igNumeric(r.comment))+'/replies',{message:r.text});if(!result.id)throw Error('uncertain')});
+   const claim=await claimWrite(a,slot,fingerprint,'instagram-comment',commentAudit(a,r));if(claim.already)return {status:claim.already};
+   return finishWrite(a,slot,async()=>{const result=await igWrite(a,encodeURIComponent(igNumeric(r.comment))+'/replies',{message:r.text});if(typeof result.id!=='string'||!result.id)throw Error('uncertain');return result.id});
   }
   check(r.rightsConfirmed===true,'Image rights confirmation required.');approvedImage(r.image);await igIdentity(a);
   const claim=await claimWrite(a,slot,fingerprint,'instagram-photo');if(claim.already)return {status:claim.already};
@@ -534,7 +542,7 @@ export async function socialAction(storage,env,d){
   const r=openRef(d.ref);check(['fb-post','fb-comment-cursor'].includes(r.kind));const a=await fbAccount(r.account,'comments');
   const post=await getPost(a,r.post),cursor=r.kind==='fb-comment-cursor'?plain(r.value,2000):'';
   const data=await getComments(a,r.post,cursor);
-  return {account:accountView(a),post:plain(post.message||'[Media or link post]',2000),rows:(Array.isArray(data.data)?data.data:[]).slice(0,25).map(c=>({text:plain(c.message||'[No plain text]',4000),name:plain(c.from?.name||'Facebook user',120),at:plain(c.created_time,100),ref:commentEligible(a,c)?reference({kind:'fb-comment',account:a.id,post:r.post,comment:id(c.id),fingerprint:commentFingerprint(c),cursor,name:plain(c.from?.name||'Facebook user',120)}):null})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'fb-comment-cursor',account:a.id,post:r.post,value:plain(data.paging.cursors.after,2000)}):null};
+  return {account:accountView(a),post:plain(post.message||'[Media or link post]',2000),rows:await Promise.all((Array.isArray(data.data)?data.data:[]).slice(0,25).map(async c=>{const attempt=await recordedComment(a,c.id);return {attempt,text:plain(c.message||'[No plain text]',4000),name:plain(c.from?.name||'Facebook user',120),at:plain(c.created_time,100),ref:!attempt&&commentEligible(a,c)?reference({kind:'fb-comment',account:a.id,post:r.post,comment:id(c.id),fingerprint:commentFingerprint(c),cursor,name:plain(c.from?.name||'Facebook user',120)}):null}})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'fb-comment-cursor',account:a.id,post:r.post,value:plain(data.paging.cursors.after,2000)}):null};
  }
  if(d.action==='facebook-review'){
   check(['comment','post'].includes(d.kind),'Choose the action to review.');
@@ -570,11 +578,11 @@ export async function socialAction(storage,env,d){
    const identity=await accountGraph(a,'me',{fields:'id,name'});
    check(String(identity.id)===a.userId&&String(identity.name)===a.username,'Page identity changed. Reconnect and review.');
   }
-  const claim=await claimWrite(a,slot,fingerprint,isComment?'comment':'post');if(claim.already)return {status:claim.already};
+  const claim=await claimWrite(a,slot,fingerprint,isComment?'comment':'post',isComment?commentAudit(a,r):null);if(claim.already)return {status:claim.already};
   return finishWrite(a,slot,async()=>{
    const target=isComment?encodeURIComponent(r.comment)+'/comments':encodeURIComponent(a.userId)+(isPhoto?'/photos':'/feed');
    const result=await request(fbGraph+target+'?'+new URLSearchParams({appsecret_proof:a.proof}),{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify(isPhoto?{caption:r.text,url:r.image,published:true}:{message:r.text,...(!isComment&&r.link?{link:r.link}:{}),...(!isComment?{published:true}:{})})},true);
-   if(!result.id)throw Error('uncertain');
+   if(!result.id||isComment&&typeof result.id!=='string')throw Error('uncertain');if(isComment)return result.id;
   });
  }
  if(d.action==='inbox'){
