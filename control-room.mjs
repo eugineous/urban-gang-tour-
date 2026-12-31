@@ -217,6 +217,45 @@ export function protectControlRoom(live){
   if(ticketingDeskRequest(req,current,owner))return addActivity(ticketingDeskScreen());
   if(paystackSummaryRequest(req))return paystackSummary(req,current,owner,env);
   if(paystackReportRequest(req))return addActivity(paystackReportPage(req,current,owner));
+  // The Executive Control Room is authoritative for verified owners.
+  // Operational tabs stay available; retired editorial records are retained
+  // privately, not exposed through an old page or renderer override.
+  if(path==='/admin'&&['GET','HEAD'].includes(req.method)&&url.origin==='https://urbangangtour.co.ke'&&current?.version===2&&owner&&current.email===owner&&url.searchParams.get('signin')!=='1'){
+   const retiredTab=value=>['content','urban news','newsroom'].includes(String(value||'').trim().toLowerCase().replace(/[\s_-]+/g,' '));
+   const redirectAdmin=location=>new Response(null,{status:302,headers:{...headers,Location:location}});
+   if(url.searchParams.getAll('tab').some(retiredTab))return redirectAdmin('/admin?workspace=social');
+   if(url.searchParams.getAll('tab').some(value=>value.trim().toLowerCase()==='inbox'))return redirectAdmin('/admin/mail');
+   const override=url.searchParams.has('legacy')||url.searchParams.getAll('renderer').some(value=>value.trim().toLowerCase()==='next');
+   const tab=url.searchParams.get('tab'),dashboard=!tab||tab==='Dashboard';
+   if(override||(dashboard&&url.searchParams.has('return'))){
+    let target=new URL(url.href);
+    // Honor legitimate local admin return destinations without forwarding
+    // an external URL or leaving a return parameter that bypasses the new UI.
+    if(dashboard&&url.searchParams.has('return')){
+     const raw=url.searchParams.get('return')||'';
+     if(raw.length<=2048&&/^\/admin(?:[/?#]|$)/.test(raw)&&!/[\\\u0000-\u001f\u007f]/.test(raw)){
+      const next=new URL(raw,url.origin);
+      if(next.origin===url.origin&&/^\/admin(?:\/|$)/.test(next.pathname))target=next;
+     }
+    }
+    target.searchParams.delete('legacy');
+    target.searchParams.delete('renderer');
+    target.searchParams.delete('return');
+    if(target.pathname.replace(/\/+$/,'')==='/admin'){
+     if(target.searchParams.getAll('tab').some(retiredTab))return redirectAdmin('/admin?workspace=social');
+     if(target.searchParams.getAll('tab').some(value=>value.trim().toLowerCase()==='inbox'))return redirectAdmin('/admin/mail');
+     const desired=target.searchParams.get('tab');
+     target.pathname='/admin';
+     // The verified direct renderer is preferred on supported operational tabs.
+     // Other real tabs retain their existing authenticated operational renderer.
+     if(!desired||desired==='Dashboard')target.searchParams.delete('tab');
+     else if(['Invoices','Event Operations','Budgeter','Merch Desk','Marketplace','Reviews','People','Traffic','Site & SEO','Connected Tools','Sessions','Documents','Magazine'].includes(desired)){
+      target.searchParams.set('tab',desired);target.searchParams.set('renderer','direct');
+     }else target.searchParams.set('tab',desired);
+    }
+    return redirectAdmin(target.pathname+target.search+target.hash);
+   }
+  }
   if(workspaceRequest(req,current,owner))return addActivity(workspaceScreen(url.searchParams.get('workspace')||'overview'));
   if(salesSummaryRequest(req))return salesSummary(req,current,owner,live,env,ctx);
   if(path==='/api/control-room/workspace/activity')return handleWorkspaceTimeline(req,current,owner,env);
