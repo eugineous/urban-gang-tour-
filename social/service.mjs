@@ -290,6 +290,61 @@ export async function socialAction(storage,env,d){
  const openRef=value=>{check(typeof value==='string'&&value.length<=5000);let r;try{r=unseal(key,value)}catch{throw new SocialError('Review this item again.')}
   check(r.session===d.session&&r.expires>Date.now(),'Review this item again.');return r};
  if(deskActions.includes(d.action))return conversationDesk(d,{account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,mac,key,dateMs,list});
+ if(d.action==='triage'){
+  // Internal scheduler only: owner-selected grant must remain exact. Never send,
+  // renew tokens, reveal provider IDs or copy incoming message bodies here.
+  check(d.allowedAccount===d.id&&['facebook','instagram'].includes(d.allowedProvider)&&['personal','ugt'].includes(d.allowedProfile),'Select the authorized triage account.');
+  const a=await account(d.id),fb=providerOf(a)==='facebook',now=Date.now();
+  check(a.expires>now,'Account authorization expired.');
+  const candidates=[],states={messages:'unavailable',comments:'not-authorized'};
+  const recent=at=>Number.isFinite(at)&&at<=now+60000&&now-at<day;
+  const candidate=(kind,source,at)=>({kind,key:mac(key,'triage:'+a.id+':'+kind+':'+source),at});
+  try{
+   const data=await accountGraph(a,fb?encodeURIComponent(a.userId)+'/conversations':'me/conversations',{platform:fb?'MESSENGER':'instagram',limit:'2'});
+   check(Array.isArray(data.data),'Provider did not return conversations.');
+   for(const c of data.data.slice(0,2)){
+    if(!recent(dateMs(c.updated_time)))continue;
+    const conversation=id(String(c.id||''));
+    let latest;
+    if(fb){
+     const messages=await accountGraph(a,encodeURIComponent(conversation)+'/messages',{fields:'id,created_time,from,to,message',limit:'5'});
+     check(Array.isArray(messages.data),'Provider did not return messages.');
+     latest=messages.data.map(m=>parseMessage(a,m)).sort((x,y)=>y.at-x.at)[0];
+    }else{
+     const messages=await accountGraph(a,encodeURIComponent(conversation),{fields:'messages'});
+     check(Array.isArray(messages.messages?.data),'Provider did not return messages.');
+     const newest=messages.messages.data.filter(m=>m?.id&&Number.isFinite(dateMs(m.created_time))).sort((x,y)=>dateMs(y.created_time)-dateMs(x.created_time))[0];
+     if(newest)latest=await messageDetails(a,String(newest.id));
+    }
+    if(eligible(a,latest)&&latest.text.trim()&&!latest.text.startsWith('[No plain text available')&&!await get(storage,'dispatch:'+mac(key,a.id+':'+latest.id)))candidates.push(candidate('message',latest.id,latest.at));
+   }
+   states.messages='checked-bounded';
+  }catch{states.messages='unavailable';}
+  if(a.capabilities?.posts&&a.capabilities?.comments){
+   states.comments='unavailable';
+   try{
+    const posts=await accountGraph(a,fb?encodeURIComponent(a.userId)+'/published_posts':encodeURIComponent(igNumeric(a.userId))+'/media',{fields:fb?'id,from,created_time':'id,owner,timestamp',limit:'1'});
+    check(Array.isArray(posts.data),'Provider did not return owned posts.');
+    const p=posts.data[0];
+    if(p){
+     const post=fb?await getPost(a,p.id):await ownedIgMedia(a,igNumeric(p.id));
+     if(fb||post.is_comment_enabled!==false){
+      const comments=fb?await getComments(a,p.id,''):await getIgComments(a,p.id,'');
+      check(Array.isArray(comments.data),'Provider did not return comments.');
+      const qualifying=comments.data.filter(c=>(fb?commentEligible(a,c):igEligible(a,c,p.id))&&recent(dateMs(fb?c.created_time:c.timestamp))).slice(0,2);
+      for(const c of qualifying){
+       if(await recordedComment(a,c.id))continue;
+       const replies=await accountGraph(a,encodeURIComponent(c.id)+(fb?'/comments':'/replies'),{fields:fb?'id,from':'id,from,username',limit:'50'});
+       if(!Array.isArray(replies.data)||replies.paging?.next||replies.data.some(x=>!x.from?.id||owns(a,x.from.id)||!fb&&(!Boolean(x.from?.username||x.username)||String(x.from?.username||x.username).toLowerCase()===a.username.toLowerCase())))continue;
+       candidates.push(candidate('comment',c.id,dateMs(fb?c.created_time:c.timestamp)));
+      }
+     }
+    }
+    states.comments='checked-bounded';
+   }catch{states.comments='unavailable';}
+  }
+  return {account:accountView(a),states,candidates:candidates.filter(x=>states[x.kind==='message'?'messages':'comments']==='checked-bounded')};
+ }
  if(d.action==='state'){
   const pending=await get(storage,selectionKey),accounts=await list('account:'),webhooks={},notifications=[];
   for(const p of ['instagram','facebook']){const cfg=await get(storage,'webhook-config:'+p);webhooks[p]={configured:!!cfg,verifiedAt:cfg?.verifiedAt||null};}
