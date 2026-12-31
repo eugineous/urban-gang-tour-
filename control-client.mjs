@@ -74,12 +74,18 @@ function fill(input,value){
  input.value=value.replace(/\D/g,'').slice(0,n);
  if(input.id==='code')el('copy').hidden=input.value.length!==n;
 }
+function autoSubmit(input,value){
+ const expected=input.id==='proof'?6:method==='app'?6:8;
+ if(busy||!deadline||now()>=deadline||!/^\d[\d\s-]*$/.test(String(value).trim())||String(value).replace(/\D/g,'').length!==expected||input.value.length!==expected)return;
+ const applicable=input.id==='proof'?stage==='setup':stage==='verify';
+ if(applicable)(input.id==='proof'?el('confirm'):el('verify')).requestSubmit();
+}
 async function paste(input){
  try{
   const value=await navigator.clipboard.readText();
   if(!deadline||now()>=deadline)return;
-  if(!/^[\d\s-]+$/.test(value))throw Error();
-  fill(input,value);el('error').textContent='';
+  if(!/^[\d\s-]+$/.test(value)||value.replace(/\D/g,'').length!==(input.id==='proof'||method==='app'?6:8))throw Error();
+  fill(input,value);el('error').textContent='';autoSubmit(input,value);
  }catch{el('error').textContent='Tap the field and paste the code using your keyboard.'}
  input.focus();
 }
@@ -93,7 +99,15 @@ async function copy(button,value){
 el('paste').onclick=()=>paste(el('code'));el('pasteProof').onclick=()=>paste(el('proof'));
 el('copyKey').onclick=e=>copy(e.currentTarget,el('secret').textContent);
 el('copy').onclick=e=>copy(e.currentTarget,el('code').value);
-for(const id of ['proof','code'])el(id).oninput=e=>fill(e.target,e.target.value);
+for(const id of ['proof','code']){
+ const input=el(id);
+ input.oninput=e=>{const value=e.target.value;fill(e.target,value);autoSubmit(e.target,value)};
+ input.onpaste=e=>{const value=e.clipboardData?.getData('text')||'',n=id==='proof'||method==='app'?6:8;
+  e.preventDefault();
+  if(!/^[\d\s-]+$/.test(value.trim())||value.replace(/\D/g,'').length!==n){el('error').textContent='Paste exactly '+n+' digits.';return}
+  fill(input,value);autoSubmit(input,value);
+ };
+}
 function codeForm(){
  show('verify');cycle=0;
  const mail=method==='mail';
@@ -102,7 +116,7 @@ function codeForm(){
  el('switch').textContent=mail?'Use Google Authenticator':'Use email code';
  el('opt').hidden=!request.canPair||!mail;
  el('title').textContent=mail?(request.isOwner?'Check your Gmail':'Request approval'):'Open Authenticator';
- el('help').textContent=request.isOwner?'Enter the code sent to your Gmail inbox.':'Ask the owner for the code matching this request number.';
+ el('help').textContent=request.isOwner?'Paste or type the complete code sent to your Gmail inbox. It submits automatically.':'Ask the owner for the matching code. It submits automatically.';
  el('label').textContent=mail?'8-digit email code':'6-digit Authenticator code';
  el('code').pattern=mail?'[0-9]{8}':'[0-9]{6}';
  fill(el('code'),'');el('code').focus();
@@ -128,12 +142,14 @@ el('reset').onclick=()=>{wipe();location.reload()};
 el('open').onclick=enter;
 el('verify').onsubmit=e=>{
  e.preventDefault();
+ const expected=method==='app'?6:8;
+ if(busy||stage!=='verify'||!deadline||now()>=deadline||el('code').value.length!==expected)return;
  const enrol=el('enrol').checked;
  call('verify',{method,code:el('code').value},r=>accepted(r.canPair&&enrol));
  fill(el('code'),'');
 };
 el('confirm').onsubmit=e=>{
- e.preventDefault();call('confirm',{code:el('proof').value},()=>accepted(false,true));el('proof').value='';
+ e.preventDefault();if(busy||stage!=='setup'||!deadline||now()>=deadline||el('proof').value.length!==6)return;call('confirm',{code:el('proof').value},()=>accepted(false,true));el('proof').value='';
 };
 window.addEventListener('pagehide',wipe);
 window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});

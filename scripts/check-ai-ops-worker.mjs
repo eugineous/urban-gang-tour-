@@ -29,7 +29,7 @@ try{
  assert.equal((await mf.dispatchFetch(origin+'/admin/ai-ops',{headers:{cookie}})).status,200);
  const connect=await m('connect',{provider:'gmail',code:'fixture-code-12345'});assert.equal(connect.status,200,JSON.stringify(connect.body));
  const account=connect.body.account;assert.ok(account.addresses.includes('booking@example.org'));
- const issue=await o('issue',{mailbox:account.id,from:'booking@example.org'});assert.equal(issue.status,200,JSON.stringify(issue.body));
+ const issue=await o('activate',{mailboxes:[{id:account.id,from:'booking@example.org',canRead:true}]});assert.equal(issue.status,200,JSON.stringify(issue.body));assert.equal(issue.body.active,true);assert.equal(issue.body.token,undefined);
  const resource=origin+'/api/ai-ops/mcp',redirect_uri='https://chatgpt.com/connector_platform_oauth_redirect',scope='ugt.operations';
  const metadata=await mf.dispatchFetch(origin+'/.well-known/oauth-protected-resource/api/ai-ops/mcp');assert.equal((await metadata.json()).resource,resource);
  const reg=await post('/api/ai-ops/oauth/register',{redirect_uris:[redirect_uri],token_endpoint_auth_method:'none'},{});assert.equal(reg.status,201);
@@ -52,7 +52,7 @@ try{
  const token=refreshed.body.access_token,headers={authorization:'Bearer '+token};
  const mcp=(method,params)=>post('/api/ai-ops/mcp',{jsonrpc:'2.0',id:1,method,params},headers);
  const list=await mcp('tools/list');assert.equal(list.status,200);assert.equal(list.body.result.tools.length,7);
- const draft=await mcp('tools/call',{name:'queue_email',arguments:{to:'recipient@example.org',subject:'Fixture only',body:'No actual email'}});
+ const draft=await mcp('tools/call',{name:'queue_email',arguments:{mailbox_id:account.id,to:'recipient@example.org',subject:'Fixture only',body:'No actual email'}});
  assert.equal(draft.status,200);assert.equal(draft.body.result.isError,false,JSON.stringify(draft.body));
  const id=JSON.parse(draft.body.result.content[0].text).id;assert.equal(sent,0);
  const review=await o('review',{id});assert.equal(review.status,200,JSON.stringify(review.body));assert.equal(sent,0);assert.match(review.body.html,/No actual email/);
