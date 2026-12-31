@@ -124,13 +124,14 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
     if(departments.includes(d))w.paused=data.enabled?w.paused.filter(x=>x!==d):[...new Set([...w.paused,d])];
     else if(d==='checks')w.checks=data.enabled===true;
     else if(d==='share')w.share=data.enabled===true;
+    else if(d==='social-triage'){if(data.enabled===true&&!socialAccounts.some(a=>a.canReply===true))fail('Select an authorised social account with replies enabled.');w.socialTriage=data.enabled===true;}
     else if(d==='inbox'){
      if(data.mailbox&&!mailboxes.some(m=>m.id===data.mailbox&&m.canRead))fail('Select an authorised mailbox with reading enabled');
      w.mailbox=data.mailbox||null;w.mailStatus='';
     }else fail('Unknown workflow');
     w.revision=randomUUID();await put(tx,'watch',w);
    });
-   if(!await storage.getAlarm()||data.department==='checks'||data.department==='inbox')await storage.setAlarm(Date.now()+3000);
+   if(!await storage.getAlarm()||data.department==='checks'||data.department==='inbox'||data.department==='social-triage')await storage.setAlarm(Date.now()+3000);
    await audit('Workflow · '+data.department+' · '+((data.enabled||data.mailbox)?'on':'off'),'');
    return {ok:true};
   }
@@ -172,7 +173,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
    await audit(data.enabled?'Finance ledger grant enabled':'Finance ledger grant revoked','');
    return {ok:true,changed:true,financeLedger:data.enabled,connected:false};
   }
-  if(data.action==='revoke'){await storage.delete('config');await put(storage,'watch',{...watch,share:false,mailbox:null,mailStatus:'',revision:randomUUID()});await storage.delete('connection');await audit('operator revoked','');return {ok:true}}
+  if(data.action==='revoke'){await storage.delete('config');await put(storage,'watch',{...watch,share:false,mailbox:null,mailStatus:'',socialTriage:false,socialStatus:[],revision:randomUUID()});await storage.delete('connection');await audit('operator revoked','');return {ok:true}}
   if(data.action==='review'){
    const item=await get(storage,'work:'+clean(data.id,100));
    if(!item||item.type!=='email'||item.status!=='pending')fail('Draft not pending');
@@ -291,7 +292,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   const result=await mail(tool==='list_prospects'?{action:'prospect_list',id:selected.id,cursor:a.cursor}:{action:'prospect_save',id:selected.id,ref:clean(a.ref,6000),school:clean(a.school,140)});
   await audit(tool,selected.id);return result;
  }
- if(tool==='list_work')return {work:(await list('work:')).filter(x=>!watch.paused.includes(x.department)&&(!x.mailbox||mailboxes.some(b=>b.id===x.mailbox&&(x.source!=='Inbox rules'||b.canRead))))};
+ if(tool==='list_work')return {work:(await list('work:')).filter(x=>!watch.paused.includes(x.department)&&(!x.mailbox||mailboxes.some(b=>b.id===x.mailbox&&(x.source!=='Inbox rules'||b.canRead)))&&(!x.socialAccount||socialAccounts.some(a=>a.id===x.socialAccount&&a.provider===x.socialProvider&&a.profile===x.socialProfile&&a.canReply===true)))};
  if(tool==='create_work'||tool==='queue_email'){
   const id=Date.now()+'-'+randomUUID(),created=Date.now(),selected=tool==='queue_email'?mailbox(a.mailbox_id):null;
   const item=tool==='queue_email'?{id,created,department:'Communications',type:'email',status:'pending',mailbox:selected.id,from:selected.from,to:email(a.to),subject:clean(a.subject,170),body:clean(a.body,10000),ref:a.ref?clean(a.ref,6000):undefined}
@@ -326,6 +327,10 @@ export async function opsAlarm(storage,env){
    const r=await ns.get(ns.idFromName('control-mail-v1')).fetch('https://mail.internal/action',{method:'POST',body:JSON.stringify({...payload,origin})});
    if(!r.ok)throw Error();
    return r.json();
+  },fetch,async payload=>{
+   const ns=env.UGT_RATE_LIMITER;
+   const r=await ns.get(ns.idFromName('control-social-v1')).fetch('https://social.internal/action',{method:'POST',body:JSON.stringify(payload)});
+   if(!r.ok)throw Error();return r.json();
   });
  }else if(pending)await storage.setAlarm(now+DAY);
 }
