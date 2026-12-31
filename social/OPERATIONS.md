@@ -1,6 +1,6 @@
 # Social Operator — Instagram-first pilot
 
-Owner-only /admin/social. The first integration is Instagram professional inbox (Business or Creator), using Instagram Login, not consumer Instagram or Facebook profile Messenger. Other provider links are informational and do not indicate a connection. The website must be on the canonical https://urbangangtour.co.ke host.
+Owner-only /admin/social. Instagram Login supports professional inboxes (Business or Creator), and Facebook Login supports managed Page Messenger, public posts and comments. Neither supports consumer private profile Messenger. Other provider links are informational and do not indicate a connection. The website must be on the canonical https://urbangangtour.co.ke host.
 
 ## Meta setup
 1. Open https://developers.facebook.com/apps/ and create/select a Business app.
@@ -20,3 +20,28 @@ The website stores tokens encrypted in a separate Durable Object instance, holds
 - https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/get-started
 - https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/conversations-api
 - https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/messaging-api
+
+## Facebook Page Messenger and content (separate provider)
+
+In the same Control Room / Social Operator:
+
+1. In the Meta dashboard, add the Messenger / Page messaging use case and Facebook Login for Business. Under **Client OAuth settings**, enable Client OAuth Login, Web OAuth Login, Enforce HTTPS and strict redirects. Register only the exact URL https://urbangangtour.co.ke/admin/social/callback/facebook for this integration. Do not reuse the Instagram Login callback. No JavaScript SDK, embedded-browser or device login is necessary.
+2. Request **pages_show_list**, **pages_messaging**, **pages_manage_metadata**, **pages_read_engagement** (eligible Pages, conversations); **pages_read_user_content**, **pages_manage_engagement**, **pages_manage_posts** (user comments, replies and public content). The connected Page must have MESSAGING; MODERATE and CREATE_CONTENT grant corresponding content actions. Partial grants only enable the specific authorized capabilities. If Meta app review, business verification, access-level or tester restrictions apply, complete them first. Configure a data deletion instructions URL and honest privacy policy; do not fake a deletion/deauthorization callback.
+3. In Social Operator's separate Facebook form, provide the **Meta/Facebook App ID and App Secret** directly. Standard server-side OAuth is used; an optional Facebook Login for Business configuration ID supports the configured User access token / Pages flow with all seven permissions. If using one, choose authorization code response, not access token in the browser or a system-user configuration.
+4. Select the intended local profile and connect Facebook. A one-use state tied to the owner session protects the callback. The backend exchanges a confidential code, validates all granted permission statuses, obtains eligible managed Pages from the long-lived user token, and displays eligible Page names/IDs only. Select and confirm the correct Page (with the MESSAGING task); Page identity and Meta token debug authority are verified before retaining a single encrypted Page credential. Other candidate Page credentials expire after 10 minutes (or are deleted after selection); the user token is not saved. Locally require reconnect in 60 days or earlier provider expiration. Reconfigure Facebook only after disconnecting all Facebook Pages; Instagram is separate.
+5. Open the selected Facebook Page inbox. Each Page uses a token scoped to that Page. Only the newest, directly addressed inbound text conversation within 24 hours can produce a reviewed reply. The confirm action rechecks latest inbound message/recipient, uses the provider's RESPONSE messaging type, prevents duplicate dispatches and unknown-outcome retries, and applies the shared cap of 50 confirmed attempts/day across Instagram/Facebook with pacing. Provider acceptance is not delivery. Explicitly reviewed replies only; no unsolicited messages, group replies or consumer Facebook Messenger support.
+6. **Posts & comments** shows the Page's own published posts. The operator can open public top-level text comments with the MODERATE task and reviewed public-reply permission; hidden/private/self comments and comments already answered by the Page are not eligible. Approvals revalidate Page ownership, post visibility, exact comment/author/content and existing public replies. No duplicate or uncertain retry. **Create Page post** supports reviewed text or a text plus public HTTPS link; does not run scheduled posts, media upload, edit or deletion. Public text/link repeats within the 30-day attempt window are blocked, and the same 50/day limit/pacing covers messages plus public actions.
+7. Disconnect removes local credentials; revoke integration in Meta separately. Facebook tokens and app credentials are encrypted and do not appear in browser state. No webhook registration or subscription, account review, real messages, or real account login was performed by our tests. If Meta requires production webhooks or App Review, complete before broad use. This is an owner-initiated pull inbox, not real-time notifications or unattended DM dispatch.
+
+Official sources:
+- https://developers.facebook.com/docs/graph-api/reference/page/conversations/
+- https://developers.facebook.com/docs/graph-api/reference/conversation/messages/
+- https://developers.facebook.com/docs/graph-api/reference/user/accounts/
+- https://developers.facebook.com/docs/messenger-platform/send-messages/
+- https://developers.facebook.com/docs/facebook-login/guides/access-tokens/debugging
+- https://developers.facebook.com/docs/fundraiser-api/create-an-app/ (Facebook Login for Business configuration documentation)
+
+- https://developers.facebook.com/docs/graph-api/reference/page/feed/
+- https://developers.facebook.com/docs/graph-api/reference/page/published_posts/
+- https://developers.facebook.com/docs/graph-api/reference/pagepost/comments
+- https://developers.facebook.com/docs/graph-api/reference/object/comments/

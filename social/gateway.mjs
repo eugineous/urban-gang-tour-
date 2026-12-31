@@ -32,16 +32,17 @@ export async function handleSocial(req,current,live,env,ctx){
   const session=mac(env.SESSION_SECRET,'social-session:'+current.id);
   const call=payload=>stub.fetch('https://social.internal/action',{method:'POST',body:JSON.stringify({...payload,session})});
   if(req.method==='GET'&&path==='/admin/social')return socialScreen(current.exp);
-  if(req.method==='GET'&&path==='/admin/social/callback/instagram'){
-   const result=await call({action:'callback',state:url.searchParams.get('state'),code:url.searchParams.get('code')});
-   return redirect('/admin/social?connection='+(result.ok?'linked':'failed'));
+  if(req.method==='GET'&&['/admin/social/callback/instagram','/admin/social/callback/facebook'].includes(path)){
+   const provider=path.endsWith('/facebook')?'facebook':'instagram';
+   const result=await call({action:'callback',provider,state:url.searchParams.get('state'),code:url.searchParams.get('code')});
+   return redirect('/admin/social?connection='+(result.ok?(provider==='facebook'?'pending-facebook':'linked'):'failed'));
   }
   if(req.method!=='POST'||path!=='/admin/social/action')return json({error:'Method unavailable.'},405);
   if(!req.headers.get('Content-Type')?.startsWith('application/json')||!req.body)return json({error:'JSON required.'},400);
   let size=0;const chunks=[],reader=req.body.getReader();
   for(;;){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>16000){await reader.cancel();return json({error:'Request too large.'},413)}chunks.push(x.value)}
   const payload=JSON.parse(Buffer.concat(chunks).toString());
-  if(!['state','configure','connect','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
+  if(!['state','configure','connect','select-facebook','facebook-posts','facebook-comments','facebook-review','facebook-approve','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
   return call(payload);
  }catch{return json({error:'Social Operator unavailable.'},503)}
 }

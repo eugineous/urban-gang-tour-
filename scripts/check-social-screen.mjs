@@ -3,11 +3,15 @@ import {chromium} from 'playwright';
 import {socialScreen} from '../social/screen.mjs';
 
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
-const origin='https://urbangangtour.co.ke',res=socialScreen(Date.now()+600000),pageHtml=await res.text();
-const a={id:'fixture-account',username:'ugt_fixture',profile:'ugt',expires:Date.now()+86400000},personal={id:'fixture-personal',username:'personal_fixture',profile:'personal',expires:Date.now()+86400000};
+const origin='https://urbangangtour.co.ke';
+const fixtureOwner='owner@example.org',fixtureSite=origin+'/admin/social';
+const res=process.env.SOCIAL_RUNTIME?await (await import(process.env.SOCIAL_RUNTIME)).handleSocial(new Request(fixtureSite),{email:fixtureOwner,id:'fixture',token:'mock',exp:Date.now()+600000},{fetch:()=>Response.json({ok:true,scope:'super_admin',email:fixtureOwner})},{UGT_RATE_LIMITER:{idFromName:n=>n,get:()=>({})},SESSION_SECRET:'fixture-secret',CONTROL_ROOM_APPROVER:fixtureOwner},{}):socialScreen(Date.now()+600000);
+assert.equal(res.status,200);
+const pageHtml=await res.text();
+const a={id:'fixture-account',username:'ugt_fixture',profile:'ugt',expires:Date.now()+86400000},personal={id:'fixture-personal',username:'personal_fixture',profile:'personal',expires:Date.now()+86400000},fb={id:'fixture-facebook',username:'UGT Facebook Page',profile:'ugt',provider:'facebook',capabilities:{posts:true,comments:true,publish:true},expires:Date.now()+86400000};
 try{
  for(const width of [320,390,768,1280]){
-  const page=await browser.newPage({viewport:{width,height:850}}),errors=[],apiCalls=[];
+  const page=await browser.newPage({viewport:{width,height:850}}),errors=[],apiCalls=[];let selected=false;
   page.on('pageerror',e=>errors.push(e.message));
   await page.route('**/*',async route=>{
    const u=new URL(route.request().url());if(u.origin!==origin)return route.abort();
@@ -15,18 +19,48 @@ try{
    if(u.pathname!=='/admin/social/action')return route.abort();
    const req=route.request().postDataJSON();apiCalls.push(req);let data;
    switch(req.action){
-    case 'state':data={configured:true,accounts:[a,personal],recent:[]};break;
-    case 'inbox':data={account:a,rows:[{ref:'thread-ref',updated:'2026-12-31T08:00:00Z'}],next:null};break;
-    case 'thread':data={account:a,messages:[{name:'Guest',text:'School tour question',at:Date.now(),own:false}],reply:'reply-ref'};break;
-    case 'review':data={from:a.username,to:'Guest',text:req.text,ticket:'approval-ref'};break;
+    case 'state':data={configured:true,facebookConfigured:true,facebookPending:selected?null:{profile:'ugt',pages:[{id:'11111',name:'UGT Facebook Page'}]},accounts:selected?[a,fb,personal]:[a,personal],recent:[]};break;
+    case 'select-facebook':assert.equal(req.page,'11111');assert.equal(req.profile,'ugt');assert.equal(req.confirm,true);selected=true;data={ok:true};break;
+    case 'inbox':data={account:req.id===fb.id?fb:a,rows:[{ref:req.id===fb.id?'fb-thread-ref':'thread-ref',updated:'2026-12-31T08:00:00Z'}],next:null};break;
+    case 'thread':data={account:req.ref==='fb-thread-ref'?fb:a,messages:[{name:'Guest',text:req.ref==='fb-thread-ref'?'Facebook school question':'School tour question',at:Date.now(),own:false}],reply:req.ref==='fb-thread-ref'?'fb-reply-ref':'reply-ref'};break;
+    case 'review':data={from:req.ref==='fb-reply-ref'?fb.username:a.username,provider:req.ref==='fb-reply-ref'?'facebook':'instagram',to:'Guest',text:req.text,ticket:'approval-ref'};break;
+    case 'facebook-posts':data={account:fb,rows:[{text:'UGT published fixture',at:'2026-12-31T08:00:00Z',ref:'postref'}],next:null};break;
+    case 'facebook-comments':data={account:fb,post:'UGT published fixture',rows:[{text:'Can we book a tour?',name:'Guest',at:'2026-12-31T08:00:00Z',ref:'commentref'}],next:null};break;
+    case 'facebook-review':data={from:fb.username,to:req.kind==='comment'?'Guest':'Public Page feed',text:req.text,link:req.link||'',ticket:'facebook-approval-ref'};break;
     default:return route.fulfill({status:400,contentType:'application/json',body:'{"error":"Fixture did not allow this action"}'});
    }
    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(data)});
   });
-  await page.goto(origin+'/admin/social');
+  page.on('dialog',d=>d.accept());
+  await page.goto(origin+'/admin/social?connection=pending-facebook');
   await page.getByText('@ugt_fixture').waitFor();
   assert(!await page.getByText('@personal_fixture').count());
-  await page.getByRole('button',{name:'Open inbox'}).click();
+  await page.getByRole('button',{name:'Connect UGT Facebook Page',exact:true}).click();
+  await page.getByText('UGT Facebook Page',{exact:true}).waitFor();
+  await page.locator('.account').filter({hasText:'UGT Facebook Page'}).getByRole('button',{name:'Open inbox'}).click();
+  await page.getByRole('button',{name:/Conversation ·/}).click();
+  await page.getByText('Facebook school question').waitFor();
+  await page.getByPlaceholder('Write your reply').fill('Facebook reply for review.');
+  await page.getByRole('button',{name:'Review exact reply'}).click();
+  await page.getByText('From UGT Facebook Page to Guest').waitFor();
+  assert.equal(apiCalls.filter(c=>c.action==='approve').length,0);
+  await page.getByRole('button',{name:'Posts & comments'}).click();
+  await page.getByRole('button',{name:/UGT published fixture/}).click();
+  await page.getByText('Can we book a tour?').waitFor();
+  await page.getByRole('button',{name:'Write public reply'}).click();
+  await page.getByPlaceholder('Write a public comment reply').fill('Public comment reply draft.');
+  await page.getByRole('button',{name:'Review public reply',exact:true}).click();
+  await page.getByRole('button',{name:'Confirm and publish reply'}).waitFor();
+  assert.equal(apiCalls.filter(c=>c.action==='facebook-approve').length,0);
+  await page.getByRole('button',{name:'Create Page post'}).click();
+  await page.getByPlaceholder('Write the public Page post').fill('New Page post draft.');
+  await page.getByPlaceholder('Optional public HTTPS link').fill('https://urbangangtour.co.ke/');
+  await page.getByRole('button',{name:'Review public post',exact:true}).click();
+  await page.getByText('Public audience · review carefully').waitFor();
+  await page.getByText('Link: https://urbangangtour.co.ke/').waitFor();
+  assert.equal(apiCalls.filter(c=>c.action==='facebook-approve').length,0);
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+  await page.locator('.account').filter({hasText:'@ugt_fixture'}).getByRole('button',{name:'Open inbox'}).click();
   await page.getByRole('button',{name:/Conversation ·/}).click();
   await page.getByText('School tour question').waitFor();
   await page.getByPlaceholder('Write your reply').fill('Thanks for getting in touch.');
@@ -39,7 +73,7 @@ try{
   assert(!await page.getByText('School tour question').count());
   assert(!await page.getByRole('button',{name:'Confirm and send'}).count());
   assert.deepEqual(errors,[]);
-  console.log('PASS Social Operator',width,'px, profile separation, inbox, exact review, no send, no overflow.');
+  console.log('PASS Social Operator',width,'px, profile separation, message inbox, public posts and comments, exact review, no send, no overflow.');
   await page.close();
  }
 }finally{await browser.close()}
