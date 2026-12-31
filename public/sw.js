@@ -1,21 +1,34 @@
-const CACHE = 'ugt-tour-shell-v17';
+const CACHE = 'ugt-tour-shell-v18';
 const RUNTIME = `${CACHE}-runtime`;
-const MAX_RUNTIME_ENTRIES = 80;
+const MAX_RUNTIME_ENTRIES = 48;
+const MAX_RUNTIME_BYTES = 2 * 1024 * 1024;
+const MAX_PENDING_WRITES = 3;
 // A standalone document cannot fail hydration when route chunks are unavailable.
 const OFFLINE = '/offline.html';
 const PRECACHE = [OFFLINE, '/manifest.json', '/icon-192.png', '/icon-badge-96.png'];
-let pendingWrite = Promise.resolve();
+let pendingWrite = Promise.resolve(), pendingWrites = 0;
 
 // Cache only explicitly public assets, and honour response privacy directives.
 function storePublic(request, response) {
   if (!response.ok || response.type === 'opaque' || response.redirected || /(?:private|no-store)/i.test(response.headers.get('Cache-Control') || '') || /(?:cookie|authorization|\*)/i.test(response.headers.get('Vary') || '')) return Promise.resolve();
+  // Cache only known-size, complete resources. Never tee full-size photos,
+  // streamed media, or byte-range responses into a memory-buffering cache write.
+  const path = new URL(request.url).pathname;
+  const runtimeFile = ['/sw.js','/release-client.js','/manifest.json'].includes(path);
+  const lengthHeader = response.headers.get('Content-Length');
+  const length = lengthHeader === null ? NaN : Number(lengthHeader);
+  if (response.status !== 200 || request.headers.has('Range') || response.headers.has('Content-Range') ||
+      /^(video|audio)\//i.test(response.headers.get('Content-Type') || '') ||
+      (!runtimeFile && (!Number.isSafeInteger(length) || length <= 0 || length > MAX_RUNTIME_BYTES)) ||
+      (Number.isFinite(length) && length > MAX_RUNTIME_BYTES) || pendingWrites >= MAX_PENDING_WRITES) return Promise.resolve();
   const copy = response.clone();
+  pendingWrites++;
   pendingWrite = pendingWrite.then(async () => {
     const cache = await caches.open(RUNTIME);
     await cache.put(request, copy);
     const keys = await cache.keys();
     await Promise.all(keys.slice(0, Math.max(0, keys.length - MAX_RUNTIME_ENTRIES)).map(key => cache.delete(key)));
-  }).catch(() => {}); // Storage denial/quota must not break a successful network response.
+  }).catch(() => {}).finally(() => { pendingWrites--; }); // Storage denial/quota must not break a successful network response.
   return pendingWrite;
 }
 
@@ -52,7 +65,7 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
-  if (request.method !== 'GET' || url.origin !== self.location.origin || request.headers.has('Authorization') || request.headers.get('RSC') === '1' || /^\/(api|admin|organizer|account|my-tickets|verify|t|tickets|receipt|checkout|orders|pay|membership|cart)(\/|$)/.test(url.pathname)) return;
+  if (request.method !== 'GET' || url.origin !== self.location.origin || request.headers.has('Authorization') || request.headers.has('Range') || request.headers.get('RSC') === '1' || url.searchParams.has('_rsc') || ['video','audio'].includes(request.destination) || /\.(?:mp4|webm|mov|m4v|m3u8|mp3|m4a|wav|ogg)(?:$)/i.test(url.pathname) || /^\/(api|admin|organizer|account|my-tickets|verify|t|tickets|receipt|checkout|orders|pay|membership|cart)(\/|$)/.test(url.pathname)) return;
   // Unhashed application files change between deployments. Never pin a
   // visitor to the runtime from their first install. Keep an offline copy,
   // but always ask the network for the current version when connected.

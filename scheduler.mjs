@@ -86,7 +86,12 @@ export async function runScheduledTick(controller, env, ctx, { runJobs = true } 
   const slot = scheduleSlot(controller?.scheduledTime);
   const outcomes = [];
   const configured = runJobs && Boolean(env.UGT_CRON_SECRET && env.WORKER_SELF_REFERENCE);
-  const queue = configured && slot.every15 ? [...SITE_JOBS] : [];
+  // Search Console is due in the first quarter-hour of each UTC six-hour window.
+  // Avoid a guaranteed not-due self-request; preserve the full manual job list.
+  const searchConsoleDue = slot.minute === null || slot.minute % 360 < SLOT_TOLERANCE_MINUTES;
+  const queue = configured && slot.every15
+    ? SITE_JOBS.filter(job => job !== 'search-console' || searchConsoleDue)
+    : [];
   const lanes = Array.from({ length: Math.min(CONCURRENCY, queue.length) }, async () => {
     for (let job = queue.shift(); job; job = queue.shift()) outcomes.push(await keepAlive(ctx, selfJob(job, env)));
   });

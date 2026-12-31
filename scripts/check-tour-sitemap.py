@@ -7,7 +7,7 @@ from urllib.parse import urlsplit
 from xml.etree import ElementTree
 
 ORIGIN = "https://urbangangtour.co.ke"
-RETIRED = re.compile(r'href="/(?:news|urban-news|blog|editorial-policy|ownership|for-you|news-preferences)(?:[/?#]|")')
+RETIRED = re.compile(r'href="/(?:news|urban-news|newsroom|jobs|careers|blog|editorial-policy|corrections|ownership|for-you|news-preferences)(?:[/?#]|")')
 
 
 def read(path):

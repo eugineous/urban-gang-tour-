@@ -91,6 +91,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   }
 
   const newPages = [...programmePaths,...publicDesignRoutes.filter(path=>!['/the-gang','/editorial-policy','/corrections','/ownership'].includes(path)),'/ticketing','/app',...Object.keys(WELCOME_LANGUAGES).map(code=>'/welcome/'+code)].map(path=>({url:SITE.domain+(path==='/'?'':path),changeFrequency:'monthly' as const,priority:0.6}));
-  const retired=/^\/(?:news|urban-news|blog|for-you|news-preferences|editorial-policy|ownership|explore|advertise|gallery\/urban-news)(?:\/|$)/;
+  const retired=/^\/(?:news|urban-news|newsroom|jobs|careers|blog|for-you|news-preferences|editorial-policy|corrections|ownership|explore|advertise|gallery\/urban-news)(?:\/|$)/;
   return [...new Map([...pages,...authors,...products,...ticketedEvents,...newPages].filter(page=>!retired.test(new URL(page.url).pathname)).map(page=>[page.url,page])).values()];
 }

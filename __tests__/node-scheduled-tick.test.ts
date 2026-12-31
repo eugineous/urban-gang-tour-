@@ -21,10 +21,10 @@ it('uses the release job list over loopback and reports an ambiguous redirect wi
    await new Promise<void>(resolve=>server.listen(0,'127.0.0.1',resolve));
    const port=(server.address() as {port:number}).port;
    await expect(runNodeTick({secret:'local-fixture',port,now:Date.UTC(2026,11,8,7,15)})).rejects.toThrow('scheduled_job_failed');
-   const paths=[NEWS_JOB,...SITE_JOBS].map(job=>'/api/internal/cron/'+job).sort();
+   const paths=SITE_JOBS.filter((job:string)=>job!=='search-console').map(job=>'/api/internal/cron/'+job).sort();
    expect(received.map(req=>req.url).sort()).toEqual(paths);
    expect(received.every(req=>req.method==='POST'&&req.secret==='local-fixture')).toBe(true);
-   expect(JSON.parse(received.find(req=>req.url?.endsWith('/urban-news'))!.body)).toEqual({job:'publisher'});
+   expect(received.some(req=>req.url?.endsWith('/'+NEWS_JOB))).toBe(false);
    expect(warning).toHaveBeenCalledWith('[scheduled-job]','ticket-sweeper','transport_failure');
  }finally{
    await new Promise<void>(resolve=>server.close(()=>resolve()));

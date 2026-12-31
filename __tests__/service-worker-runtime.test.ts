@@ -71,7 +71,7 @@ describe('deployed runtime updates', () => {
     const calls:Array<string|undefined> = [];
     const writes:Response[] = [];
     const pending:Promise<unknown>[] = [];
-    const response = (text:string,type:string) => new Response(text,{headers:{'Content-Type':type}});
+    const response = (text:string,type:string) => new Response(text,{headers:{'Content-Type':type,'Content-Length':String(Buffer.byteLength(text))}});
     vm.runInNewContext(readFileSync('public/sw.js','utf8'),{
       URL,Response,Promise,
       self:{location:{origin:'https://urbangangtour.co.ke'},addEventListener:(name:string,handler:(event:unknown)=>void)=>{listeners[name]=handler;}},

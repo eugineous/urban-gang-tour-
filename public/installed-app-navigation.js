@@ -346,6 +346,7 @@ function shopLabels(){
       }else{
         el.alt=copy.textContent.slice(0,160)||'Urban Gang Tour on Instagram';
         el.loading='lazy';
+        el.decoding='async';
       }
       el.addEventListener('error',()=>{el.remove();if(!track.childElementCount)track.remove()},{once:true});
       el.src=media(file.id);
@@ -410,9 +411,11 @@ function shopLabels(){
         const {archive}=await res.json();
         if(archive.account!=='urban_newsgang'||!Array.isArray(archive.posts))throw Error();
         for(const post of archive.posts.slice().sort((a,b)=>Date.parse(b.timestamp)-Date.parse(a.timestamp))){
-          if(seen.has(post.code))continue;
-          const item=card(post);
-          if(item){seen.add(post.code);items.push(item)}
+          if(seen.has(post?.code)||post?.published!==true||post.audience!=='general'||!/^[\w-]{4,32}$/.test(post.code))continue;
+          if(!Array.isArray(post.assets)||!post.assets.some(file=>media(file?.id)&&['video','photograph'].includes(file.kind)))continue;
+          // Keep the archive as source records; create media elements only
+          // for the four posts requested by this visitor.
+          seen.add(post.code);items.push(post)
         }
       }catch{/* Leave the public profile available during an outage. */}
       if(!panel.isConnected)return;
@@ -423,12 +426,10 @@ function shopLabels(){
       }
       const more=document.createElement('button');
       more.type='button';more.textContent='More posts';
-      const append=()=>{
-        more.remove();
-        const batch=items.splice(0,4);
-        feed.append(...batch);
-        if(items.length)feed.append(more);
-        const observer=new IntersectionObserver(entries=>{
+      const conserveMedia=()=>navigator.connection?.saveData||matchMedia('(pointer:coarse)').matches||
+        (typeof navigator.deviceMemory==='number'&&navigator.deviceMemory<=4)||matchMedia('(prefers-reduced-motion: reduce)').matches;
+      // One observer per feed, not one observer per page of posts.
+      const observer=new IntersectionObserver(entries=>{
           for(const entry of entries){
             const film=entry.target;
             if(!film.isConnected){observer.disconnect();break}
@@ -436,12 +437,17 @@ function shopLabels(){
               if(!film.paused)film.dataset.resume='true';
               film.pause();
             }
-            else if(!matchMedia('(prefers-reduced-motion: reduce)').matches&&!navigator.connection?.saveData&&film.muted&&(!film.currentTime||film.dataset.resume)){
+            else if(!conserveMedia()&&film.muted&&(!film.currentTime||film.dataset.resume)){
               delete film.dataset.resume;
               film.play().catch(()=>{});
             }
           }
         },{threshold:.6});
+      const append=()=>{
+        more.remove();
+        const batch=items.splice(0,4).map(card).filter(Boolean);
+        feed.append(...batch);
+        if(items.length)feed.append(more);
         for(const article of batch)article.querySelectorAll('video').forEach(video=>observer.observe(video));
       };
       more.onclick=append;

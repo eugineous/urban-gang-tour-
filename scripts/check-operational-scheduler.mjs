@@ -24,13 +24,17 @@ async function simulate(minute,runJobs=true,failJob='') {
   }
   check(!mirrored,'retired mirror');
   check(failed===Boolean(failJob),'failure signal');
-  const due = runJobs && minute%15<5 ? expected : [];
+  const due = runJobs && minute%15<5 ? expected.filter(job=>job!=='search-console'||minute%360<5) : [];
   check(called.join()===due.join(),'job selection at '+minute);
 }
-for (let minute=0;minute<60;minute++) {
+for (let minute=0;minute<1440;minute++) {
   check(!scheduleSlot(minute*60000).news,'publisher scheduled');
   await simulate(minute);
 }
 await simulate(0,false);
 await simulate(30,true,'payment-reconcile');
+await simulate(360,true,'payment-reconcile');
+const manual=[];
+await runScheduledTick({}, {UGT_CRON_SECRET:'test-only',WORKER_SELF_REFERENCE:{fetch:async req=>{manual.push(req.url.split('/').pop());return new Response('{}')}}}, {});
+check(manual.join()===expected.join(),'manual tick must retain all jobs');
 console.log('Operational scheduler checks passed.');

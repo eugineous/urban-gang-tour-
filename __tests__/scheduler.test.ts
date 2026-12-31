@@ -61,7 +61,7 @@ describe('runScheduledTick',()=>{
    ?new Response('{"error":"magazine_disabled"}',{status:503})
    :new Response('{"ok":true}'));
   await expect(runScheduledTick({scheduledTime:at(10,15)},env(fetch),{waitUntil:vi.fn()})).resolves.toBeUndefined();
-  expect(paths(fetch)).toEqual(['payment-reconcile','ticket-sweeper','email-delivery','magazine','search-console']);
+  expect(paths(fetch)).toEqual(['payment-reconcile','ticket-sweeper','email-delivery','magazine']);
   expect(console.warn).not.toHaveBeenCalled();
   expect(console.log).toHaveBeenCalledWith('[scheduled-job]','magazine','skipped',503,'magazine_disabled');
  });
@@ -69,7 +69,7 @@ describe('runScheduledTick',()=>{
   let finished=0;
   const fetch=vi.fn(async(request:Request)=>{await new Promise(r=>setTimeout(r,request.url.endsWith('/payment-reconcile')?1:10));finished++;
    return request.url.endsWith('/payment-reconcile')?new Response('{"error":"reconcile_failed","detail":"private row"}',{status:503}):new Response('{}');});
-  await expect(runScheduledTick({scheduledTime:at(10,30)},env(fetch),{waitUntil:vi.fn()})).rejects.toThrow('scheduled_job_failed');
+  await expect(runScheduledTick({scheduledTime:at(12,0)},env(fetch),{waitUntil:vi.fn()})).rejects.toThrow('scheduled_job_failed');
   expect(finished).toBe(SITE_JOBS.length);
   expect(console.warn).toHaveBeenCalledWith('[scheduled-job]','payment-reconcile','http_failure',503,'reconcile_failed');
   expect(JSON.stringify([...(console.warn as any).mock.calls,...(console.log as any).mock.calls])).not.toMatch(/private row|fixture-secret/);
@@ -85,10 +85,21 @@ describe('runScheduledTick',()=>{
   const fetch=vi.fn(async()=>new Response('{}'));
   const withToken=env(fetch,{GH_DISPATCH_TOKEN:'fixture-token'});
   for(let m=0;m<60;m+=5)await runScheduledTick({scheduledTime:at(11,m)},withToken,{},{mirror});
-  expect(paths(fetch)).toEqual(Array.from({length:4},()=>SITE_JOBS).flat());
+  expect(paths(fetch)).toEqual(Array.from({length:4},()=>SITE_JOBS.filter((job:string)=>job!=='search-console')).flat());
   expect(github).not.toHaveBeenCalled();
   expect(mirror).not.toHaveBeenCalled();
   expect(JSON.stringify((console.log as any).mock.calls)).not.toContain('fixture-token');
+ });
+ it.each([5,15])('calls Search Console four times per day for */%i cron',async(step)=>{
+  const fetch=vi.fn(async()=>new Response('{}'));
+  for(let h=0;h<24;h++)for(let m=0;m<60;m+=step)await runScheduledTick({scheduledTime:at(h,m)},env(fetch),{});
+  const jobs=paths(fetch);
+  expect(jobs.filter(j=>j==='search-console')).toHaveLength(4);
+  for(const job of SITE_JOBS.filter((j:string)=>j!=='search-console'))expect(jobs.filter(j=>j===job)).toHaveLength(96);
+  expect(jobs).toHaveLength(388);
+ });
+ it('preserves explicit/manual tick behavior',async()=>{
+  const fetch=vi.fn(async()=>new Response('{}'));await runScheduledTick({},env(fetch),{});expect(paths(fetch)).toEqual(SITE_JOBS);
  });
  it('never dispatches when credentials are absent or jobs are delegated to Node',async()=>{
   const github=vi.fn(), fetch=vi.fn(), mirror=vi.fn();

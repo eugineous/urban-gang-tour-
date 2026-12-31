@@ -1,5 +1,5 @@
 // The installed app reads the version from the same Worker that serves its HTML.
-export const INSTALLED_RELEASE = 'ugt-installed-app-20261226-4';
+export const INSTALLED_RELEASE = 'ugt-installed-app-20261231-1';
 export const RELEASE_URL = '/_ugt/app-release';
 const ASSET_PREFIX = '/_ugt/installed-app/';
 const entry = 'installed-app-entry.js';
@@ -145,7 +145,7 @@ export function installAppBridge(worker, assets) {
         }
         rewrite.on('a[href^="/"]',{element(el){
           const href=el.getAttribute('href');
-          if(!/^\/(?:news|urban-news|blog|for-you|news-preferences|editorial-policy|ownership)(?:[/?#]|$)/.test(href))return;
+          if(!/^\/(?:news|urban-news|newsroom|jobs|careers|blog|for-you|news-preferences|editorial-policy|ownership|corrections)(?:[/?#]|$)/.test(href))return;
           el.removeAttribute('href');
           el.setAttribute('hidden','');
           el.setAttribute('inert','');
