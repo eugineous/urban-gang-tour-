@@ -227,6 +227,22 @@ export function mailClient(expiry){
  async function refresh(){state=await api('state');fill();showJobs()}
  async function preview(){await busy($('sampleButton'),async()=>{$('sample').srcdoc=(await api('sample',{style:Object.fromEntries(new FormData(style))})).html})}
  $('sampleButton').onclick=preview;
+ for(const id of ['publishArt','restoreArt'])$(id).onclick=()=>busy($(id),async()=>{
+  const restore=id==='restoreArt';
+  let image;
+  if(!restore){
+   const file=$('art').files[0];
+   if(!file||file.size>80000)throw Error('Choose a JPEG or PNG up to 80 KB.');
+   const bitmap=await createImageBitmap(file);
+   const ratio=bitmap.width/bitmap.height;
+   bitmap.close();
+   if(Math.abs(ratio-3)>.05)throw Error('Choose a wide 3:1 banner.');
+   const bytes=new Uint8Array(await file.arrayBuffer());
+   image=btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(''));
+  }
+  if(!confirm(restore?'Restore the Urban Gang show banner?':'Publish this banner for new emails?'))return;
+  await api('banner',{restore,image});invalidate();$('art').value='';await preview();notify('✓ Banner updated.');
+ });
  style.onsubmit=e=>{
   e.preventDefault();busy(style.querySelector('button'),async()=>{
    state.style=(await api('style',{style:Object.fromEntries(new FormData(style))})).style;

@@ -63,11 +63,11 @@ async function action(name,args={},expect=200){
 try{
  const example={style:defaults,subject:'Test',body:'Hello',theme:'classic',from:'a@example.org'};
  const visual=renderLetter(example);
- assert(visual.html.includes('hosts.jpg')&&!visual.html.includes('<video'));
- assert(!renderLetter({...example,reply:{}}).html.includes('hosts.jpg'));
+ assert(visual.html.includes('banner.jpg')&&!visual.html.includes('<video'));
+ assert(!renderLetter({...example,reply:{}}).html.includes('banner.jpg'));
  assert(!renderLetter({...example,style:{...defaults,layout:'compact'}}).html.includes('studio.mp4'));
  for(const clip of ['school','studio']){
-  const path='/mail-media/v1/'+clip+'.mp4';
+  const path='/mail-media/v2/'+clip+'.mp4';
   assert(visual.html.includes(path)&&visual.text.includes(path));
   const range=await mf.dispatchFetch(origin+path,{headers:{Range:'bytes=0-1'}});
   assert.equal(range.status,206);
@@ -88,6 +88,15 @@ try{
  assert.equal((await mf.dispatchFetch(origin+'/admin/mail/action',{method:'POST',headers:{cookie}})).status,403);
  const state=await action('state');
  assert.equal(state.accounts.length,1);
+ assert.equal((await call('/mail-media/v1/studio.mp4')).status,200);
+ const banner=readFileSync('public/mail-media/v2/banner.jpg');
+ const art=await action('banner',{image:banner.toString('base64')});
+ const imagePath='/admin/mail/banner/'+art.id;
+ assert((await action('sample',{style:defaults})).html.includes(imagePath));
+ await action('banner',{restore:true});
+ assert((await action('sample',{style:defaults})).html.includes('/v2/banner.jpg'));
+ assert.deepEqual(Buffer.from(await (await call(imagePath,null,'')).arrayBuffer()),banner);
+ await action('banner',{image:'invalid'},400);
  const input={id:'official',from:state.accounts[0].email,subject:'Hello',body:'Test',to:'one@example.org, TWO@example.org,one@example.org'};
  await action('review',input,400);
  await action('review',{...input,from:'bad@example.org',consent:true},400);

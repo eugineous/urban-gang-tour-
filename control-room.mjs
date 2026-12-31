@@ -143,7 +143,7 @@ async function signIn(req,env,live,ctx,action,current){
 export function protectControlRoom(live){
  return {...live,async fetch(req,env,ctx){
   const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
-  if(path.startsWith('/mail-media/v1/')){const asset=mailAsset(req,path);if(asset)return asset}
+  if(path.startsWith('/mail-media/')){const asset=mailAsset(req,path);if(asset)return asset}
   const key=env.SESSION_SECRET;
   const candidate=read(req,key,session);
   const current=candidate&&candidate.owner===mac(key,'owner:'+(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())?candidate:null;

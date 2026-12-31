@@ -15,6 +15,11 @@ mailShortcut();`;
 export async function mailStorage(storage,request,env){
  try{
   const input=await request.json();
+  if(input.action==='publicArt'){
+   const art=await storage.get('art:'+input.id);
+   if(!art)return new Response(null,{status:404});
+   return new Response(art.bytes,{headers:{'Content-Type':art.type,'Cache-Control':'public,max-age=31536000,immutable','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; sandbox"}});
+  }
   if(!await storage.get('mail-clock'))await storage.put('mail-clock',true);
   return response(await mailAction(storage,env,input));
  }catch(e){
@@ -52,6 +57,8 @@ export async function handleMail(req,current,live,env,ctx){
   const result=await call({action:'unsubscribe',token});
   return result.ok?html('<p>You have unsubscribed from Urban Gang Tour group emails.</p>'):failure;
  }
+ const match=/^\/admin\/mail\/banner\/([a-f0-9-]{36})$/.exec(path);
+ if(match&&req.method==='GET')return call({action:'publicArt',id:match[1]});
  if(!current)return req.method==='GET'?redirect('/admin?tab=Inbox&return=mail'):response({error:'Sign in again.'},401);
  if(req.method==='POST'&&(req.headers.get('Origin')!==origin||req.headers.get('X-Tour-Mail')!=='1'))return response({error:'Invalid origin.'},403);
  try{
@@ -68,7 +75,7 @@ export async function handleMail(req,current,live,env,ctx){
   if(req.method==='GET'&&path==='/admin/mail')return mailScreen(env,current.exp,url.searchParams.get('connect')==='gmail');
   if(req.method!=='POST'||path!=='/admin/mail/action')return response({error:'Method unavailable.'},405);
   const payload=await parse(req);
-  if(!['state','style','provider','sync','sample','connect','disconnect','inbox','read','review','approve','next','cancel'].includes(payload?.action))return response({error:'Unknown action.'},400);
+  if(!['banner','state','style','provider','sync','sample','connect','disconnect','inbox','read','review','approve','next','cancel'].includes(payload?.action))return response({error:'Unknown action.'},400);
   return await call({...payload,session,origin});
  }catch{return failure}
 }

@@ -29,4 +29,6 @@ Run `node scripts/stage-control-approval.mjs <baseline> <new-directory>` against
 
 New messages use the hosts banner, a Nairobi broadcast strip, a sender signature and two linked highlights. Replies default to compact. Change this in Signature & themes. The message, schedule and video links also appear in the plain-text alternative. Video files are never attached. The links are public and shared across recipients.
 
-The versioned media in public/mail-media/v1 is also bundled by the retained Worker staging script. Keep existing URLs available for sent mail. Run node scripts/render-mail-art.mjs with Chromium and FFmpeg to regenerate the JPEG components from the source portrait, logo and clips. Check sponsor approvals and schedule accuracy before campaigns.
+Version 2 uses the supplied broadcast artwork and full-length video links. The older v1 media remains available for previously sent messages. Keep both directories during releases. The render-mail-art script is for the older v1 artwork only.
+
+To change the banner, use Signature & themes, choose a 3:1 JPEG or PNG up to 80 KB, then select Publish banner. Only publish graphics approved for public distribution. Use original restores the supplied Urban Gang show graphic. New messages use the replacement at review time. Previously reviewed messages keep their existing artwork.

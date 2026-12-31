@@ -2,7 +2,7 @@
 // Serve these small immutable files on the same origin, including iOS byte ranges.
 export function mailAsset(req,path){
  if(typeof TOUR_LETTER_FILES==='undefined')return;
- const name=path.slice('/mail-media/v1/'.length);
+ const name=path.slice('/mail-media/'.length);
  if(!Object.hasOwn(TOUR_LETTER_FILES,name))return;
  if(!['GET','HEAD'].includes(req.method))return new Response(null,{status:405});
  const data=Buffer.from(TOUR_LETTER_FILES[name],'base64');

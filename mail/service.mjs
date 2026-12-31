@@ -66,6 +66,17 @@ export async function mailAction(storage,env,data){
   return {ok:true};
  }
  const official=localSender(env);
+ if(action==='banner'){
+  if(data.restore===true){await storage.delete('active-art');return {ok:true}}
+  check(typeof data.image==='string'&&data.image.length<=106668,'Choose a banner up to 80 KB.');
+  const bytes=Buffer.from(data.image,'base64');
+  const type=bytes.subarray(0,8).toString('hex')==='89504e470d0a1a0a'?'image/png':bytes.subarray(0,3).toString('hex')==='ffd8ff'?'image/jpeg':'';
+  check(type&&bytes.length<=80000,'Choose a JPEG or PNG up to 80 KB.');
+  const id=randomUUID();
+  await storage.put({['art:'+id]:{bytes:Uint8Array.from(bytes)},'active-art':id});
+  return {id};
+ }
+ const bannerId=await storage.get('active-art');
  const style=(await get(storage,'style'))||defaults;
  const account=async id=>{
   check(typeof id==='string'&&/^[a-z0-9-]{1,80}$/.test(id));
@@ -96,7 +107,7 @@ export async function mailAction(storage,env,data){
  }
  if(action==='sample'){
   const settings=cleanStyle(data.style);
-  return renderLetter({subject:'Preview',body:'Thank you for getting in touch. We look forward to working with you.',style:settings,from:official?.email||'admin@urbangangtour.co.ke',theme:resolveTheme(settings)});
+  return renderLetter({bannerId,subject:'Preview',body:'Thank you for getting in touch. We look forward to working with you.',style:settings,from:official?.email||'admin@urbangangtour.co.ke',theme:resolveTheme(settings)});
  }
  if(action==='sync'){
   const a=await account(data.id);
@@ -189,7 +200,7 @@ export async function mailAction(storage,env,data){
   }
   const now=Date.now();
   const id=now+'-'+randomUUID();
-  const job={id,created:now,account:a.id,from,subject,body,reply,style,theme:resolveTheme(style),group,entries:recipients.map(email=>({email,status:'ready'}))};
+  const job={id,bannerId,created:now,account:a.id,from,subject,body,reply,style,theme:resolveTheme(style),group,entries:recipients.map(email=>({email,status:'ready'}))};
   check(Buffer.byteLength(JSON.stringify(job))<65000,'Shorten the message.');
   const preview=renderLetter(job,group?site+'/mail/unsubscribe':'');
   return {job:summary(job),html:preview.html,ticket:seal(key,{...job,session,expires:now+900000})};
