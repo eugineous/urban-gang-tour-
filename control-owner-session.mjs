@@ -16,14 +16,14 @@ export async function ownerSessionOperation(storage,input,now=Date.now()){
    if(previous)return {ok:false};
    const row={id:input.id,binding:input.binding,started:now,lastSeen:now,expires:now+OWNER_MAX_MS};
    await tx.put(recordKey,row);await tx.setAlarm(row.expires);
-   return {ok:true,started:row.started,expires:row.expires};
+   return {ok:true,started:row.started,lastSeen:row.lastSeen,expires:row.expires};
   }
   if(!previous||previous.id!==input.id||previous.binding!==input.binding)return {ok:false};
   if(input.action==='revoke'){await tx.delete(recordKey);return {ok:true}}
   if(input.action!=='check')return {ok:false};
   if(previous.expires<=now||previous.lastSeen+OWNER_IDLE_MS<=now){await tx.delete(recordKey);return {ok:false}}
   if(input.touch===true&&now-previous.lastSeen>=30000){previous.lastSeen=now;await tx.put(recordKey,previous)}
-  return {ok:true,started:previous.started,expires:previous.expires};
+  return {ok:true,started:previous.started,lastSeen:previous.lastSeen,expires:previous.expires};
  });
 }
 export async function ownerSessionStorage(storage,request){
@@ -31,14 +31,18 @@ export async function ownerSessionStorage(storage,request){
  catch{return Response.json({ok:false},{status:503,headers:{'Cache-Control':'no-store'}})}
 }
 export async function ownerSessionAlarm(storage){await storage.delete(recordKey)}
-export async function ownerSessionRequest(env,action,id,email,touch=false){
+export async function ownerSessionRequestDetailed(env,action,id,email,touch=false){
  const binding=ownerBinding(env,email);
- if(!binding||!validId(id)||!env.UGT_RATE_LIMITER)return null;
+ if(!binding||!validId(id)||!env.UGT_RATE_LIMITER)return {ok:false,status:503,error:'unavailable'};
  try{
   const ns=env.UGT_RATE_LIMITER,stub=ns.get(ns.idFromName('control-owner-session:'+mac(env.SESSION_SECRET,id)));
   const res=await stub.fetch('https://owner-session.internal/check',{method:'POST',body:JSON.stringify({action,id,binding,touch})});
-  return res.ok?await res.json():null;
- }catch{return null}
+  if(!res.ok)return {ok:false,status:res.status===401?401:503,error:res.status===401?'denied':'unavailable'};
+  const d=await res.json();return d?.ok===true?{...d,status:200}:{ok:false,status:503,error:'unavailable'};
+ }catch{return {ok:false,status:503,error:'unavailable'}}
+}
+export async function ownerSessionRequest(env,action,id,email,touch=false){
+ const result=await ownerSessionRequestDetailed(env,action,id,email,touch);return result.ok?result:null;
 }
 export const activityScript=`(()=>{let last=0;const touch=e=>{if(!e.isTrusted||document.visibilityState!=='visible'||Date.now()-last<300000)return;last=Date.now();fetch('/api/control-approval/activity',{method:'POST',headers:{'X-UGT-Activity':'1'},credentials:'same-origin',cache:'no-store'}).then(r=>{if(r.status===401)location.replace('/admin?signin=1')}).catch(()=>{});};document.addEventListener('pointerdown',touch,{passive:true,capture:true});document.addEventListener('keydown',touch,{passive:true,capture:true});})();`;
 
