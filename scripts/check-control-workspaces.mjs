@@ -4,6 +4,10 @@ const expected=['Inbox','Bookings','Orders','Content','Urban News','Magazine','W
 const links=departments.flatMap(d=>d.tools),tabs=links.filter(x=>x.href.startsWith('/admin?tab=')).map(x=>new URL(x.href,'https://urbangangtour.co.ke').searchParams.get('tab'));
 assert.deepEqual(new Set(tabs),new Set(expected));assert.equal(tabs.length,new Set(tabs).size);
 for(const href of ['/admin/mail','/admin/social','/admin/youtube','/admin/whatsapp','/admin/ai-ops','/admin/ticketing','/admin/gate','/admin/email-delivery'])assert(links.some(x=>x.href===href),href);
+assert(departments.find(d=>d.id==='finance').tools.some(x=>x.href==='/admin/finance-ledger'));
+assert(departments.find(d=>d.id==='operations').tools.some(x=>x.href==='/admin/document-vault'));
+assert(workspaceBar('/admin/finance-ledger').includes('Finance'));
+assert(workspaceBar('/admin/document-vault').includes('Company Operations'));
 const root='https://urbangangtour.co.ke',owner='owner@example.test',current={version:2,email:owner};
 assert(workspaceRequest(new Request(root+'/admin?tab=Dashboard'),current,owner));
 assert(workspaceRequest(new Request(root+'/admin?workspace=social'),current,owner));

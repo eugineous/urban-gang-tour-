@@ -30,6 +30,17 @@ try{
  const ops=await mf.dispatchFetch(origin+'/admin/ai-ops',{headers:{cookie}});assert.equal(ops.status,200);assert.match(await ops.text(),/data-ugt-workspace-shell/);
  const social=await mf.dispatchFetch(origin+'/admin/social',{headers:{cookie}});assert.equal(social.status,200);assert.match(await social.text(),/data-ugt-workspace-shell/);
  const tube=await mf.dispatchFetch(origin+'/admin/youtube',{headers:{cookie}});assert.equal(tube.status,200);assert.match(await tube.text(),/data-ugt-workspace-shell/);
+ const docs=await mf.dispatchFetch(origin+'/admin/document-vault',{headers:{cookie}});assert.equal(docs.status,200);assert.match(await docs.text(),/data-ugt-workspace-shell/);
+ const anonDocs=await mf.dispatchFetch(origin+'/admin/document-vault/list',{redirect:'manual'});assert([401,303].includes(anonDocs.status));
+ const fin=await mf.dispatchFetch(origin+'/admin/finance-ledger',{headers:{cookie}});assert.equal(fin.status,200);assert.match(await fin.text(),/data-ugt-workspace-shell/);
+ const finPost=(data,c=cookie)=>mf.dispatchFetch(origin+'/admin/finance-ledger/action',{method:'POST',headers:{cookie:c,Origin:origin,'X-UGT-Finance':'1','Content-Type':'application/json'},body:JSON.stringify(data)});
+ const finRead=await finPost({action:'state'});assert.equal(finRead.status,200);assert.equal((await finRead.json()).totals.cashInMinor,0);
+ const row={id:'fixture-cash-1',date:'2026-11-05',event:'Fixture',amountMinor:12345,kind:'cash-in',status:'confirmed',source:'Test only',description:'Fixture receipt'};
+ const previewResponse=await finPost({action:'preview',records:[row]});assert.equal(previewResponse.status,200);const preview=await previewResponse.json();assert.equal(preview.added,1);
+ const finImport=await finPost({action:'import',records:[row],digest:preview.digest,expectedRevision:preview.revision});assert.equal(finImport.status,200);assert.equal((await finImport.json()).saved,true);
+ const finAfter=await finPost({action:'state'});assert.equal((await finAfter.json()).totals.cashInMinor,12345);assert([401,303,403].includes((await finPost({action:'state'},'')).status));
+ const ticketDesk=await mf.dispatchFetch(origin+'/admin/ticketing',{headers:{cookie}});assert.equal(ticketDesk.status,200);assert.match(await ticketDesk.text(),/data-ugt-workspace-shell/);
+ const ticketSnapshot=await mf.dispatchFetch(origin+'/admin/ticketing/snapshot',{method:'POST',headers:{cookie,Origin:origin,'X-UGT-Ticketing':'1','Content-Type':'application/json'},body:'{}'});assert.equal(ticketSnapshot.status,200);const ticketState=await ticketSnapshot.json();assert.equal(ticketState.catalogue.state,'unavailable');
  const activity=await mf.dispatchFetch(origin+'/api/control-approval/activity',{method:'POST',headers:{cookie,Origin:origin,'X-UGT-Activity':'1'}});assert.equal(activity.status,200);
  const cross=await mf.dispatchFetch(origin+'/api/control-approval/activity',{method:'POST',headers:{cookie,Origin:'https://evil.example','X-UGT-Activity':'1'}});assert.equal(cross.status,403);
  const logout=await mf.dispatchFetch(origin+'/api/admin/login',{method:'DELETE',headers:{cookie,Origin:origin}});assert.equal(logout.status,200);assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);

@@ -28,7 +28,7 @@ export const departments=[
   tab('Events','Event catalogue','Create, review and manage school, campus and public events.'),
   tab('Bookings','Bookings','Manage school and corporate event requests.'),
   tab('Event Operations','Event operations','Run-of-show, crew and production preparation.'),
-  direct('/admin/ticketing','Ticketing desk','Ticket administration, event access and gate tools.','Ticketing'),
+  direct('/admin/ticketing','Events & ticket operations','Event administration, ticket tiers, design workbench and gate tools.','Ticketing'),
   tab('Orders','Tickets & orders','Check paid orders, receipts and e-tickets.'),
   direct('/admin/gate','Gate scanner','Online gate validation and admission.','Ticketing'),
   direct('/admin/email-delivery','Receipt & email delivery','Delivery status for receipts, enquiries and follow-ups.','Delivery'),
@@ -43,6 +43,7 @@ export const departments=[
   direct('/admin/affiliates','Affiliates','Existing affiliate administration.','Existing tool'),
  ]},
  {id:'finance',label:'Finance',icon:'finance',subtitle:'Review the ledger, expenses, invoices and payout records.',tools:[
+  direct('/admin/finance-ledger','Company accounts & historical ledger','Verified M-Pesa, contracts, expenses and reconciliation history; separate from online sales.','Private finance'),
   tab('Payments','Payments','Provider-confirmed payment and settlement records.'),
   tab('Invoices','Invoices','Invoice preparation and records.'),
   tab('Expenses','Expenses','Company expense tracking.'),
@@ -51,7 +52,8 @@ export const departments=[
  ]},
  {id:'operations',label:'Company Operations',icon:'briefcase',subtitle:'Keep the company’s teams, work and business records organized.',tools:[
   tab('Pipeline','Leads & pipeline','Prospects, school and partnership follow-ups.'),
-  tab('Documents','Documents','Operational templates, contracts and event documents.'),
+  direct('/admin/document-vault','Company document vault','Private business files, contracts, company guides and linked originals.','Private records'),
+  tab('Documents','Issued documents & templates','Create and retrieve numbered operational and event documents.'),
   tab('Suppliers','Suppliers','Supplier and vendor records.'),
   tab('Checklists','Checklists','Team assignments and operational tasks.'),
   tab('People','Audience & people','Existing audience and customer records.'),
@@ -108,7 +110,7 @@ const assetsCSS=String.raw`
 `;
 const legacyCSS=String.raw`
 .ugt-workspace-bar{font:14px/1.4 Inter,Arial,system-ui,sans-serif;background:#211925;color:#fff;padding:9px clamp(10px,2vw,24px);display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;position:sticky;top:0;z-index:100;box-sizing:border-box;border-bottom:3px solid #c60073}.ugt-workspace-bar *{box-sizing:border-box}.ugt-workspace-bar a{color:white;text-decoration:none}.ugt-workspace-bar a:focus-visible,.ugt-workspace-bar summary:focus-visible{outline:3px solid #10cddd;outline-offset:3px}.ugt-workspace-brand{display:flex;align-items:center;gap:8px;font-weight:760;min-height:44px}.ugt-workspace-brand img{width:36px;height:36px;background:white;object-fit:contain;border-radius:8px;padding:3px}.ugt-workspace-label{color:#d3c0d1;font-size:12px;font-weight:600;overflow-wrap:anywhere}.ugt-workspace-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.ugt-workspace-actions>a,.ugt-workspace-actions summary{display:flex;align-items:center;min-height:44px;padding:9px 11px;border:1px solid #665268;border-radius:10px;cursor:pointer;font-weight:700;list-style:none;gap:6px}.ugt-workspace-actions summary::-webkit-details-marker{display:none}.ugt-workspace-actions details{position:relative}.ugt-workspace-actions nav{position:absolute;right:0;top:52px;background:#2d222f;border:1px solid #6f5970;box-shadow:0 14px 35px #0005;padding:9px;border-radius:12px;width:min(285px,calc(100vw - 24px));max-height:72vh;overflow:auto;z-index:110}.ugt-workspace-actions nav a{display:flex;align-items:center;gap:9px;padding:12px;border-radius:8px;min-height:44px}.ugt-workspace-actions nav a[aria-current=page]{background:#c60073}.ugt-workspace-actions nav a:hover{background:#5b3b59}.ugt-workspace-bar svg{width:18px;height:18px;flex:none}.ugt-workspace-bar~*{min-width:0}body:has(.ugt-workspace-bar) .cr-shell{--cr-accent:#c60073;--cr-border:#e4dfe5;--cr-surface:white;background:#f7f5f7!important}body:has(.ugt-workspace-bar) .cr-shell .cr-topbar{position:relative!important;top:auto;background:white!important;min-height:60px}body:has(.ugt-workspace-bar) .cr-shell .cr-layout{display:block!important;min-height:auto!important;grid-template-columns:minmax(0,1fr)!important}body:has(.ugt-workspace-bar) .cr-shell .cr-sidebar,body:has(.ugt-workspace-bar) .cr-shell .cr-menu-toggle,body:has(.ugt-workspace-bar) .cr-shell .cr-phone-dock,body:has(.ugt-workspace-bar) .cr-shell .cr-scrim,body:has(.ugt-workspace-bar) .cr-shell .cr-back{display:none!important}body:has(.ugt-workspace-bar) .cr-shell .cr-main{padding:clamp(12px,3vw,32px) clamp(12px,3vw,40px) 48px!important;max-width:1440px!important;margin:auto!important;width:100%!important;min-width:0!important}body:has(.ugt-workspace-bar) .cr-shell .cr-page-head{margin-bottom:18px}body:has(.ugt-workspace-bar) .cr-shell .cr-page-head h1{font-size:clamp(25px,4vw,36px);letter-spacing:-.035em}body:has(.ugt-workspace-bar) .cr-shell .cr-card{border-radius:16px}body:has(.ugt-workspace-bar) .cr-shell table{max-width:100%;overflow:auto;overscroll-behavior-x:contain}body:has(.ugt-workspace-bar) .cr-shell input,body:has(.ugt-workspace-bar) .cr-shell textarea,body:has(.ugt-workspace-bar) .cr-shell select{font-size:16px;max-width:100%}body:has(.ugt-workspace-bar) .cr-shell :is(button,a,input,select,textarea):focus-visible{outline:3px solid #10a0b3;outline-offset:2px}
-[data-ugt-unavailable-title]{font-size:0!important}[data-ugt-unavailable-title]::after{content:"Orders unavailable";font-size:18px;line-height:1.3}[data-ugt-unavailable-promo]{font-size:0!important}[data-ugt-unavailable-promo]::after{content:"Promotions unavailable — retry when the database is available.";font-size:14px;line-height:1.45}.ugt-workspace-warning{color:#ffd8a6;font-size:12px;font-weight:700}.ugt-workspace-warning[hidden]{display:none!important}@media(max-width:560px){.ugt-workspace-bar{gap:5px 9px;padding:6px 10px;position:relative}.ugt-workspace-label{display:none}.ugt-workspace-brand{font-size:13px;gap:6px}.ugt-workspace-brand img{width:30px;height:30px}.ugt-workspace-actions>a,.ugt-workspace-actions summary{font-size:12px;padding:6px 8px}.ugt-workspace-actions nav{top:48px}body:has(.ugt-workspace-bar) .cr-shell .cr-topbar{padding:0 12px!important;height:58px}body:has(.ugt-workspace-bar) .cr-shell .cr-brand strong{font-size:15px!important}body:has(.ugt-workspace-bar) .cr-shell .cr-main{padding:13px 12px 36px!important}}@media(prefers-reduced-motion:reduce){.ugt-workspace-bar *{transition:none!important;animation:none!important}}
+[data-ugt-unverified-records]{font-size:0!important}[data-ugt-unverified-records]::after{content:'Records are not verified — retry after service recovers.';font-size:14px;line-height:1.45}.ugt-read-warning{background:#fff8ec;border:1px solid #ead4b4;color:#5d421c;padding:12px 14px;font:650 13px/1.5 Inter,Arial,system-ui,sans-serif;max-width:100%;box-sizing:border-box;overflow-wrap:anywhere}.ugt-read-warning[hidden]{display:none!important}[data-ugt-unavailable-title]{font-size:0!important}[data-ugt-unavailable-title]::after{content:"Orders unavailable";font-size:18px;line-height:1.3}[data-ugt-unavailable-promo]{font-size:0!important}[data-ugt-unavailable-promo]::after{content:"Promotions unavailable — retry when the database is available.";font-size:14px;line-height:1.45}.ugt-workspace-warning{color:#ffd8a6;font-size:12px;font-weight:700}.ugt-workspace-warning[hidden]{display:none!important}@media(max-width:560px){.ugt-workspace-bar{gap:5px 9px;padding:6px 10px;position:relative}.ugt-workspace-label{display:none}.ugt-workspace-brand{font-size:13px;gap:6px}.ugt-workspace-brand img{width:30px;height:30px}.ugt-workspace-actions>a,.ugt-workspace-actions summary{font-size:12px;padding:6px 8px}.ugt-workspace-actions nav{top:48px}body:has(.ugt-workspace-bar) .cr-shell .cr-topbar{padding:0 12px!important;height:58px}body:has(.ugt-workspace-bar) .cr-shell .cr-brand strong{font-size:15px!important}body:has(.ugt-workspace-bar) .cr-shell .cr-main{padding:13px 12px 36px!important}}@media(prefers-reduced-motion:reduce){.ugt-workspace-bar *{transition:none!important;animation:none!important}}
 `;
 const browserScript=String.raw`
 (()=>{const $=id=>document.getElementById(id),all=s=>[...document.querySelectorAll(s)];
@@ -116,7 +118,7 @@ const browserScript=String.raw`
  const search=$('ugt-search'),res=$('ugt-search-results'),cards=$('ugt-departments'),tools=$('ugt-tools');if(search&&res){const candidates=all('#ugt-search-results .ugt-tool');search.addEventListener('input',()=>{let q=search.value.trim().toLowerCase();let n=0;for(const c of candidates){const match=!!q&&(c.dataset.search||'').toLowerCase().includes(q);c.hidden=!match;if(match)n++}res.hidden=!q;if(cards)cards.hidden=!!q;if(tools)tools.hidden=!!q;$('ugt-search-count').textContent=q?(n+' matching '+(n===1?'tool':'tools')):'';$('ugt-no-matches').hidden=n!==0});search.addEventListener('keydown',e=>{if(e.key==='Escape'){search.value='';search.dispatchEvent(new Event('input'))}})}
  function update(key,value,detail,state){for(const x of all('[data-stat="'+key+'"]')){x.textContent=value;x.closest('.ugt-status-card').dataset.state=state}for(const x of all('[data-detail="'+key+'"]'))x.textContent=detail}
  const fmt=n=>new Intl.NumberFormat('en-KE',{style:'currency',currency:'KES',maximumFractionDigits:0}).format(n);
- const unavailable=(k,r)=>update(k,r.state==='quota'?'Quota blocked':'Unavailable','Could not verify'+(r.status?' · HTTP '+r.status:'')+'. Existing records are unchanged.',r.state);
+ const unavailable=(k,r)=>update(k,r.state==='quota'?'Capacity limit':'Not verified',r.state==='quota'?'Database provider capacity is temporarily exhausted. Records remain preserved.':'Could not check this source. Existing records are unchanged.',r.state);
  function render(d){
   if(d.mail){if(d.mail.state==='ready')update('mail',String(d.mail.count),d.mail.count?'Gmail and Zoho stored connections':'No receiving mailbox linked',d.mail.count?'ready':'pending');else unavailable('mail',d.mail)}
   if(d.social){if(d.social.state==='ready')update('social',String(d.social.connected),d.social.publish+' have publishing permission · '+d.social.webhooks+' subscribed',d.social.connected?'ready':'pending');else unavailable('social',d.social)}
@@ -151,8 +153,49 @@ export function workspaceScreen(id='overview'){
  return new Response('<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>'+esc(title)+' · UGT Control Room</title><style nonce="'+nonce+'">'+assetsCSS+'</style></head><body class="ugt-console"><div class="ugt-layout"><aside class="ugt-side"><a class="ugt-brand" href="/admin">'+brand+'</a><span class="ugt-side-label">Workspaces</span><nav aria-label="Control Room departments">'+deptNav(active)+'</nav><div class="ugt-side-foot"><strong>Owner workspace</strong>Private company operations</div></aside><main class="ugt-main" id="workspace-main"><header class="ugt-top"><details class="ugt-mobile-menu"><summary>'+icon('overview')+' Workspaces</summary><nav aria-label="Mobile workspaces">'+deptNav(active)+'</nav></details><div class="ugt-crumb">Control Room / <strong>'+esc(title)+'</strong></div><div class="ugt-top-actions"><span class="ugt-pill">'+icon('shield')+' Owner · Private</span><button id="ugt-logout" class="ugt-button" type="button">Log out</button></div></header><section class="ugt-hero"><div><span class="ugt-eyebrow" id="ugt-date">Nairobi · EAT</span><h1>'+esc(title)+'</h1><p>'+esc(subtitle)+'</p></div><div class="ugt-hero-actions">'+quick+'</div></section><label class="ugt-search">'+icon('search')+'<input type="search" id="ugt-search" placeholder="Find a tool or department" aria-label="Find a tool or department"></label><section id="ugt-search-results" class="ugt-search-results" hidden><div class="ugt-section-head"><h2 id="ugt-search-count" aria-live="polite"></h2></div><div class="ugt-grid">'+searchAll+'</div><p class="ugt-empty" id="ugt-no-matches" hidden>No tools match your search.</p></section><section><div class="ugt-section-head"><div><h2>Live operations status</h2><p id="ugt-updated" role="status">Checking connections and available data…</p></div><button id="ugt-refresh" class="ugt-button" type="button">Refresh status</button></div>'+statusCards(active)+'<p id="ugt-health" class="ugt-health" hidden role="status"></p></section>'+current+note+'<footer class="ugt-footer"><span>Urban Gang Tour Africa · Private Control Room · Nairobi time</span><a href="/admin?tab=Dashboard&amp;legacy=1">Legacy dashboard (support)</a></footer></main></div><nav class="ugt-dock" aria-label="Shortcuts">'+dock+'</nav><script nonce="'+nonce+'">'+browserScript+'</script></body></html>',{headers:{...commonHeaders,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; img-src 'self'; connect-src 'self'; style-src 'nonce-"+nonce+"'; script-src 'nonce-"+nonce+"' 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'"}});
 }
 const num=v=>typeof v==='number'&&Number.isFinite(v)&&v>=0;
-const fail=r=>({state:r.status===402?'quota':'unavailable',status:r.status||null});
-async function read(fn){try{const r=await fn();if(!r.ok)return fail(r);return{state:'ready',data:await r.json()}}catch{return{state:'unavailable',status:null}}}
+function capacityFailure(status,body){
+ if(status===402)return true;
+ if(status<400||status===401||status===403)return false;
+ const details=[body?.error,body?.code,body?.message,body?.hint].filter(x=>typeof x==='string').join(' ');
+ return /provider_capacity|provider_quota|transfer_quota|compute_quota|HTTP(?:\s+status)?\s+402|(?:exceeded|reached).{0,50}(?:quota|allowance|usage limit)|(?:quota|usage limit).{0,50}(?:exceeded|reached|exhausted)/i.test(details);
+}
+async function smallErrorBody(response){
+ if(!response.headers.get('Content-Type')?.includes('application/json'))return null;
+ try{
+  const body=response.clone().body;if(!body)return null;const reader=body.getReader();let size=0;const pieces=[];
+  for(;;){const {done,value}=await reader.read();if(done)break;size+=value.length;if(size>16384){void reader.cancel();return null}pieces.push(value)}
+  const bytes=new Uint8Array(size);let offset=0;for(const value of pieces){bytes.set(value,offset);offset+=value.length}return JSON.parse(new TextDecoder().decode(bytes));
+ }catch{return null}
+}
+const fail=(r,data)=>({state:capacityFailure(r.status,data)?'quota':'unavailable',status:r.status||null});
+async function read(fn){try{const r=await fn();if(!r.ok)return fail(r,await smallErrorBody(r));return{state:'ready',data:await r.json()}}catch{return{state:'unavailable',status:null}}}
+const safeCode=x=>typeof x==='string'&&/^[a-z][a-z0-9_]{1,63}$/.test(x);
+export async function normalizeAdminResponse(result,req,current,owner){
+ const url=new URL(req.url);if(!ownerOnly(current,owner)||url.origin!==origin)return result;
+ // Never change auth, business conflicts, validation or successful responses.
+ // Normalize only real legacy admin errors; do not retry a read or write and
+ // never convert a failed request into a successful empty table.
+ if(['GET','HEAD'].includes(req.method)&&url.pathname.startsWith('/api/admin/')&&result.status>=400&&![401,403,404,409,429].includes(result.status)){
+  const body=await smallErrorBody(result);const capacity=capacityFailure(result.status,body);
+  if(!capacity&&result.status<500)return result;
+  const message=capacity?'Database provider capacity is temporarily exhausted. This read did not clear any records; try again after service recovery.':'This service could not be reached. Existing records are unchanged.';
+  // Retain existing machine-readable codes consumed by security/payment
+  // handlers; provider SQL messages, raw HTTP strings and hints are never echoed.
+  const previous=safeCode(body?.error)?body.error:safeCode(body?.code)?body.code:null;
+  const code=capacity?'provider_capacity':previous||'service_unavailable';
+  const headers=new Headers(result.headers);headers.delete('Content-Length');headers.delete('Content-Encoding');headers.delete('ETag');headers.set('X-UGT-Availability',capacity?'capacity':'unavailable');headers.set('Content-Type','application/json; charset=utf-8');for(const [name,value] of Object.entries(commonHeaders))headers.set(name,value);
+  return Response.json({ok:false,error:capacity||!previous?message:previous,code,hint:message},{status:result.status,headers});
+ }
+ // Known admin page may genuinely fail to render due to unavailable service.
+ // Give owners a branded safe recovery page while preserving error semantics.
+ if(req.method==='GET'&&result.status>=400&&![401,403].includes(result.status)&&deptFor(url.pathname+url.search)&&(!url.pathname.startsWith('/api/'))){
+  const d=deptFor(url.pathname+url.search),n=randomBytes(16).toString('base64'),cap=result.status===402;
+  const title=cap?'Database capacity is temporarily exhausted':'This workspace tool could not open';
+  const message='Your existing records are unchanged. Return to the department to use other tools, then try this page again after service recovers.';
+  return new Response('<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+esc(title)+' · Urban Gang Tour</title><style nonce="'+n+'">'+assetsCSS+'</style><body class="ugt-console"><main class="ugt-main"><section class="ugt-hero"><div><span class="ugt-eyebrow">Control Room · '+esc(d.label)+'</span><h1>'+esc(title)+'</h1><p>'+esc(message)+'</p></div></section><div class="ugt-hero-actions"><a class="ugt-button primary" href="'+wsHref(d.id)+'">Return to '+esc(d.label)+'</a><a class="ugt-button" href="/admin">All workspaces</a></div></main></body></html>',{status:result.status,headers:{...commonHeaders,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'nonce-"+n+"'; base-uri 'none'; frame-ancestors 'none'"}});
+ }
+ return result;
+}
 export async function workspaceStatus(req,current,owner,reads){
  const reply=(x,status=200)=>Response.json(x,{status,headers:commonHeaders});
  if(!ownerOnly(current,owner))return reply({error:'Owner access required.'},401);
@@ -182,21 +225,60 @@ export function workspaceNavigationScript(){
  const routes=Object.fromEntries(departments.flatMap(d=>d.tools.filter(t=>!t.external).map(t=>[t.href,d.id]))),bars=Object.fromEntries(departments.map(d=>[d.id,workspaceBar(d.tools[0].href)]));
  return '(()=>{const routes='+JSON.stringify(routes)+',bars='+JSON.stringify(bars)+';'+String.raw`
   if(window.__ugtWorkspaceNavInstalled)return;window.__ugtWorkspaceNavInstalled=true;
-  let activePath='',knownFailure=false,scheduled=false;function canonical(){const u=new URL(location.href);if(u.searchParams.has('legacy')||document.body?.classList.contains('ugt-console'))return '';return u.pathname==='/admin'&&u.searchParams.has('tab')?'/admin?tab='+encodeURIComponent(u.searchParams.get('tab')):u.pathname}
+  let activePath='',scheduled=false,serial=0;const failed=new Map(),versions=new Map();
+  function canonical(){const u=new URL(location.href);if(u.searchParams.has('legacy')||document.body?.classList.contains('ugt-console'))return '';return u.pathname==='/admin'&&u.searchParams.has('tab')?'/admin?tab='+encodeURIComponent(u.searchParams.get('tab')):u.pathname}
+  function observedRead(input,init){
+   try{
+    const request=input instanceof Request?input:null;const method=String(init?.method||request?.method||'GET').toUpperCase();if(method!=='GET')return null;
+    const url=new URL(request?.url||String(input),location.href),path=canonical();
+    if(!path||!routes[path]||url.origin!==location.origin||!url.pathname.startsWith('/api/admin/'))return null;
+    const view=url.searchParams.get('view')||'';
+    if(url.pathname==='/api/admin/me'||(url.pathname==='/api/admin/data'&&['stats','today','worklist'].includes(view)))return null;
+    const safeView=/^[a-zA-Z0-9_-]{0,40}$/.test(view)?view:'';const detail=[...url.searchParams.keys()].some(k=>!['view','limit','cursor','page','q','filter','status','sort','direction'].includes(k));const key=url.pathname+'?view='+safeView+(detail?'&detail':'');const version=++serial;versions.set(path+' '+key,version);return {path,key,version,detail};
+   }catch{return null}
+  }
+  // Observe only same-origin legacy record reads, with no credentials/body
+  // access, retries, network mutations or change to the application's result.
+  const nativeFetch=window.fetch;
+  if(typeof nativeFetch==='function')window.fetch=function(input,init){
+   const target=observedRead(input,init),pending=nativeFetch.apply(this,arguments);
+   if(!target)return pending;
+   const mark=(kind)=>{if(versions.get(target.path+' '+target.key)!==target.version)return;const map=failed.get(target.path)||new Map();if(kind)map.set(target.key,kind);else map.delete(target.key);failed.set(target.path,map);queue()};
+   return pending.then(response=>{if(response.headers.get('X-UGT-Availability')==='capacity'||response.status===402)mark('capacity');else if(response.status>=500||(response.status===404&&!target.detail))mark('unavailable');else if(response.ok)mark(null);return response},error=>{if(error?.name!=='AbortError')mark('unavailable');throw error})
+  };
+  function emptyClaim(text){
+   return /^(?:No (?:promos|products|events|accounts|contacts|suppliers|organizers|marketplace|payments|deposits|expenses|documents|orders|reviews|photos|records|leads|crew|tickets|payouts|invoices|reports|campaigns|checklists|work items|production orders|variants|movements|quotes|admin|bookings|client errors|ops activity|pending reviews|upcoming event|active promo)\b.*(?:yet|recorded|found|match|waiting|this filter|reported|logged|upcoming|available)?[.!]?|Google login: not configured|Loading security settings…)$/i.test(text)
+  }
   function mount(){
    scheduled=false;if(!document.body||!document.querySelector('style[data-ugt-workspace-style]'))return;
    const path=canonical(),markup=bars[routes[path]];if(!markup)return;
-   if(activePath!==path){activePath=path;knownFailure=false}
+   if(activePath!==path){activePath=path;
+    for(const el of document.querySelectorAll('[data-ugt-unverified-records]')){delete el.dataset.ugtUnverifiedRecords;if(el.getAttribute('aria-label')==='Records not verified')el.removeAttribute('aria-label')}
+   }
    let bar=document.querySelector('[data-ugt-workspace-shell]');
    if(!bar){const t=document.createElement('template');t.innerHTML=markup;document.body.prepend(t.content);bar=document.querySelector('[data-ugt-workspace-shell]')}
    else if(bar.dataset.ugtRoute&&bar.dataset.ugtRoute!==path){const t=document.createElement('template');t.innerHTML=markup;bar.replaceWith(t.content);bar=document.querySelector('[data-ugt-workspace-shell]')}
    if(!bar)return;bar.dataset.ugtRoute=path;
-   const content=document.querySelector('.cr-main');if(!content||!['/admin?tab=Orders','/admin?tab=Promos'].includes(path))return;const bodyText=content.innerText||'';
-   if(path==='/admin?tab=Orders')knownFailure=/Orders could not be loaded/i.test(bodyText);else if(/Load failed:.*(?:HTTP status 402|exceeded the quota)/i.test(bodyText))knownFailure=true;
+   const content=document.querySelector('.cr-main')||document.querySelector('main'),bodyText=content?.innerText||'';
+   const map=failed.get(path),reported=map?.size>0;
+   const fallback=/Orders could not be loaded|This list could not be loaded|(?:Load failed|temporarily unavailable)[^\n]{0,160}(?:quota|HTTP(?: status)? 402|could not be reached|provider_capacity)|Security settings are temporarily unavailable/i.test(bodyText);
+   const knownFailure=reported||fallback,capacity=[...(map?.values()||[])].includes('capacity')||/HTTP(?: status)? 402|exceeded the quota|provider capacity is temporarily exhausted/i.test(bodyText);
    const warning=bar.querySelector('.ugt-workspace-warning');if(warning)warning.hidden=!knownFailure;
-   if(!knownFailure&&path==='/admin?tab=Orders')for(const label of content.querySelectorAll('[data-ugt-unavailable-title]')){delete label.dataset.ugtUnavailableTitle;if(label.getAttribute('aria-label')==='Orders unavailable')label.removeAttribute('aria-label')}
+   let notice=document.querySelector('[data-ugt-read-warning]');if(knownFailure&&!notice){notice=document.createElement('p');notice.className='ugt-read-warning';notice.dataset.ugtReadWarning='1';notice.setAttribute('role','status');bar.after(notice)}
+   if(notice){
+    if(bar.nextElementSibling!==notice)bar.after(notice);
+    const message=capacity?'Database capacity is temporarily exhausted. Existing records are preserved. Empty lists and totals are not verified; keep any unsaved entries and retry after service recovery.':'A record source could not be checked. Existing records are unchanged. Empty lists and totals are not verified; keep any unsaved entries before retrying.';
+    if(notice.textContent!==message)notice.textContent=message;notice.hidden=!knownFailure;
+   }
+   if(!content)return;
+   for(const el of content.querySelectorAll('td,p,div,span,[data-ugt-unavailable-title]')){
+    if(el.children.length||el.closest('[data-ugt-workspace-shell]'))continue;
+    const text=el.textContent.trim();
+    if(knownFailure&&emptyClaim(text)&&text.length<250){el.dataset.ugtUnverifiedRecords='1';if(!el.hasAttribute('aria-label'))el.setAttribute('aria-label','Records not verified')}
+    else if(el.hasAttribute('data-ugt-unverified-records')){delete el.dataset.ugtUnverifiedRecords;if(el.getAttribute('aria-label')==='Records not verified')el.removeAttribute('aria-label')}
+   }
+   if(!knownFailure)for(const label of content.querySelectorAll('[data-ugt-unavailable-title]')){delete label.dataset.ugtUnavailableTitle;if(label.getAttribute('aria-label')==='Orders unavailable')label.removeAttribute('aria-label')}
    if(knownFailure&&path==='/admin?tab=Orders'){const label=[...content.querySelectorAll('h2')].find(x=>x.textContent.trim()==='Orders (0)');if(label){label.dataset.ugtUnavailableTitle='1';label.setAttribute('aria-label','Orders unavailable')}}
-   if(knownFailure&&path==='/admin?tab=Promos'){const cell=[...content.querySelectorAll('td')].find(x=>x.textContent.trim()==='No promos yet.');if(cell){cell.dataset.ugtUnavailablePromo='1';cell.setAttribute('aria-label','Promotions unavailable')}}
   }
   const queue=()=>{if(!scheduled){scheduled=true;requestAnimationFrame(mount)}};
   queue();document.addEventListener('DOMContentLoaded',queue);window.addEventListener('popstate',queue);new MutationObserver(queue).observe(document.documentElement,{childList:true,subtree:true});
