@@ -6,7 +6,7 @@ import {paystackSummaryRequest,paystackSummary,paystackReportRequest,paystackRep
 import {ticketingDeskRequest,ticketingSnapshotRequest,ticketingDeskScreen,ticketingSnapshot} from './event-desk/gateway.mjs';
 import {handleFinance,financeStorage} from './finance-ledger/gateway.mjs';
 import {handleDocumentVault} from './document-vault/vault.mjs';
-import {OWNER_MAX_MS,ownerSessionRequest,ownerSessionStorage,ownerSessionAlarm,activityScript} from './control-owner-session.mjs';
+import {OWNER_MAX_MS,ownerSessionRequest,ownerSessionStorage,ownerSessionAlarm,activityScript,ownerSessionManagement} from './control-owner-session.mjs';
 import {handleOps,opsLink} from './ai-ops/gateway.mjs';
 import {opsStorage,opsAlarm} from './ai-ops/service.mjs';
 import {mailAsset} from './mail/assets.mjs';
@@ -15,6 +15,7 @@ import {handleSocial,socialStorage,socialLink} from './social/gateway.mjs';
 import {socialAlarm} from './social/service.mjs';
 import {handleYouTube,youtubeStorage,youtubeAlarm,youtubeLink} from './youtube/gateway.mjs';
 import {workspaceRequest,workspaceScreen,workspaceStatus,decorateWorkspace,workspaceNavigationScript,normalizeAdminResponse} from './control-workspaces/console.mjs';
+import {normalizeTodaySalesResponse} from './control-workspaces/today-sales-compat.mjs';
 import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
 import {photoBundle,photoPage,mediaLink} from './control-photos.mjs';
@@ -199,6 +200,7 @@ export function protectControlRoom(live){
     else current={...current,token:ownerToken(env,current.email),exp:durable.expires};
    }
   }
+  const sessionsResult=ownerSessionManagement(req,current,owner);if(sessionsResult)return sessionsResult;
   if(path==='/api/control-room/workspace-nav.js'&&req.method==='GET')return new Response(workspaceNavigationScript(),{headers:{...headers,'Content-Type':'application/javascript'}});
   if(path==='/api/control-approval/activity.js'&&req.method==='GET')return new Response(activityScript,{headers:{...headers,'Content-Type':'application/javascript'}});
   if(activity)return !validActivity?reply({error:'origin'},403):current?reply({ok:true}):reply({error:'expired'},401);
@@ -284,7 +286,7 @@ export function protectControlRoom(live){
    return r;
   }
   const adminPage=legacyAdminPage(req,current,owner,env);
-  const result=await normalizeAdminResponse(adminPage||await live.fetch(req,env,ctx),req,current,owner);
+  const result=await normalizeTodaySalesResponse(await normalizeAdminResponse(adminPage||await live.fetch(req,env,ctx),req,current,owner),req);
   if(path==='/api/admin/login'&&req.method==='DELETE'&&result.ok){
    const r=new Response(result.body,result);
    for(const name of [session,pending])r.headers.append('Set-Cookie',cookie(name,'',0));
