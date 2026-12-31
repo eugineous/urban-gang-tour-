@@ -28,14 +28,26 @@ export async function companyTotals(read){
  }
  return {at:Date.now(),values};
 }
-export function classify(message){
- const text=message.subject+' '+message.snippet;
- if(/rate card|appearance fee|performance fee/i.test(text)){
-  const price=text.match(/(?:KES|KSHS?\.?|USD)\s*[\d,.]+/i)?.[0];
-  return ['Bookings','Rate card',price?'Possible fee '+price+'. Confirm scope, travel, tax and validity in the original.':'Check the original for the amount, travel and validity.'];
- }
- if(/sponsor|partnership|activation/i.test(text))return ['Communications','Partner enquiry','Thank you for contacting Urban Gang Tour. Which audience, campaign dates and outcomes should we plan around? We can then propose an activation and reporting plan.'];
- if(/school|principal|campus|student/i.test(text))return ['Bookings','School enquiry','Thank you for considering Urban Gang Tour. Could you confirm your preferred date, venue, expected attendance and school safeguarding requirements? We can then prepare a programme and itemised quote.'];
+// Inbox snippets are untrusted and frequently include quoted outgoing pitches.
+// Rules only create internal review tasks for clear evidence; never draft a reply
+// based on a keyword in a quoted subject or an automated ticket receipt.
+const addressOf=from=>String(from||'').match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i)?.[0]?.toLowerCase()||String(from||'').trim().toLowerCase();
+export const caseSubject=subject=>String(subject||'').replace(/^(?:(?:re|fw|fwd)\s*:\s*|\[external\]\s*)+/i,'').replace(/\s+/g,' ').trim().toLowerCase();
+const acknowledgement=/^(?:request received|ticket received|auto(?:matic)?[ -]?reply|out of office|delivery status notification|undeliverable|mail delivery failed|message template state)/i;
+const automated=/\b(?:automated (?:reply|response|message)|do not reply|this is an automated|your (?:request|ticket|case|inquiry|enquiry) (?:has been |was )?(?:received|created|logged)|thank you for contacting|we have received your (?:request|email|message|query)|your ticket number|we will get back to you shortly)\b/i;
+export function classify(message,ownAddresses=[]){
+ const from=addressOf(message.from),subject=String(message.subject||''),topic=caseSubject(subject);
+ if(!from||!topic||ownAddresses.map(addressOf).includes(from)||/^(?:no[-_.]?reply|do[-_.]?not[-_.]?reply|mailer-daemon|postmaster)@/.test(from)||acknowledgement.test(topic))return;
+ const body=String(message.snippet||'').split(/(?:\bOn .{0,90} wrote:|-----Original Message-----|\bFrom:|\bSent:)/i)[0].trim();
+ if(!body||automated.test(body))return;
+ const text=topic+' '+body;
+ const interested=/\b(?:can (?:we|you)|could (?:we|you)|would (?:we|you)|please (?:send|share|confirm|provide|advise|let us know)|interested in|we (?:would like|want|need|are planning|can offer|are available)|looking for|kindly (?:send|share|confirm)|request (?:a|your|for))\b|\?/i.test(body);
+ const price=body.match(/(?:KES|KSHS?\.?|USD)\s*[\d,.]+/i)?.[0];
+ if(/rate card|appearance fee|performance fee/i.test(text)&&(price||/\b(?:attached|our rate|the fee|my rate|quotation)\b/i.test(body)))return ['Bookings','Rate card',price?'Possible fee '+price+'. Confirm scope, travel, tax and validity against the original.':'Review the original rate card and confirm terms.'];
+ const partner=/sponsor|partnership|activation/i.test(text);
+ if(partner&&(/^(?:re|fw|fwd)\s*:/i.test(subject)||/resolution update/i.test(topic)||interested))return ['Communications','Partner response','Review the original thread and distinguish a genuine reply from prior outreach. Record any confirmed next step; do not assume funding or send a generic acknowledgment.'];
+ if(interested&&/school|principal|campus|student/i.test(text)&&/visit|book|event|tour|programme|program|talent|quote|proposal|performance/i.test(text))return ['Bookings','School enquiry','Review the original inquiry and verify school identity, requested dates, programme and safeguarding needs before drafting a tailored reply.'];
+ if(interested&&/booking|book us|event|concert|festival|corporate/i.test(text))return ['Bookings','Event enquiry','Read the original request and verify date, venue, audience and scope before responding.'];
 }
 export function lines(w){
  return [...(w.figures?.values||[]).filter(x=>!w.paused.includes(x.department)).map(x=>x.label+' · '+x.count),
@@ -77,14 +89,17 @@ export async function runWatch(storage,env,mail,read=fetch){
   if(!w?.checks||w.revision!==before.revision||current?.hash!==config?.hash)return;
   w.pages=pages;w.checked=now;w.mailStatus=mailStatus;
   let count=0;
+  const pendingCases=new Set([...(await tx.list({prefix:'work:',reverse:true,limit:100})).values()].map(v=>unseal(key,v)).filter(x=>selected&&x.status==='pending'&&x.source==='Inbox rules'&&x.mailbox===selected.id).map(x=>x.caseKey||mac(key,JSON.stringify([selected.id,caseSubject(String(x.title||'').split(' · ').slice(1).join(' · '))]))));
   for(const m of messages){
-   const match=classify(m);
+   const match=classify(m,config.mailboxes.map(x=>x.from));
    if(!match||w.paused.includes(match[0]))continue;
    const fingerprint=mac(key,JSON.stringify([selected.id,m.from,m.date,m.subject]));
-   if(w.seen.includes(fingerprint))continue;
+   const caseKey=mac(key,JSON.stringify([selected.id,caseSubject(m.subject)]));
+   if(w.seen.includes(fingerprint)||pendingCases.has(caseKey))continue;
    const id=now+'-'+randomUUID();
    await put(tx,'work:'+id,{id,created:now,department:match[0],type:'work',status:'pending',mailbox:selected.id,
-    title:match[1]+' · '+String(m.subject).slice(0,130),details:match[2],due:date(now+day),source:'Inbox rules'});
+    title:match[1]+' · '+String(m.subject).slice(0,130),details:match[2],due:date(now+day),source:'Inbox rules',caseKey});
+   pendingCases.add(caseKey);
    w.seen=[fingerprint,...w.seen].slice(0,300);count++;
   }
   if(new Date(now+10800000).getUTCHours()>=7&&w.briefs[0]?.date!==date(now)){

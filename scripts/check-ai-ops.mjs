@@ -115,3 +115,19 @@ test('scheduled checks honour read opt-in, department pauses, revocation and dup
  await s.owner('revoke');await cycle();assert.equal(reads,2);
  assert.equal((await s.owner('state')).watch.share,false);
 });
+
+
+test('triage ignores ticket acknowledgments and own mail, uses neutral internal partner follow-ups and deduplicates pending cases',async()=>{
+ const s=setup();await s.activate();await s.owner('workflow',{department:'checks',enabled:true});await s.owner('workflow',{department:'inbox',mailbox:'a'});
+ const messages=[
+ {from:'desk@example.test',subject:'Request Received - Event Sponsorship - UGT x Sanlam',snippet:'Your request has been received',date:10},
+ {from:'desk@example.test',subject:'Ticket Received - Event Sponsorship - UGT x APA',snippet:'Your ticket number is 10',date:11},
+ {from:'fixture@gmail.com',subject:'School event proposal',snippet:'Can we book you?',date:12},
+ {from:'partner@example.test',subject:'Re: Event Sponsorship - UGT x Partner',snippet:'We can offer venue support. Could you confirm the dates?',date:13},
+ {from:'partner@example.test',subject:'Event Sponsorship - UGT x Partner',snippet:'Could you confirm the dates?',date:14},
+ {from:'school@example.test',subject:'School visit',snippet:'Can we book you for a school talent day?',date:15},
+ {from:'other@example.test',subject:'School newsletter',snippet:'Monthly bulletin. See the calendar.',date:16},
+ ];
+ const cycle=()=>runWatch(s.storage,env,async()=>({messages}),async()=>Response.json({ok:true,events:[],products:[]}));
+ await cycle();await cycle();const state=await s.owner('state');assert.equal(state.work.length,2);assert(state.work.some(w=>w.title.startsWith('Partner response')));assert(state.work.some(w=>w.title.startsWith('School enquiry')));assert(!JSON.stringify(state.work).includes('Thank you for contacting'));
+});
