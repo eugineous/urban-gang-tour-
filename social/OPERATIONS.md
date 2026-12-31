@@ -45,3 +45,12 @@ Official sources:
 - https://developers.facebook.com/docs/graph-api/reference/page/published_posts/
 - https://developers.facebook.com/docs/graph-api/reference/pagepost/comments
 - https://developers.facebook.com/docs/graph-api/reference/object/comments/
+
+
+## Instagram public media and Meta webhook alerts
+
+Instagram Login scopes: `instagram_business_basic`, `instagram_business_manage_messages`, `instagram_business_manage_comments`, `instagram_business_content_publish`. Existing grants retain DM support; reconnect to grant optional content permissions. Public comments are limited to verified owned media and eligible top-level visitor comments. Photo publishing uses approved canonical UGT static JPEGs with explicit rights/guardian consent, then a separate prepare and publish confirmation. No arbitrary media uploads, ads, unsolicited private replies, or automation. Meta may reject unsupported content or unreviewed app permissions.
+
+Webhook callbacks: `https://urbangangtour.co.ke/api/social/webhook/instagram` and `https://urbangangtour.co.ke/api/social/webhook/facebook`. Sign in to Social Operator and generate each verify token there. For Instagram enter the parent Meta App Secret (Basic settings, not Instagram OAuth secret). In Meta configure the relevant callback, copy the matching token once, verify, and choose messages/comments (Instagram) or messages/feed (Facebook). Subscribe the specific connected account from the owner dashboard. Both callbacks verify signatures and retain only encrypted deduplicated activity type/time, no message contents, for up to seven days. No automatic replies. Live delivery requires valid App Review, Advanced Access and actual Meta consent. Never paste secrets in chat. A new token resets verification.
+
+Official docs: https://developers.facebook.com/documentation/instagram-platform/instagram-api-with-instagram-login/business-login and https://developers.facebook.com/documentation/instagram-platform/content-publishing and https://developers.facebook.com/documentation/instagram-platform/webhooks/setup . Unified Login is a separate business-system-user flow on graph.facebook.com requiring a configuration ID; do not swap the current working Instagram Login flow until separately implemented and verified.
