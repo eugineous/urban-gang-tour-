@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 vi.mock('next/dynamic', () => ({ default: () => () => null }));
-import { ALL_TABS, NAV_GROUPS, NAV_HOME, tabVisible, visibleNav, type Tab } from '@/app/admin/AdminApp';
+import { ALL_TABS, NAV_GROUPS, NAV_HOME, tabVisible, visibleNav, resolveAdminTab, startingTab, type Tab } from '@/app/admin/AdminApp';
 import { noticeKind } from '@/app/admin/AdminNotice';
 
 const owner = { scope: 'super_admin' as const, perms: [] };
@@ -11,7 +11,7 @@ describe('grouped Control Room navigation', () => {
   it('leads with the agreed Sell / Publish / Run / Admin modules', () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
       ['Sell', ['Events', 'Tickets', 'Payments', 'Promos']],
-      ['Publish', ['Urban News', 'Magazine', 'Media', 'Website']],
+      ['Publish', ['Magazine', 'Media', 'Website']],
       ['Run', ['Documents', 'Contacts', 'Suppliers', 'Expenses']],
       ['Admin', ['Admins', 'Security', 'Sessions', 'System']],
     ]);
@@ -36,7 +36,7 @@ describe('grouped Control Room navigation', () => {
   });
   it('promotes More modules when none of a group\'s leading modules are assigned', () => {
     const groups = visibleNav((t) => tabVisible(t, crew('content')));
-    expect(groups).toEqual([{ label: 'Publish', items: [{ tab: 'Urban News', icon: '▤', label: 'Urban News' }, { tab: 'Magazine', icon: '▥', label: 'Magazine' }], more: [{ tab: 'Content', icon: '✎', label: 'Stories' }] }]);
+    expect(groups).toEqual([{ label: 'Publish', items: [{ tab: 'Magazine', icon: '▥', label: 'Magazine' }], more: [] }]);
     const bookingsOnly = visibleNav((t) => tabVisible(t, crew('bookings')));
     expect(bookingsOnly).toEqual([{ label: 'Sell', items: [{ tab: 'Bookings', icon: '◎', label: 'Bookings' }], more: [] }]);
   });
@@ -60,6 +60,24 @@ describe('client tab visibility (UI only; every route re-checks server-side)', (
     expect(tabVisible('Orders', null)).toBe(false);
     expect(tabVisible('Orders', crew('orders'))).toBe(true);
     expect(tabVisible('Contacts', crew('ops_school_contacts'))).toBe(true);
+  });
+});
+
+describe('retired native navigation', () => {
+  it.each(['Content','Urban News','Newsroom'] as Tab[])('blocks retired destination %s even for owner', retired => {
+    expect(ALL_TABS).not.toContain(retired);
+    expect(tabVisible(retired, owner)).toBe(false);
+    expect(resolveAdminTab(retired, owner)).toBe('Dashboard');
+    expect(resolveAdminTab(retired, crew('events'))).toBe('Event Operations');
+    expect(resolveAdminTab(retired, crew('newsroom'))).toBe('Dashboard');
+    expect(resolveAdminTab(retired, crew('content'))).toBe('Magazine');
+  });
+  it('keeps permitted modules and uses no broader fallback', () => {
+    expect(resolveAdminTab('Magazine',owner)).toBe('Magazine');
+    expect(resolveAdminTab('Dashboard',crew('ops_payments'))).toBe('Payments');
+    expect(startingTab('crew_admin',['gate_scanner'])).toBe('Dashboard');
+    expect(resolveAdminTab('Admins',crew('orders'))).toBe('Orders');
+    expect(resolveAdminTab('Events',crew('events'))).toBe('Events');
   });
 });
 
