@@ -272,3 +272,7 @@ untested. No new endpoint, gallery write, provider call or migration.
 - The retained Worker staging script bundles the same ImageCleaner component on a separate page under /admin/photo-tools. The Media panel links there when the embedded cleaner is absent. Access requires approval plus a currently valid owner or gallery staff session. A missing directory response fails closed.
 - The document disables network connections, framing, external scripts and form submissions. Files stay in browser memory. Staff must keep their originals and any required permission or credit records. Re-encoding may alter quality and does not guarantee removal of invisible labels or detection signals.
 - Local Worker and Chromium checks tested an anonymous redirect, a rejected POST, a simulated owner session, 50 JPEGs at 320 pixels, ZIP contents and EXIF removal with no outbound requests in the photo page. Separate tests covered staff permission failures. Authenticated production use and physical phones remain unverified. Prior Worker d5430d97-7b97-4c20-a25e-da6f2bd666c7 is the rollback point.
+
+## Control Room mail
+
+[Mail studio](../mail-studio.md) covers owner access, provider authorization, branded signatures, alias setup and group delivery checks.

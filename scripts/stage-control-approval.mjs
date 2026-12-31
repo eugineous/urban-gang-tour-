@@ -7,7 +7,8 @@ const [src,dest]=process.argv.slice(2);
 if(!src||!dest||resolve(src)===resolve(dest))throw Error('Specify two distinct directories');
 const source=await readFile(resolve(src,'worker.js'),'utf8');
 const marker='export {\n  LiveHub,\n  SharedRateLimiter,\n  worker_default2 as default\n};';
-if(source.split(marker).length!==2)throw Error('Review the active Worker exports');
+const wrapped=source.includes('const tourProtected=tourProtect(worker_default2);')&&source.includes("from './control-room.mjs'");
+if(!wrapped&&source.split(marker).length!==2)throw Error('Review the active Worker exports');
 const media=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
  import {createRoot} from 'react-dom/client';
  import ImageCleaner from './app/admin/ImageCleaner';
@@ -22,7 +23,7 @@ if(/<\/script/i.test(js)||/<\/style/i.test(css))throw Error('Review inline photo
 const result=await build({define:{TOUR_PHOTO_BUNDLE:JSON.stringify({js,css})},entryPoints:['control-room.mjs'],bundle:true,platform:'node',format:'esm',write:false});
 await cp(src,dest,{recursive:true,errorOnExist:true,force:false});
 await writeFile(resolve(dest,'control-room.mjs'),result.outputFiles[0].contents);
-await writeFile(resolve(dest,'worker.js'),source.replace(marker,`
+if(!wrapped)await writeFile(resolve(dest,'worker.js'),source.replace(marker,`
 import {protectControlRoom as tourProtect,withApprovals as tourApprovals} from './control-room.mjs';
 const tourLimiter=tourApprovals(SharedRateLimiter);
 const tourProtected=tourProtect(worker_default2);

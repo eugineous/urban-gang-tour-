@@ -21,6 +21,7 @@ function wipe(){
 }
 function enter(){
  wipe();
+ if(new URL(location.href).searchParams.get('return')==='mail'){location.replace('/admin/mail');return}
  const url=new URL(location.href);url.searchParams.delete('signin');if(url.href===location.href)location.reload();else location.replace(url.href);
 }
 function expire(){

@@ -1,0 +1,276 @@
+// Bundled into the private HTML. Never render incoming email as HTML.
+export function mailClient(expiry){
+ const $=id=>document.getElementById(id);
+ const notice=$('notice'),letter=$('letter'),style=$('style'),field=letter.elements;
+ $('feedback').append(notice);
+ const frames=document.querySelector('#send iframe');
+ let state,ref='',ticket='',version=0,messages=[],pages={},loading=0,running='',reviewing=false;
+ const names={gmail:'Gmail',zoho:'Zoho Mail',outlook:'Outlook',resend:'Official sender'};
+ function element(tag,text,cls){
+  const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;
+ }
+ function notify(text='',bad=false){
+  notice.className=bad?'bad':'';notice.textContent=text;
+  if(text)notice.scrollIntoView({block:'nearest'});
+ }
+ function close(){document.body.replaceChildren();location.replace('/admin?tab=Inbox&return=mail')}
+ setTimeout(close,Math.max(0,expiry-Date.now()));
+ window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
+ async function api(action,data={}){
+  const r=await fetch('/admin/mail/action',{method:'POST',headers:{'Content-Type':'application/json','X-Tour-Mail':'1'},body:JSON.stringify({...data,action}),signal:AbortSignal.timeout(45000)});
+  if(r.status===401||r.status===403){close();throw Error('Sign in again.')}
+  const result=await r.json();
+  if(!r.ok)throw Error(result.error||'Request unavailable.');
+  return result;
+ }
+ async function busy(button,fn){
+  if(button.disabled)return;
+  button.disabled=true;button.setAttribute('aria-busy','true');notify();
+  try{await fn()}catch(e){notify(e.name==='Error'?e.message:'Connection interrupted. Check activity before retrying.',true)}
+  finally{button.disabled=false;button.removeAttribute('aria-busy')}
+ }
+ function button(text,fn,cls){
+  const b=element('button',text,cls);b.type='button';b.onclick=()=>busy(b,fn);return b;
+ }
+ function tab(key){
+  for(const btn of document.querySelectorAll('[data-tab]')){
+   const on=btn.dataset.tab===key;
+   $(btn.dataset.tab).hidden=!on;btn.setAttribute('aria-current',String(on));
+   if(on)btn.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  notify();
+  if(key==='brand')preview();
+  if(key==='activity')showJobs();
+ }
+ function invalidate(){
+  ticket='';version++;
+  $('copy').hidden=true;$('approve').hidden=true;frames.hidden=true;frames.removeAttribute('srcdoc');
+  $('details').textContent='Check the recipients and branded email before sending.';
+  const group=field.to.value.split(/[,;\n]/).filter(s=>s.trim()).length>1;
+  $('consent').hidden=!group;field.consent.required=group;
+  if(!group)field.consent.checked=false;
+ }
+ function reset(){
+  letter.reset();ref='';field.sender.disabled=false;field.to.readOnly=false;
+  letter.querySelector('h2').textContent='New email';invalidate();
+ }
+ function discard(){return !(field.to.value||field.subject.value||field.body.value)||confirm('Discard this draft?')}
+ function reply(message){
+  if(!discard())return;
+  reset();ref=message.ref;
+  field.sender.value=message.box.id+'|'+message.box.email;field.sender.disabled=true;
+  field.to.value=message.from.match(/<([^<>]+)>\s*$/)?.[1]||message.from;field.to.readOnly=true;
+  field.subject.value=(/^re:/i.test(message.subject)?'':'Re: ')+message.subject;
+  letter.querySelector('h2').textContent='Reply';tab('send');field.body.focus();
+ }
+ function rows(){
+  const list=$('list'),query=$('search').value.trim().toLowerCase();list.replaceChildren();
+  for(const m of messages.filter(m=>[m.subject,m.from,m.snippet,m.box.email].join(' ').toLowerCase().includes(query))){
+   const row=button('',async()=>{
+    const reader=$('reader');
+    const result=await api('read',{id:m.box.id,ref:m.ref});
+    if(!messages.includes(m))return;
+    reader.replaceChildren(element('span',m.box.email,'tag'),element('h2',m.subject||'No subject'),element('p',m.from),element('small',new Date(m.date).toLocaleString()),element('p',result.body||'No readable text. Open the original in your mail provider.','body'),button('Reply',()=>reply(m),'primary'));
+    reader.focus();
+   },'message');
+   row.append(element('small',m.box.email+' · '+new Date(m.date).toLocaleDateString()),element('b',m.subject||'No subject'),element('span',m.from),element('span',m.snippet,'meta'));list.append(row);
+  }
+  if(!list.children.length)list.append(element('p',query?'No matches in loaded messages.':'No messages to show.'));
+ }
+ async function load(more=false){
+  const id=++loading;
+  if(!more){
+   messages=[];pages={};$('reader').replaceChildren(element('h2','Read a conversation'),element('p','Select a message to open it here. Images and attachments stay at the provider.'));
+  }
+  const boxes=state.accounts.filter(a=>a.provider!=='resend'&&(!$('account').value||a.id===$('account').value)&&(!more||pages[a.id]));
+  if(!boxes.length&&!more){
+   const card=element('div',null,'empty stack');
+   card.append(element('h3','Bring your inboxes together'),element('p','Connect a business mailbox to read messages and send branded replies.'),button('Link a mailbox',()=>tab('settings'),'primary'));
+   $('list').replaceChildren(card);$('more').hidden=true;return;
+  }
+  if(!more)$('list').textContent='Checking mail…';
+  const errors=[];
+  await Promise.all(boxes.map(async box=>{
+   try{
+    const result=await api('inbox',{id:box.id,cursor:pages[box.id]});
+    if(id!==loading)return;
+    pages[box.id]=result.next;
+    for(const m of result.messages)messages.push({...m,box});
+   }catch(e){errors.push(box.email+' · '+e.message)}
+  }));
+  if(id!==loading)return;
+  messages.sort((a,b)=>b.date-a.date);rows();
+  $('more').hidden=!Object.values(pages).some(Boolean);
+  if(errors.length)notify(errors.join(' / '),true);
+ }
+ function fill(){
+  const old=field.sender.value;
+  field.sender.replaceChildren();$('boxes').replaceChildren();$('providers').replaceChildren();
+  $('account').replaceChildren(new Option('All inboxes',''));
+  for(const a of state.accounts){
+   const row=element('div',null,'bar');
+   const label=element('div');label.append(element('b',a.email),element('p',names[a.provider]+' · '+(a.provider==='resend'?'Send only':a.addresses.join(', ')),'meta'));row.append(label);
+   if(a.provider!=='resend'){
+    $('account').append(new Option(a.email,a.id));
+    row.append(button('Refresh senders',async()=>{
+     await api('sync',{id:a.id});invalidate();await refresh();notify('Verified sender list updated.');
+    }));
+    if(a.provider==='zoho'&&a.email.endsWith('@urbangangtour.co.ke')){
+     const details=element('details'),form=element('form'),label=element('label','New address at urbangangtour.co.ke');
+     const input=element('input');input.placeholder='bookings';input.required=true;input.maxLength=64;
+     label.append(input);
+     const confirmButton=element('button','Request alias in Zoho','primary');
+     form.append(label,element('small','Mail goes to '+a.email+'. This shares your inbox and requires Zoho administrator approval.'),confirmButton);
+     form.onsubmit=e=>{e.preventDefault();busy(confirmButton,async()=>{
+      if(!discard())return;
+      const alias=input.value.trim().toLowerCase()+'@urbangangtour.co.ke';
+      if(!confirm('Create '+alias+' for '+a.email+' after approving access in Zoho?'))return;
+      const result=await api('connect',{provider:'zoho',alias,id:a.id,confirm:true});
+      location.assign(result.url);
+     })};
+     details.append(element('summary','Add a company address'),form);row.append(details);
+    }
+    row.append(button('Disconnect',async()=>{
+     if(!confirm('Disconnect '+a.email+' from Mail studio?'))return;
+     await api('disconnect',{id:a.id});reset();await refresh();await load();notify('Mailbox disconnected.');
+    }));
+   }
+   $('boxes').append(row);
+   for(const from of a.addresses)field.sender.append(new Option(from+' · '+names[a.provider],a.id+'|'+from));
+  }
+  if(!state.accounts.length)$('boxes').textContent='Connect a provider below to start sending.';
+  if([...field.sender.options].some(o=>o.value===old))field.sender.value=old;
+  for(const p of state.providers){
+   const row=element('div',null,'bar');
+   row.append(element('b',names[p.name]));
+   if(!p.ready)row.append(element('span','OAuth setup needed','tag'));
+   else row.append(button('Connect '+names[p.name],async()=>{
+    if(!discard())return;
+    if(p.name==='gmail')location.href='/admin/mail?connect=gmail';
+    else location.assign((await api('connect',{provider:p.name})).url);
+   }));
+   if(p.editable&&p.name!=='gmail'){
+    if(p.ready)row.append(button('Remove app',async()=>{
+     if(!confirm('Remove the saved application credentials?'))return;
+     await api('provider',{provider:p.name,remove:true});await refresh();notify('Credentials removed.');
+    }));
+    else{
+     const setup=element('details'),form=element('form');
+     setup.append(element('summary','Set up '+names[p.name]),form);
+     const instructions=element('a',p.name==='zoho'?'Zoho API console':'Microsoft app registrations');
+     instructions.href=p.name==='zoho'?'https://api-console.zoho.com/':'https://entra.microsoft.com/';
+     instructions.target='_blank';instructions.rel='noopener noreferrer';
+     form.append(instructions,element('p','Register a web application. Use this callback address: '+location.origin+'/admin/mail/callback'));
+     const input=(key,title,type='text')=>{
+      const label=element('label',title),field=element('input');
+      field.name=key;field.type=type;field.autocomplete='off';field.required=true;
+      label.append(field);form.append(label);
+     };
+     if(p.name==='zoho'){
+      const label=element('label','Zoho data centre'),region=element('select');region.name='region';
+      for(const code of ['com','eu','in','com.au','jp','ca','sa'])region.append(new Option('zoho.'+code,code));
+      label.append(region);form.append(label);
+     }
+     input('clientId','Client ID');input('secret','Client secret','password');
+     const submit=element('button','Save encrypted credentials','primary');
+     form.append(submit);form.onsubmit=e=>{e.preventDefault();busy(submit,async()=>{
+      const payload=Object.fromEntries(new FormData(form));form.reset();
+      await api('provider',{provider:p.name,...payload});await refresh();notify('Saved. Connect your mailbox now.');
+     })};
+     row.append(setup);
+    }
+   }
+   $('providers').append(row);
+  }
+  for(const [key,value] of Object.entries(state.style))style.elements.namedItem(key).value=value;
+ }
+ function showJobs(){
+  const list=$('jobs');list.replaceChildren();
+  if(!state.jobs.length)list.append(element('p','No recent mail sent here.'));
+  for(const job of state.jobs){
+   const panel=element('article',null,'panel stack');
+   const done=job.entries.filter(x=>x.status==='accepted').length;
+   const waiting=job.entries.some(x=>['ready','sending'].includes(x.status));
+   const progress=element('progress');progress.max=job.entries.length;progress.value=job.entries.filter(x=>!['ready','sending'].includes(x.status)).length;
+   progress.setAttribute('aria-label','Recipients processed');
+   panel.append(element('h3',job.subject),element('small',job.from+' · '+new Date(job.created).toLocaleString()),element('b',done+' of '+job.entries.length+' accepted'),progress);
+   if(waiting){
+    const buttons=element('div',null,'row');
+    if(!running)buttons.append(button('Continue send',()=>run(job),'primary'));
+    if(running===job.id)buttons.append(button('Pause after this email',()=>{running='';showJobs()}));
+    buttons.append(button('Cancel remaining',async()=>{
+     if(!confirm('Cancel all unsent copies?'))return;
+     if(running===job.id)running='';
+     update((await api('cancel',{id:job.id})).job);
+    }));panel.append(buttons);
+   }
+   const details=element('details');details.append(element('summary','Recipients and results'));
+   for(const entry of job.entries)details.append(element('p',entry.email+' · '+entry.status+(entry.error?' · '+entry.error:'')));
+   panel.append(details);list.append(panel);
+  }
+ }
+ function update(job){state.jobs=[job,...state.jobs.filter(j=>j.id!==job.id)].slice(0,30);showJobs()}
+ async function run(job){
+  if(running)throw Error('Pause the other send first.');
+  running=job.id;update(job);
+  try{
+   while(running===job.id&&job.entries.some(e=>['ready','sending'].includes(e.status))){
+    job=(await api('next',{id:job.id})).job;
+    update(job);
+    if(job.entries.some(e=>e.status==='sending')){notify('A send is already in progress. Refresh activity shortly.');break}
+    if(job.entries.some(e=>e.status==='ready'))await new Promise(r=>setTimeout(r,850));
+   }
+   if(job.entries.every(e=>e.status==='accepted'))notify('✓ Accepted by the sending provider.');
+   else if(job.entries.some(e=>['unknown','failed'].includes(e.status)))notify('Some messages require attention. Open recipients and results.',true);
+  }finally{if(running===job.id)running='';showJobs()}
+ }
+ async function refresh(){state=await api('state');fill();showJobs()}
+ async function preview(){await busy($('sampleButton'),async()=>{$('sample').srcdoc=(await api('sample',{style:Object.fromEntries(new FormData(style))})).html})}
+ $('sampleButton').onclick=preview;
+ style.onsubmit=e=>{
+  e.preventDefault();busy(style.querySelector('button'),async()=>{
+   state.style=(await api('style',{style:Object.fromEntries(new FormData(style))})).style;
+   invalidate();await preview();notify('✓ Signature and theme saved.');
+  });
+ };
+ letter.oninput=e=>{if(e.target===field.to)field.consent.checked=false;invalidate()};
+ letter.onsubmit=e=>{
+  e.preventDefault();
+  busy($('review'),async()=>{
+   const [id,from]=field.sender.value.split('|'),revision=version;
+   if(!id)throw Error('Link a sending account first.');
+   const result=await api('review',{id,from,subject:field.subject.value,body:field.body.value,to:field.to.value,consent:field.consent.checked,ref});
+   if(revision!==version)return;
+   ticket=result.ticket;
+   $('copy').hidden=result.job.group||!navigator.clipboard?.write||!window.ClipboardItem;
+   frames.srcdoc=result.html;frames.hidden=false;
+   $('details').textContent='From '+from+' · '+result.job.theme+' · To '+result.job.entries.map(e=>e.email).join(', ');
+   $('approve').textContent='Confirm send to '+result.job.entries.length;$('approve').hidden=false;
+   $('approve').scrollIntoView({block:'nearest'});
+  });
+ };
+ $('copy').onclick=()=>busy($('copy'),async()=>{
+  await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([frames.srcdoc],{type:'text/html'}),'text/plain':new Blob([field.body.value],{type:'text/plain'})})]);
+  notify('Copied. Paste into your mail composer and check the formatting.');
+ });
+ $('approve').onclick=()=>busy($('approve'),async()=>{
+  if(!ticket||reviewing||running)throw Error('Finish the current send first.');
+  reviewing=true;
+  try{
+   const job=(await api('approve',{ticket})).job;
+   reset();tab('activity');await run(job);
+  }finally{reviewing=false}
+ });
+ $('discard').onclick=()=>{if(discard())reset()};
+ $('compose').onclick=()=>{if(discard()){reset();tab('send');field.to.focus()}};
+ $('reload').onclick=()=>busy($('reload'),async()=>{state.jobs=(await api('state')).jobs;showJobs()});
+ $('search').oninput=rows;$('account').onchange=()=>load();
+ $('refresh').onclick=()=>busy($('refresh'),()=>load());$('more').onclick=()=>busy($('more'),()=>load(true));
+ for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);
+ refresh().then(()=>{
+  const status=new URL(location.href).searchParams.get('connection');
+  tab(status?'settings':'inbox');
+  if(status)notify(status==='alias'?'✓ Zoho accepted the alias. Refresh senders after verification.':status==='linked'?'✓ Mailbox connected.':'Could not confirm the request. Check your account at the provider before retrying.',status==='failed');
+  return load();
+ }).catch(e=>notify(e.message,true));
+}
