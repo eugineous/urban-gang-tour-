@@ -1,6 +1,6 @@
 import {randomUUID} from 'node:crypto';
 import {mac,seal,unseal} from '../control-approval.mjs';
-import {addZohoAlias,config,grant,identify,deliver,inbox,localSender,readMessage} from './providers.mjs';
+import {addZohoAlias,config,grant,identify,deliver,inbox,localSender,readMessage,correspondentHistory} from './providers.mjs';
 import {site,cleanStyle,defaults,day,resolveTheme,renderLetter,MailError,address,line,check} from './letter.mjs';
 
 const week=7*86400000,dispatchInterval=1000,dispatchLease=90000;
@@ -261,6 +261,26 @@ export async function mailAction(storage,env,data){
   const record={...info,id,refresh,access:token.access_token,expires:Date.now()+Number(token.expires_in||3600)*1000};
   await put(storage,'box:'+id,record);return {account:accountView(record)};
  }
+ if(action==='history'){
+  const a=await account(data.id);check(a.provider!=='resend','Choose a connected mailbox.');
+  const contact=address(data.contact);
+  check(!a.addresses.includes(contact),'Choose an external correspondent.');
+  let page=null;
+  if(data.cursor){
+   check(typeof data.cursor==='string'&&data.cursor.length<=12000,'Invalid history page.');
+   let saved;try{saved=unseal(key,data.cursor)}catch{throw new MailError('Refresh the history search.')}
+   check(saved&&saved.box===a.id&&saved.contact===contact&&saved.expires>Date.now(),'Refresh the history search.');
+   page=saved.page;
+  }
+  const result=await correspondentHistory(a,await access(a),env,contact,page);
+  const expires=Date.now()+3600000;
+  return {next:result.next?seal(key,{box:a.id,contact,page:result.next,expires}):null,messages:result.messages.map(m=>{
+   const message={id:m.id,folder:m.folder,thread:m.thread,messageId:m.messageId,from:String(m.from||'').slice(0,350),subject:String(m.subject||'').slice(0,300),box:a.id,date:Number(m.date),direction:m.direction,expires};
+   const stableId=mac(key,'history-copy:'+a.id+':'+m.id);
+   const duplicateKey=/^<[^<>\s]{1,512}>$/.test(m.messageId||'')?mac(key,'history-message:'+m.direction+':'+m.messageId):stableId;
+   return {stableId,duplicateKey,from:message.from,subject:message.subject,date:message.date,direction:m.direction,snippet:String(m.snippet||'').slice(0,170),ref:seal(key,message)};
+  })};
+ }
  if(action==='inbox'||action==='read'){
   const a=await account(data.id);check(a.provider!=='resend');
   const token=await access(a);
@@ -289,7 +309,7 @@ export async function mailAction(storage,env,data){
   let reply=null;
   if(data.ref){
    const m=unseal(key,data.ref);
-   check(m.box===a.id&&m.expires>Date.now()&&!group&&address(m.from.match(/<([^<>]+)>\s*$/)?.[1]||m.from)===recipients[0],'Use the original mailbox and sender for a reply.');
+   check(m.box===a.id&&m.expires>Date.now()&&m.direction!=='sent'&&!group&&address(m.from.match(/<([^<>]+)>\s*$/)?.[1]||m.from)===recipients[0],'Use the original mailbox and sender for a reply.');
    reply={id:m.id,thread:m.thread,messageId:m.messageId};
   }
   const now=Date.now();

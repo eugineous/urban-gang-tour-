@@ -28,6 +28,7 @@ try{
    switch(data.action){
     case 'state':body={style:defaults,accounts:[box],providers:[{name:'zoho',ready:true,editable:true}],jobs:[current]};break;
     case 'inbox':body={messages:Array.from({length:25},(_,i)=>msg(i+(data.cursor?25:0))),next:data.cursor?null:'next-page'};break;
+    case 'history':body={messages:[{...msg(44),stableId:'historic1',duplicateKey:'one',direction:'inbound'},{...msg(45),stableId:'historic2',duplicateKey:'two',direction:'sent'}],next:null};break;
     case 'read':body={body:'Hello. A genuine booking enquiry.\n'.repeat(50)};break;
     case 'newsletter_list':body={rows:subscribers,next:null};break;
     case 'newsletter_prepare':body={emails:data.emails};break;
@@ -51,7 +52,15 @@ try{
   assert.equal(await page.locator('#list .message').count(),1);
   await page.locator('#list .message').click();
   await page.locator('#reader .body').waitFor();assert.match(await page.locator('#reader h2').innerText(),/44/);
-  await page.getByRole('button',{name:'Reply',exact:true}).click();
+  await page.locator('#reader').getByRole('button',{name:'History',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#history-count').textContent.includes('2 unique messages'));
+  assert.match(await page.locator('#history-count').innerText(),/1 received · 1 sent/);
+  await page.locator('#history-list button').first().click();await page.locator('#history-reader .body').waitFor();
+  assert.equal(await page.locator('#history-reader').getByRole('button',{name:'Reply',exact:true}).count(),0);
+  await page.locator('#history-list button').last().click();await page.waitForFunction(()=>document.querySelector('#history-reader h2').textContent.includes('44'));
+  assert.equal(await page.locator('#history-reader').getByRole('button',{name:'Reply',exact:true}).count(),1);
+  assert.equal(await page.locator('body').evaluate(e=>e.scrollWidth<=innerWidth),true);
+  await page.locator('#history-reader').getByRole('button',{name:'Reply',exact:true}).click();
   assert.equal(await page.locator('[name=to]').inputValue(),'school44@example.org');
   assert(await page.locator('[name=to]').evaluate(e=>e.readOnly));
   await page.locator('[name=body]').fill('Thanks for getting in touch.');
