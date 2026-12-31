@@ -9,7 +9,9 @@ function setup(){
  const m=new Map(),calls=[];
  const storage={getAlarm:async()=>null,setAlarm:async()=>{},get:async k=>m.get(k),put:async(k,v)=>m.set(k,v),delete:async k=>m.delete(k),list:async({prefix,limit})=>new Map([...m].filter(([k])=>k.startsWith(prefix)).slice(0,limit)),transaction:async fn=>fn(storage)};
  const mail=async p=>{calls.push(p);return Response.json(p.action==='state'?{accounts:boxes}:p.action==='review'?{ticket:'preview-ticket',job:{id:'j'},html:'<p>Preview</p>'}:p.action==='approve'?{job:{id:'j'}}:p.action==='next'?{job:{id:'j',entries:[{status:'accepted'}]}}:{messages:[]})};
- const act=x=>opsAction(storage,env,x,mail);
+ const socialAccounts=[{id:'a'.repeat(64),provider:'instagram',profile:'ugt',username:'fixture',expires:Date.now()+600000,capabilities:{posts:true,comments:true,publish:true}},{id:'b'.repeat(64),provider:'facebook',profile:'personal',username:'unselected',expires:Date.now()+600000}];
+ const socialCalls=[];const social=async p=>{socialCalls.push(p);if(p.action==='state')return Response.json({accounts:socialAccounts});const account=socialAccounts.find(a=>a.id===p.allowedAccount);if(p.action==='review'||p.action.endsWith('-review'))return Response.json({from:account.username,to:'fixture-user',text:p.text,ticket:'reviewed'});if(p.action==='approve'||p.action.endsWith('-approve'))return Response.json({status:'accepted'});return Response.json(p.action==='thread'?{account,messages:[],reply:'replyable'}:{account,rows:[{ref:'opaque'}],next:'next'})};
+ const act=x=>opsAction(storage,env,x,mail,social);
  const owner=(action,p={})=>act({owner:true,action,session:'session',...p});
  const activate=(read=true)=>owner('activate',{mailboxes:boxes.map(b=>({id:b.id,from:b.email,canRead:read}))});
  const authorize=async()=>{const redirect_uri='https://chatgpt.com/connector_platform_oauth_redirect',verifier='q'.repeat(43),code_challenge=createHash('sha256').update(verifier).digest('base64url');
@@ -18,7 +20,7 @@ function setup(){
   return act({action:'oauth_exchange',client_id:registered.client_id,redirect_uri,resource,grant_type:'authorization_code',code:approved.code,code_verifier:verifier});
  };
  const call=(token,tool,args)=>act({token,tool,args});
- return {storage,m,calls,act,owner,activate,authorize,call};
+ return {storage,m,calls,act,owner,activate,authorize,call,socialAccounts,socialCalls};
 }
 test('activation selects two mailboxes without exposing a key; OAuth required, revocation and rotation work',async()=>{
  const s=setup();assert.equal((await s.call('no','mailbox')).denied,true);
@@ -55,7 +57,7 @@ test('reject unverified senders, unsupported recipients and invalid department',
  await assert.rejects(s.call(token,'queue_email',{mailbox_id:'a',to:'a@example.test',subject:'X',body:'y'.repeat(10001)}),/Invalid/);
  await assert.rejects(s.call(token,'create_work',{department:'Unknown',title:'X',details:'Y'}),/Unknown department/);
  assert.equal((await s.call(token,'create_work',{department:'Bookings',title:'School follow-up',details:'Draft quote'})).status,'pending');
- assert.ok(!definitions.some(x=>/send|approve|publish|delete/i.test(x.name)));
+ assert.deepEqual(definitions.filter(x=>/send|approve|publish|delete/i.test(x.name)).map(x=>x.name),['social_send_reply']);assert.equal(definitions.find(x=>x.name==='social_send_reply').annotations.readOnlyHint,false);
 });
 test('gateway refuses anonymous owner and MCP requests, and cross-origin owner actions',async()=>{
  const calls=[];
@@ -140,4 +142,27 @@ test('triage migration dismisses only superseded automatic pending work; recheck
  for(const [id,source] of [['old-auto','Inbox rules'],['manual','Owner']])await s.storage.put('work:'+id,seal(key,{id,type:'work',mailbox:'a',department:'Communications',source,status:'pending',created:1,title:'Partner enquiry · Request Received - sponsorship'}));
  await runWatch(s.storage,env,async()=>({messages:[{from:'desk@example.test',subject:'Request Received - sponsorship',snippet:'Your ticket has been received',date:10},{from:'partner@example.test',subject:'Re: sponsorship',snippet:'We can offer venue support. Can you send dates?',date:11}]}),async()=>Response.json({ok:true,events:[],products:[]}));
  const state=await s.owner('state');assert.equal(state.work.find(w=>w.id==='old-auto').status,'dismissed');assert.equal(state.work.find(w=>w.id==='manual').status,'pending');assert.equal(state.work.filter(w=>w.title.startsWith('Partner response')).length,1);
+});
+
+test('direct social and mail history are owner-scoped, epoch-bound, and replies opt-in',async()=>{
+ const s=setup(),[a,b]=s.socialAccounts;await s.activate();let {access_token:token}=await s.authorize();
+ assert.deepEqual(await s.call(token,'social_accounts'),{accounts:[]});
+ await assert.rejects(s.call(token,'social_inbox',{account_id:a.id}),/authorised social/);
+ await s.call(token,'mail_history',{mailbox_id:'a',contact:'friend@example.test'});assert.equal(s.calls.at(-1).action,'history');
+ await s.owner('activate',{socialAccounts:[{id:a.id}]});assert.equal((await s.call(token,'mailbox')).denied,true);({access_token:token}=await s.authorize());
+ assert.deepEqual((await s.call(token,'social_accounts')).accounts.map(x=>x.id),[a.id]);
+ await assert.rejects(s.call(token,'social_inbox',{account_id:b.id}),/authorised social/);
+ await s.call(token,'social_inbox',{account_id:a.id,cursor:'opaque',allowedAccount:b.id});
+ const call=s.socialCalls.at(-1);assert.equal(call.allowedAccount,a.id);assert.equal(call.allowedProvider,a.provider);assert.equal(call.allowedProfile,a.profile);
+ assert.equal((await s.call(token,'social_thread',{account_id:a.id,ref:'opaque'})).reply,undefined);assert.equal(s.socialCalls.at(-1).session,call.session);
+ await assert.rejects(s.call(token,'social_review_reply',{account_id:a.id,kind:'message',ref:'opaque',text:'Hi'}),/not authorised replies/);
+ await s.owner('activate',{socialAccounts:[{id:a.id,canReply:true}]});assert.equal((await s.call(token,'social_accounts')).denied,true);({access_token:token}=await s.authorize());
+ assert.equal((await s.call(token,'social_thread',{account_id:a.id,ref:'opaque'})).reply,'replyable');
+ const review=await s.call(token,'social_review_reply',{account_id:a.id,kind:'message',ref:'replyable',text:'Hello fixture!'});
+ assert.equal(review.text,'Hello fixture!');
+ await assert.rejects(s.call(token,'social_send_reply',{account_id:a.id,kind:'message',ticket:review.ticket,confirm:false}),/confirm the exact reply/);
+ assert.equal((await s.call(token,'social_send_reply',{account_id:a.id,kind:'message',ticket:review.ticket,confirm:true})).status,'accepted');
+ assert.equal(s.socialCalls.at(-1).allowedAccount,a.id);assert.equal(s.socialCalls.at(-1).action,'approve');
+ await assert.rejects(s.call(token,'social_send_reply',{account_id:b.id,kind:'message',ticket:review.ticket,confirm:true}),/authorised social/);
+ await s.owner('revoke');assert.equal((await s.call(token,'social_accounts')).denied,true)
 });
