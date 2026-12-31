@@ -1,3 +1,5 @@
+import {handleOps,opsLink} from './ai-ops/gateway.mjs';
+import {opsStorage,opsAlarm} from './ai-ops/service.mjs';
 import {mailAsset} from './mail/assets.mjs';
 import {handleMail,mailLink,mailStorage} from './mail/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
@@ -147,6 +149,7 @@ export function protectControlRoom(live){
   const key=env.SESSION_SECRET;
   const candidate=read(req,key,session);
   const current=candidate&&candidate.owner===mac(key,'owner:'+(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())?candidate:null;
+  if(path==='/admin/ai-ops'||path.startsWith('/admin/ai-ops/')||path.startsWith('/api/ai-ops/')||path==='/.well-known/oauth-protected-resource'||path==='/.well-known/oauth-protected-resource/api/ai-ops/mcp'||path==='/.well-known/oauth-authorization-server')return handleOps(req,current,live,env,ctx);
   if(path==='/admin/mail'||path.startsWith('/admin/mail/')||path.startsWith('/mail/unsubscribe/'))return handleMail(req,current,live,env,ctx);
   if(photoBundle&&path==='/admin/photo-tools')return photoPage(req,current,live,env,ctx);
   if(path==='/tour-feedback-v2.css'||path==='/tour-feedback-v2.js'){
@@ -158,9 +161,11 @@ export function protectControlRoom(live){
   if(path==='/control-feedback-v1.css')return new Response(feedback,{headers:{'Content-Type':'text/css','Cache-Control':'public,max-age=86400'}});
   if(path==='/api/control-approval/refresh.js'&&req.method==='GET'){
    return new Response(`${mailLink}
+    ${opsLink}
     ${photoBundle?mediaLink:''}
     const observer=new MutationObserver(()=>{
      mailShortcut();
+     opsShortcut();
      ${photoBundle?'offerPhotoTools();':''}
      if(document.getElementById('control-room-password')){
        observer.disconnect();location.replace('/admin?signin=1');
@@ -208,6 +213,7 @@ export const withApprovals=Base=>class extends Base {
  constructor(state,env){super(state,env);this.approvalState=state;this.approvalKey=env.SESSION_SECRET;this.mailEnv=env}
  async alarm(){
   const storage=this.approvalState.storage;
+  if(await storage.get('ops-clock'))return opsAlarm(storage,this.mailEnv);
   if(await storage.get('mail-clock'))return mailAlarm(storage);
   if(!await storage.get('approval-clock'))return super.alarm();
   await storage.transaction(async tx=>{
@@ -222,6 +228,7 @@ export const withApprovals=Base=>class extends Base {
   });
  }
  async fetch(request){
+  if(new URL(request.url).hostname==='ai-ops.internal')return opsStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='mail.internal')return mailStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='approval.internal')return approvalStorage(this.approvalState,request,this.approvalKey);
   return super.fetch(request);
