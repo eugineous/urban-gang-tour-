@@ -224,6 +224,8 @@ export async function ensureTickets(order: any): Promise<TicketRow[]> {
   if (status !== 'paid' && status !== 'fulfilled') return [];
   const lines = ticketLinesOf(order);
   if (!lines?.length) return [];
+  const ofCount = lines.reduce((n, l) => n + Number(l.qty), 0);
+  if (!Number.isSafeInteger(ofCount) || ofCount < 1) throw Error('ticket_entitlement_mismatch');
   await ensureTicketSchema();
   const marketplaceEventId: string | null = order.marketplace_event_id || null;
   const acceptedMarketplace = order.paystack_marketplace == null ? null : marketplacePurchase(order.paystack_marketplace);
@@ -249,10 +251,21 @@ export async function ensureTickets(order: any): Promise<TicketRow[]> {
     if(!['paid','fulfilled'].includes(current.rows[0]?.status)){await client.query('COMMIT');return []}
     const existing = await client.query('SELECT * FROM tickets WHERE order_id=$1 ORDER BY position', [order.id]);
     if (existing.rows.length) {
+      // An existing ledger is historical evidence. Never silently repair,
+      // discard, or issue more tickets against a conflicting entitlement.
+      if (existing.rows.length !== ofCount || existing.rows.some((t,i) =>
+        t.order_id !== order.id || Number(t.position) !== i+1 || Number(t.of_count) !== ofCount ||
+        (t.marketplace_event_id ?? null) !== marketplaceEventId)) {
+        throw Error('ticket_entitlement_mismatch');
+      }
+      let offset=0;
+      for(const line of lines){
+        const eventId=line.id.split(':')[1];
+        for(let i=0;i<line.qty;i++)if(existing.rows[offset++]?.event_id!==eventId)throw Error('ticket_entitlement_mismatch');
+      }
       await client.query('COMMIT');
       return existing.rows as TicketRow[];
     }
-    const ofCount = lines.reduce((n, l) => n + Number(l.qty), 0);
     const holder = String(order.name || '').slice(0, 100);
     const minted: TicketRow[] = [];
     let pos = 0;
@@ -301,14 +314,14 @@ export async function ticketsForOrder(orderId: string): Promise<TicketRow[]> {
 // admin-issued free tickets without a second query.
 export async function getTicket(
   code: string
-): Promise<(TicketRow & { order_status: string; pay_method: string;ticket_refund_policy?:string }) | null> {
+): Promise<(TicketRow & { order_status: string; pay_method: string;ticket_refund_policy?:string;ticket_fulfillment_status?:string|null }) | null> {
   const pool = db();
   if (!pool) return null;
   try{
   // Defensive JSON reads instead of DDL, so a missing optional column never
   // fails (or locks) this public read.
   const r = await pool.query(
-    `SELECT t.*, COALESCE(o.status,'') AS order_status, COALESCE(to_jsonb(o)->>'pay_method','') AS pay_method,to_jsonb(o)->>'ticket_refund_policy' AS ticket_refund_policy
+    `SELECT t.*, COALESCE(o.status,'') AS order_status, COALESCE(to_jsonb(o)->>'pay_method','') AS pay_method,to_jsonb(o)->>'ticket_refund_policy' AS ticket_refund_policy,to_jsonb(o)->>'ticket_fulfillment_status' AS ticket_fulfillment_status
        FROM tickets t LEFT JOIN orders o ON o.id = t.order_id
       WHERE t.code=$1`,
     [code]
