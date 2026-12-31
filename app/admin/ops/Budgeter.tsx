@@ -23,6 +23,10 @@ export default function Budgeter() {
   const events = eventSource.ready ? eventSource.rows : [];
   const reloadEvents = eventSource.reload;
   const requestRef = useRef(0);
+  const savingRef = useRef(false);
+  const [expectedVersion, setExpectedVersion] = useState(0);
+  const [eventRevision, setEventRevision] = useState<string | null>(null);
+  const [conflict, setConflict] = useState(false);
   const [associatedEvent, setAssociatedEvent] = useState<number | null>(null);
   const [loadState, setLoadState] = useState<"ready" | "loading" | "failed">("ready");
   const [loadError, setLoadError] = useState("");
@@ -34,26 +38,33 @@ export default function Budgeter() {
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
 
-  const canSave = eventSource.ready && !uncertainSave && loadState === "ready" && associatedEvent === eventId;
+  const canSave = eventSource.ready && !uncertainSave && !conflict && loadState === "ready" && associatedEvent === eventId;
   const r = useMemo(() => computeBudget(b), [b]);
   const set = useCallback(<K extends keyof BudgetData>(k: K, v: BudgetData[K]) => setB((prev) => ({ ...prev, [k]: v })), []);
 
-  const loadEvent = useCallback(async (id: number | null) => {
-    if (busy || uncertainSave || !eventSource.ready) return;
-    if (id === associatedEvent) {
+  // An explicitly empty version list plus a null latest record is the only
+  // source of version zero. Never coerce a missing/blank version to zero.
+  const exactVersion = (v: unknown): number | null => typeof v === "number" && Number.isSafeInteger(v) && v > 0 ? v :
+    typeof v === "string" && /^[1-9][0-9]*$/.test(v) && Number.isSafeInteger(Number(v)) ? Number(v) : null;
+
+  const loadEvent = useCallback(async (id: number | null, force = false) => {
+    if (busy || savingRef.current || uncertainSave || !eventSource.ready) return;
+    if (!force && !conflict && id === associatedEvent) {
       ++requestRef.current; setEventId(id); setLoadState("ready"); setLoadError(""); return;
     }
     if (!window.confirm("Open another budget? The current draft is replaced only after the new source is verified.")) return;
     const request = ++requestRef.current;
     setEventId(id); setLoadError(""); setLoadState("loading");
-    if (id === null) { setB(emptyBudget()); setVersions([]); setLoadedVersion(null); setAssociatedEvent(null); setLoadState("ready"); return; }
+    if (id === null) { setB(emptyBudget()); setExpectedVersion(0); setEventRevision(null); setConflict(false); setVersions([]); setLoadedVersion(null); setAssociatedEvent(null); setLoadState("ready"); return; }
     const { data } = await opsGet('event', { id });
     if (request !== requestRef.current) return;
-    if (data.error || Number(data.event?.id) !== id || !data.access?.budgets || !Array.isArray(data.budgets)) {
+    const head = Array.isArray(data.budgets) && data.budgets.length === 0 && data.latestBudget === null ? 0 :
+      exactVersion(data.latestBudget?.version);
+    if (data.error || Number(data.event?.id) !== id || !data.access?.budgets || !Array.isArray(data.budgets) || typeof data.event.budget_revision !== "string" || head === null || (head > 0 && (!data.latestBudget?.data || exactVersion(data.budgets[0]?.version) !== head || Number(data.budgets[0]?.id) !== Number(data.latestBudget?.id)))) {
       const error = data.error || "Event budget data could not be verified";
       setLoadError(error); setLoadState("failed"); return;
     }
-    setVersions(data.budgets);
+    setVersions(data.budgets); setExpectedVersion(head); setEventRevision(data.event.budget_revision); setConflict(false);
     if (data.latestBudget?.data) {
       setB(data.latestBudget.data as BudgetData);
       setLoadedVersion({ id: data.latestBudget.id, version: data.latestBudget.version });
@@ -63,10 +74,10 @@ export default function Budgeter() {
       setLoadedVersion(null);
     }
     setAssociatedEvent(id); setLoadState("ready");
-  }, [busy, uncertainSave, associatedEvent, eventSource.ready]);
+  }, [busy, uncertainSave, conflict, associatedEvent, eventSource.ready]);
 
   const loadVersion = useCallback(async (budgetId: number) => {
-    if (!canSave || busy || !versions.some(v => v.id === budgetId)) return;
+    if (!canSave || busy || savingRef.current || !versions.some(v => v.id === budgetId)) return;
     if (!window.confirm("Load saved version? Your current draft is replaced only if the source is verified.")) return;
     const request = ++requestRef.current;
     setLoadError(""); setLoadState("loading");
@@ -82,25 +93,32 @@ export default function Budgeter() {
   }, [busy, canSave, versions, say, eventId]);
 
   const saveVersion = useCallback(async () => {
-    if (!canSave || busy) return;
+    if (!canSave || busy || savingRef.current) return;
     if (!b.eventName.trim()) { say('Give the event a name first'); return; }
     const request = ++requestRef.current;
+    savingRef.current = true;
     setBusy(true);
-    const { data } = await opsPost('budget.save', { eventId, data: b });
+    const { status, data } = await opsPost('budget.save', { eventId, expectedVersion, expectedEventRevision: eventRevision, data: b });
+    savingRef.current = false;
     if (request !== requestRef.current) return;
-    if (data.error || !data.row?.id || !data.eventId) {
+    if ((status === 409 || status === 428 || status === 404) && data.error) {
+      setBusy(false); setConflict(true); setLoadState("failed"); setLoadError("The event or its latest budget has changed. Reload the verified event before saving again."); return;
+    }
+    if (data.error || !data.row?.id || !data.eventId || (eventId !== null && Number(data.eventId) !== eventId) || Number(data.row.version) !== expectedVersion + 1 || typeof data.eventRevision !== "string") {
       setBusy(false); setUncertainSave(true); setLoadError(data.error || "Save could not be verified. Reconcile saved versions before retrying."); setLoadState("failed"); return;
     }
     say('Saved version ' + data.row.version);
+    setExpectedVersion(Number(data.row.version)); setEventRevision(data.eventRevision);
     setLoadedVersion({ id: data.row.id, version: data.row.version });
     setEventId(data.eventId); setAssociatedEvent(data.eventId);
     const vs = await opsGet('budgets', { eventId: data.eventId });
     if (request !== requestRef.current) return;
     setBusy(false);
-    if (!vs.data.error && Array.isArray(vs.data.rows)) setVersions(vs.data.rows);
+    if (!vs.data.error && Array.isArray(vs.data.rows) && Number(vs.data.rows[0]?.version) === Number(data.row.version)) setVersions(vs.data.rows);
+    else if (!vs.data.error && Array.isArray(vs.data.rows) && Number(vs.data.rows[0]?.version) > Number(data.row.version)) { setConflict(true); setLoadError("A newer budget was saved after yours; reload the event before saving again."); setLoadState("failed"); }
     else { setLoadError(vs.data.error || "Saved version list could not be verified"); setLoadState("failed"); }
     void reloadEvents();
-  }, [b, eventId, canSave, busy, say, reloadEvents]);
+  }, [b, eventId, expectedVersion, eventRevision, canSave, busy, say, reloadEvents]);
 
   const setDistance = (band: DistanceBand) => {
     setB((prev) => ({
@@ -129,7 +147,8 @@ export default function Budgeter() {
       <Toast msg={toast} />
       {!eventSource.ready && <div role="status" style={card}>Event list {eventSource.state === "loading" ? "loading…" : "unavailable: " + eventSource.error}. <button style={btnSmall} onClick={() => void reloadEvents()}>Retry</button></div>}
       {loadState !== "ready" && <div role="status" style={card}>{loadState === "loading" ? "Verifying budget…" : "Budget unavailable: " + loadError}. Previous draft retained; no save or export. {uncertainSave && "The save result is uncertain. Verify the server record separately before retrying; do not resubmit."}
-        <button style={btnSmall} disabled={busy || uncertainSave} onClick={() => { ++requestRef.current; setEventId(associatedEvent); setLoadState("ready"); setLoadError(""); }}>Return to retained draft</button>
+        <button style={btnSmall} disabled={busy || uncertainSave || conflict} onClick={() => { ++requestRef.current; setEventId(associatedEvent); setLoadState("ready"); setLoadError(""); }}>Return to retained draft</button>
+        {conflict && <button style={btnSmall} disabled={busy || !eventSource.ready} onClick={() => void loadEvent(eventId, true)}>Reload verified event</button>}
       </div>}
 
       <div style={card}>
@@ -137,7 +156,7 @@ export default function Budgeter() {
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
           <div>
             <span style={label}>Event</span>
-            <fieldset disabled={busy || uncertainSave || !eventSource.ready} style={{border:0,padding:0,margin:0}}><FilterableEventSelect events={events} value={eventId} onChange={loadEvent} allowNone noneLabel="+ New event (start blank)" /></fieldset>
+            <fieldset disabled={busy || uncertainSave || !eventSource.ready} style={{border:0,padding:0,margin:0}}><FilterableEventSelect events={events} value={eventId} onChange={(id) => void loadEvent(id)} allowNone noneLabel="+ New event (start blank)" /></fieldset>
           </div>
           <fieldset disabled={busy || !canSave} style={{display:"contents"}}>
           <div>
