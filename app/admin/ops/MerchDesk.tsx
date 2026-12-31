@@ -5,7 +5,7 @@
 // ops_merch. Gross guidance is intentionally not called "profit": delivery,
 // tax, payment fees and unsaved costs may still change the final result.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   OC,
   card,
@@ -223,19 +223,32 @@ export default function MerchDesk() {
   const [qy, setQy] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
+  const [readState, setReadState] = useState<"loading" | "ready" | "error">("loading");
+  const [hasSnapshot, setHasSnapshot] = useState(false);
+  const [readError, setReadError] = useState("");
+  const readSequence = useRef(0);
+  const mutation = useRef(false);
+  const readReady = useRef(false);
+
 
   const reload = useCallback(async () => {
-    const { data } = await opsGet("merch");
-    if (data.error) {
-      say("Load failed: " + data.error);
-      return;
+    const seq = ++readSequence.current;
+    readReady.current = false;
+    setReadState("loading");
+    setReadError("");
+    const { status, data } = await opsGet("merch");
+    if (seq !== readSequence.current) return;
+    const keys = ["products", "suppliers", "quotes", "inventoryMoves", "fulfillments", "variants", "purchaseOrders"];
+    if (status !== 200 || data.error || !keys.every(key => Array.isArray(data[key]) && data[key].every((row: unknown) => row && typeof row === "object" && !Array.isArray(row)))) {
+      const message = data.error || "Merchandise records could not be verified.";
+      setReadState("error"); setReadError(message); say("Load failed: " + message); return;
     }
     setProducts(
-      (data.products || []).map((p: any) => ({ ...p, price: Number(p.price) })),
+      data.products.map((p: any) => ({ ...p, price: Number(p.price) })),
     );
-    setSuppliers(data.suppliers || []);
+    setSuppliers(data.suppliers);
     setQuotes(
-      (data.quotes || []).map((q: any) => ({
+      data.quotes.map((q: any) => ({
         ...q,
         retail_price: q.retail_price === null ? null : Number(q.retail_price),
         unit_cost: q.unit_cost === null ? null : Number(q.unit_cost),
@@ -243,24 +256,25 @@ export default function MerchDesk() {
       })),
     );
     setInventoryMoves(
-      (data.inventoryMoves || []).map((m: any) => ({
+      data.inventoryMoves.map((m: any) => ({
         ...m,
         quantity: Number(m.quantity),
       })),
     );
     setFulfillments(
-      (data.fulfillments || []).map((f: any) => ({
+      data.fulfillments.map((f: any) => ({
         ...f,
         total: Number(f.total),
       })),
     );
     setVariants(
-      (data.variants || []).map((v: any) => ({
+      data.variants.map((v: any) => ({
         ...v,
         price_adjustment: Number(v.price_adjustment),
       })),
     );
-    setPurchaseOrders(data.purchaseOrders || []);
+    setPurchaseOrders(data.purchaseOrders);
+    setHasSnapshot(true); readReady.current = true; setReadState("ready");
   }, [say]);
   useEffect(() => {
     reload();
@@ -285,55 +299,52 @@ export default function MerchDesk() {
     return map;
   }, [quotes]);
 
+  const readNotice = (
+    <div role={readState === "error" ? "alert" : "status"} style={{ ...card, marginBottom: 8 }}>
+      {readState === "ready" ? "Merchandise records verified." : hasSnapshot ? "Last verified merchandise data is stale. Saving is disabled until refreshed." : "Merchandise records are not verified yet."}
+      {readState === "loading" ? " Loading…" : readState === "error" ? " " + readError : ""}
+      <button style={btnSmall} disabled={busy || readState === "loading"} onClick={reload}>Refresh merchandise</button>
+    </div>
+  );
+  const mutate = async (kind: string, payload: object, success: () => void) => {
+    if (readState !== "ready" || !readReady.current || mutation.current) return;
+    mutation.current = true; setBusy(true);
+    try {
+      const { status, data } = await opsPost(kind, payload);
+      if (status !== 200 || data.error) say("Change not confirmed: " + (data.error || status));
+      else success();
+      await reload();
+    } finally { mutation.current = false; setBusy(false); }
+  };
   const saveSupplier = async () => {
+    if (readState !== "ready" || !readReady.current || mutation.current) return;
     if (!supplierEdit?.name.trim()) {
       say("Supplier name is required");
       return;
     }
-    setBusy(true);
-    const { data } = await opsPost("merchSupplier.save", supplierEdit);
-    setBusy(false);
-    if (data.error) say("Failed: " + data.error);
-    else {
-      say("Supplier saved");
-      setSupplierEdit(null);
-      reload();
-    }
+    await mutate("merchSupplier.save", supplierEdit, () => { say("Supplier saved"); setSupplierEdit(null); });
   };
 
   const saveQuote = async () => {
+    if (readState !== "ready" || !readReady.current || mutation.current) return;
     if (!quoteEdit?.supplierId || !quoteEdit.productId) {
       say("Choose a supplier and product");
       return;
     }
-    setBusy(true);
-    const { data } = await opsPost("merchQuote.save", quoteEdit);
-    setBusy(false);
-    if (data.error) say("Failed: " + data.error);
-    else {
-      say("Quote saved");
-      setQuoteEdit(null);
-      reload();
-    }
+    await mutate("merchQuote.save", quoteEdit, () => { say("Quote saved"); setQuoteEdit(null); });
   };
 
   const saveVariant = async () => {
+    if (readState !== "ready" || !readReady.current || mutation.current) return;
     if (!variantEdit?.productId || !variantEdit.label.trim()) {
       say("Choose a product and option label");
       return;
     }
-    setBusy(true);
-    const { data } = await opsPost("merchVariant.save", variantEdit);
-    setBusy(false);
-    if (data.error) say("Failed: " + data.error);
-    else {
-      say("Variant saved");
-      setVariantEdit(null);
-      reload();
-    }
+    await mutate("merchVariant.save", variantEdit, () => { say("Variant saved"); setVariantEdit(null); });
   };
 
   const savePurchaseOrder = async () => {
+    if (readState !== "ready" || !readReady.current || mutation.current) return;
     if (
       !purchaseOrderEdit?.supplierId ||
       !purchaseOrderEdit.quoteId ||
@@ -344,24 +355,16 @@ export default function MerchDesk() {
       say("Choose the verified supplier quote and quantity");
       return;
     }
-    setBusy(true);
-    const { data } = await opsPost(
-      "merchPurchaseOrder.save",
-      purchaseOrderEdit,
-    );
-    setBusy(false);
-    if (data.error) say("Failed: " + data.error);
-    else {
-      say("Production order saved");
-      setPurchaseOrderEdit(null);
-      reload();
-    }
+    await mutate("merchPurchaseOrder.save", purchaseOrderEdit, () => { say("Production order saved"); setPurchaseOrderEdit(null); });
   };
+
+  if (!hasSnapshot) return <div style={card}><Toast msg={toast} /><h3 style={h3}>MERCHANDISE</h3>{readNotice}</div>;
 
   if (variantEdit)
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {readNotice}
         <h3 style={h3}>VARIANT</h3>
         <div
           style={{
@@ -415,7 +418,7 @@ export default function MerchDesk() {
           </div>
         </div>
         <Actions
-          busy={busy}
+          busy={busy || readState !== "ready"}
           save={saveVariant}
           cancel={() => setVariantEdit(null)}
         />
@@ -433,6 +436,7 @@ export default function MerchDesk() {
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {readNotice}
         <h3 style={h3}>PRODUCTION ORDER</h3>
         <p style={{ fontSize: 12, color: "#666", marginTop: 0 }}>
           Link one verified supplier quote to a production instruction. This
@@ -570,7 +574,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy}
+          busy={busy || readState !== "ready"}
           save={savePurchaseOrder}
           cancel={() => setPurchaseOrderEdit(null)}
         />
@@ -579,6 +583,7 @@ export default function MerchDesk() {
   }
 
   const saveStock = async () => {
+    if (readState !== "ready" || !readReady.current || mutation.current) return;
     if (
       !stockEdit?.productId ||
       !stockEdit.quantity ||
@@ -587,34 +592,20 @@ export default function MerchDesk() {
       say("Choose a product and enter the verified quantity");
       return;
     }
-    setBusy(true);
-    const { data } = await opsPost("merchInventory.record", stockEdit);
-    setBusy(false);
-    if (data.error) say("Failed: " + data.error);
-    else {
-      say("Stock movement recorded");
-      setStockEdit(null);
-      reload();
-    }
+    await mutate("merchInventory.record", stockEdit, () => { say("Stock movement recorded"); setStockEdit(null); });
   };
 
   const saveFulfillment = async () => {
+    if (readState !== "ready" || !readReady.current || mutation.current) return;
     if (!fulfillmentEdit?.orderId) return;
-    setBusy(true);
-    const { data } = await opsPost("merchFulfillment.save", fulfillmentEdit);
-    setBusy(false);
-    if (data.error) say("Failed: " + data.error);
-    else {
-      say("Fulfilment updated");
-      setFulfillmentEdit(null);
-      reload();
-    }
+    await mutate("merchFulfillment.save", fulfillmentEdit, () => { say("Fulfilment updated"); setFulfillmentEdit(null); });
   };
 
   if (fulfillmentEdit)
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {readNotice}
         <h3 style={h3}>FULFILMENT WORK ITEM</h3>
         <p style={{ fontSize: 12, color: "#666", marginTop: 0 }}>
           Order {fulfillmentEdit.orderId}. Use only confirmed collection or
@@ -705,7 +696,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy}
+          busy={busy || readState !== "ready"}
           save={saveFulfillment}
           cancel={() => setFulfillmentEdit(null)}
         />
@@ -716,6 +707,7 @@ export default function MerchDesk() {
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {readNotice}
         <h3 style={h3}>RECORD VERIFIED STOCK MOVEMENT</h3>
         <p style={{ fontSize: 12, color: "#666", marginTop: 0 }}>
           The first saved movement turns tracking on for this product. Do not
@@ -818,7 +810,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy}
+          busy={busy || readState !== "ready"}
           save={saveStock}
           cancel={() => setStockEdit(null)}
         />
@@ -829,6 +821,7 @@ export default function MerchDesk() {
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {readNotice}
         <h3 style={h3}>{supplierEdit.id ? "EDIT SUPPLIER" : "NEW SUPPLIER"}</h3>
         <div
           style={{
@@ -910,7 +903,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy}
+          busy={busy || readState !== "ready"}
           save={saveSupplier}
           cancel={() => setSupplierEdit(null)}
         />
@@ -921,6 +914,7 @@ export default function MerchDesk() {
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {readNotice}
         <h3 style={h3}>
           {quoteEdit.id ? "EDIT SUPPLIER QUOTE" : "NEW SUPPLIER QUOTE"}
         </h3>
@@ -1023,7 +1017,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy}
+          busy={busy || readState !== "ready"}
           save={saveQuote}
           cancel={() => setQuoteEdit(null)}
         />
@@ -1033,6 +1027,7 @@ export default function MerchDesk() {
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <Toast msg={toast} />
+        {readNotice}
       <div style={card}>
         <div
           style={{
@@ -1368,11 +1363,11 @@ export default function MerchDesk() {
                         {po.status !== "received" && po.status !== "cancelled" && (
                           <button
                             style={{ ...btnSmall, background: "#111", color: "#fff" }}
+                            disabled={busy || readState !== "ready"}
                             onClick={async () => {
+                              if (readState !== "ready" || !readReady.current || mutation.current) return;
                               if (!confirm("Cancel this production order?")) return;
-                              const { data } = await opsPost("merchPurchaseOrder.cancel", { id: po.id });
-                              if (data.error) say("Failed: " + data.error);
-                              else reload();
+                              await mutate("merchPurchaseOrder.cancel", { id: po.id }, () => say("Production order cancelled"));
                             }}
                           >
                             Cancel
@@ -1796,14 +1791,11 @@ export default function MerchDesk() {
                                 background: "#111",
                                 color: "#fff",
                               }}
+                              disabled={busy || readState !== "ready"}
                               onClick={async () => {
+                                if (readState !== "ready" || !readReady.current || mutation.current) return;
                                 if (!confirm("Delete this quote?")) return;
-                                const { data } = await opsPost(
-                                  "merchQuote.delete",
-                                  { id: q.id },
-                                );
-                                if (data.error) say("Failed: " + data.error);
-                                else reload();
+                                await mutate("merchQuote.delete", { id: q.id }, () => say("Quote deleted"));
                               }}
                             >
                               Del

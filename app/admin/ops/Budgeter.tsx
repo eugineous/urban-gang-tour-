@@ -5,7 +5,7 @@
 // immutable version; any version can be reloaded; the internal PDF renders
 // from the saved version so paper always matches the database.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 import {
   BudgetData, computeBudget, emptyBudget, newLineId,
   SOUND_DEFAULTS, STAGE_DEFAULTS, CREW_TRANSPORT_BY_BAND, CREW_RATE_OPTIONS,
@@ -13,11 +13,20 @@ import {
 } from '@/lib/ops/budget-calc';
 import {
   OC, card, btn, btnDark, btnMagenta, btnSmall, inp, label, h3, td, th,
-  Chip, TbdBadge, NumInput, fmtKES, fmtDate, opsGet, opsPost, useEvents, FilterableEventSelect, Toast, useToast,
+  Chip, TbdBadge, NumInput, fmtKES, fmtDate, opsGet, opsPost, FilterableEventSelect, Toast, useToast,
 } from './ui';
 
+import { useVerifiedRows } from "./verifiedRows";
+
 export default function Budgeter() {
-  const { events, reload: reloadEvents } = useEvents();
+  const eventSource = useVerifiedRows<import("./ui").OpsEvent>("events");
+  const events = eventSource.ready ? eventSource.rows : [];
+  const reloadEvents = eventSource.reload;
+  const requestRef = useRef(0);
+  const [associatedEvent, setAssociatedEvent] = useState<number | null>(null);
+  const [loadState, setLoadState] = useState<"ready" | "loading" | "failed">("ready");
+  const [loadError, setLoadError] = useState("");
+  const [uncertainSave, setUncertainSave] = useState(false);
   const [eventId, setEventId] = useState<number | null>(null);
   const [b, setB] = useState<BudgetData>(() => emptyBudget());
   const [versions, setVersions] = useState<Array<{ id: number; version: number; created_at: string }>>([]);
@@ -25,46 +34,73 @@ export default function Budgeter() {
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
 
+  const canSave = eventSource.ready && !uncertainSave && loadState === "ready" && associatedEvent === eventId;
   const r = useMemo(() => computeBudget(b), [b]);
   const set = useCallback(<K extends keyof BudgetData>(k: K, v: BudgetData[K]) => setB((prev) => ({ ...prev, [k]: v })), []);
 
   const loadEvent = useCallback(async (id: number | null) => {
-    setEventId(id);
-    setLoadedVersion(null);
-    if (id === null) { setB(emptyBudget()); setVersions([]); return; }
+    if (busy || uncertainSave || !eventSource.ready) return;
+    if (id === associatedEvent) {
+      ++requestRef.current; setEventId(id); setLoadState("ready"); setLoadError(""); return;
+    }
+    if (!window.confirm("Open another budget? The current draft is replaced only after the new source is verified.")) return;
+    const request = ++requestRef.current;
+    setEventId(id); setLoadError(""); setLoadState("loading");
+    if (id === null) { setB(emptyBudget()); setVersions([]); setLoadedVersion(null); setAssociatedEvent(null); setLoadState("ready"); return; }
     const { data } = await opsGet('event', { id });
-    if (data.error) { say('Load failed: ' + data.error); return; }
-    setVersions(data.budgets || []);
+    if (request !== requestRef.current) return;
+    if (data.error || Number(data.event?.id) !== id || !data.access?.budgets || !Array.isArray(data.budgets)) {
+      const error = data.error || "Event budget data could not be verified";
+      setLoadError(error); setLoadState("failed"); return;
+    }
+    setVersions(data.budgets);
     if (data.latestBudget?.data) {
       setB(data.latestBudget.data as BudgetData);
       setLoadedVersion({ id: data.latestBudget.id, version: data.latestBudget.version });
     } else {
       const e = data.event;
       setB({ ...emptyBudget(), eventName: e.name || '', school: e.school || '', eventDate: fmtDate(e.event_date), distanceBand: (e.distance_band || 'near') as DistanceBand });
+      setLoadedVersion(null);
     }
-  }, [say]);
+    setAssociatedEvent(id); setLoadState("ready");
+  }, [busy, uncertainSave, associatedEvent, eventSource.ready]);
 
   const loadVersion = useCallback(async (budgetId: number) => {
+    if (!canSave || busy || !versions.some(v => v.id === budgetId)) return;
+    if (!window.confirm("Load saved version? Your current draft is replaced only if the source is verified.")) return;
+    const request = ++requestRef.current;
+    setLoadError(""); setLoadState("loading");
     const { data } = await opsGet('budget', { id: budgetId });
-    if (data.error) { say('Load failed: ' + data.error); return; }
+    if (request !== requestRef.current) return;
+    if (data.error || Number(data.row?.id) !== budgetId || Number(data.row?.event_id) !== eventId || !data.row?.data) {
+      setLoadError(data.error || "Budget version could not be verified"); setLoadState("failed"); return;
+    }
     setB(data.row.data as BudgetData);
     setLoadedVersion({ id: data.row.id, version: data.row.version });
+    setLoadState("ready");
     say('Loaded version ' + data.row.version);
-  }, [say]);
+  }, [busy, canSave, versions, say, eventId]);
 
   const saveVersion = useCallback(async () => {
+    if (!canSave || busy) return;
     if (!b.eventName.trim()) { say('Give the event a name first'); return; }
+    const request = ++requestRef.current;
     setBusy(true);
     const { data } = await opsPost('budget.save', { eventId, data: b });
-    setBusy(false);
-    if (data.error) { say('Save failed: ' + data.error); return; }
+    if (request !== requestRef.current) return;
+    if (data.error || !data.row?.id || !data.eventId) {
+      setBusy(false); setUncertainSave(true); setLoadError(data.error || "Save could not be verified. Reconcile saved versions before retrying."); setLoadState("failed"); return;
+    }
     say('Saved version ' + data.row.version);
     setLoadedVersion({ id: data.row.id, version: data.row.version });
-    setEventId(data.eventId);
+    setEventId(data.eventId); setAssociatedEvent(data.eventId);
     const vs = await opsGet('budgets', { eventId: data.eventId });
-    if (!vs.data.error) setVersions(vs.data.rows || []);
-    reloadEvents();
-  }, [b, eventId, say, reloadEvents]);
+    if (request !== requestRef.current) return;
+    setBusy(false);
+    if (!vs.data.error && Array.isArray(vs.data.rows)) setVersions(vs.data.rows);
+    else { setLoadError(vs.data.error || "Saved version list could not be verified"); setLoadState("failed"); }
+    void reloadEvents();
+  }, [b, eventId, canSave, busy, say, reloadEvents]);
 
   const setDistance = (band: DistanceBand) => {
     setB((prev) => ({
@@ -85,19 +121,25 @@ export default function Budgeter() {
   // Loading an old version with a non-preset rate must land on "Custom".
   const customRate = customRateOn || !CREW_RATE_OPTIONS.includes(b.crewRate);
 
-  const profitColor = r.profitTone === 'green' ? OC.green : r.profitTone === 'orange' ? OC.orange : OC.red;
+  const complete = b.expectedIncome != null && r.tbdCount === 0 && b.soundCost != null && b.stageCost != null;
+  const profitColor = !complete ? "#666" : r.profitTone === 'green' ? OC.green : r.profitTone === 'orange' ? OC.orange : OC.red;
 
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <Toast msg={toast} />
+      {!eventSource.ready && <div role="status" style={card}>Event list {eventSource.state === "loading" ? "loading…" : "unavailable: " + eventSource.error}. <button style={btnSmall} onClick={() => void reloadEvents()}>Retry</button></div>}
+      {loadState !== "ready" && <div role="status" style={card}>{loadState === "loading" ? "Verifying budget…" : "Budget unavailable: " + loadError}. Previous draft retained; no save or export. {uncertainSave && "The save result is uncertain. Verify the server record separately before retrying; do not resubmit."}
+        <button style={btnSmall} disabled={busy || uncertainSave} onClick={() => { ++requestRef.current; setEventId(associatedEvent); setLoadState("ready"); setLoadError(""); }}>Return to retained draft</button>
+      </div>}
 
       <div style={card}>
         <h3 style={h3}>EVENT BUDGETER</h3>
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 220px), 1fr))' }}>
           <div>
             <span style={label}>Event</span>
-            <FilterableEventSelect events={events} value={eventId} onChange={loadEvent} allowNone noneLabel="+ New event (start blank)" />
+            <fieldset disabled={busy || uncertainSave || !eventSource.ready} style={{border:0,padding:0,margin:0}}><FilterableEventSelect events={events} value={eventId} onChange={loadEvent} allowNone noneLabel="+ New event (start blank)" /></fieldset>
           </div>
+          <fieldset disabled={busy || !canSave} style={{display:"contents"}}>
           <div>
             <span style={label}>Event name</span>
             <input style={inp} value={b.eventName} onChange={(e) => set('eventName', e.target.value)} placeholder="e.g. Lari Boys Colour Fest" />
@@ -126,6 +168,7 @@ export default function Budgeter() {
             <span style={label}>Student count</span>
             <NumInput value={b.studentCount} onChange={(v) => set('studentCount', v)} min={0} />
           </div>
+          </fieldset>
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 12, alignItems: 'center' }}>
           <span style={{ ...label, margin: 0 }}>Reference floors (display only):</span>
@@ -135,6 +178,7 @@ export default function Budgeter() {
 
       <div style={{ display: 'grid', gap: 14, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 320px), 1fr))', alignItems: 'start' }}>
         {/* -------- inputs column -------- */}
+        <fieldset disabled={busy || !canSave} style={{display:"contents"}}>
         <div style={{ display: 'grid', gap: 14 }}>
           <div style={card}>
             <h3 style={h3}>SOUND AND STAGE</h3>
@@ -217,7 +261,9 @@ export default function Budgeter() {
           </div>
         </div>
 
+        </fieldset>
         {/* -------- live results column -------- */}
+        {canSave && (
         <div style={{ display: 'grid', gap: 14 }}>
           <div style={{ ...card, borderColor: OC.magenta, boxShadow: `5px 5px 0 ${OC.magenta}` }}>
             <h3 style={h3}>LIVE NUMBERS</h3>
@@ -237,23 +283,23 @@ export default function Budgeter() {
               </div>
             ))}
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '10px 0 4px', fontSize: 17 }}>
-              <b>GRAND TOTAL</b><b style={{ color: OC.magenta }}>{fmtKES(r.grandTotal)}</b>
+              <b>{complete ? "GRAND TOTAL" : "KNOWN COST SUBTOTAL"}</b><b style={{ color: OC.magenta }}>{fmtKES(r.grandTotal)}</b>
             </div>
             <div style={{ display: 'flex', justifyContent: 'space-between', padding: '4px 0', fontSize: 15 }}>
-              <span style={{ color: '#555' }}>Expected income</span><b>{fmtKES(r.income)}</b>
+              <span style={{ color: '#555' }}>Expected income</span><b>{fmtKES(b.expectedIncome)}</b>
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderRadius: 10, background: r.profitTone === 'green' ? '#E7F5EE' : r.profitTone === 'orange' ? '#FDF2D9' : '#FBE9E7', marginTop: 4, fontSize: 16 }}>
-              <b style={{ color: profitColor }}>{r.profit >= 0 ? 'PROFIT' : 'LOSS'}</b>
-              <b style={{ color: profitColor }}>{fmtKES(r.profit)}</b>
+            <div style={{ display: 'flex', justifyContent: 'space-between', padding: '6px 10px', borderRadius: 10, background: !complete ? '#eee' : r.profitTone === 'green' ? '#E7F5EE' : r.profitTone === 'orange' ? '#FDF2D9' : '#FBE9E7', marginTop: 4, fontSize: 16 }}>
+              <b style={{ color: profitColor }}>{!complete ? 'PROFIT / LOSS UNDETERMINED' : r.profit >= 0 ? 'PROJECTED PROFIT' : 'PROJECTED LOSS'}</b>
+              <b style={{ color: profitColor }}>{complete ? fmtKES(r.profit) : "TBD"}</b>
             </div>
-            {r.crewFundingShortfall && (
+            {complete && r.crewFundingShortfall && (
               <div style={{ background: OC.red, color: '#fff', borderRadius: 10, padding: '10px 12px', fontWeight: 800, fontSize: 13, marginTop: 10 }}>
                 This deal cannot fund crew pay at this rate. Short by {fmtKES(Math.abs(r.crewFundingHeadroom))}.
               </div>
             )}
             <div style={{ marginTop: 10, fontSize: 13, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span style={{ color: '#555' }}>Per student:</span>
-              {r.perStudent === null ? <TbdBadge /> : (
+              {!complete || r.perStudent === null ? <TbdBadge /> : (
                 <>
                   <b style={{ color: r.perStudent >= PER_STUDENT_BAND[0] && r.perStudent <= PER_STUDENT_BAND[1] ? OC.green : OC.orange }}>{fmtKES(r.perStudent)}</b>
                   <Chip text={`reference band ${PER_STUDENT_BAND[0]} to ${PER_STUDENT_BAND[1]}`} bg="#EFE7EC" color={OC.magenta} />
@@ -265,15 +311,15 @@ export default function Budgeter() {
           <div style={card}>
             <h3 style={h3}>SAVE AND EXPORT</h3>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button style={btnMagenta} disabled={busy} onClick={saveVersion}>Save as new version</button>
-              {loadedVersion ? (
+              <button style={btnMagenta} disabled={busy || !canSave} onClick={saveVersion}>Save as new version</button>
+              {loadedVersion && !busy ? (
                 <a style={{ ...btnDark, textDecoration: 'none' }} href={`/api/admin/ops/pdf?type=budget&id=${loadedVersion.id}`}>Internal budget PDF (v{loadedVersion.version})</a>
               ) : (
                 <button style={{ ...btnDark, opacity: 0.5, cursor: 'not-allowed' }} title="Save a version first">Internal budget PDF</button>
               )}
             </div>
             {loadedVersion && <div style={{ fontSize: 12, color: '#666', marginTop: 8 }}>Currently loaded: version {loadedVersion.version}. Saving creates version {(versions[0]?.version || 0) + 1}.</div>}
-            {versions.length > 0 && (
+            {!busy && versions.length > 0 && (
               <div style={{ overflowX: 'auto', marginTop: 10 }}>
                 <table style={{ borderCollapse: 'collapse', width: '100%' }}>
                   <thead><tr><th style={th}>Version</th><th style={th}>Saved</th><th style={th}>Actions</th></tr></thead>
@@ -294,6 +340,7 @@ export default function Budgeter() {
             )}
           </div>
         </div>
+        )}
       </div>
     </div>
   );

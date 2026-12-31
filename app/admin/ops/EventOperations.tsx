@@ -5,7 +5,7 @@
 // internal event header and checklist readiness without exposing commercial
 // terms, budget, payment, expense or crew data.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import {
   OC,
   card,
@@ -27,6 +27,7 @@ import {
   useSearch,
   useToast,
 } from "./ui";
+import { useVerifiedRows } from "./verifiedRows";
 
 type EventRow = {
   id: number;
@@ -76,20 +77,22 @@ export default function EventOperations({
 }: {
   openChecklist: () => void;
 }) {
-  const [rows, setRows] = useState<EventRow[]>([]);
+  const verified = useVerifiedRows<EventRow>("eventOps");
+  const { rows, reload } = verified;
   const [edit, setEdit] = useState<typeof EMPTY | null>(null);
   const [qy, setQy] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
+  const sourceNotice = !verified.ready && (
+    <div role="status" style={card}>
+      {verified.state === "loading" ? "Verifying records…" : "Records unavailable: " + verified.error}
+      {" "}Saved figures and actions are withheld until verification. Form entries are kept.
+      <button style={btnSmall} disabled={verified.state === "loading"} onClick={() => void reload()}>Retry</button>
+    </div>
+  );
 
-  const reload = useCallback(async () => {
-    const { data } = await opsGet("eventOps");
-    if (data.error) say("Load failed: " + data.error);
-    else setRows(data.rows || []);
-  }, [say]);
-  useEffect(() => {
-    reload();
-  }, [reload]);
+
+
 
   const visible = useSearch(rows, qy);
   const openItems = useMemo(
@@ -104,6 +107,7 @@ export default function EventOperations({
   );
 
   const save = async () => {
+    if (!verified.ready || busy) return;
     if (!edit?.name.trim()) {
       say("Event name is required");
       return;
@@ -123,6 +127,7 @@ export default function EventOperations({
     return (
       <div style={card}>
         <Toast msg={toast} />
+      {sourceNotice}
         <h3 style={h3}>{edit.id ? "EDIT EVENT OPERATIONS" : "NEW EVENT OPERATIONS"}</h3>
         <p style={{ fontSize: 12, color: "#666", marginTop: 0 }}>
           This creates the internal run sheet header only. Public website
@@ -179,7 +184,7 @@ export default function EventOperations({
           </div>
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-          <button style={btnMagenta} disabled={busy} onClick={save}>
+          <button style={btnMagenta} disabled={busy || !verified.ready} onClick={save}>
             Save operational event
           </button>
           <button style={btnDark} onClick={() => setEdit(null)}>
@@ -192,6 +197,7 @@ export default function EventOperations({
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <Toast msg={toast} />
+      {sourceNotice}
       <div style={card}>
         <div
           style={{
@@ -202,14 +208,14 @@ export default function EventOperations({
           }}
         >
           <h3 style={{ ...h3, marginBottom: 0 }}>EVENT OPERATIONS</h3>
-          <Chip
+          {verified.ready && <Chip
             text={`${openItems} checklist${openItems === 1 ? "" : "s"} needing attention`}
             bg={openItems ? "#FDF2D9" : "#E7F5EE"}
             color={openItems ? OC.orange : OC.green}
-          />
+          />}
           <div style={{ flex: 1 }} />
           <SearchBox value={qy} onChange={setQy} placeholder="Search events..." />
-          <button style={btn} onClick={() => setEdit({ ...EMPTY })}>
+          <button style={btn} disabled={!verified.ready} onClick={() => setEdit({ ...EMPTY })}>
             + Operational event
           </button>
         </div>
@@ -234,7 +240,7 @@ export default function EventOperations({
               </tr>
             </thead>
             <tbody>
-              {visible.map((row) => {
+              {verified.ready && visible.map((row) => {
                 const total = Number(row.checklist_total || 0);
                 const done = Number(row.checklist_done || 0);
                 const ready = total > 0 && total === done;
@@ -278,7 +284,7 @@ export default function EventOperations({
                   </tr>
                 );
               })}
-              {!visible.length && (
+              {verified.ready && !visible.length && (
                 <tr>
                     <td style={td} colSpan={8}>
                     {rows.length ? "No events match your search." : "No operational events yet. Create one after a lead is qualified or a school date is confirmed."}
