@@ -441,6 +441,13 @@ export default function AdminApp({
   const [rows, setRows] = useState<any[]>([]);
   const [planningId,setPlanningId]=useState('');
   const [bookingRows,setBookingRows]=useState<any[]>([]);
+  const [bookingRead,setBookingRead]=useState<"loading"|"ready"|"unavailable">("loading");
+  const [orderRows,setOrderRows]=useState<any[]>([]);
+  const orderVersion=useRef(0);
+  const [orderRead,setOrderRead]=useState<"loading"|"ready"|"unavailable">("loading");
+  const [ticketRead,setTicketRead]=useState<"loading"|"ready"|"unavailable">("loading");
+  const [tierRead,setTierRead]=useState<"loading"|"ready"|"unavailable">("loading");
+  const [deskRefresh,setDeskRefresh]=useState(0);
   const [bookingCursor,setBookingCursor]=useState<string|null>(null);
   const bookingVersion=useRef(0);
   const extendBookings=async (kind:'before'|'reference',value:string)=>{
@@ -491,18 +498,23 @@ export default function AdminApp({
   const load = useCallback(async (view: string) => {
     setBusy(true);
     setLoadError('');
-    const version=view==='bookings'?++bookingVersion.current:0;
+    const version=view==='bookings'?++bookingVersion.current:view==='orders'?++orderVersion.current:0;
+    if(view==='bookings')setBookingRead('loading');
+    if(view==='orders')setOrderRead('loading');
     const { status, data } = await api(`/api/admin/data?view=${view}`);
     setBusy(false);
     if (status === 401) {
       setAuthed(false);
       return [];
     }
-    if (status!==200||data.error||!Array.isArray(data.rows)) {
+    if (status!==200||((view==='bookings'||view==='orders')&&data.ok!==true)||data.error||!Array.isArray(data.rows)) {
+      if(view==='bookings'&&version===bookingVersion.current)setBookingRead('unavailable');
+      if(view==='orders'&&version===orderVersion.current)setOrderRead('unavailable');
       setLoadError('This list could not be loaded. Try again; existing records have not been removed.');
       return [];
     }
-    if(view==='bookings'&&version===bookingVersion.current){setBookingRows(data.rows);setBookingCursor(data.next||null)}
+    if(view==='bookings'&&version===bookingVersion.current){setBookingRows(data.rows);setBookingCursor(data.next||null);setBookingRead('ready')}
+    if(view==='orders'&&version===orderVersion.current){setOrderRows(data.rows);setOrderRead('ready')}
     return data.rows || [];
   }, []);
 
@@ -536,7 +548,7 @@ export default function AdminApp({
     void probeSession();
   }, [probeSession]);
   useEffect(()=>{
-    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setSettings({});setTix({})}return}
+    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setSettings({});setTix({});setEventTiers([]);orderVersion.current++;setOrderRows([]);setBookingRead('loading');setOrderRead('loading');setTicketRead('loading');setTierRead('loading')}return}
     if(['Events','Products','Gallery','Contacts','Bookings','Pipeline','Website','Site & SEO'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
   },[authed,tab]);
   useEffect(()=>{
@@ -569,27 +581,32 @@ export default function AdminApp({
         setSettings(map);
       });
     else if (viewFor[tab]) {setRows([]);load(viewFor[tab]).then(next=>{if(active)setRows(next)});}
-    // e-tickets ride along with the Orders ledger (grouped per order below);
-    // silent on error - the table appears after the first ticket sale / setup
+    // Orders, tickets and event tiers are independently verified. An unavailable
+    // ticket/tier read is not an empty result and cannot enable issuance.
     if (tab === "Orders") {
-      api("/api/admin/data?view=tickets").then(({ data }) => {
+      setTicketRead('loading');setTierRead('loading');
+      api("/api/admin/data?view=tickets").then(({ status,data }) => {
         if(!active)return;
+        if(status===401){setAuthed(false);return;}
+        if(status!==200||data.ok!==true||!Array.isArray(data.rows)){setTix({});setTicketRead('unavailable');return;}
         const m: Record<string, any[]> = {};
-        (data.rows || []).forEach((t: any) => {
+        data.rows.forEach((t: any) => {
           (m[t.order_id] = m[t.order_id] || []).push(t);
         });
         Object.values(m).forEach((list) =>
           list.sort((a, b) => a.position - b.position),
         );
-        setTix(m);
+        setTix(m);setTicketRead('ready');
       });
-      if (!eventTiers.length)
-        api("/api/admin/data?view=eventTiers").then(({ data }) =>
-          active&&setEventTiers(data.rows || []),
-        );
+      api("/api/admin/data?view=eventTiers").then(({status,data})=>{
+        if(!active)return;
+        if(status===401){setAuthed(false);return;}
+        if(status!==200||data.ok!==true||!Array.isArray(data.rows)){setEventTiers([]);setTierRead('unavailable');return;}
+        setEventTiers(data.rows);setTierRead('ready');
+      });
     }
     return()=>{active=false};
-  }, [tab, authed, load, eventTiers.length,storyRefresh]);
+  }, [tab, authed, load, deskRefresh, storyRefresh]);
 
   const login = async () => {
     setErr("");
@@ -820,7 +837,7 @@ export default function AdminApp({
       }}
     >
       <AdminNotice notice={toast}/>
-      {canSee('Orders')&&refundOrder&&<div hidden={tab!=='Orders'}><RefundRecorder key={refundOrder.id} order={refundOrder} onClose={()=>setRefundOrder(null)} onSaved={()=>{void load('orders').then(next=>{if(currentTab.current==='Orders')setRows(next)})}}/></div>}
+      {canSee('Orders')&&refundOrder&&<div hidden={tab!=='Orders'||orderRead!=='ready'} inert={tab!=='Orders'||orderRead!=='ready'}><RefundRecorder key={refundOrder.id} order={refundOrder} onClose={()=>setRefundOrder(null)} onSaved={()=>{void load('orders').then(next=>{if(currentTab.current==='Orders')setRows(next)})}}/></div>}
 
       {tab === "Connected Tools" && canSee("Connected Tools") && <ConnectedTools />}
       {tab==='Magazine'&&canSee('Magazine')&&<MagazineDesk/>}
@@ -852,7 +869,7 @@ export default function AdminApp({
       {tab === "Reviews" && <Reviews />}
       {canSee('Bookings')&&(tab==='Bookings'||openedTools.includes('Bookings'))&&<div hidden={tab!=='Bookings'}>
         <BookingsInbox
-          rows={bookingRows} cursor={bookingCursor} extend={extendBookings}
+          rows={bookingRows} cursor={bookingCursor} extend={extendBookings} readState={bookingRead} onRetry={()=>setDeskRefresh(n=>n+1)}
           onPlan={canSee('Pipeline')?id=>{setPlanningId(id);setTab('Pipeline');window.scrollTo(0,0)}:undefined}
           googleClientId={googleClientId}
           say={say}
@@ -872,13 +889,17 @@ export default function AdminApp({
             </a>
             . {session?.scope==='super_admin'&&<a href="/admin/email-delivery" style={{color:C.pink,fontWeight:700}}>Track ticket preparation & receipt email</a>}
           </div>
-          <CompTicketForm
+          {orderRead!=="ready"&&<div className="cr-panel" role="status">{orderRead==="loading"?"Loading order records…":"Order records unavailable. Existing records have not been removed."}{orderRead==="unavailable"&&<button type="button" style={btn} onClick={()=>setDeskRefresh(n=>n+1)}>Retry orders</button>}</div>}
+          {<CompTicketForm
+            available={orderRead==="ready"&&tierRead==="ready"}
             eventTiers={eventTiers}
             say={say}
-            onIssued={() => load("orders").then(setRows)}
-          />
-          <Table
-            rows={rows}
+            onIssued={() => setDeskRefresh(n=>n+1)}
+          />}
+          {orderRead==="ready"&&tierRead!=="ready"&&<div className="cr-panel" role="status">{tierRead==="loading"?"Loading event tiers…":"Event tiers unavailable. Complimentary ticket issuance is paused."}{tierRead==="unavailable"&&<button type="button" style={btn} onClick={()=>setDeskRefresh(n=>n+1)}>Retry event tiers</button>}</div>}
+          {orderRead==="ready"&&ticketRead!=="ready"&&<div className="cr-panel" role="status">{ticketRead==="loading"?"Loading ticket records…":"Ticket records unavailable. Existing tickets have not been removed."}{ticketRead==="unavailable"&&<button type="button" style={btn} onClick={()=>setDeskRefresh(n=>n+1)}>Retry ticket records</button>}</div>}
+          {orderRead==="ready"&&<Table
+            rows={orderRows}
             cols={["id", "total", "status", "ticket_fulfillment_status", "name", "phone", "mpesa_receipt"]}
             exportKind="orders"
             actions={(r) => (
@@ -924,7 +945,7 @@ export default function AdminApp({
                 </button>
                 {receiptFallback?.id===String(r.id)&&<a href={receiptFallback.url} target="_blank" rel="noopener noreferrer" style={btn}>Open receipt page</a>}
                 <MerchProductionDetails items={r.items} />
-                {tix[r.id]?.length ? (
+                {ticketRead==="ready"&&tix[r.id]?.length ? (
                   <details style={{ fontSize: 12 }}>
                     <summary
                       style={{
@@ -965,7 +986,7 @@ export default function AdminApp({
                 ) : null}
               </span>
             )}
-          />
+          />}
         </>
       )}
       {canSee('Content')&&(tab==='Content'||editPost)&&<div hidden={tab!=='Content'}><StoryRecovery editor={editPost} onOpen={setEditPost} onSaved={onStoryCopySaved} onRestored={onStoryListChanged} refreshKey={storyRefresh}/></div>}
@@ -1327,10 +1348,12 @@ function Dashboard({ stats }: { stats: any }) {
 // (/api/admin/tickets/comp) is the source of truth for event/tier validation;
 // eventTiers here only drives the dropdown options.
 function CompTicketForm({
+  available,
   eventTiers,
   say,
   onIssued,
 }: {
+  available: boolean;
   eventTiers: { id: string; name: string; tiers: string[] }[];
   say: (m: string) => void;
   onIssued: () => void;
@@ -1349,6 +1372,7 @@ function CompTicketForm({
   const ev = eventTiers.find((e) => e.id === eventId);
 
   const submit = async () => {
+    if (!available||busy)return;
     if (!eventId) {
       say("⚠ Pick an event");
       return;
@@ -1389,6 +1413,7 @@ function CompTicketForm({
     }
   };
 
+  if(!available)return null;
   return (
     <div style={{ ...card, marginBottom: 12 }}>
       <button
