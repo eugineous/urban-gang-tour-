@@ -41,6 +41,11 @@ try{
  const x=await act('state');assert.equal(x.accounts.length,1);assert.equal(x.accounts[0].profile,'ugt');assert.equal(x.accounts[0].username,'fixture_ugt');
  assert(!JSON.stringify(x).includes('long-secret-token'));assert(!JSON.stringify([...s.rows]).includes('long-secret-token'));assert(!JSON.stringify([...s.rows]).includes('fixture-secret-123456'));
  const id=x.accounts[0].id,rows=await act('inbox',{id});
+ const desk=await act('desk-list',{id});assert.equal(desk.rows.length,1);
+ const opened=await act('desk-thread',{ref:desk.rows[0].ref});assert.equal(opened.counts.incoming,1);assert.equal(opened.messages[0].name,'fixture_guest');assert.equal(opened.attempts.length,0);
+ await assert.rejects(act('desk-thread',{ref:desk.rows[0].ref},'other-session'),/review/i);
+ await assert.rejects(act('desk-list',{id,allowedAccount:'0'.repeat(64),allowedProfile:'ugt',allowedProvider:'instagram'}),/not authorized/i);
+
  await assert.rejects(act('thread',{ref:rows.rows[0].ref},'other-session'),/review/i);
  assert((await act('inbox',{id,cursor:rows.next})).rows.length);
  const r=await act('thread',{ref:rows.rows[0].ref});assert.equal(r.messages[0].text,'School tour request');assert(r.reply);
@@ -49,6 +54,8 @@ try{
  latest='message2';await assert.rejects(act('approve',{ticket:draft.ticket,confirm:true}),/changed/i);assert.equal(sent.length,0);
  latest='message1';draft=await act('review',{ref:r.reply,text:'Thanks for reaching out.'});
  const first=await act('approve',{ticket:draft.ticket,confirm:true});assert.equal(first.status,'accepted');assert.equal(sent.length,1);
+ const auditDesk=await act('desk-thread',{ref:desk.rows[0].ref});assert.equal(auditDesk.attempts.length,1);assert.equal(auditDesk.attempts[0].status,'accepted');assert.equal(auditDesk.attempts[0].actor,'Control Room');assert.equal(auditDesk.attempts[0].text,sent[0].message.text);
+
  assert.deepEqual(sent[0],{recipient:{id:'67890'},message:{text:'Thanks for reaching out.'}});
  assert.equal((await act('approve',{ticket:draft.ticket,confirm:true})).status,'accepted');assert.equal(sent.length,1);
  const different=await act('review',{ref:r.reply,text:'Different text'});

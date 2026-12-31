@@ -176,7 +176,7 @@ function addressesIn(value){
 }
 function historyDirection(row,account,contact){
  let sender;try{sender=address(String(row.from||'').match(/<([^<>]+)>\s*$/)?.[1]||row.from)}catch{return null}
- const own=new Set(account.addresses),recipients=addressesIn(row.to);
+ const own=new Set(account.addresses),recipients=addressesIn([row.to,row.cc,row.bcc].flat());
  if(sender===contact)return 'inbound';
  if(own.has(sender)&&recipients.includes(contact))return 'sent';
  return null;
@@ -190,7 +190,7 @@ export async function correspondentHistory(account,token,env,contact,cursor){
   const listing=await get('/messages?'+params);
   for(let i=0;i<(listing.messages||[]).length;i+=4){
    const full=await Promise.all(listing.messages.slice(i,i+4).map(m=>get('/messages/'+encodeURIComponent(m.id)+'?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Bcc&metadataHeaders=Subject&metadataHeaders=Message-ID')));
-   rows.push(...full.filter(m=>!(m.labelIds||[]).some(l=>['DRAFT','SPAM','TRASH'].includes(l))).map(m=>({...gmailMessage(m),to:[header(m.payload.headers,'To'),header(m.payload.headers,'Cc'),header(m.payload.headers,'Bcc')]})));
+   rows.push(...full.filter(m=>!(m.labelIds||[]).some(l=>['DRAFT','SPAM','TRASH'].includes(l))).map(m=>({...gmailMessage(m),to:header(m.payload.headers,'To'),cc:header(m.payload.headers,'Cc'),bcc:header(m.payload.headers,'Bcc')})));
   }
   if(listing.nextPageToken)next={token:listing.nextPageToken};
  }else{
@@ -202,9 +202,20 @@ export async function correspondentHistory(account,token,env,contact,cursor){
   check(Array.isArray(listing.data),'Zoho search response unavailable.');check(Array.isArray(folders.data),'Zoho folders unavailable.');
   const drafts=new Set(folders.data.filter(f=>['draft','drafts','spam','trash'].includes(String(f.folderType||f.folderName||'').toLowerCase())).map(f=>String(f.folderId)));
   const messages=listing.data;
-  rows=messages.filter(m=>!drafts.has(String(m.folderId))).map(m=>({id:String(m.messageId),folder:String(m.folderId),from:m.fromAddress,to:[m.toAddress,m.ccAddress].flat().filter(Boolean),subject:m.subject,date:Number(m.receivedTime||m.receivedtime||m.sentDateInGMT),snippet:plain(m.summary),messageId:m.internetMessageId||''}));
+  rows=messages.filter(m=>!drafts.has(String(m.folderId))).map(m=>({id:String(m.messageId),folder:String(m.folderId),from:m.fromAddress,to:m.toAddress,cc:m.ccAddress,bcc:m.bccAddress,subject:m.subject,date:Number(m.receivedTime||m.receivedtime||m.sentDateInGMT),snippet:plain(m.summary),messageId:m.internetMessageId||''}));
   if(messages.length===20&&start<=99980)next={start:start+20,until};
  }
  const messages=rows.map(r=>({...r,direction:historyDirection(r,account,contact)})).filter(r=>r.direction&&Number.isFinite(r.date)&&r.date>0&&r.id);
  return {messages,next};
+}
+
+// Explicit owner-selected Gmail thread; only the signed mailbox/message reference
+// supplies the thread identifier. No automatic thread expansion or provider writes.
+export async function readGmailThread(account,token,env,m){
+ check(account.provider==='gmail'&&typeof m.thread==='string'&&/^[A-Za-z0-9_=+\/-]{1,512}$/.test(m.thread),'Gmail thread ID unavailable.');
+ const d=await api(account,token,env)('/threads/'+encodeURIComponent(m.thread)+'?format=full');
+ check(d.id===m.thread&&Array.isArray(d.messages)&&d.messages.some(r=>r.id===m.id&&r.threadId===m.thread),'Thread did not match selected message.');
+ const valid=d.messages.filter(r=>r.threadId===m.thread&&!(r.labelIds||[]).some(l=>['DRAFT','SPAM','TRASH'].includes(l))&&r.payload?.headers).sort((a,b)=>Number(a.internalDate)-Number(b.internalDate));
+ const rows=valid.slice(-40).map(r=>({...gmailMessage(r),to:header(r.payload.headers,'To'),cc:header(r.payload.headers,'Cc'),bcc:header(r.payload.headers,'Bcc'),direction:(r.labelIds||[]).includes('SENT')?'sent':'received',body:(part(r.payload,'text/plain')||plain(part(r.payload,'text/html'))||r.snippet||'').slice(0,12000)}));
+ return {messages:rows,truncated:valid.length>40,excluded:d.messages.length-valid.length};
 }

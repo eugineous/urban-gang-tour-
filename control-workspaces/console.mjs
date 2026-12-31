@@ -16,14 +16,16 @@ export const departments=[
   tab('Budgeter','Budget planner','Event and company budgets and planning.'),
  ]},
  {id:'communications',label:'Communications',icon:'mail',subtitle:'One place for conversations, follow-ups and customer correspondence.',tools:[
-  direct('/admin/mail','Mail Studio','Gmail and Zoho, drafts, sent history, bulk email and newsletters.','Email'),
+  direct('/admin/mail?tab=history','Conversation desk','Gmail and Zoho correspondent history, actual replies, saved contacts and job activity.','Email'),
+  direct('/admin/mail','Mail Studio','Inbox, drafts, bulk email and newsletters.','Email'),
   direct('/admin/whatsapp','WhatsApp Business setup','Retained access to existing business settings; automatic operations paused.','Legacy'),
   tab('Contacts','Contacts','School, partner and client records.'),
   tab('Inbox','Legacy email inbox','Existing Gmail and booking correspondence views.','Legacy'),
   tab('Comms','Communications tools','Existing announcements and message configuration.','Legacy'),
  ]},
  {id:'social',label:'Social Media',icon:'social',subtitle:'Manage social accounts, content, media and public-facing brand assets.',tools:[
-  direct('/admin/social','Social Operator','Facebook and Instagram inboxes, comments, publishing and scheduling.','Meta'),
+  direct('/admin/social#conversation-desk','Social conversation desk','Facebook and Instagram account-specific messages, replies and activity.','Meta'),
+  direct('/admin/social','Social Operator','Comments, publishing and scheduling.','Meta'),
   direct('/admin/youtube','YouTube Operator','Multiple channel connections, scope checks and published video comments.','YouTube'),
   {href:'https://chatgpt.com/plugins/plugins_6b3653954b008191aba5319f40993a15',label:'TikTok Operator',detail:'Official TikTok Social MCP consent and supported organic tools.',tag:'External approval',external:true},
   tab('Gallery','Media library','Owned photos and videos, rights and gallery publication.'),
