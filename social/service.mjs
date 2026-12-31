@@ -255,9 +255,10 @@ export async function socialAction(storage,env,d){
  if(d.action==='webhook-configure'){
   const p=provider(d.provider),app=p==='facebook'?fbConfig:config;
   check(app&&d.confirm===true,'Configure app and confirm rotation.');
-  check(p==='facebook'||typeof d.signingSecret==='string'&&d.signingSecret.length>=16&&d.signingSecret.length<=512,'Enter the Meta App Secret from Basic app settings.');
+  check(p==='facebook'||d.useSavedMetaSecret===true&&fbConfig||typeof d.signingSecret==='string'&&d.signingSecret.length>=16&&d.signingSecret.length<=512,'Enter the Meta App Secret from Basic app settings.');
+  const signingSecret=d.useSavedMetaSecret===true?fbConfig?.secret:d.signingSecret;
   const token=randomBytes(24).toString('hex'),appProof=mac(app.secret,app.appId+':'+(app.configId||''));
-  await storage.transaction(async tx=>{const current=await get(tx,p+'-app');check(current&&mac(current.secret,current.appId+':'+(current.configId||''))===appProof,'App configuration changed.');await put(tx,'webhook-config:'+p,{tokenHash:mac(key,token),appProof,verifiedAt:null,...(p==='instagram'?{signingSecret:d.signingSecret}:{})});});
+  await storage.transaction(async tx=>{const current=await get(tx,p+'-app');check(current&&mac(current.secret,current.appId+':'+(current.configId||''))===appProof,'App configuration changed.');await put(tx,'webhook-config:'+p,{tokenHash:mac(key,token),appProof,verifiedAt:null,...(p==='instagram'?{signingSecret}:{})});});
   return {token};
  }
  if(d.action==='webhook-subscribe'){
