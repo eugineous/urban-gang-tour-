@@ -3,7 +3,7 @@ import {readFile} from 'node:fs/promises';
 // Synthetic DOM only. Supply an installed happy-dom module if needed.
 const {Window}=await import(process.env.UGT_HAPPY_DOM_MODULE||'happy-dom');
 const js=await readFile(process.argv[2]||'.admin-client-build/admin.js','utf8');
-const tabs=['Sessions','Dashboard','Invoices','Event Operations','Budgeter','Merch Desk','Marketplace','Reviews','People','Traffic','Site & SEO','Connected Tools','Documents','Magazine'];
+const tabs=['Sessions','Invoices','Event Operations','Budgeter','Merch Desk','Marketplace','Reviews','People','Traffic','Site & SEO','Connected Tools','Documents','Magazine'];
 async function testTab(tab,issued=null){
  const w=new Window({url:'https://urbangangtour.co.ke/admin?tab='+encodeURIComponent(tab),settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true,disableIframePageLoading:true}});
  const errors=[],calls=[];
@@ -33,10 +33,6 @@ async function testTab(tab,issued=null){
   assert(t.includes('Buyer count unavailable'));assert(!t.includes('0 buyers'));const b=[...w.document.querySelectorAll('button')].find(el=>el.textContent==='Delete');assert(b?.disabled);
  }else if(tab==='Documents'){
   assert(t.includes('Document preview cannot access the database right now'));assert(!t.includes('db_not_configured'));assert(t.includes('Unavailable'));assert(!w.document.querySelector('iframe[title=preview]'));
- }else if(tab==='Dashboard'){
-  if(issued===null){assert(t.includes('Complimentary tickets: Unavailable.'),t.slice(0,1000));assert(!t.includes('No paid orders yet today.'))}
-  if(issued===0){assert(t.includes('No paid orders yet today.'));assert(!t.includes('Complimentary tickets: Unavailable.'))}
-  if(issued===9){assert(t.includes('3 complimentary tickets issued today'));assert(!t.includes('Complimentary tickets: Unavailable.'))}
  }else{
   assert(headings.some(h=>h.toLowerCase().includes((tab==='People'?'people':tab).toLowerCase())||h.toLowerCase().includes(tab==='People'?'audience':tab.toLowerCase())),tab+': '+headings.join(', '));
  }
@@ -45,4 +41,38 @@ async function testTab(tab,issued=null){
  await w.happyDOM.close();
 }
 for(const t of tabs)await testTab(t);
-for(const n of [0,9])await testTab('Dashboard',n);
+async function testRetiredRoute(tab,scope,perms,expected){
+ const w=new Window({url:'https://urbangangtour.co.ke/admin?tab='+encodeURIComponent(tab),settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true,disableIframePageLoading:true}});
+ const calls=[],redirects=[];
+ w.location.replace=url=>redirects.push(url);
+ w.document.body.innerHTML='<div id="ugt-admin-client" data-google-client-id=""></div>';
+ w.fetch=async(input,options={})=>{
+  const u=new URL(typeof input==='string'?input:input.url||String(input),w.location.href);
+  calls.push([u.pathname,u.search,options.method||'GET']);
+  if(u.pathname==='/api/admin/me')return Response.json({ok:true,scope,perms,email:'fixture@example.invalid'});
+  return Response.json({error:'fixture_unavailable'},{status:503});
+ };
+ w.eval(js);await new Promise(r=>setTimeout(r,600));
+ assert(!calls.some(x=>x[0].includes('urban-news')||/view=(stats|posts|submissions)/.test(x[1])));
+ assert(calls.every(x=>x[2]==='GET'));
+ if(scope==='super_admin'){assert.deepEqual(redirects,[expected]);}
+ else {
+  assert.equal(new URL(w.location.href).searchParams.get('tab'),expected);
+  assert(!w.document.querySelector('a[href="/admin?tab=Urban%20News"],a[href="/admin?tab=Content"],a[href="/admin?tab=Newsroom"]'));
+  if(expected==='Dashboard')assert((w.document.body.textContent||'').includes('No operational modules'));
+  else assert((w.document.body.textContent||'').includes(expected));
+  if(expected==='Magazine'){
+   w.history.pushState(null,'','/admin?tab=Newsroom');w.dispatchEvent(new w.PopStateEvent('popstate'));
+   await new Promise(r=>setTimeout(r,100));
+   assert.equal(new URL(w.location.href).searchParams.get('tab'),'Magazine');
+  }
+ }
+ console.log('PASS retired native route',tab,scope,expected);
+ await w.happyDOM.close();
+}
+for(const tab of ['Dashboard','Content','Urban News','Newsroom'])await testRetiredRoute(tab,'super_admin',[],'/admin');
+await testRetiredRoute('Inbox','super_admin',[],'/admin/mail');
+await testRetiredRoute('Inbox','crew_admin',['events'],'Event Operations');
+await testRetiredRoute('Newsroom','crew_admin',['newsroom'],'Dashboard');
+await testRetiredRoute('Content','crew_admin',['content'],'Magazine');
+await testRetiredRoute('Newsroom','crew_admin',['events'],'Event Operations');
