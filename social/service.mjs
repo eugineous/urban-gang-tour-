@@ -355,6 +355,7 @@ export async function socialAction(storage,env,d){
   const ref=mac(key,'instagram:'+userId);
   const capabilities={posts:true,comments:granted.includes('instagram_business_manage_comments'),publish:granted.includes('instagram_business_content_publish')};
   await storage.transaction(async tx=>{const current=await get(tx,'instagram-app');check(current&&mac(current.secret,current.appId+':')===configProof,'Instagram configuration changed. Connect again.');const existing=await get(tx,'account:'+ref);check(!existing||existing.profile===nonce.profile,'This account belongs to the other profile. Disconnect it there before switching.');await put(tx,'account:'+ref,{id:ref,userId,scopedId,username,profile:nonce.profile,token:long.access_token,connectionId:randomUUID(),expires:Date.now()+Number(long.expires_in)*1000,capabilities})});
+  if((await get(storage,'webhook-config:instagram'))?.verifiedAt)try{await socialAction(storage,env,{action:'webhook-subscribe',id:ref,session:d.session,confirm:true})}catch{}
   return {ok:true};
  }
  if(d.action==='select-facebook'){
@@ -372,6 +373,7 @@ export async function socialAction(storage,env,d){
    await put(tx,'account:'+ref,{id:ref,provider:'facebook',userId:selected,scopedId:selected,username:identity.username,profile:pending.profile,token:page.token,connectionId:randomUUID(),proof:page.proof,expires:identity.expires,capabilities:identity.capabilities});
    await tx.delete(selectionKey);
   });
+  if((await get(storage,'webhook-config:facebook'))?.verifiedAt)try{await socialAction(storage,env,{action:'webhook-subscribe',id:ref,session:d.session,confirm:true})}catch{}
   return {ok:true};
  }
  if(d.action==='disconnect'){

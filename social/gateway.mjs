@@ -59,6 +59,16 @@ export async function handleSocial(req,current,live,env,ctx){
   for(;;){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>16000){await reader.cancel();return json({error:'Request too large.'},413)}chunks.push(x.value)}
   const payload=JSON.parse(Buffer.concat(chunks).toString());
   if(!['state','verify-facebook-app','webhook-configure','webhook-subscribe','configure','connect','select-facebook','facebook-posts','instagram-posts','instagram-comments','instagram-review','instagram-approve','facebook-comments','facebook-review','facebook-approve','schedule-review','schedule-approve','schedule-list','schedule-cancel','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
+  if(payload.action==='state'){
+   const result=await call(payload);if(!result.ok)return result;
+   const state=await result.json();
+   try{
+    const wa=await ns.get(ns.idFromName('control-whatsapp-v1')).fetch('https://whatsapp.internal/action',{method:'POST',body:JSON.stringify({action:'state',session:mac(env.SESSION_SECRET,'whatsapp-session:'+current.id)})});
+    if(!wa.ok)state.whatsapp={status:'unavailable'};
+    else{const a=(await wa.json()).account;state.whatsapp=a?{status:a.expires>Date.now()?(a.mode==='test'?'test':'connected'):'expired',mode:a.mode,verifiedAt:a.verifiedAt||null}:{status:'not-connected'};}
+   }catch{state.whatsapp={status:'unavailable'}}
+   return json(state);
+  }
   return call(payload);
  }catch{return json({error:'Social Operator unavailable.'},503)}
 }
