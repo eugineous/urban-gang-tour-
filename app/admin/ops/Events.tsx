@@ -135,8 +135,9 @@ export default function Events() {
   const [toast, say] = useToast();
   const [feedback,setFeedback]=useState<Feedback|null>(null);
   const [focusField,setFocusField]=useState<string|null>(null);
-  const requestPending=useRef(false),initialEdit=useRef('');
-  const beginEdit=(next:typeof EMPTY)=>{initialEdit.current=JSON.stringify(next);setFeedback(null);setPendingStatus(null);setCategoryLoaded(false);setEdit(next)};
+  const requestPending=useRef(false),initialEdit=useRef(''),loadVersion=useRef(0);
+  const [categoryKnown,setCategoryKnown]=useState(true);
+  const beginEdit=(next:typeof EMPTY,known=true)=>{initialEdit.current=JSON.stringify(next);setFeedback(null);setPendingStatus(null);setCategoryLoaded(false);setCategoryKnown(known);setEdit(next)};
   useEffect(()=>{
     if(!edit||!focusField)return;
     const section=document.getElementById(FIELD_IDS[focusField as PartnerPublicationField]||focusField);
@@ -157,11 +158,13 @@ export default function Events() {
   };
 
   const reload = useCallback(async () => {
+    const version=++loadVersion.current;
     setLoading(true);
     setLoadError('');
     try {
       const { status, data } = await eventRequest();
-      if (status >= 400 || data.error || !Array.isArray(data.rows)) {
+      if(version!==loadVersion.current)return;
+      if (status<200 || status>=300 || data.error || data.ok!==true || !Array.isArray(data.rows) || !data.rows.every((r:any)=>r&&typeof r.id==='string'&&typeof r.name==='string'&&KIND_TABS.includes(r.kind)&&r.kind!=='all'&&EVENT_STATUSES.includes(r.status))) {
         setLoadError(status === 401 || status === 403
           ? 'Your session does not have access to tour events. Sign in with an account assigned the Events module.'
           : 'Tour events could not be loaded. Retry to view the current records.');
@@ -173,15 +176,15 @@ export default function Events() {
         recovery: typeof r.recovery === 'string' ? safeJson(r.recovery) : (r.recovery || null),
       })));
     } catch {
-      setLoadError('Tour events could not be loaded. Check your connection and retry.');
+      if(version===loadVersion.current)setLoadError('Tour events could not be loaded. Check your connection and retry.');
     } finally {
-      setLoading(false);
+      if(version===loadVersion.current)setLoading(false);
     }
   }, []);
-  useEffect(() => { reload(); }, [reload]);
+  useEffect(() => { void reload();return()=>{++loadVersion.current}; }, [reload]);
 
   const save = async (asDraft=false,statusOverride?:Status) => {
-    if(requestPending.current||busy||imageBusy||categoryBusy)return;
+    if(requestPending.current||busy||imageBusy||categoryBusy||loading||!!loadError)return;
     if(categoryDirty){setFeedback({kind:'error',message:'Save or cancel your category edit first. Your event entries are still here.'});document.getElementById('category-name')?.focus();return;}
     if (!edit || !edit.name.trim()) { setFeedback({kind:'error',message:'Add the event name. Your other entries are still here.'});document.getElementById('tour-event-name')?.focus();return; }
     const targetStatus=asDraft?'draft':statusOverride||edit.status;
@@ -193,7 +196,7 @@ export default function Events() {
     }
     requestPending.current=true;setFeedback(null);
     setBusy(true);
-    const submittedCategory=categoryLoaded||edit.categoryId?edit.categoryId||null:undefined;
+    const submittedCategory=categoryKnown&&(categoryLoaded||edit.categoryId)?edit.categoryId||null:undefined;
     try {
     const { status, data } = await eventPost('tourEvent.save', {
       id: edit.id || undefined, updatedAt:edit.updatedAt||undefined,kind: edit.kind, name: edit.name, eventDate: edit.eventDate || null,
@@ -220,7 +223,7 @@ export default function Events() {
 
 
   const updateStatus=async()=>{
-    if(!pendingStatus||busy||requestPending.current)return;
+    if(!pendingStatus||busy||requestPending.current||loading||!!loadError)return;
     const details=pendingStatus.row.partner_details??{...EMPTY_PARTNER,admission:'unconfirmed'};
     const fields=pendingStatus.row.kind==='partner'?partnerPublicationIssues(details,{status:pendingStatus.status,image:pendingStatus.row.image,eventDate:pendingStatus.row.event_date,venue:pendingStatus.row.venue}):[];
     if(fields.length){setFeedback({kind:'error',message:'Not published. The saved record still needs these items. Open Edit event to add them.',fields});return}
@@ -243,12 +246,13 @@ export default function Events() {
   // future date stays `draft` until a human confirms it. Nothing is published,
   // nothing is emailed, and a second run cannot duplicate or overwrite.
   const recoverLegacyEvents = async () => {
+    if(busy||loading||!!loadError||requestPending.current)return;
     if (!confirm('Recover the 3 legacy pre-migration ticketed events?\n\nExperience Hub Dance Event · Urban Festival Of Colours · Campus Rave\n\nThese are RECOVERED FROM SOURCE HISTORY, not verified current facts. A past date is recorded as completed (history, not sellable). A future date stays a draft until you confirm it. Each row is marked UNVERIFIED until you publish it.')) return;
-    setBusy(true);
+    requestPending.current=true;setBusy(true);
     try {
     const { status, data } = await eventPost('tourEvent.recoverLegacyEvents', {});
-    if (status >= 400 || data.error) { say('Failed: ' + (data.error || 'events could not be recovered')); return; }
-    const recovered: Record<string, string> = data.recovered || {};
+    if (status<200||status>=300||data.error||data.ok!==true||!data.recovered||typeof data.recovered!=='object'||Array.isArray(data.recovered)||!Array.isArray(data.skipped)) { say('Recovery could not be confirmed. Refresh the event list before retrying.');return; }
+    const recovered: Record<string, string> = data.recovered;
     const ids = Object.keys(recovered);
     say(ids.length
       ? `Recovered ${ids.length} (${Array.from(new Set(Object.values(recovered))).join('/')}) — confirm each date before publishing.`
@@ -257,7 +261,7 @@ export default function Events() {
     } catch {
       say('Could not recover the records. Check your connection and retry.');
     } finally {
-      setBusy(false);
+      setBusy(false);requestPending.current=false;
     }
   };
 
@@ -266,16 +270,17 @@ export default function Events() {
   // admin who wants finer control can still edit it directly in the form).
   const maxPriorityFor = (kind: Kind) => rows.filter((r) => r.kind === kind).reduce((m, r) => Math.max(m, r.priority), 0);
   const setPriority = async (r: TourEvent, priority: number) => {
-    setBusy(true);
+    if(busy||loading||!!loadError||requestPending.current)return;
+    requestPending.current=true;setBusy(true);
     try {
       const { status, data } = await eventPost('tourEvent.save', eventSavePayload(r, priority));
-      if (status >= 400 || data.error) { say('Failed: ' + (data.error || 'priority could not be saved')); return; }
+      if (status<200||status>=300||data.error||data.ok!==true||!confirmedEvent(data.row,r.kind,r.status)||data.row.id!==r.id||data.row.priority!==priority) { say('Priority change could not be confirmed. Refresh the event list before retrying.');return; }
       say('Priority saved');
       await reload();
     } catch {
       say('Could not update the priority. Check your connection and retry.');
     } finally {
-      setBusy(false);
+      setBusy(false);requestPending.current=false;
     }
   };
 
@@ -288,7 +293,7 @@ export default function Events() {
       tiers: parseTiers(r.tiers).length ? parseTiers(r.tiers) : [{ name: 'Regular', price: 0 }],
       logo: r.logo || '', testimonial: r.testimonial || '',
       partnerDetails: parsePartnerDetails(r.partner_details,{draft:true}) || {...EMPTY_PARTNER},
-    });
+    },Object.prototype.hasOwnProperty.call(r,'category_id'));
     if(targetStatus)setEdit(current=>current?{...current,status:targetStatus}:current);
   };
 
@@ -333,7 +338,7 @@ export default function Events() {
             <div><label style={label} htmlFor="tour-event-name">Name *</label><input id="tour-event-name" style={inp} maxLength={200} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="e.g. Lari Boys High School" /></div>
             <div><label style={label} htmlFor="tour-event-priority">Priority (higher shows first)</label><input id="tour-event-priority" style={inp} type="number" value={edit.priority} onChange={(e) => setEdit({ ...edit, priority: Number(e.target.value) || 0 })} /></div>
           </div>
-          <EventCategoryField value={edit.categoryId} onChange={categoryId=>setEdit(current=>current?{...current,categoryId}:current)} disabled={busy} onBusy={setCategoryBusy} onDirty={setCategoryDirty} onLoaded={setCategoryLoaded}/>
+          {categoryKnown?<EventCategoryField value={edit.categoryId} onChange={categoryId=>setEdit(current=>current?{...current,categoryId}:current)} disabled={busy} onBusy={setCategoryBusy} onDirty={setCategoryDirty} onLoaded={setCategoryLoaded}/>:<p role="alert">The saved category assignment is unavailable. It will be preserved when saving this event; category editing requires a verified assignment.</p>}
           <div style={{ marginTop: 10 }}>
             <label style={label} htmlFor="tour-event-description">{edit.kind === 'ticketed' ? 'Tagline' : 'Description'}</label>
             <input id="tour-event-description" style={inp} value={edit.description} onChange={(e) => setEdit({ ...edit, description: e.target.value })} />
