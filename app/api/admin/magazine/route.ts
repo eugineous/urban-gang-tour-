@@ -43,14 +43,14 @@ async function adminView(issue:MagazineIssue){
   sections:{letter:issue.sections.letter,coverStory:issue.sections.coverStory?.headline??null,editions:issue.sections.features.editions.map(e=>({label:e.label,count:e.stories.length})),charts:issue.sections.charts.rows.length,events:issue.sections.events.recap.length+issue.sections.events.upcoming.length},
   rendered:!!issue.pdfKey,pdfBytes:issue.pdfBytes,slides:issue.slides.map(s=>({n:s.n,bytes:s.bytes})),expectedSlides:issue.status==='building'?0:slideHtml(issue).length,
   copySource:issue.copySource,copyProvider:issue.copyProvider,instagram:issue.instagram,autoPublish:issue.autoPublish,titleLocked:issue.titleLocked,
-  buyers:await paidPurchaseCount(issue.id).catch(()=>0),createdAt:issue.createdAt,updatedAt:issue.updatedAt,publishedAt:issue.publishedAt};
+  buyers:await paidPurchaseCount(issue.id).catch(()=>null),createdAt:issue.createdAt,updatedAt:issue.updatedAt,publishedAt:issue.publishedAt};
 }
 
 export async function GET(req:Request){
  const blocked=await guard(req,'read');if(blocked)return blocked;
  try{
   const issues=await listIssues();
-  return reply({issues:await Promise.all(issues.map(adminView)),instagram:{autopost:instagramAutopostConfigured()},defaults:{priceKes:MAGAZINE_DEFAULT_PRICE_KES},storage:magazineStorageConfigured(),renderDispatch:!!process.env.GH_DISPATCH_TOKEN});
+  return reply({buyerCountsVersion:1,issues:await Promise.all(issues.map(adminView)),instagram:{autopost:instagramAutopostConfigured()},defaults:{priceKes:MAGAZINE_DEFAULT_PRICE_KES},storage:magazineStorageConfigured(),renderDispatch:!!process.env.GH_DISPATCH_TOKEN});
  }catch{return reply({error:'magazine_unavailable'},503)}
 }
 

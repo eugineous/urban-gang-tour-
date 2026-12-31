@@ -259,12 +259,12 @@ export const NAV_GROUPS: NavGroup[] = [
     label: "Publish",
     items: [
       { tab: "Urban News", icon: "▤", label: "Urban News" },
+      { tab: "Magazine", icon: "▥", label: "Magazine" },
       { tab: "Gallery", icon: "▧", label: "Media" },
       { tab: "Website", icon: "▦", label: "Website" },
     ],
     more: [
       { tab: "Content", icon: "✎", label: "Stories" },
-      { tab: "Magazine", icon: "▥", label: "Magazine" },
       { tab: "Newsroom", icon: "✉", label: "Story pitches" },
       { tab: "Comms", icon: "◒", label: "Comms" },
       { tab: "Site & SEO", icon: "⌕", label: "Site & SEO" },

@@ -11,7 +11,7 @@ describe('grouped Control Room navigation', () => {
   it('leads with the agreed Sell / Publish / Run / Admin modules', () => {
     expect(NAV_GROUPS.map((g) => [g.label, g.items.map((i) => i.label)])).toEqual([
       ['Sell', ['Events', 'Tickets', 'Payments', 'Promos']],
-      ['Publish', ['Urban News', 'Media', 'Website']],
+      ['Publish', ['Urban News', 'Magazine', 'Media', 'Website']],
       ['Run', ['Documents', 'Contacts', 'Suppliers', 'Expenses']],
       ['Admin', ['Admins', 'Security', 'Sessions', 'System']],
     ]);
@@ -36,7 +36,7 @@ describe('grouped Control Room navigation', () => {
   });
   it('promotes More modules when none of a group\'s leading modules are assigned', () => {
     const groups = visibleNav((t) => tabVisible(t, crew('content')));
-    expect(groups).toEqual([{ label: 'Publish', items: [{ tab: 'Urban News', icon: '▤', label: 'Urban News' }], more: [{ tab: 'Content', icon: '✎', label: 'Stories' }, { tab: 'Magazine', icon: '▥', label: 'Magazine' }] }]);
+    expect(groups).toEqual([{ label: 'Publish', items: [{ tab: 'Urban News', icon: '▤', label: 'Urban News' }, { tab: 'Magazine', icon: '▥', label: 'Magazine' }], more: [{ tab: 'Content', icon: '✎', label: 'Stories' }] }]);
     const bookingsOnly = visibleNav((t) => tabVisible(t, crew('bookings')));
     expect(bookingsOnly).toEqual([{ label: 'Sell', items: [{ tab: 'Bookings', icon: '◎', label: 'Bookings' }], more: [] }]);
   });
