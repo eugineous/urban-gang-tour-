@@ -8,7 +8,7 @@ Use the main domain throughout setup. Never send credentials in chat.
 
 - **Gmail** — Enable the Gmail API in the Google Cloud project for the existing web client. Authorize https://urbangangtour.co.ke as a JavaScript origin. Allow the owner as a test user if needed. Connect through the Google popup for reading, sending and listing sender identities. Google may require verification or renewed consent.
 - **Zoho Mail** — Register a server-based client in the [Zoho API Console](https://api-console.zoho.com/). Set the redirect URI to `https://urbangangtour.co.ke/admin/mail/callback`. Save the client ID and secret under Accounts and connect the company mailbox. The default account region is com. To add an address such as bookings@urbangangtour.co.ke, request an alias on the linked company mailbox and approve the separate administrator prompt. Check the sender list after Zoho processes it. Aliases share one inbox. Plan and domain restrictions apply.
-- **Outlook** — Register a web application in Microsoft Entra with the same redirect URI as Zoho. Allow the intended account types and delegated User.Read, Mail.Read, Mail.Send and offline_access. Save the credentials and connect in Accounts.
+- **Outlook** is retired at the owner’s request. New setup, connection, reads and sends are disabled. No previously saved provider credentials, mailbox records or activity history are deleted.
 - **Official sender** — Uses the configured Resend account for outbound mail only. Verify the sending domain and monitor provider quotas before sending.
 
 ## Use

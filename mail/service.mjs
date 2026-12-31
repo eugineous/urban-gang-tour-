@@ -43,7 +43,7 @@ export async function mailAction(storage,env,data){
  }
  // Provider hosts are fixed in providers.mjs. Secrets never leave this object.
  const configured={};
- for(const provider of ['zoho','outlook']){
+ for(const provider of ['zoho']){
   const saved=await get(storage,'app:'+provider);
   if(saved&&!config(env,provider).id){
    configured[provider]=true;
@@ -54,7 +54,7 @@ export async function mailAction(storage,env,data){
  }
  if(action==='provider'){
   const provider=data.provider;
-  check(['zoho','outlook'].includes(provider));
+  check(provider==='zoho','Only Zoho provider configuration is supported.');
   check(configured[provider]||!config(env,provider).id,'This provider is managed by the server.');
   check(!(await list('box:',12)).some(a=>a.provider===provider),'Disconnect these mailboxes first.');
   if(data.remove===true)await storage.delete('app:'+provider);
@@ -81,7 +81,7 @@ export async function mailAction(storage,env,data){
  const account=async id=>{
   check(typeof id==='string'&&/^[a-z0-9-]{1,80}$/.test(id));
   const a=id==='official'?official:await get(storage,'box:'+id);
-  check(a,'This mailbox is disconnected.');return a;
+  check(a&&['gmail','zoho','resend'].includes(a.provider),'This mailbox is disconnected or no longer supported.');return a;
  };
  const access=async a=>{
   if(a.provider==='resend')return '';
@@ -97,10 +97,10 @@ export async function mailAction(storage,env,data){
   return result.access_token;
  };
  if(action==='state'){
-  const boxes=await list('box:',12);
+  const boxes=(await list('box:',12)).filter(a=>['gmail','zoho'].includes(a.provider));
   const jobs=(await list('job:',30)).sort((a,b)=>b.created-a.created);
   return {style,accounts:[...boxes,...(official?[official]:[])].map(accountView),jobs:jobs.map(summary),
-   providers:['gmail','zoho','outlook'].map(name=>{const s=config(env,name);return {name,ready:!!(s.id&&s.secret),editable:!!configured[name]||!s.id}})};
+   providers:['gmail','zoho'].map(name=>{const s=config(env,name);return {name,ready:!!(s.id&&s.secret),editable:!!configured[name]||!s.id}})};
  }
  if(action==='style'){
   const updated=cleanStyle(data.style);await put(storage,'style',updated);return {style:updated};
@@ -127,6 +127,7 @@ export async function mailAction(storage,env,data){
  if(action==='connect'||action==='callback'){
   let provider=data.provider,aliasRequest;
   if(action==='connect'){
+   check(['gmail','zoho'].includes(provider),'Only Gmail and Zoho are supported.');
    const settings=config(env,provider);
    check(settings.id&&settings.secret,'Provider keys are missing.');
    if(provider!=='gmail'){
@@ -152,6 +153,7 @@ export async function mailAction(storage,env,data){
    });
    provider=auth.provider;aliasRequest=auth.aliasRequest;
   }
+  check(['gmail','zoho'].includes(provider),'Only Gmail and Zoho are supported.');
   check(typeof data.code==='string'&&data.code.length>=8&&data.code.length<=4096);
   const settings=config(env,provider);
   const token=await grant(settings,{code:data.code,redirect_uri:provider==='gmail'?origin:origin+'/admin/mail/callback',grant_type:'authorization_code'});
