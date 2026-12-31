@@ -7,7 +7,7 @@
 // "From budget" pulls ONLY the package description + grand total: no internal
 // cost data ever reaches an outbound document.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   DocLine,
   docTotals,
@@ -33,7 +33,6 @@ import {
   fmtDate,
   opsGet,
   opsPost,
-  useEvents,
   EventSelect,
   Toast,
   useToast,
@@ -41,6 +40,7 @@ import {
   SearchBox,
   useSearch,
 } from "./ui";
+import { useVerifiedRows } from "./verifiedRows";
 
 interface DocRow {
   id: number;
@@ -118,8 +118,12 @@ const EMPTY_EDIT: EditState = {
 };
 
 export default function Invoices() {
-  const { events } = useEvents();
-  const [rows, setRows] = useState<DocRow[]>([]);
+  const eventSource = useVerifiedRows<import("./ui").OpsEvent>("events");
+  const events = eventSource.ready ? eventSource.rows : [];
+  const importRequest = useRef(0);
+  const verified = useVerifiedRows<DocRow>("documents");
+  const reload = verified.reload;
+  const rows = useMemo(() => verified.rows.map(r => ({...r, lines: parse<DocLine[]>(r.lines, []), bill_to: parse<{name?:string;org?:string;phone?:string;email?:string;address?:string}>(r.bill_to, {}), paid: Number(r.paid || 0)})), [verified.rows]);
   const [filter, setFilter] = useState<"all" | "quote" | "invoice" | "receipt">(
     "all",
   );
@@ -131,25 +135,16 @@ export default function Invoices() {
   const [payRef, setPayRef] = useState("");
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
+  const sourceNotice = !verified.ready && (
+    <div role="status" style={card}>
+      {verified.state === "loading" ? "Verifying records…" : "Records unavailable: " + verified.error}
+      {" "}Saved figures and actions are withheld until verification. Form entries are kept.
+      <button style={btnSmall} disabled={verified.state === "loading"} onClick={() => void reload()}>Retry</button>
+    </div>
+  );
 
-  const reload = useCallback(async () => {
-    const { data } = await opsGet("documents");
-    if (data.error) {
-      say("Load failed: " + data.error);
-      return;
-    }
-    setRows(
-      (data.rows || []).map((r: any) => ({
-        ...r,
-        lines: parse<DocLine[]>(r.lines, []),
-        bill_to: parse(r.bill_to, {}),
-        paid: Number(r.paid || 0),
-      })),
-    );
-  }, [say]);
-  useEffect(() => {
-    reload();
-  }, [reload]);
+
+
 
   const withStatus = useMemo(
     () =>
@@ -180,11 +175,14 @@ export default function Invoices() {
   const shown = useSearch(byType, qy);
 
   const startFromBudget = async (eventId: number | null) => {
+    if (!verified.ready || !eventSource.ready) return;
+    const request = ++importRequest.current;
     if (!eventId) {
       say("Pick an event first");
       return;
     }
     const { data } = await opsGet("event", { id: eventId });
+    if (request !== importRequest.current) return;
     if (!data.error && !data.access?.budgets) {
       say("Budget access is not granted to this account.");
       return;
@@ -198,7 +196,9 @@ export default function Invoices() {
       return;
     }
     const bd = data.latestBudget.data as BudgetData;
-    const total = computeBudget(bd).grandTotal;
+    const calculation = computeBudget(bd);
+    if (calculation.tbdCount > 0) { say("Budget is incomplete. Complete missing costs before importing."); return; }
+    const total = calculation.grandTotal;
     // ONLY the package description and the grand total cross over. Internal
     // lines (crew pay, teacher cut, margins) stay in the budget sheet.
     setEdit({
@@ -218,7 +218,9 @@ export default function Invoices() {
   };
 
   const saveDoc = async () => {
+    if (!verified.ready || busy) return;
     if (!edit) return;
+    if (edit.eventId !== null && !eventSource.ready) { say("Verify linked event before saving."); return; }
     if (!edit.lines.length || !edit.lines.some((l) => l.label.trim())) {
       say("Add at least one line item");
       return;
@@ -249,12 +251,14 @@ export default function Invoices() {
   };
 
   const setStatus = async (id: number, status: string) => {
+    if (!verified.ready || busy) return;
     const { data } = await opsPost("doc.status", { id, status });
     if (data.error) say("Failed: " + data.error);
     else reload();
   };
 
   const recordPayment = async () => {
+    if (!verified.ready || busy) return;
     if (!payFor || payAmount <= 0) {
       say("Enter a payment amount");
       return;
@@ -307,6 +311,7 @@ export default function Invoices() {
     return (
       <div style={{ display: "grid", gap: 14 }}>
         <Toast msg={toast} />
+      {sourceNotice}
         <div style={card}>
           <h3 style={h3}>
             {edit.id ? "EDIT DOCUMENT" : "NEW " + edit.docType.toUpperCase()}
@@ -343,7 +348,7 @@ export default function Invoices() {
               <EventSelect
                 events={events}
                 value={edit.eventId}
-                onChange={(id) => setEdit({ ...edit, eventId: id })}
+                onChange={(id) => { if (eventSource.ready) setEdit({ ...edit, eventId: id }); }}
                 allowNone
                 noneLabel="- none -"
               />
@@ -524,7 +529,7 @@ export default function Invoices() {
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-            <button style={btnMagenta} disabled={busy} onClick={saveDoc}>
+            <button style={btnMagenta} disabled={busy || !verified.ready} onClick={saveDoc}>
               {edit.id ? "Save changes" : "Create " + edit.docType}
             </button>
             <button style={btnDark} onClick={() => setEdit(null)}>
@@ -539,6 +544,7 @@ export default function Invoices() {
   return (
     <div style={{ display: "grid", gap: 14 }}>
       <Toast msg={toast} />
+      {sourceNotice}
 
       <div
         style={{
@@ -552,10 +558,10 @@ export default function Invoices() {
             style={{
               fontFamily: 'inherit',
               fontSize: 26,
-              color: outstanding > 0 ? OC.orange : OC.green,
+              color: !verified.ready ? "#666" : outstanding > 0 ? OC.orange : OC.green,
             }}
           >
-            {fmtKES(outstanding)}
+            {verified.ready ? fmtKES(outstanding) : "Unavailable"}
           </div>
           <div
             style={{
@@ -573,10 +579,10 @@ export default function Invoices() {
             style={{
               fontFamily: 'inherit',
               fontSize: 26,
-              color: overdueCount ? OC.red : OC.green,
+              color: !verified.ready ? "#666" : overdueCount ? OC.red : OC.green,
             }}
           >
-            {overdueCount}
+            {verified.ready ? overdueCount : "Unavailable"}
           </div>
           <div
             style={{
@@ -618,7 +624,7 @@ export default function Invoices() {
             <option value="invoice">Invoices</option>
             <option value="receipt">Receipts</option>
           </select>
-          <button style={btn} onClick={() => setEdit({ ...EMPTY_EDIT })}>
+          <button style={btn} disabled={!verified.ready} onClick={() => { ++importRequest.current; setEdit({ ...EMPTY_EDIT }); }}>
             + New
           </button>
         </div>
@@ -633,9 +639,10 @@ export default function Invoices() {
           }}
         >
           <span style={{ fontWeight: 700 }}>From budget:</span>
+          {!eventSource.ready && <span role="status">Events unavailable. <button style={btnSmall} onClick={() => void eventSource.reload()}>Retry events</button></span>}
           <div style={{ flex: "1 1 220px", minWidth: 0, maxWidth: "100%" }}>
             <EventSelect
-              events={events.filter((e) => e.latest_budget_version)}
+              events={verified.ready ? events.filter((e) => e.latest_budget_version) : []}
               value={null}
               onChange={(id) => startFromBudget(id)}
               allowNone
@@ -666,7 +673,7 @@ export default function Invoices() {
               </tr>
             </thead>
             <tbody>
-              {shown.map((r) => {
+              {verified.ready && shown.map((r) => {
                 const sc = STATUS_COLORS[r.liveStatus] || STATUS_COLORS.draft;
                 const balance = r.total - r.paid;
                 return (
@@ -743,7 +750,7 @@ export default function Invoices() {
                         {r.doc_type !== "receipt" && r.liveStatus === "draft" && (
                           <button
                             style={{ ...btnSmall, background: "#fff" }}
-                            onClick={() =>
+                            onClick={() => { ++importRequest.current;
                               setEdit({
                                 id: r.id,
                                 docType: r.doc_type as "quote" | "invoice",
@@ -759,7 +766,7 @@ export default function Invoices() {
                                 dueDate: fmtDate(r.due_date),
                                 payDetails: r.pay_details || "",
                                 notes: r.notes || "",
-                              })
+                              }); }
                             }
                           >
                             Edit
@@ -821,10 +828,10 @@ export default function Invoices() {
                   </tr>
                 );
               })}
-              {!shown.length && (
+              {verified.ready && !shown.length && (
                 <tr>
                   <td style={td} colSpan={7}>
-                    No documents yet. Create one or start from a saved budget.
+                    {rows.length ? "No documents match your filters." : "No documents yet. Create one or start from a saved budget."}
                   </td>
                 </tr>
               )}
@@ -891,7 +898,7 @@ export default function Invoices() {
             <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
               <button
                 style={btnMagenta}
-                disabled={busy}
+                disabled={busy || !verified.ready}
                 onClick={recordPayment}
               >
                 Save payment

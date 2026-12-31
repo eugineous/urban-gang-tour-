@@ -6,7 +6,7 @@
 // commission percent, and a read-only ledger of marketplace orders/commission
 // earned to date. Follows Events.tsx's exact conventions.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { OC, card, btnMagenta, btnSmall, inp, h3, td, th, Chip, fmtDate, fmtKES, opsGet, opsPost, Toast, useToast, SearchBox, useSearch } from './ui';
 
 interface Organizer {
@@ -29,82 +29,100 @@ export default function Marketplace() {
   const [events, setEvents] = useState<MktEvent[]>([]);
   const [orders, setOrders] = useState<MktOrder[]>([]);
   const [totals, setTotals] = useState<{ commission: string; organizer_share: string; count: string } | null>(null);
-  const [commission, setCommission] = useState<number>(8);
-  const [commissionInput, setCommissionInput] = useState('8');
+  const [commission, setCommission] = useState<number | null>(null);
+  const [commissionInput, setCommissionInput] = useState('');
+  const commissionDirty = useRef(false);
   const [qy, setQy] = useState('');
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
+  type View = 'organizers' | 'events' | 'orders' | 'commission';
+  type ReadState = 'loading' | 'ready' | 'error';
+  const [readState, setReadState] = useState<Record<View, ReadState>>({organizers:'loading',events:'loading',orders:'loading',commission:'loading'});
+  const [hasSnapshot, setHasSnapshot] = useState<Partial<Record<View, boolean>>>({});
+  const [readErrors, setReadErrors] = useState<Partial<Record<View, string>>>({});
+  const readSequence = useRef<Record<View, number>>({organizers:0,events:0,orders:0,commission:0});
+  const mutation = useRef(false);
+  const readReady = useRef<Record<View, boolean>>({organizers:false,events:false,orders:false,commission:false});
 
-  const reloadOrganizers = useCallback(async () => {
-    const { data } = await opsGet('marketplaceOrganizers');
-    if (data.error) say('Load failed: ' + data.error); else setOrganizers(data.rows || []);
+  const loadView = useCallback(async (view: View, endpoint: string, accept: (data: any) => boolean) => {
+    const seq = ++readSequence.current[view];
+    readReady.current[view] = false;
+    setReadState(prev => ({...prev,[view]:'loading'}));
+    setReadErrors(prev => ({...prev,[view]:undefined}));
+    const { status, data } = await opsGet(endpoint);
+    if (seq !== readSequence.current[view]) return;
+    if (status !== 200 || data.error || !accept(data)) {
+      const message = data.error || 'Marketplace data could not be verified.';
+      setReadState(prev => ({...prev,[view]:'error'})); setReadErrors(prev => ({...prev,[view]:message})); say('Load failed: '+message); return;
+    }
+    setHasSnapshot(prev => ({...prev,[view]:true})); readReady.current[view] = true; setReadState(prev => ({...prev,[view]:'ready'}));
   }, [say]);
-  const reloadEvents = useCallback(async () => {
-    const { data } = await opsGet('marketplaceEvents');
-    if (data.error) say('Load failed: ' + data.error); else setEvents(data.rows || []);
-  }, [say]);
-  const reloadOrders = useCallback(async () => {
-    const { data } = await opsGet('marketplaceOrders');
-    if (data.error) say('Load failed: ' + data.error); else { setOrders(data.rows || []); setTotals(data.totals || null); }
-  }, [say]);
-  const reloadCommission = useCallback(async () => {
-    const { data } = await opsGet('marketplaceCommission');
-    if (!data.error) { setCommission(data.percent); setCommissionInput(String(data.percent)); }
-  }, []);
+  const reloadOrganizers = useCallback(() => loadView('organizers','marketplaceOrganizers',data => {
+    if (!Array.isArray(data.rows) || !data.rows.every((r: unknown) => r && typeof r === "object" && !Array.isArray(r))) return false; setOrganizers(data.rows); return true;
+  }), [loadView]);
+  const reloadEvents = useCallback(() => loadView('events','marketplaceEvents',data => {
+    if (!Array.isArray(data.rows) || !data.rows.every((r: unknown) => r && typeof r === "object" && !Array.isArray(r))) return false; setEvents(data.rows); return true;
+  }), [loadView]);
+  const reloadOrders = useCallback(() => loadView('orders','marketplaceOrders',data => {
+    if (!Array.isArray(data.rows) || !data.rows.every((r: unknown) => r && typeof r === "object" && !Array.isArray(r)) || !data.totals || ['commission','organizer_share','count'].some(k => data.totals[k] == null || !Number.isFinite(Number(data.totals[k])))) return false;
+    setOrders(data.rows); setTotals(data.totals); return true;
+  }), [loadView]);
+  const reloadCommission = useCallback(() => loadView('commission','marketplaceCommission',data => {
+    if (typeof data.percent !== 'number' || !Number.isFinite(data.percent) || data.percent < 0 || data.percent > 100) return false;
+    setCommission(data.percent); if (!commissionDirty.current) setCommissionInput(String(data.percent)); return true;
+  }), [loadView]);
 
   useEffect(() => { reloadOrganizers(); reloadEvents(); reloadCommission(); }, [reloadOrganizers, reloadEvents, reloadCommission]);
   useEffect(() => { if (tab === 'orders') reloadOrders(); }, [tab, reloadOrders]);
 
+  const mutate = async (kind: string, payload: object, reload: () => Promise<void>, success: (data: any) => void) => {
+    if (mutation.current) return;
+    mutation.current = true; setBusy(true);
+    try {
+      const { status, data } = await opsPost(kind, payload);
+      if (status !== 200 || data.error) say('Change not confirmed: ' + (data.error || status)); else success(data);
+      await reload();
+    } finally { mutation.current = false; setBusy(false); }
+  };
   const approveOrganizer = async (o: Organizer) => {
+    if (readState.organizers !== 'ready' || !readReady.current.organizers || mutation.current) return;
     if (!confirm(`Approve "${o.business_name}"? This creates a live Paystack subaccount using their submitted bank details.`)) return;
-    setBusy(true);
-    const { data } = await opsPost('marketplaceOrganizer.approve', { id: o.id });
-    setBusy(false);
-    if (data.error) say('⚠ Approve failed: ' + data.error);
-    else { say(data.already ? 'Already approved' : `✓ Approved — subaccount ${data.row?.paystack_subaccount_code}`); reloadOrganizers(); }
+    await mutate('marketplaceOrganizer.approve',{id:o.id},async()=>{await reloadOrganizers(); await reloadEvents()},data=>say(data.already ? 'Already approved' : `✓ Approved — subaccount ${data.row?.paystack_subaccount_code}`));
   };
   const rejectOrganizer = async (o: Organizer) => {
-    const reason = prompt(`Reason for rejecting "${o.business_name}"?`);
-    if (reason === null) return;
-    setBusy(true);
-    const { data } = await opsPost('marketplaceOrganizer.reject', { id: o.id, reason });
-    setBusy(false);
-    if (data.error) say('⚠ ' + data.error); else { say('Rejected'); reloadOrganizers(); }
+    if (readState.organizers !== 'ready' || !readReady.current.organizers || mutation.current) return;
+    const reason = prompt(`Reason for rejecting "${o.business_name}"?`); if (reason === null) return;
+    await mutate('marketplaceOrganizer.reject',{id:o.id,reason},async()=>{await reloadOrganizers(); await reloadEvents()},()=>say('Rejected'));
   };
   const suspendOrganizer = async (o: Organizer) => {
+    if (readState.organizers !== 'ready' || !readReady.current.organizers || mutation.current) return;
     if (!confirm(`Suspend "${o.business_name}"? Their events stop being sellable immediately.`)) return;
-    const { data } = await opsPost('marketplaceOrganizer.suspend', { id: o.id });
-    if (data.error) say('⚠ ' + data.error); else { say('Suspended'); reloadOrganizers(); }
+    await mutate('marketplaceOrganizer.suspend',{id:o.id},async()=>{await reloadOrganizers(); await reloadEvents()},()=>say('Suspended'));
   };
   const reinstateOrganizer = async (o: Organizer) => {
-    const { data } = await opsPost('marketplaceOrganizer.reinstate', { id: o.id });
-    if (data.error) say('⚠ ' + data.error); else { say('Reinstated'); reloadOrganizers(); }
+    if (readState.organizers !== 'ready' || !readReady.current.organizers || mutation.current) return;
+    await mutate('marketplaceOrganizer.reinstate',{id:o.id},async()=>{await reloadOrganizers(); await reloadEvents()},()=>say('Reinstated'));
   };
-
   const approveEvent = async (e: MktEvent) => {
+    if (readState.events !== 'ready' || !readReady.current.events || mutation.current) return;
     if (!confirm(`Publish "${e.name}"? It becomes sellable on /marketplace immediately.`)) return;
-    const { data } = await opsPost('marketplaceEvent.approve', { id: e.id });
-    if (data.error) say('⚠ ' + data.error); else { say('✓ Published'); reloadEvents(); }
+    await mutate('marketplaceEvent.approve',{id:e.id},reloadEvents,()=>say('✓ Published'));
   };
   const rejectEvent = async (e: MktEvent) => {
-    const reason = prompt(`Reason for rejecting "${e.name}"?`);
-    if (reason === null) return;
-    const { data } = await opsPost('marketplaceEvent.reject', { id: e.id, reason });
-    if (data.error) say('⚠ ' + data.error); else { say('Rejected'); reloadEvents(); }
+    if (readState.events !== 'ready' || !readReady.current.events || mutation.current) return;
+    const reason = prompt(`Reason for rejecting "${e.name}"?`); if (reason === null) return;
+    await mutate('marketplaceEvent.reject',{id:e.id,reason},reloadEvents,()=>say('Rejected'));
   };
   const cancelEvent = async (e: MktEvent) => {
+    if (readState.events !== 'ready' || !readReady.current.events || mutation.current) return;
     if (!confirm(`Cancel "${e.name}"? It stops being sellable.`)) return;
-    const { data } = await opsPost('marketplaceEvent.cancel', { id: e.id });
-    if (data.error) say('⚠ ' + data.error); else { say('Cancelled'); reloadEvents(); }
+    await mutate('marketplaceEvent.cancel',{id:e.id},reloadEvents,()=>say('Cancelled'));
   };
-
   const saveCommission = async () => {
+    if (readState.commission !== 'ready' || !readReady.current.commission || mutation.current) return;
     const pct = Number(commissionInput);
-    if (!Number.isFinite(pct) || pct < 0 || pct > 100) { say('Enter a number between 0 and 100'); return; }
-    setBusy(true);
-    const { data } = await opsPost('marketplaceCommission.save', { percent: pct });
-    setBusy(false);
-    if (data.error) say('⚠ ' + data.error); else { say(`✓ Commission set to ${pct}% — live on the next checkout`); setCommission(pct); }
+    if (!commissionInput.trim() || !Number.isFinite(pct) || pct < 0 || pct > 100) { say('Enter a number between 0 and 100'); return; }
+    await mutate('marketplaceCommission.save',{percent:pct},reloadCommission,()=>{say(`✓ Commission set to ${pct}% — verifying live value`);commissionDirty.current=false});
   };
 
   const pendingOrganizers = organizers.filter((o) => o.status === 'pending');
@@ -120,11 +138,11 @@ export default function Marketplace() {
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
           <h3 style={{ ...h3, marginBottom: 0 }}>MARKETPLACE</h3>
           <div style={{ flex: 1 }} />
-          {pendingOrganizers.length > 0 && <Chip text={`${pendingOrganizers.length} organizer${pendingOrganizers.length > 1 ? 's' : ''} pending`} bg="#FDF2D9" color={OC.orange} />}
-          {pendingEvents.length > 0 && <Chip text={`${pendingEvents.length} event${pendingEvents.length > 1 ? 's' : ''} pending`} bg="#FDF2D9" color={OC.orange} />}
+          {readState.organizers === 'ready' && pendingOrganizers.length > 0 && <Chip text={`${pendingOrganizers.length} organizer${pendingOrganizers.length > 1 ? 's' : ''} pending`} bg="#FDF2D9" color={OC.orange} />}
+          {readState.events === 'ready' && pendingEvents.length > 0 && <Chip text={`${pendingEvents.length} event${pendingEvents.length > 1 ? 's' : ''} pending`} bg="#FDF2D9" color={OC.orange} />}
         </div>
         <div style={{ fontSize: 12, color: '#666', marginBottom: 10 }}>
-          Third-party organizers sell tickets through urbangangtour.co.ke. UGT takes {commission}% commission per ticket,
+          Third-party organizers sell tickets through urbangangtour.co.ke. UGT takes {readState.commission === "ready" && commission !== null ? commission + "%" : "an unverified percentage of"} commission per ticket,
           split automatically by Paystack at the moment of sale — UGT never holds or manually pays out organizer funds.
         </div>
         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
@@ -137,9 +155,14 @@ export default function Marketplace() {
         </div>
       </div>
 
+      <div style={card} role={readState[tab] === 'error' ? 'alert' : 'status'}>
+        {readState[tab] === 'ready' ? 'Records verified.' : hasSnapshot[tab] ? 'Last verified values are stale. Actions are disabled until refreshed.' : 'Records are not verified yet.'}
+        {readState[tab] === 'loading' ? ' Loading…' : readState[tab] === 'error' ? ' '+readErrors[tab] : ''}
+        <button style={btnSmall} disabled={busy || readState[tab] === 'loading'} onClick={{organizers:reloadOrganizers,events:reloadEvents,orders:reloadOrders,commission:reloadCommission}[tab]}>Refresh</button>
+      </div>
       {tab === 'organizers' && (
         <div style={card}>
-          <h3 style={h3}>ORGANIZERS ({organizers.length})</h3>
+          <h3 style={h3}>ORGANIZERS ({hasSnapshot.organizers ? organizers.length : 'unavailable'})</h3>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
               <thead><tr>{['business', 'contact', 'bank / account', 'subaccount', 'status', ''].map((c) => <th key={c} style={th}>{c}</th>)}</tr></thead>
@@ -159,15 +182,15 @@ export default function Marketplace() {
                     </td>
                     <td style={td}>
                       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                        {o.status === 'pending' && <button style={btnSmall} disabled={busy} onClick={() => approveOrganizer(o)}>Approve</button>}
-                        {o.status === 'pending' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy} onClick={() => rejectOrganizer(o)}>Reject</button>}
-                        {o.status === 'approved' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} onClick={() => suspendOrganizer(o)}>Suspend</button>}
-                        {o.status === 'suspended' && <button style={btnSmall} onClick={() => reinstateOrganizer(o)}>Reinstate</button>}
+                        {o.status === 'pending' && <button style={btnSmall} disabled={busy || readState.organizers !== 'ready'} onClick={() => approveOrganizer(o)}>Approve</button>}
+                        {o.status === 'pending' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy || readState.organizers !== 'ready'} onClick={() => rejectOrganizer(o)}>Reject</button>}
+                        {o.status === 'approved' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy || readState.organizers !== 'ready'} onClick={() => suspendOrganizer(o)}>Suspend</button>}
+                        {o.status === 'suspended' && <button style={btnSmall} disabled={busy || readState.organizers !== 'ready'} onClick={() => reinstateOrganizer(o)}>Reinstate</button>}
                       </div>
                     </td>
                   </tr>
                 ))}
-                {!shownOrganizers.length && <tr><td style={td} colSpan={6}>{organizers.length ? 'No organizers match your search.' : 'No organizer applications yet.'}</td></tr>}
+                {hasSnapshot.organizers && !shownOrganizers.length && <tr><td style={td} colSpan={6}>{organizers.length ? 'No organizers match your search.' : 'No organizer applications yet.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -176,7 +199,7 @@ export default function Marketplace() {
 
       {tab === 'events' && (
         <div style={card}>
-          <h3 style={h3}>MARKETPLACE EVENTS ({events.length})</h3>
+          <h3 style={h3}>MARKETPLACE EVENTS ({hasSnapshot.events ? events.length : 'unavailable'})</h3>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
               <thead><tr>{['event', 'organizer', 'date / venue', 'sold', 'status', ''].map((c) => <th key={c} style={th}>{c}</th>)}</tr></thead>
@@ -196,15 +219,15 @@ export default function Marketplace() {
                     </td>
                     <td style={td}>
                       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                        {e.status === 'pending_review' && <button style={btnSmall} onClick={() => approveEvent(e)}>Approve</button>}
-                        {e.status === 'pending_review' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} onClick={() => rejectEvent(e)}>Reject</button>}
-                        {e.status === 'published' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} onClick={() => cancelEvent(e)}>Cancel</button>}
+                        {e.status === 'pending_review' && <button style={btnSmall} disabled={busy || readState.events !== 'ready'} onClick={() => approveEvent(e)}>Approve</button>}
+                        {e.status === 'pending_review' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy || readState.events !== 'ready'} onClick={() => rejectEvent(e)}>Reject</button>}
+                        {e.status === 'published' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy || readState.events !== 'ready'} onClick={() => cancelEvent(e)}>Cancel</button>}
                         <a style={{ ...btnSmall, textDecoration: 'none' }} href={`/marketplace/${e.id}`} target="_blank" rel="noopener">View</a>
                       </div>
                     </td>
                   </tr>
                 ))}
-                {!shownEvents.length && <tr><td style={td} colSpan={6}>{events.length ? 'No events match your search.' : 'No marketplace events yet.'}</td></tr>}
+                {hasSnapshot.events && !shownEvents.length && <tr><td style={td} colSpan={6}>{events.length ? 'No events match your search.' : 'No marketplace events yet.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -213,7 +236,7 @@ export default function Marketplace() {
 
       {tab === 'orders' && (
         <div style={card}>
-          <h3 style={h3}>MARKETPLACE ORDERS (read-only ledger)</h3>
+          <h3 style={h3}>MARKETPLACE ORDERS (read-only ledger)</h3>{readState.orders !== 'ready' && totals && <p role="status">Displayed totals are last verified, not current.</p>}
           {totals && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill,minmax(min(100%, 160px), 1fr))', gap: 10, marginBottom: 12 }}>
               <div style={{ ...card, textAlign: 'center', padding: 10 }}><div style={{ fontFamily: 'inherit', fontSize: 20 }}>{totals.count}</div><div style={{ fontSize: 11, color: '#666' }}>Paid orders</div></div>
@@ -237,7 +260,7 @@ export default function Marketplace() {
                     <td style={td}>{fmtDate(o.created_at)}</td>
                   </tr>
                 ))}
-                {!shownOrders.length && <tr><td style={td} colSpan={8}>{orders.length ? 'No orders match your search.' : 'No marketplace orders yet.'}</td></tr>}
+                {hasSnapshot.orders && !shownOrders.length && <tr><td style={td} colSpan={8}>{orders.length ? 'No orders match your search.' : 'No marketplace orders yet.'}</td></tr>}
               </tbody>
             </table>
           </div>
@@ -252,11 +275,11 @@ export default function Marketplace() {
             very next checkout — Paystack&apos;s split is recomputed live from this setting on every sale, never cached per organizer.
           </div>
           <div style={{ display: 'flex', gap: 10, alignItems: 'center', maxWidth: 320 }}>
-            <input style={inp} type="number" min={0} max={100} step={0.1} value={commissionInput} onChange={(e) => setCommissionInput(e.target.value)} />
+            <input style={inp} type="number" min={0} max={100} step={0.1} disabled={!hasSnapshot.commission || busy} value={commissionInput} onChange={(e) => { commissionDirty.current=true; setCommissionInput(e.target.value); }} />
             <span style={{ fontWeight: 800 }}>%</span>
-            <button style={btnMagenta} disabled={busy} onClick={saveCommission}>Save</button>
+            <button style={btnMagenta} disabled={busy || readState.commission !== 'ready'} onClick={saveCommission}>Save</button>
           </div>
-          <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Current live value: <b>{commission}%</b></div>
+          <div style={{ fontSize: 12, color: '#888', marginTop: 8 }}>Current live value: <b>{readState.commission === 'ready' && commission !== null ? commission+'%' : 'unavailable'}</b>{readState.commission !== 'ready' && commission !== null && ` (last verified ${commission}%)`}</div>
         </div>
       )}
     </div>

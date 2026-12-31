@@ -16,6 +16,7 @@ import SystemPanel from "./SystemPanel";
 import ConnectedTools from "./ConnectedTools";
 import { downloadOrderReceipt } from '@/lib/client/print-order-receipt';
 import {AdminNotice,useAdminNotice} from './AdminNotice';
+import {verifiedRows,verifiedTrafficRows,verifiedSettingsResponse,applyRead,waiting,editSetting,canSaveSetting,sameSetting,type ReadResult,type SettingDraft} from './settings-guard';
 
 // Urban Gang Control Room — real, database-backed admin.
 // One responsive operations interface, matching the approved public design.
@@ -528,7 +529,7 @@ export default function AdminApp({
   }, [probeSession]);
   useEffect(()=>{
     if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setSettings({});setTix({});setStats(null)}return}
-    if(['Events','Products','Gallery','Contacts','Inbox','Bookings','Pipeline','Website','Urban News'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
+    if(['Events','Products','Gallery','Contacts','Inbox','Bookings','Pipeline','Website','Urban News','Site & SEO'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
   },[authed,tab]);
   useEffect(()=>{
     if(!session)return;
@@ -547,15 +548,13 @@ export default function AdminApp({
     Orders: "orders",
     Content: "posts",
     Newsroom: "submissions",
-    People: "users",
-    Traffic: "traffic",
   };
 
   useEffect(() => {
     if (!authed) return;
     let active=true;
     if (tab === "Dashboard") load("stats").then((r) => {if(active)setStats(r[0] || null)});
-    else if (tab === "Site & SEO" || tab === "Comms")
+    else if (tab === "Comms")
       load("settings").then((r) => {
         if(!active)return;
         const map: Record<string, any> = {};
@@ -1019,17 +1018,15 @@ export default function AdminApp({
           />
         </>
       )}
-      {tab === "Site & SEO" && (
-        <>
+      {canSee("Site & SEO")&&(tab === "Site & SEO" || openedTools.includes("Site & SEO")) && (
+        <div hidden={tab !== "Site & SEO"}>
           {session?.scope === "super_admin" ? <><SearchConsolePanel /><PerformancePanel /><p className="cr-next-tools"><a href="/admin/affiliates">Affiliate applications</a> · <a href="/admin/accessibility">Video captions</a> · <a href="/admin/email-delivery">Email delivery</a> · <a href="/admin/privacy">Privacy requests</a></p></> : null}
           <SiteTab
-            settings={settings}
-            setSettings={setSettings}
             seoPath={seoPath}
             setSeoPath={setSeoPath}
-            onSave={(key: string, value: any) => save("setting", { key, value })}
+            onExpired={()=>setAuthed(false)}
           />
-        </>
+        </div>
       )}
       {tab === "Comms" && (
         <CommsTab
@@ -1041,8 +1038,8 @@ export default function AdminApp({
           }
         />
       )}
-      {tab === "People" && <PeopleTab load={load} />}
-      {tab === "Traffic" && <TrafficTab rows={rows} />}
+      {tab === "People" && <PeopleTab onExpired={()=>setAuthed(false)} />}
+      {tab === "Traffic" && <TrafficTab onExpired={()=>setAuthed(false)} />}
       {tab === "Admins" && <AdminAccounts />}
       {tab === "Security" && canSee("Security") && (
         <SecurityPanel googleClientId={googleClientId} say={say} onOpen={(next) => setTab(next as Tab)} />
@@ -2301,15 +2298,65 @@ const SEO_PATHS = [
   "/work-with-us",
 ];
 
-function SiteTab({ settings, setSettings, seoPath, setSeoPath, onSave }: any) {
-  const site = settings.site || {};
-  const seo = settings["seo:" + seoPath] || {};
-  const setSite = (k: string, v: string) =>
-    setSettings({ ...settings, site: { ...site, [k]: v } });
-  const setSeo = (k: string, v: string) =>
-    setSettings({ ...settings, ["seo:" + seoPath]: { ...seo, [k]: v } });
+function useVerifiedView<T>(view:string,parse:(status:number,data:unknown)=>T|null,onExpired:()=>void) {
+  const [read,setRead]=useState<ReadResult<T>>(()=>waiting());
+  const request=useRef(0),expired=useRef(onExpired);
+  useEffect(()=>{expired.current=onExpired},[onExpired]);
+  const refresh=useCallback(async()=>{
+    const seq=++request.current;
+    setRead(current=>waiting(current.value));
+    const {status,data}=await api('/api/admin/data?view='+view);
+    if(seq!==request.current)return null;
+    if(status===401){setRead({state:'unavailable',value:null});expired.current();return null;}
+    const value=parse(status,data);
+    setRead(current=>applyRead(current,value));
+    return value;
+  },[view,parse]);
+  useEffect(()=>{void refresh();return()=>{request.current++}},[refresh]);
+  return {read,refresh,setRead};
+}
+function ReadStatus({read,refresh,label}: {read:ReadResult<unknown>;refresh:()=>unknown;label:string}){
+  return <div role="status" style={{...card,marginBottom:12}}>
+    {read.state==='loading'?('Checking '+label+'…'+(read.value!==null?' Showing last verified records until refresh completes.':'')):read.state==='unavailable'?(label+' could not be verified. '+(read.value!==null?'Showing last verified records, not live data.':'No figures or records have been verified.')):label+' verified.'}
+    <button type="button" style={{...btnDark,marginLeft:8}} disabled={read.state==='loading'} onClick={()=>void refresh()}>Refresh {label}</button>
+  </div>
+}
+function SiteTab({seoPath,setSeoPath,onExpired}:{seoPath:string;setSeoPath:(key:string)=>void;onExpired:()=>void}) {
+  const {read,refresh,setRead}=useVerifiedView('settings',verifiedSettingsResponse,onExpired);
+  const [drafts,setDrafts]=useState<Record<string,SettingDraft>>({}),[saving,setSaving]=useState(false),[message,setMessage]=useState('');
+  const locked=useRef(false),saved=read.value||{},seoKey='seo:'+seoPath;
+  const site=(drafts.site?.value||saved.site||{}) as Record<string,string>;
+  const seo=(drafts[seoKey]?.value||saved[seoKey]||{}) as Record<string,string>;
+  const setSite=(k:string,v:string)=>setDrafts(old=>editSetting(old,saved,'site',k,v));
+  const setSeo=(k:string,v:string)=>setDrafts(old=>editSetting(old,saved,seoKey,k,v));
+  const discard=(key:string)=>{if(saving)return;setDrafts(old=>{const next={...old};delete next[key];return next});setMessage('Showing the last verified saved values. No server changes made.');};
+  async function saveVerified(key:string){
+    const draft=drafts[key];
+    if(locked.current||!canSaveSetting(read,key,draft))return;
+    locked.current=true;setSaving(true);setMessage('Checking for newer saved settings…');
+    try{
+      const {status,data}=await api('/api/admin/data?view=settings');
+      if(status===401){setRead({state:'unavailable',value:null});onExpired();return;}
+      const fresh=verifiedSettingsResponse(status,data);
+      if(!fresh){setRead(current=>applyRead(current,null));setMessage('Saving paused. Existing settings could not be checked. Your entries are retained.');return;}
+      setRead({state:'ready',value:fresh});
+      if(!sameSetting(fresh[key],draft.base)){setMessage('This setting changed since you started editing. Your entries are retained. Compare with the saved version before applying new changes.');return;}
+      const written=await api("/api/admin/save",{method:"POST",body:JSON.stringify({kind:"setting",data:{key,value:draft.value}})});
+      if(written.status===401){setRead({state:"unavailable",value:null});onExpired();return;}
+      if(written.status<200||written.status>=300||written.data?.ok!==true){setMessage('Save not confirmed. Your entries are retained. Refresh and verify before retrying.');setRead(current=>applyRead(current,null));return;}
+      const verified=await api('/api/admin/data?view=settings');
+      if(verified.status===401){setRead({state:'unavailable',value:null});onExpired();return;}
+      const actual=verifiedSettingsResponse(verified.status,verified.data);
+      if(!actual||!sameSetting(actual[key],draft.value)){setRead(current=>applyRead(current,actual));setMessage('The server acknowledged the save, but the saved value could not be verified. Your entries are retained. Refresh before retrying.');return;}
+      setRead({state:'ready',value:actual});setDrafts(old=>{const next={...old};delete next[key];return next});setMessage('Saved and verified from the server.');
+    }finally{locked.current=false;setSaving(false);}
+  }
+  const conflict=(key:string)=>read.state==='ready'&&drafts[key]&&!sameSetting(drafts[key].base,saved[key]);
   return (
     <div style={{ display: "grid", gap: 16 }}>
+      <ReadStatus read={read} refresh={saving?()=>{}:refresh} label="site and SEO settings"/>
+      {message&&<p role="status">{message}</p>}
+      {read.value===null?<p>Existing settings are unavailable. Saving is disabled until a verified read succeeds.</p>:<>
       <div style={card}>
         <h3 style={{ fontFamily: "inherit", marginTop: 0 }}>
           HERO & ANNOUNCEMENTS
@@ -2318,21 +2365,26 @@ function SiteTab({ settings, setSettings, seoPath, setSeoPath, onSave }: any) {
           <input
             style={inp}
             placeholder="Announcement bar (empty = hidden)"
+            disabled={saving}
             value={site.announcement || ""}
             onChange={(e) => setSite("announcement", e.target.value)}
           />
           <input
             style={inp}
             placeholder="Next stop override e.g. LARI BOYS HIGH SCHOOL · KIMENDE · SUN 19 JULY"
+            disabled={saving}
             value={site.nextStop || ""}
             onChange={(e) => setSite("nextStop", e.target.value)}
           />
           <button
             style={{ ...btn, width: 180 }}
-            onClick={() => onSave("site", site)}
+            disabled={saving||!canSaveSetting(read,"site",drafts.site)}
+            onClick={() => void saveVerified("site")}
           >
             💾 Save site settings
           </button>
+          {conflict("site")&&<p role="alert">{sameSetting(saved.site,drafts.site?.value)?"The saved value now matches your draft. No retry is needed.":"Saved setting changed: "+JSON.stringify(saved.site??{})+". Your draft is above."}</p>}
+          {drafts.site&&<button disabled={saving||read.state!=='ready'} type="button" onClick={()=>discard("site")}>Discard site draft and use saved values</button>}
           <div style={{ fontSize: 12, color: "#666" }}>
             These are stored centrally; the site reads them within 5 minutes.
             More hero fields can be wired on request.
@@ -2356,68 +2408,58 @@ function SiteTab({ settings, setSettings, seoPath, setSeoPath, onSave }: any) {
           <input
             style={inp}
             placeholder="Custom title (empty = default)"
+            disabled={saving}
             value={seo.title || ""}
             onChange={(e) => setSeo("title", e.target.value)}
           />
           <textarea
             style={{ ...inp, minHeight: 70 }}
             placeholder="Custom meta description (empty = default)"
+            disabled={saving}
             value={seo.description || ""}
             onChange={(e) => setSeo("description", e.target.value)}
           />
           <button
             style={{ ...btn, width: 180 }}
-            onClick={() => onSave("seo:" + seoPath, seo)}
+            disabled={saving||!canSaveSetting(read,seoKey,drafts[seoKey])}
+            onClick={() => void saveVerified(seoKey)}
           >
             💾 Save SEO for {seoPath}
           </button>
+          {conflict(seoKey)&&<p role="alert">{sameSetting(saved[seoKey],drafts[seoKey]?.value)?"The saved value now matches your draft. No retry is needed.":"Saved setting changed: "+JSON.stringify(saved[seoKey]??{})+". Your draft is above."}</p>}
+          {drafts[seoKey]&&<button disabled={saving||read.state!=='ready'} type="button" onClick={()=>discard(seoKey)}>Discard SEO draft and use saved values</button>}
           <div style={{ fontSize: 12, color: "#666" }}>
             Overrides what Google sees for that page. Live within 5 minutes.
             Leave blank to keep the professionally-written defaults.
           </div>
         </div>
       </div>
+      </>}
     </div>
   );
 }
 
-function PeopleTab({ load }: { load: (v: string) => Promise<any[]> }) {
-  const [users, setUsers] = useState<any[]>([]);
-  const [subs, setSubs] = useState<any[]>([]);
-  useEffect(() => {
-    load("users").then(setUsers);
-    load("subscribers").then(setSubs);
-  }, [load]);
-  return (
-    <div style={{ display: "grid", gap: 16 }}>
-      <div style={card}>
-        <h3 style={{ fontFamily: "inherit", marginTop: 0 }}>
-          USER ACCOUNTS ({users.length})
-        </h3>
-        <Table
-          rows={users}
-          cols={["id", "email", "phone", "name", "role", "created_at"]}
-        />
-      </div>
-      <div style={card}>
-        <h3 style={{ fontFamily: "inherit", marginTop: 0 }}>
-          NEWSLETTER SUBSCRIBERS ({subs.length})
-        </h3>
-        <Table
-          rows={subs}
-          cols={["email", "created_at"]}
-          exportKind="subscribers"
-        />
-      </div>
+function PeopleTab({onExpired}:{onExpired:()=>void}) {
+  const users=useVerifiedView('users',verifiedRows,onExpired),subs=useVerifiedView('subscribers',verifiedRows,onExpired);
+  return <div style={{display:'grid',gap:16}}>
+    <div style={card}><h3>USER ACCOUNTS {users.read.state==='ready'?'('+users.read.value?.length+' returned; latest 500 maximum)':''}</h3>
+      <ReadStatus read={users.read} refresh={users.refresh} label="user accounts"/>
+      {users.read.value!==null&&<Table rows={users.read.value} cols={["id","email","phone","name","role","created_at"]}/>}
     </div>
-  );
+    <div style={card}><h3>NEWSLETTER SUBSCRIBERS {subs.read.state==='ready'?'('+subs.read.value?.length+' returned; latest 1,000 maximum)':''}</h3>
+      <ReadStatus read={subs.read} refresh={subs.refresh} label="newsletter subscribers"/>
+      {subs.read.value!==null&&<Table rows={subs.read.value} cols={["email","created_at"]} exportKind={subs.read.state==='ready'?'subscribers':undefined}/>}
+    </div>
+  </div>;
 }
-
-function TrafficTab({ rows }: { rows: any[] }) {
-  const {days,paths,recent,previous,change}=trafficSummary(rows);
+function TrafficTab({onExpired}:{onExpired:()=>void}) {
+  const {read,refresh}=useVerifiedView("traffic",verifiedTrafficRows,onExpired);
+  const {days,paths,recent,previous,change}=trafficSummary(read.value||[]);
   const max = Math.max(1, ...days.map(([, v]) => v));
   return (
     <div style={{ display: "grid", gap: 16 }}>
+      <ReadStatus read={read} refresh={refresh} label="traffic measurements"/>
+      {read.value!==null&&<>
       <div style={card}>
         <h3 style={{ fontFamily: "inherit", marginTop: 0 }}>
           Page views · Last 30 complete days
@@ -2448,8 +2490,7 @@ function TrafficTab({ rows }: { rows: any[] }) {
           ))}
           {!days.length && (
             <div style={{ fontSize: 13 }}>
-              No traffic data yet — it starts counting once visitors accept
-              cookies.
+              No consented page views recorded for this measurement period. This does not mean zero visitors.
             </div>
           )}
         </div>
@@ -2472,6 +2513,7 @@ function TrafficTab({ rows }: { rows: any[] }) {
           </div>
         ))}
       </div>
+      </>}
     </div>
   );
 }

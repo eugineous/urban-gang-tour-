@@ -14,8 +14,9 @@ const queryData=url=>Object.fromEntries(argNames.map(k=>[k,url.searchParams.get(
 function consentPage(url,loggedIn,config){
  const nonce=randomBytes(16).toString('base64');
  const query=JSON.stringify(queryData(url)).replaceAll('<','\\u003c');
+ const clientLabel=(url.searchParams.get('redirect_uri')||'').startsWith('https://chatgpt.com/')?'Authorize ChatGPT':'Authorize this client';
  const safe=(text)=>String(text||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
- return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect UGT AI Operations</title><style nonce="${nonce}">body{font:16px system-ui;max-width:560px;margin:40px auto;padding:16px;background:#faf5fa;color:#241624}button,a.button{display:inline-block;border:0;border-radius:10px;padding:14px;background:#b30062;color:white;text-decoration:none;font:inherit}p{line-height:1.5}section{background:white;border:1px solid #e6d5e5;border-radius:16px;padding:20px}small{overflow-wrap:anywhere}</style><section><h1>Connect UGT AI Operations</h1>${loggedIn?config?`<p>Approve ChatGPT access to the selected mailboxes, selected social accounts and internal work queue configured in your Control Room. Outgoing email still requires separate approval. Social replies may be reviewed and sent only for accounts where you explicitly enabled reply access.</p><p>Authorised mailboxes: ${(config.mailboxes||[]).map(m=>safe(m.from)+(m.canRead?' (read and draft)':' (draft only)')).join(', ')}. Access remains active until revoked; OAuth credentials rotate.</p><p>Authorised social accounts: ${(config.socialAccounts||[]).map(a=>safe(a.profile+' · '+a.provider+' · '+a.username)+(a.canReply?' (read and reply)':' (read only)')).join(', ')||'None'}.</p><small>Callback: ${safe(url.searchParams.get('redirect_uri'))}</small><p><button id="approve">Authorize ChatGPT</button></p><p id="status" role="status"></p>`:'<p>Configure operator access in the Control Room first.</p><a class="button" target="_blank" rel="noopener" href="/admin/ai-ops">Open AI Operations</a><p>Then return here and refresh.</p>':'<p>Sign into your Control Room first. Return here after approving sign-in and refresh this page.</p><a class="button" target="_blank" rel="noopener" href="/admin?signin=1">Sign in securely</a>'}</section><script nonce="${nonce}">const b=document.getElementById('approve');if(b)b.onclick=async()=>{b.disabled=true;try{const r=await fetch('/api/ai-ops/oauth/authorize',{method:'POST',headers:{'Content-Type':'application/json','X-UGT-AI-Ops':'1'},body:JSON.stringify(${query})});const j=await r.json();if(!r.ok)throw Error(j.error||'Authorization failed');location.assign(j.redirect)}catch(e){document.getElementById('status').textContent=e.message;b.disabled=false}};</script>`,{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+ return new Response(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Connect UGT AI Operations</title><style nonce="${nonce}">body{font:16px system-ui;max-width:560px;margin:40px auto;padding:16px;background:#faf5fa;color:#241624}button,a.button{display:inline-block;border:0;border-radius:10px;padding:14px;background:#b30062;color:white;text-decoration:none;font:inherit}p{line-height:1.5}section{background:white;border:1px solid #e6d5e5;border-radius:16px;padding:20px}small{overflow-wrap:anywhere}</style><section><h1>Connect UGT AI Operations</h1>${loggedIn?config?`<p>Approve access for this OAuth client to the selected mailboxes, selected social accounts and internal work queue configured in your Control Room. Outgoing email still requires separate approval. Social replies may be reviewed and sent only for accounts where you explicitly enabled reply access.</p><p>Authorised mailboxes: ${(config.mailboxes||[]).map(m=>safe(m.from)+(m.canRead?' (read and draft)':' (draft only)')).join(', ')}. Access remains active until revoked; OAuth credentials rotate.</p><p>Authorised social accounts: ${(config.socialAccounts||[]).map(a=>safe(a.profile+' · '+a.provider+' · '+a.username)+(a.canReply?' (read and reply)':' (read only)')).join(', ')||'None'}.</p><small>Callback: ${safe(url.searchParams.get('redirect_uri'))}</small><p><button id="approve">${clientLabel}</button></p><p id="status" role="status"></p>`:'<p>Configure operator access in the Control Room first.</p><a class="button" target="_blank" rel="noopener" href="/admin/ai-ops">Open AI Operations</a><p>Then return here and refresh.</p>':'<p>Sign into your Control Room first. Return here after approving sign-in and refresh this page.</p><a class="button" target="_blank" rel="noopener" href="/admin?signin=1">Sign in securely</a>'}</section><script nonce="${nonce}">const b=document.getElementById('approve');if(b)b.onclick=async()=>{b.disabled=true;try{const r=await fetch('/api/ai-ops/oauth/authorize',{method:'POST',headers:{'Content-Type':'application/json','X-UGT-AI-Ops':'1'},body:JSON.stringify(${query})});const j=await r.json();if(!r.ok)throw Error(j.error||'Authorization failed');location.assign(j.redirect)}catch(e){document.getElementById('status').textContent=e.message;b.disabled=false}};</script>`,{headers:{...headers,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; script-src 'nonce-"+nonce+"'; style-src 'nonce-"+nonce+"'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'"}});
 }
 
 async function readBody(req,limit=30000){
@@ -25,6 +26,11 @@ async function readBody(req,limit=30000){
  return Buffer.concat(chunks).toString();
 }
 async function parse(req){if(!req.headers.get('content-type')?.startsWith('application/json'))throw Error('JSON required');return JSON.parse(await readBody(req));}
+const object=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
+function validArgument(value,rule){
+ return typeof value===rule.type&&(!rule.maxLength||value.length<=rule.maxLength)&&(!rule.enum||rule.enum.includes(value))&&(!Object.hasOwn(rule,'const')||value===rule.const);
+}
+const supportedProtocols=['2025-11-25','2025-06-18','2025-03-26'];
 export const opsLink=`function opsShortcut(){const nav=document.querySelector('.cr-sidebar nav');const owner=nav?.querySelector('a[href="/admin/trivia"],a[href*="tab=Inbox"]');if(!owner||nav.querySelector('a[href="/admin/ai-ops"]'))return;const link=document.createElement('a');link.href='/admin/ai-ops';link.className='cr-nav-item';link.textContent='AI Operations';owner.after(link)}opsShortcut();`;
 export async function handleOps(req,current,live,env,ctx){
  const url=new URL(req.url),path=url.pathname.replace(/\/+$/,''),origin=url.origin;
@@ -52,16 +58,27 @@ export async function handleOps(req,current,live,env,ctx){
    if(req.headers.get('Origin')&&!['https://urbangangtour.co.ke','https://www.urbangangtour.co.ke','https://chatgpt.com'].includes(req.headers.get('Origin')))return json({error:'Invalid origin'},403);
    const token=req.headers.get('authorization')?.match(/^Bearer ([A-Za-z0-9_-]{43})$/)?.[1];
    if(!token||!(await call({action:'authenticate',token})).ok)return unauthorised();
-   const r=await parse(req),id=r.id;
+   let r;try{r=await parse(req)}catch{return json({jsonrpc:'2.0',id:null,error:{code:-32700,message:'Parse error'}},400)}
+   const id=r?.id,validId=typeof id==='string'||Number.isSafeInteger(id);
    const result=v=>json({jsonrpc:'2.0',id,result:v});
-   const err=(code,message)=>json({jsonrpc:'2.0',id:id??null,error:{code,message}});
-   if(r.jsonrpc!=='2.0'||typeof r.method!=='string')return err(-32600,'Invalid request');
-   if(r.method==='initialize')return result({protocolVersion:'2025-03-26',capabilities:{tools:{}},serverInfo:{name:'ugt-ai-operations',version:'0.1.0'}});
-   if(r.method==='notifications/initialized')return new Response(null,{status:202,headers});
+   const err=(code,message)=>json({jsonrpc:'2.0',id:validId?id:null,error:{code,message}});
+   if(!object(r)||r.jsonrpc!=='2.0'||typeof r.method!=='string'||(Object.hasOwn(r,'id')&&!validId))return err(-32600,'Invalid request');
+   // Never execute tool dispatch on a notification or lack of a correlation ID.
+   if(!Object.hasOwn(r,'id'))return new Response(null,{status:202,headers});
+   if(r.method==='initialize'){
+    if(!object(r.params)||typeof r.params.protocolVersion!=='string'||!object(r.params.capabilities)||!object(r.params.clientInfo)||typeof r.params.clientInfo.name!=='string'||typeof r.params.clientInfo.version!=='string')return err(-32602,'Invalid initialize parameters');
+    return result({protocolVersion:supportedProtocols.includes(r.params.protocolVersion)?r.params.protocolVersion:supportedProtocols[0],capabilities:{tools:{}},serverInfo:{name:'ugt-ai-operations',version:'0.4.1'}});
+   }
+   const version=req.headers.get('MCP-Protocol-Version');
+   if(version&&!supportedProtocols.includes(version))return json({jsonrpc:'2.0',id,error:{code:-32600,message:'Unsupported MCP protocol version'}},400);
    if(r.method==='ping')return result({});
    if(r.method==='tools/list')return result({tools:definitions});
    if(r.method!=='tools/call')return err(-32601,'Method not found');
-   const response=await call({token,tool:r.params?.name,args:r.params?.arguments});
+   const schema=object(r.params)&&definitions.find(t=>t.name===r.params.name)?.inputSchema;
+   if(!schema)return err(-32602,'Unknown tool or invalid parameters');
+   const args=r.params.arguments===undefined?{}:r.params.arguments;
+   if(!object(args)||schema.required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema.properties,k)||!validArgument(args[k],schema.properties[k])))return err(-32602,'Invalid tool arguments');
+   const response=await call({token,tool:r.params.name,args});
    if(response.status===401)return json({error:'Operator revoked'},401);
    const data=await response.json();
    return result({isError:!response.ok,content:[{type:'text',text:JSON.stringify(data)}]});

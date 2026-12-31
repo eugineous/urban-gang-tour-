@@ -51,7 +51,7 @@ try{
  assert.equal((await exchange({grant_type:'refresh_token',client_id:args.client_id,resource,refresh_token:access.body.refresh_token})).status,400);
  const token=refreshed.body.access_token,headers={authorization:'Bearer '+token};
  const mcp=(method,params)=>post('/api/ai-ops/mcp',{jsonrpc:'2.0',id:1,method,params},headers);
- const list=await mcp('tools/list');assert.equal(list.status,200);assert.equal(list.body.result.tools.length,10);
+ const list=await mcp('tools/list');assert.equal(list.status,200);assert.deepEqual(list.body.result.tools.map(t=>t.name).sort(),['business_snapshot','departments','mailbox','inbox','read_email','mail_history','social_accounts','social_inbox','social_thread','social_posts','social_comments','social_review_reply','social_send_reply','list_prospects','save_prospect','queue_email','list_work','create_work'].sort());
  assert.equal((await o('snapshot')).status,200);
  assert.equal((await mcp('tools/call',{name:'business_snapshot',arguments:{}})).body.result.isError,true);
  assert.equal((await o('workflow',{department:'share',enabled:true})).status,200);
