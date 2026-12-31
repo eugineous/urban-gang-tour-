@@ -126,7 +126,7 @@ async function checkTicket(req: Request) {
     const rows = await q(
       `UPDATE tickets SET used_at=now(), used_by='gate'
         WHERE code=$1 AND used_at IS NULL AND voided_at IS NULL
-          AND EXISTS (SELECT 1 FROM orders o WHERE o.id=tickets.order_id AND (o.status IN ('paid','fulfilled') OR (o.status='partially_refunded' AND to_jsonb(o)->>'ticket_refund_policy'='allocated')))
+          AND EXISTS (SELECT 1 FROM orders o WHERE o.id=tickets.order_id AND COALESCE(to_jsonb(o)->>'ticket_fulfillment_status','')<>'refund_review' AND (o.status IN ('paid','fulfilled') OR (o.status='partially_refunded' AND to_jsonb(o)->>'ticket_refund_policy'='allocated')))
           AND ${marketplace ? OPEN_MARKETPLACE_SQL : OPEN_TOUR_SQL}
           AND ($2::text IS NULL OR ($3::text='marketplace' AND tickets.marketplace_event_id=$2) OR ($3::text='tour' AND tickets.marketplace_event_id IS NULL AND tickets.event_id=$2))
         RETURNING *`,
@@ -157,6 +157,10 @@ async function checkTicket(req: Request) {
     if (!(await selectedEventOpen(t.marketplace_event_id ? {kind:'marketplace',id:t.marketplace_event_id} : {kind:'tour',id:t.event_id}))) {
       await audit('invalid', { reason: 'event_not_open', order_id: t.order_id });
       return NextResponse.json({ result: 'invalid', reason: 'event_not_open' });
+    }
+    if (t.ticket_fulfillment_status==='refund_review') {
+      await audit('invalid', {reason:'ticket_review',order_id:t.order_id});
+      return NextResponse.json({result:'invalid',reason:'ticket_review'});
     }
     if (t.used_at) {
       await audit('used', { order_id: t.order_id, used_at: t.used_at });
