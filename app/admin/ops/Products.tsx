@@ -5,7 +5,7 @@
 // getProducts()). See app/api/site-data/products/route.ts for the public
 // read side.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import ImageUploadField from '../ImageUploadField';
 import {productCategories} from '@/lib/contact-actions';
 import {useUnsavedWarning} from '@/lib/client/use-unsaved-warning';
@@ -39,41 +39,69 @@ export default function Products() {
   const [busy, setBusy] = useState(false);
   const [imageBusy,setImageBusy]=useState(false);
   const [toast, say] = useToast();
+  const [loadState, setLoadState] = useState<'loading'|'ready'|'failed'>('loading');
+  const loadVersion = useRef(0), mutationPending=useRef(false);
+  const ready=loadState==='ready';
 
   const reload = useCallback(async () => {
-    const { data } = await opsGet('products');
-    if (data.error) say('Load failed: ' + data.error);
-    else setRows((data.rows || []).map((r: any) => ({ ...r, price: Number(r.price), costPrice: Number(r.cost_price || 0),photos:Array.isArray(r.photos)?r.photos:[],sizeGuide:r.size_guide||'',nameOnBackEnabled:r.name_on_back_enabled===true,madeToOrder:r.made_to_order===true })));
-  }, [say]);
-  useEffect(() => { reload(); }, [reload]);
+    const version=++loadVersion.current;
+    setLoadState('loading');
+    try {
+      const {status,data} = await opsGet('products');
+      if(version!==loadVersion.current)return;
+      if(status<200||status>=300||data.error||data.ok!==true||!Array.isArray(data.rows)||!data.rows.every((r:any)=>r&&typeof r.id==='string'&&typeof r.name==='string'&&typeof r.active==='boolean'&&r.price!==null&&r.price!==undefined&&Number.isFinite(Number(r.price)))) {
+        setLoadState('failed');return;
+      }
+      setRows(data.rows.map((r: any) => ({ ...r, price: Number(r.price), costPrice: Number(r.cost_price || 0),photos:Array.isArray(r.photos)?r.photos:[],sizeGuide:r.size_guide||'',nameOnBackEnabled:r.name_on_back_enabled===true,madeToOrder:r.made_to_order===true })));
+      setLoadState('ready');
+    }catch{if(version===loadVersion.current)setLoadState('failed')}
+  }, []);
+  useEffect(() => { void reload(); return()=>{++loadVersion.current}; }, [reload]);
 
   const save = async () => {
+    if(!ready||busy||imageBusy||mutationPending.current)return;
     if (!edit || !edit.name.trim()) { say('Name is required'); return; }
     if (edit.name.length>200) { say('Keep the product name within 200 characters. Your entries are kept.'); return; }
     if (!Number.isSafeInteger(edit.price)||edit.price <= 0) { say('Enter a positive whole-shilling price. Your entries are kept.'); return; }
     if (!Number.isSafeInteger(edit.costPrice)||edit.costPrice<0) { say('Enter a whole-shilling cost of zero or more. Your entries are kept.'); return; }
     if (edit.costPrice > edit.price) { say('Cost cannot exceed the sell price'); return; }
-    setBusy(true);
+    mutationPending.current=true;setBusy(true);
+    try{
     const { status,data } = await opsPost('product.save', {
       id: edit.id || undefined, name: edit.name, price: edit.price, costPrice: edit.costPrice, image: edit.image,
       category: edit.category, description: edit.description, active: edit.active,photos:edit.photos.split('\n').map(x=>x.trim()).filter(Boolean),sizeGuide:edit.sizeGuide,nameOnBackEnabled:edit.nameOnBackEnabled,madeToOrder:edit.madeToOrder,
     });
-    setBusy(false);
     if (status<200||status>=300||data.error||!data.ok||!data.row||data.row.name!==edit.name||Number(data.row.price)!==edit.price||(edit.id&&data.row.id!==edit.id)) { say('The server did not confirm this product save. Your entries are kept. Check the product list before retrying.'); return; }
     say('Saved');
     setEdit(null);
-    reload();
+    await reload();
+    }catch{say('The save could not be confirmed. Your entries are kept. Check the product list before retrying.');}
+    finally{mutationPending.current=false;setBusy(false)}
   };
 
   const retire = async (p: Product) => {
+    if(!ready||busy||mutationPending.current)return;
     if (!confirm(`Retire "${p.name}"? It stops appearing in the shop but past orders still show its name and price.`)) return;
-    const { data } = await opsPost('product.delete', { id: p.id });
-    if (data.error) say('Failed: ' + data.error); else { say('Retired'); reload(); }
+    mutationPending.current=true;setBusy(true);
+    try{
+      const {status,data} = await opsPost('product.delete', { id: p.id });
+      if(status<200||status>=300||data.error||data.ok!==true)say('Retirement could not be confirmed. Check the product list before retrying.');
+      else say('Retired');
+      await reload();
+    }catch{say('Retirement could not be confirmed. Check the product list before retrying.');setLoadState('failed')}
+    finally{mutationPending.current=false;setBusy(false)}
   };
 
   const restore = async (p: Product) => {
-    const { data } = await opsPost('product.save', { id: p.id, name: p.name, price: p.price, costPrice: p.costPrice, image: p.image, category: p.category, description: p.description, active: true,photos:p.photos,sizeGuide:p.sizeGuide,nameOnBackEnabled:p.nameOnBackEnabled,madeToOrder:p.madeToOrder });
-    if (data.error) say('Failed: ' + data.error); else { say('Restored'); reload(); }
+    if(!ready||busy||mutationPending.current)return;
+    mutationPending.current=true;setBusy(true);
+    try{
+      const {status,data} = await opsPost('product.save', { id: p.id, name: p.name, price: p.price, costPrice: p.costPrice, image: p.image, category: p.category, description: p.description, active: true,photos:p.photos,sizeGuide:p.sizeGuide,nameOnBackEnabled:p.nameOnBackEnabled,madeToOrder:p.madeToOrder });
+      if(status<200||status>=300||data.error||data.ok!==true||data.row?.id!==p.id||data.row?.active!==true)say('Restoration could not be confirmed. Check the product list before retrying.');
+      else say('Restored');
+      await reload();
+    }catch{say('Restoration could not be confirmed. Check the product list before retrying.');setLoadState('failed')}
+    finally{mutationPending.current=false;setBusy(false)}
   };
 
   const byActive = rows.filter((p) => showInactive || p.active);
@@ -112,7 +140,7 @@ export default function Products() {
           <input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active (visible in the shop)
         </label>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button style={btnMagenta} disabled={busy||imageBusy} onClick={save}>{imageBusy?'Wait for image…':busy?'Saving…':'Save product'}</button>
+          <button style={btnMagenta} disabled={!ready||busy||imageBusy} onClick={save}>{imageBusy?'Wait for image…':busy?'Saving…':'Save product'}</button>
           <button style={btnDark} disabled={busy||imageBusy} onClick={() => {if(confirm('Close this product without saving changes?'))setEdit(null)}}>Cancel</button>
         </div>
       </div>
@@ -130,12 +158,14 @@ export default function Products() {
           <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12 }}>
             <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} /> Show retired
           </label>
-          <button style={btn} onClick={() => setEdit({ ...EMPTY })}>+ New product</button>
+          <button style={btn} disabled={!ready||busy} onClick={() => setEdit({ ...EMPTY })}>+ New product</button>
         </div>
         <div style={{ fontSize: 12, color: '#666', marginBottom: 10 }}>
           Manage real shop products. Retired products stay on past orders and receipts.
         </div>
-        <div style={{ overflowX: 'auto' }}>
+        {loadState==='loading'&&<p role="status">Loading shop products…</p>}
+        {loadState==='failed'&&<div role="alert"><p>Shop products could not be loaded. Existing products and orders are not verified as empty.</p><button style={btnSmall} onClick={()=>void reload()}>Retry loading products</button></div>}
+        {ready&&<div style={{ overflowX: 'auto', maxWidth:'100%' }}>
           <table style={{ borderCollapse: 'collapse', width: '100%' }}>
             <thead><tr>{['id', 'name', 'price', 'cost', 'markup', 'category', 'status', ''].map((c) => <th key={c} style={th}>{c}</th>)}</tr></thead>
             <tbody>
@@ -150,10 +180,10 @@ export default function Products() {
                   <td style={td}>{p.active ? <Chip text="active" bg="#E7F5EE" color={OC.green} /> : <Chip text="retired" bg="#eee" />}</td>
                   <td style={td}>
                     <div style={{ display: 'flex', gap: 5 }}>
-                      <button style={btnSmall} onClick={() => setEdit({ id: p.id, name: p.name, price: p.price, costPrice: p.costPrice, image: p.image, category: p.category, description: p.description, active: p.active,photos:p.photos.join('\n'),sizeGuide:p.sizeGuide,nameOnBackEnabled:p.nameOnBackEnabled,madeToOrder:p.madeToOrder })}>Edit</button>
+                      <button style={btnSmall} disabled={busy} onClick={() => setEdit({ id: p.id, name: p.name, price: p.price, costPrice: p.costPrice, image: p.image, category: p.category, description: p.description, active: p.active,photos:p.photos.join('\n'),sizeGuide:p.sizeGuide,nameOnBackEnabled:p.nameOnBackEnabled,madeToOrder:p.madeToOrder })}>Edit</button>
                       {p.active
-                        ? <button style={{ ...btnSmall, background: '#111', color: '#fff' }} onClick={() => retire(p)}>Retire</button>
-                        : <button style={btnSmall} onClick={() => restore(p)}>Restore</button>}
+                        ? <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy} onClick={() => retire(p)}>Retire</button>
+                        : <button style={btnSmall} disabled={busy} onClick={() => restore(p)}>Restore</button>}
                     </div>
                   </td>
                 </tr>
@@ -161,7 +191,7 @@ export default function Products() {
               {!visible.length && <tr><td style={td} colSpan={8}>{byActive.length ? 'No products match your search.' : 'No products in this filter.'}</td></tr>}
             </tbody>
           </table>
-        </div>
+        </div>}
       </div>
     </div>
   );
