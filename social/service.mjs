@@ -23,8 +23,11 @@ const profileOf=x=>Array.isArray(x.data)?x.data[0]:x;
 async function request(url,options={},sending=false){
  const name=new URL(url).hostname==='graph.facebook.com'?'Facebook':'Instagram';
  let res;
- try{res=await fetch(url,{...options,redirect:'error',signal:AbortSignal.timeout(12000)})}
- catch{if(sending)throw Error('uncertain');throw new SocialError(name+' unavailable. Try again later.')}
+ // Older Cloudflare Worker compatibility dates reject redirect:'error' before fetch.
+ // Manual mode never forwards credentials and rejects every redirect explicitly.
+ try{res=await fetch(url,{...options,redirect:'manual',signal:AbortSignal.timeout(12000)})}
+ catch(e){if(sending)throw Error('uncertain');throw new SocialError(name+(e?.name==='TimeoutError'||e?.name==='AbortError'?' request timed out.':' connection failed. Try again later.'))}
+ if(res.status>=300&&res.status<400){if(sending)throw Error('uncertain');throw new SocialError(name+' returned an unexpected redirect. Credentials were not forwarded.');}
  if(!res.ok){
   if(sending&&(res.status>=500||res.status===408))throw Error('uncertain');
   let code;try{code=(await res.json())?.error?.code}catch{}
