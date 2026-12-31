@@ -159,6 +159,9 @@ try{
  const callback=await handleSocial(new Request(root+'/admin/social/callback/facebook?state=fixture-state&code=fixture-code'),current,fakeLive,fakeEnv,{});
  assert.equal(callback.status,303);assert.equal(callback.headers.get('Location'),'/admin/social?connection=pending-facebook');assert.equal(calls[0].provider,'facebook');
  assert.equal((await handleSocial(new Request(root+'/admin/social/callback/facebook'),null,fakeLive,fakeEnv,{})).status,303);
+ const rejectedEnv={...fakeEnv,UGT_RATE_LIMITER:{idFromName:n=>n,get:()=>({fetch:async()=>Response.json({error:'never forward this raw error',connectionStage:'permissions'},{status:400})})}};
+ const rejected=await handleSocial(new Request(root+'/admin/social/callback/facebook?state=fixture-state&code=fixture-code'),current,fakeLive,rejectedEnv,{});
+ assert.equal(rejected.headers.get('Location'),'/admin/social?connection=failed&stage=permissions');
  const selection=await handleSocial(new Request(root+'/admin/social/action',{method:'POST',headers:{Origin:root,'X-Tour-Social':'1','Content-Type':'application/json'},body:JSON.stringify({action:'select-facebook',page,profile:'ugt',confirm:true})}),current,fakeLive,fakeEnv,{});
  assert(selection.ok);assert.equal(calls[1].action,'select-facebook');
  await socialAlarm(s);
