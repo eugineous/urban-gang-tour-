@@ -30,6 +30,7 @@ async function request(url,options={},sending=false){
   let code;try{code=(await res.json())?.error?.code}catch{}
   const throttled=res.status===429||[4,17,32,613,80001,80002,80006].includes(code);
   const e=new SocialError(throttled?name+' rate limit reached. Pause and resume later.':res.status===401||res.status===403?name+' permissions expired or were denied. Reconnect or check App Review.':name+' declined this request. Check account and permission settings.');
+  if(Number.isSafeInteger(code)&&code>=0&&code<=999999)e.providerCode=code;
   if(throttled){const h=res.headers.get('Retry-After');e.retryAfterMs=Math.max(60000,Number.isFinite(+h)?+h*1000:Date.parse(h)-Date.now()||0)}
   throw e;
  }
@@ -68,7 +69,7 @@ async function facebookAuthorization(config,code){
  }
  check(result.length,'No Facebook Pages with the Messaging task were returned. Select the Page and permissions in Meta first.');
  return result;
- }catch(e){const error=new SocialError('Facebook '+stage+' failed. '+(e instanceof SocialError?e.message:'Check the connection.'));error.connectionStage=stage;throw error}
+ }catch(e){const error=new SocialError('Facebook '+stage+' failed. '+(e instanceof SocialError?e.message:'Check the connection.'));error.connectionStage=stage;if(Number.isSafeInteger(e?.providerCode))error.providerCode=e.providerCode;throw error}
 }
 async function verifyFacebookPage(config,page){
  const identity=await fbGet(page.token,'me',{fields:'id,name'},page.proof);
@@ -244,6 +245,12 @@ export async function socialAction(storage,env,d){
    await put(tx,p+'-app',{appId:d.appId,secret:d.secret,...(p==='facebook'?{configId}:{})});await tx.delete('webhook-config:'+p);
   });
   return {ok:true};
+ }
+ if(d.action==='verify-facebook-app'){
+  check(fbConfig,'Configure the Facebook app first.');
+  const response=await fbGet(fbConfig.appId+'|'+fbConfig.secret,encodeURIComponent(fbConfig.appId),{fields:'id,name'});
+  check(String(response.id)===fbConfig.appId,'The saved Facebook app identity did not match.');
+  return {verified:true};
  }
  if(d.action==='webhook-configure'){
   const p=provider(d.provider),app=p==='facebook'?fbConfig:config;

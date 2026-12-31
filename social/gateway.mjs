@@ -16,7 +16,7 @@ export async function socialStorage(storage,request,env){
   if(!await storage.get('social-clock'))await storage.put('social-clock',true);
   if(['/webhook/instagram','/webhook/facebook'].includes(new URL(request.url).pathname))return await socialWebhook(storage,request,env);
   return json(await socialAction(storage,env,await request.json()));
- }catch(e){return json({error:e instanceof SocialError?e.message:'Social Operator unavailable. Check the connection before retrying.',...(['code-exchange','long-token','permissions','pages'].includes(e?.connectionStage)?{connectionStage:e.connectionStage}:{})},e instanceof SocialError?400:503)}
+ }catch(e){return json({error:e instanceof SocialError?e.message:'Social Operator unavailable. Check the connection before retrying.',...(['code-exchange','long-token','permissions','pages'].includes(e?.connectionStage)?{connectionStage:e.connectionStage}:{}) ,...(Number.isSafeInteger(e?.providerCode)?{providerCode:e.providerCode}:{})},e instanceof SocialError?400:503)}
 }
 export async function handleSocial(req,current,live,env,ctx){
  const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
@@ -51,14 +51,14 @@ export async function handleSocial(req,current,live,env,ctx){
    const result=await call({action:'callback',provider,state:url.searchParams.get('state'),code:url.searchParams.get('code')});
    const failure=result.ok?null:await result.json().catch(()=>null);
    const stage=['code-exchange','long-token','permissions','pages'].includes(failure?.connectionStage)?failure.connectionStage:null;
-   return redirect('/admin/social?connection='+(result.ok?(provider==='facebook'?'pending-facebook':'linked'):'failed')+(stage?'&stage='+stage:''));
+   return redirect('/admin/social?connection='+(result.ok?(provider==='facebook'?'pending-facebook':'linked'):'failed')+(stage?'&stage='+stage:'')+(stage&&Number.isSafeInteger(failure?.providerCode)?'&meta_code='+failure.providerCode:''));
   }
   if(req.method!=='POST'||path!=='/admin/social/action')return json({error:'Method unavailable.'},405);
   if(!req.headers.get('Content-Type')?.startsWith('application/json')||!req.body)return json({error:'JSON required.'},400);
   let size=0;const chunks=[],reader=req.body.getReader();
   for(;;){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>16000){await reader.cancel();return json({error:'Request too large.'},413)}chunks.push(x.value)}
   const payload=JSON.parse(Buffer.concat(chunks).toString());
-  if(!['state','webhook-configure','webhook-subscribe','configure','connect','select-facebook','facebook-posts','instagram-posts','instagram-comments','instagram-review','instagram-approve','facebook-comments','facebook-review','facebook-approve','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
+  if(!['state','verify-facebook-app','webhook-configure','webhook-subscribe','configure','connect','select-facebook','facebook-posts','instagram-posts','instagram-comments','instagram-review','instagram-approve','facebook-comments','facebook-review','facebook-approve','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
   return call(payload);
  }catch{return json({error:'Social Operator unavailable.'},503)}
 }
