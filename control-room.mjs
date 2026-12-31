@@ -1,3 +1,6 @@
+import {ticketingDeskRequest,ticketingSnapshotRequest,ticketingDeskScreen,ticketingSnapshot} from './event-desk/gateway.mjs';
+import {handleFinance,financeStorage} from './finance-ledger/gateway.mjs';
+import {handleDocumentVault} from './document-vault/vault.mjs';
 import {OWNER_MAX_MS,ownerSessionRequest,ownerSessionStorage,ownerSessionAlarm,activityScript} from './control-owner-session.mjs';
 import {handleOps,opsLink} from './ai-ops/gateway.mjs';
 import {opsStorage,opsAlarm} from './ai-ops/service.mjs';
@@ -6,7 +9,7 @@ import {handleMail,mailLink,mailStorage} from './mail/gateway.mjs';
 import {handleSocial,socialStorage,socialLink} from './social/gateway.mjs';
 import {socialAlarm} from './social/service.mjs';
 import {handleYouTube,youtubeStorage,youtubeAlarm,youtubeLink} from './youtube/gateway.mjs';
-import {workspaceRequest,workspaceScreen,workspaceStatus,decorateWorkspace,workspaceNavigationScript} from './control-workspaces/console.mjs';
+import {workspaceRequest,workspaceScreen,workspaceStatus,decorateWorkspace,workspaceNavigationScript,normalizeAdminResponse} from './control-workspaces/console.mjs';
 import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
 import {photoBundle,photoPage,mediaLink} from './control-photos.mjs';
@@ -182,6 +185,10 @@ export function protectControlRoom(live){
    const transformed=new HTMLRewriter().on('body',{element(el){el.prepend('<script defer src="/api/control-approval/activity.js"'+source+'></script>',{html:true})}}).transform(result);
    return decorateWorkspace(transformed,req,current,owner);
   };
+  if(path==='/admin/document-vault'||path.startsWith('/admin/document-vault/'))return addActivity(await handleDocumentVault(req,current,owner,env));
+  if(path==='/admin/finance-ledger'||path.startsWith('/admin/finance-ledger/'))return addActivity(await handleFinance(req,current,env));
+  if(ticketingSnapshotRequest(req))return ticketingSnapshot(req,current,owner,live,env,ctx);
+  if(ticketingDeskRequest(req,current,owner))return addActivity(ticketingDeskScreen());
   if(workspaceRequest(req,current,owner))return addActivity(workspaceScreen(url.searchParams.get('workspace')||'overview'));
   if(path==='/api/control-room/workspace/status'){
    const op=(route,header,handler)=>()=>handler(new Request(url.origin+route,{method:'POST',headers:{Origin:url.origin,[header]:'1','Content-Type':'application/json','CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||''},body:JSON.stringify({action:'state'})}),current,live,env,ctx);
@@ -247,7 +254,7 @@ export function protectControlRoom(live){
    for(const name of [session,pending,'ugt_admin'])r.headers.append('Set-Cookie',cookie(name,'',0));
    return r;
   }
-  const result=await live.fetch(req,env,ctx);
+  const result=await normalizeAdminResponse(await live.fetch(req,env,ctx),req,current,owner);
   if(path==='/api/admin/login'&&req.method==='DELETE'&&result.ok){
    const r=new Response(result.body,result);
    for(const name of [session,pending])r.headers.append('Set-Cookie',cookie(name,'',0));
@@ -293,6 +300,7 @@ export const withApprovals=Base=>class extends Base {
   });
  }
  async fetch(request){
+  if(new URL(request.url).hostname==='finance-ledger.internal')return financeStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='owner-session.internal')return ownerSessionStorage(this.approvalState.storage,request);
   if(new URL(request.url).hostname==='ai-ops.internal')return opsStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='social.internal')return socialStorage(this.approvalState.storage,request,this.mailEnv);
