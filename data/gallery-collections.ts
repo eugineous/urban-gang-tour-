@@ -188,7 +188,7 @@ export const GALLERY_COLLECTIONS: readonly GalleryCollection[] = [
   ...NAMED_SCHOOL_PHOTOS.map(fromNamedSchool),
   ...LIBRARY_COLLECTIONS.map(fromLibrary),
   archiveCollection(),
-].filter(collection => collection.images.length > 0);
+].filter(collection => collection.images.length > 0 && collection.slug !== 'urban-news');
 
 export function galleryCollection(slug: string): GalleryCollection | undefined {
   return GALLERY_COLLECTIONS.find(collection => collection.slug === slug);
