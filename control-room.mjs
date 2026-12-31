@@ -225,9 +225,18 @@ export function protectControlRoom(live){
    const redirectAdmin=location=>new Response(null,{status:302,headers:{...headers,Location:location}});
    if(url.searchParams.getAll('tab').some(retiredTab))return redirectAdmin('/admin?workspace=social');
    if(url.searchParams.getAll('tab').some(value=>value.trim().toLowerCase()==='inbox'))return redirectAdmin('/admin/mail');
-   const override=url.searchParams.has('legacy')||url.searchParams.getAll('renderer').some(value=>value.trim().toLowerCase()==='next');
-   const tab=url.searchParams.get('tab'),dashboard=!tab||tab==='Dashboard';
-   if(override||(dashboard&&url.searchParams.has('return'))){
+   // Keep exactly the operational registry; unknown, blank, Dashboard
+   // aliases and conflicting tabs must not reach the older default dashboard.
+   const operationalTabs=["Bookings","Orders","Magazine","Website","Comms","Site & SEO","People","Traffic","Admins","Security","Connected Tools","System","Sessions","Events","Event Operations","Products","Merch Desk","Gallery","Marketplace","Budgeter","Invoices","Documents","Payments","Contacts","Suppliers","Payouts","Expenses","Pipeline","Promos","Campaigns","Checklists","Reviews"];
+   const canonicalTab=values=>{
+    const matches=values.map(value=>operationalTabs.find(tab=>tab.toLowerCase()===value.trim().toLowerCase())||null);
+    return matches.length&&matches[0]&&matches.every(tab=>tab===matches[0])?matches[0]:null;
+   };
+   const tabValues=url.searchParams.getAll('tab'),tab=canonicalTab(tabValues),dashboard=!tab;
+   const tabNeedsCanonical=tabValues.length>0&&(tabValues.length!==1||tab!==tabValues[0]);
+   const rendererValues=url.searchParams.getAll('renderer');
+   const override=url.searchParams.has('legacy')||rendererValues.some(value=>value!=='direct')||rendererValues.length>1||(dashboard&&rendererValues.length>0);
+   if(override||tabNeedsCanonical||(dashboard&&url.searchParams.has('return'))){
     let target=new URL(url.href);
     // Honor legitimate local admin return destinations without forwarding
     // an external URL or leaving a return parameter that bypasses the new UI.
@@ -244,11 +253,11 @@ export function protectControlRoom(live){
     if(target.pathname.replace(/\/+$/,'')==='/admin'){
      if(target.searchParams.getAll('tab').some(retiredTab))return redirectAdmin('/admin?workspace=social');
      if(target.searchParams.getAll('tab').some(value=>value.trim().toLowerCase()==='inbox'))return redirectAdmin('/admin/mail');
-     const desired=target.searchParams.get('tab');
+     const desired=canonicalTab(target.searchParams.getAll('tab'));
      target.pathname='/admin';
      // The verified direct renderer is preferred on supported operational tabs.
      // Other real tabs retain their existing authenticated operational renderer.
-     if(!desired||desired==='Dashboard')target.searchParams.delete('tab');
+     if(!desired)target.searchParams.delete('tab');
      else if(['Invoices','Event Operations','Budgeter','Merch Desk','Marketplace','Reviews','People','Traffic','Site & SEO','Connected Tools','Sessions','Documents','Magazine'].includes(desired)){
       target.searchParams.set('tab',desired);target.searchParams.set('renderer','direct');
      }else target.searchParams.set('tab',desired);
