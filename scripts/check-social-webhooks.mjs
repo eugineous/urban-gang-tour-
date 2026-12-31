@@ -7,7 +7,7 @@ const s=new Store(),env={SESSION_SECRET:'fixture-only',CONTROL_ROOM_APPROVER:'ow
 env.UGT_RATE_LIMITER={idFromName:x=>x,get:()=>({fetch:(url,opt)=>socialStorage(s,new Request(url,opt),env)})};
 const live={fetch:()=>{throw Error('Webhook must not require login')}},request=(p,init={},q='')=>handleSocial(new Request('https://urbangangtour.co.ke/api/social/webhook/'+p+q,init),null,live,env,{});
 const act=(action,args={})=>socialAction(s,env,{action,...args,session:'fixture'});
-const key=mac(env.SESSION_SECRET,'social-v1:'+env.CONTROL_ROOM_APPROVER),secret='test-basic-app-secret-1234',accountId='a'.repeat(64),a={id:accountId,provider:'instagram',profile:'ugt',userId:'12345',scopedId:'54321',username:'fixture',token:'token-fixture',expires:Date.now()+86400000,capabilities:{comments:true}};
+const key=mac(env.SESSION_SECRET,'social-v1:'+env.CONTROL_ROOM_APPROVER),secret='test-basic-app-secret-1234',accountId='a'.repeat(64),a={id:accountId,provider:'instagram',profile:'ugt',userId:'12345',scopedId:'54321',username:'fixture',token:'token-fixture',expires:Date.now()+30*86400000,capabilities:{comments:true}};
 for(const p of ['instagram','facebook'])await act('configure',{provider:p,appId:'1234567',secret:'fixture-oauth-secret-1234',confirm:true});
 await s.put('account:'+accountId,{until:0,box:seal(key,a)});
 const ig=await act('webhook-configure',{provider:'instagram',signingSecret:secret,confirm:true});
