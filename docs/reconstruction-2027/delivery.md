@@ -327,3 +327,13 @@ Reviewed 16 non-merge changes since 8afa7ee. Retained owner session approvals, M
 - **10, 11, 13.** Reproduced the closed-sales heading following an unsuccessful event read. Added a localised availability warning for the retained checkout shell and corrected the source component for future builds. Retry still uses the original event selection. Existing payment references and support links are preserved.
 - Browser regression on anonymous checkout with all writes blocked simulated 503 and then a confirmed closed event. Checked 320, 390, 768 and 1280 pixels. Saved basket regression verified two matching photos and variants and a KES 4,500 total after fixture recovery. Six commerce copy tests passed. No charge, sale or live event created.
 - Reviewed Dot PR 214 and ran the Facebook fixture. Candidate 1375e95a-267a-4009-b638-5c8e1425f0d8 retains the live Worker modules from 14f9311c-e266-49d9-af99-d6d82e5747f8 except the installed bridge and assets. The full framework build remains separate. Catalogue records still require recovery.
+
+### 31 December · parallel Control Room workspace improvements
+
+- Finance navigation takes priority; the owner summary reads the existing private ledger and keeps confirmed cash separate from proposed costs, unresolved evidence and profit. No new database binding, storage write, or fabricated figure.
+- Ticketing and commerce summaries classify the bounded existing order views by source and category. Unknown, mixed and incomplete records are not silently counted as zero. Paystack merchant-level evidence is separate from company revenue.
+- Communications, Social and AI Operations display recent retained work and activity with source limitations, timestamps, permissions and provider acceptance distinct from delivery. WhatsApp operations remain paused.
+- Document vault register, search, pagination, duplicate retry and partial-data safeguards preserve the original records. Legacy navigation resets stale warnings and does not mask hidden panels.
+- The workspace status endpoint reads only sources relevant to the selected workspace; background refresh is visible-tab provider-only. Ticketing/Commerce avoid duplicate daily ledger calls. Existing owner checks, no-store and CSP retained.
+- Ten local regression scripts passed, using synthetic data, source rendering, DOM fixtures and mock provider/storage calls. Physical mobile rendering, complete live database data and full production transaction reconciliation remain separate verification gates.
+- Provider quota recovery is still required for database-backed metrics. No source database cleanup, migration, binding cutover or real payment occurred in this patch.

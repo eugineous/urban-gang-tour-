@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {workspaceScreen,workspaceStatus,departments} from '../control-workspaces/console.mjs';
+const root='https://urbangangtour.co.ke',owner='owner@example.test',current={version:2,email:owner};
+const request=(params='')=>new Request(root+'/api/control-room/workspace/status'+params,{method:'POST',headers:{Origin:root,'X-UGT-Workspace':'1'}});
+const called=[];
+const response={mail:{accounts:[]},social:{accounts:[]},youtube:{accounts:[]},ops:{config:null},today:{ok:true,today:{paidOrders:2,revenue:1500}},worklist:{items:[{count:3}],sources:[{state:'ready'}]}};
+const reads=Object.fromEntries(Object.entries(response).map(([key,value])=>[key,async()=>{called.push(key);return Response.json(value)}]));
+const evaluate=async(q,expected)=>{
+ called.length=0;
+ const r=await workspaceStatus(request(q),current,owner,reads);assert.equal(r.status,200);
+ const body=await r.json();assert.deepEqual(called.sort(),[...expected].sort());
+ for(const key of expected)assert.equal(body[key].state,'ready',key);
+ return body;
+};
+await evaluate('?workspace=finance',['today']);
+await evaluate('?workspace=events',['worklist']);
+const comms=await evaluate('?workspace=communications',['mail']);assert(!('whatsapp' in comms));
+await evaluate('?workspace=social&mode=providers',['social','youtube']);
+await evaluate('?workspace=events&mode=providers',[]);
+await evaluate('?workspace=commerce',[]);
+await evaluate('?workspace=overview&mode=providers',['mail','social','youtube','ops']);
+assert.equal((await workspaceStatus(request('?workspace=unknown'),current,owner,reads)).status,400);
+assert.equal(departments[0].id,'finance');
+const overview=await workspaceScreen('overview').text();assert(overview.includes('Executive overview'));assert(overview.includes('Company performance'));assert(overview.includes('Service connections'));assert(overview.indexOf('Company performance')<overview.indexOf('Service connections'));assert(overview.includes('data-workspace="overview"'));assert(!overview.includes('data-stat="whatsapp"'));
+const finance=await workspaceScreen('finance').text();assert(finance.includes('Company performance'));assert(finance.indexOf('Company performance')<finance.indexOf('Tools in Finance'));
+const social=await workspaceScreen('social').text();assert(social.includes('Retained legacy tools'));assert(social.includes('data-workspace="social"'));
+const match=overview.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/);assert(match);new Function(match[1]);assert(match[1].includes('visibilityState'));
+console.log('PASS scope-specific read requests, no background DB polling, finance-first executive layout, retained routes, script syntax');
