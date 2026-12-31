@@ -258,7 +258,7 @@ export const withApprovals=Base=>class extends Base {
   const storage=this.approvalState.storage;
   if(await storage.get('owner-session-v2'))return ownerSessionAlarm(storage);
   if(await storage.get('ops-clock'))return opsAlarm(storage,this.mailEnv);
-  if(await storage.get('social-clock'))return socialAlarm(storage);
+  if(await storage.get('social-clock'))return socialAlarm(storage,this.mailEnv);
   if(await storage.get('whatsapp-clock'))return whatsappAlarm(storage);
   if(await storage.get('mail-clock'))return mailAlarm(storage);
   if(!await storage.get('approval-clock'))return super.alarm();
