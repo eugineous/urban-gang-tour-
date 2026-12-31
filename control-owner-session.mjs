@@ -1,0 +1,43 @@
+import {mac} from './control-approval.mjs';
+export const OWNER_IDLE_MS=2*60*60*1000;
+export const OWNER_MAX_MS=24*60*60*1000;
+const recordKey='owner-session-v2';
+const validId=id=>typeof id==='string'&&/^[a-f0-9]{48}$/.test(id);
+const validBinding=b=>typeof b==='string'&&/^[a-f0-9]{64}$/.test(b);
+export function ownerBinding(env,email){
+ if(!env.SESSION_SECRET||!env.ADMIN_ACCESS_CODE)return null;
+ return mac(env.SESSION_SECRET,'control-owner-session:v2:'+email+':'+env.ADMIN_ACCESS_CODE);
+}
+export async function ownerSessionOperation(storage,input,now=Date.now()){
+ if(!validId(input.id)||!validBinding(input.binding))return {ok:false};
+ return storage.transaction(async tx=>{
+  const previous=await tx.get(recordKey);
+  if(input.action==='create'){
+   if(previous)return {ok:false};
+   const row={id:input.id,binding:input.binding,started:now,lastSeen:now,expires:now+OWNER_MAX_MS};
+   await tx.put(recordKey,row);await tx.setAlarm(row.expires);
+   return {ok:true,started:row.started,expires:row.expires};
+  }
+  if(!previous||previous.id!==input.id||previous.binding!==input.binding)return {ok:false};
+  if(input.action==='revoke'){await tx.delete(recordKey);return {ok:true}}
+  if(input.action!=='check')return {ok:false};
+  if(previous.expires<=now||previous.lastSeen+OWNER_IDLE_MS<=now){await tx.delete(recordKey);return {ok:false}}
+  if(input.touch===true&&now-previous.lastSeen>=30000){previous.lastSeen=now;await tx.put(recordKey,previous)}
+  return {ok:true,started:previous.started,expires:previous.expires};
+ });
+}
+export async function ownerSessionStorage(storage,request){
+ try{const result=await ownerSessionOperation(storage,await request.json());return Response.json(result,{status:result.ok?200:401,headers:{'Cache-Control':'no-store'}})}
+ catch{return Response.json({ok:false},{status:503,headers:{'Cache-Control':'no-store'}})}
+}
+export async function ownerSessionAlarm(storage){await storage.delete(recordKey)}
+export async function ownerSessionRequest(env,action,id,email,touch=false){
+ const binding=ownerBinding(env,email);
+ if(!binding||!validId(id)||!env.UGT_RATE_LIMITER)return null;
+ try{
+  const ns=env.UGT_RATE_LIMITER,stub=ns.get(ns.idFromName('control-owner-session:'+mac(env.SESSION_SECRET,id)));
+  const res=await stub.fetch('https://owner-session.internal/check',{method:'POST',body:JSON.stringify({action,id,binding,touch})});
+  return res.ok?await res.json():null;
+ }catch{return null}
+}
+export const activityScript=`(()=>{let last=0;const touch=e=>{if(!e.isTrusted||document.visibilityState!=='visible'||Date.now()-last<300000)return;last=Date.now();fetch('/api/control-approval/activity',{method:'POST',headers:{'X-UGT-Activity':'1'},credentials:'same-origin',cache:'no-store'}).then(r=>{if(r.status===401)location.replace('/admin?signin=1')}).catch(()=>{});};document.addEventListener('pointerdown',touch,{passive:true,capture:true});document.addEventListener('keydown',touch,{passive:true,capture:true});})();`;

@@ -1,3 +1,4 @@
+import {OWNER_MAX_MS,ownerSessionRequest,ownerSessionStorage,ownerSessionAlarm,activityScript} from './control-owner-session.mjs';
 import {handleOps,opsLink} from './ai-ops/gateway.mjs';
 import {opsStorage,opsAlarm} from './ai-ops/service.mjs';
 import {mailAsset} from './mail/assets.mjs';
@@ -134,9 +135,11 @@ async function signIn(req,env,live,ctx,action,current){
  }
  const isOwner=email===owner;
  if(!isOwner&&!token)return reply({error:'expired'},401);
- const started=Date.now(),seconds=isOwner?840:82800;
- const data={kind:session,id:nonce(),email,started,canPair:isOwner&&body.method==='mail',
-  owner:mac(key,'owner:'+owner),token:isOwner?ownerToken(env,email):token,exp:started+seconds*1000};
+ const started=Date.now(),sessionId=nonce(),seconds=isOwner?OWNER_MAX_MS/1000:82800;
+ const durable=isOwner?await ownerSessionRequest(env,'create',sessionId,email):null;
+ if(isOwner&&!durable?.ok)return reply({error:'session_unavailable'},503);
+ const data={kind:session,id:sessionId,email,started:durable?.started||started,canPair:isOwner&&body.method==='mail',
+  owner:mac(key,'owner:'+owner),...(isOwner?{version:2}:{token}),exp:durable?.expires||started+seconds*1000};
  const r=reply({ok:true,canPair:data.canPair});
  r.headers.append('Set-Cookie',cookie(session,seal(key,data),seconds));
  r.headers.append('Set-Cookie',cookie(pending,'',0));
@@ -147,11 +150,32 @@ export function protectControlRoom(live){
   const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
   if(path.startsWith('/mail-media/')){const asset=mailAsset(req,path);if(asset)return asset}
   const key=env.SESSION_SECRET;
-  const candidate=read(req,key,session);
-  const current=candidate&&candidate.owner===mac(key,'owner:'+(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())?candidate:null;
-  if(path==='/admin/ai-ops'||path.startsWith('/admin/ai-ops/')||path.startsWith('/api/ai-ops/')||path==='/.well-known/oauth-protected-resource'||path==='/.well-known/oauth-protected-resource/api/ai-ops/mcp'||path==='/.well-known/oauth-authorization-server')return handleOps(req,current,live,env,ctx);
-  if(path==='/admin/mail'||path.startsWith('/admin/mail/')||path.startsWith('/mail/unsubscribe/'))return handleMail(req,current,live,env,ctx);
-  if(photoBundle&&path==='/admin/photo-tools')return photoPage(req,current,live,env,ctx);
+  const candidate=read(req,key,session),owner=(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase();
+  let current=candidate&&key&&candidate.owner===mac(key,'owner:'+owner)?candidate:null;
+  const activity=path==='/api/control-approval/activity'&&req.method==='POST';
+  const validActivity=activity&&req.headers.get('Origin')===url.origin&&req.headers.get('X-UGT-Activity')==='1';
+  const navigation=req.method==='GET'&&(path==='/admin'||path.startsWith('/admin/'))&&(req.headers.get('Sec-Fetch-Mode')==='navigate'||req.headers.get('Accept')?.includes('text/html'));
+  if(current?.version===2){
+   // Never let static assets or background polling refresh idle time.
+   const staticAsset=path.startsWith('/_next/')||path.startsWith('/assets/')||path.startsWith('/mail-media/')||path.endsWith('.css')||path.endsWith('.js');
+   if(staticAsset)current=null;
+   else{
+    const durable=current.email===owner&&await ownerSessionRequest(env,'check',current.id,current.email,navigation||validActivity);
+    if(!durable?.ok)current=null;
+    else current={...current,token:ownerToken(env,current.email),exp:durable.expires};
+   }
+  }
+  if(path==='/api/control-approval/activity.js'&&req.method==='GET')return new Response(activityScript,{headers:{...headers,'Content-Type':'application/javascript'}});
+  if(activity)return !validActivity?reply({error:'origin'},403):current?reply({ok:true}):reply({error:'expired'},401);
+  const addActivity=result=>{
+   if(!current||current.version!==2||req.method!=='GET'||result.status!==200||!result.headers.get('content-type')?.includes('text/html')||typeof HTMLRewriter==='undefined')return result;
+   const nonce=result.headers.get('Content-Security-Policy')?.match(/'nonce-([a-zA-Z0-9+/=_-]+)'/)?.[1];
+   const source=nonce?' nonce="'+nonce+'"':'';
+   return new HTMLRewriter().on('body',{element(el){el.prepend('<script defer src="/api/control-approval/activity.js"'+source+'></script>',{html:true})}}).transform(result);
+  };
+  if(path==='/admin/ai-ops'||path.startsWith('/admin/ai-ops/')||path.startsWith('/api/ai-ops/')||path==='/.well-known/oauth-protected-resource'||path==='/.well-known/oauth-protected-resource/api/ai-ops/mcp'||path==='/.well-known/oauth-authorization-server')return addActivity(await handleOps(req,current,live,env,ctx));
+  if(path==='/admin/mail'||path.startsWith('/admin/mail/')||path.startsWith('/mail/unsubscribe/'))return addActivity(await handleMail(req,current,live,env,ctx));
+  if(photoBundle&&path==='/admin/photo-tools')return addActivity(await photoPage(req,current,live,env,ctx));
   if(path==='/tour-feedback-v2.css'||path==='/tour-feedback-v2.js'){
    const css=path.endsWith('.css');
    return new Response(css?pageFeedback:interactions,{headers:{
@@ -188,6 +212,13 @@ export function protectControlRoom(live){
    if(clean.length)h.set('cookie',clean.join('; '));else h.delete('cookie');
    req=new Request(req,{headers:h});
   }
+  if(path==='/api/admin/login'&&req.method==='DELETE'&&current?.version===2){
+   const revoked=await ownerSessionRequest(env,'revoke',current.id,current.email);
+   if(!revoked?.ok)return reply({error:'session_unavailable'},503);
+   const r=reply({ok:true});
+   for(const name of [session,pending,'ugt_admin'])r.headers.append('Set-Cookie',cookie(name,'',0));
+   return r;
+  }
   const result=await live.fetch(req,env,ctx);
   if(path==='/api/admin/login'&&req.method==='DELETE'&&result.ok){
    const r=new Response(result.body,result);
@@ -202,6 +233,7 @@ export function protectControlRoom(live){
     const scripts=['script-src-elem','script-src','default-src'].map(name=>csp?.split(';').find(rule=>rule.trim().startsWith(name+' '))).find(Boolean);
     if(!scripts||scripts.includes("'self'"))el.append('<script defer src="/tour-feedback-v2.js"></script>',{html:true});
     if(current&&path==='/admin')el.append('<script src="/api/control-approval/refresh.js"></script>',{html:true});
+    if(current?.version===2&&(path==='/admin'||path.startsWith('/admin/'))){const n=csp?.match(/'nonce-([a-zA-Z0-9+/=_-]+)'/)?.[1];el.append('<script defer src="/api/control-approval/activity.js"'+(n?' nonce="'+n+'"':'')+'></script>',{html:true})}
    }}).transform(result);
   }
   return result;
@@ -213,6 +245,7 @@ export const withApprovals=Base=>class extends Base {
  constructor(state,env){super(state,env);this.approvalState=state;this.approvalKey=env.SESSION_SECRET;this.mailEnv=env}
  async alarm(){
   const storage=this.approvalState.storage;
+  if(await storage.get('owner-session-v2'))return ownerSessionAlarm(storage);
   if(await storage.get('ops-clock'))return opsAlarm(storage,this.mailEnv);
   if(await storage.get('mail-clock'))return mailAlarm(storage);
   if(!await storage.get('approval-clock'))return super.alarm();
@@ -228,6 +261,7 @@ export const withApprovals=Base=>class extends Base {
   });
  }
  async fetch(request){
+  if(new URL(request.url).hostname==='owner-session.internal')return ownerSessionStorage(this.approvalState.storage,request);
   if(new URL(request.url).hostname==='ai-ops.internal')return opsStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='mail.internal')return mailStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='approval.internal')return approvalStorage(this.approvalState,request,this.approvalKey);
