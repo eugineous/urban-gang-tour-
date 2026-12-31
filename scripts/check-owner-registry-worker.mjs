@@ -3,10 +3,14 @@ import {readFile} from 'node:fs/promises';
 import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 const names=['control-room.mjs','control-owner-session.mjs','control-owner-registry-candidate.mjs','control-owner-registry-gateway.mjs','control-approval.mjs'];
 const files=Object.fromEntries(await Promise.all(names.map(async n=>[n,await readFile(n,'utf8')])));
+const compiledPath=process.env.UGT_OWNER_REGISTRY_COMPILED;
+const compiledName='ugt-owner-session-runtime.mjs';
+if(compiledPath){files[compiledName]=await readFile(compiledPath,'utf8');names.push(compiledName)}
+const withRuntime=s=>compiledPath?s.replaceAll("'./control-owner-session.mjs'","'./"+compiledName+"'").replaceAll("'./control-owner-registry-gateway.mjs'","'./"+compiledName+"'").replaceAll("'./control-owner-registry-candidate.mjs'","'./"+compiledName+"'"):s;
 const origin='https://urbangangtour.co.ke';
 const owner='fixture@example.invalid';
 const cutover=Date.now()+7000;
-const room=files['control-room.mjs'];
+const room=withRuntime(files['control-room.mjs']);
 const modulePaths=new Set(names);
 const stubs=new Map();
 let workerRoom=room.replace(/^import \{([^}]+)\} from '(\.[^']+)';$/gm,(line,exports,path)=>{
@@ -22,7 +26,7 @@ let workerRoom=room.replace(/^import \{([^}]+)\} from '(\.[^']+)';$/gm,(line,exp
 });
 workerRoom=workerRoom.replace("import QR from 'qrcode/lib/core/qrcode.js';","import QR from './fixture-qr.mjs';");
 stubs.set('fixture-qr.mjs','export default {};');
-const main=`
+let main=`
 import {protectControlRoom,withApprovals} from './control-room.mjs';
 import {ownerSessionRequestDetailed} from './control-owner-session.mjs';
 import {ownerRegistryCreate} from './control-owner-registry-gateway.mjs';
@@ -51,6 +55,7 @@ export default {async fetch(req,env,ctx){
  return app.fetch(req,env,ctx);
 }};
 `;
+main=withRuntime(main);
 const modules=[{type:'ESModule',path:'fixture-main.mjs',contents:main},...Object.entries(files).map(([path,contents])=>({type:'ESModule',path,contents:path==='control-room.mjs'?workerRoom:contents})),...Array.from(stubs,([path,contents])=>({type:'ESModule',path,contents}))];
 const mf=new Miniflare(convertV4MiniflareOptions({name:'owner-registry-fixture',modules,compatibilityDate:'2025-12-01',compatibilityFlags:['nodejs_compat'],durableObjects:{UGT_RATE_LIMITER:{className:'FixtureDO',useSQLite:true}},bindings:{SESSION_SECRET:'synthetic-key-not-real',ADMIN_ACCESS_CODE:'synthetic-code',CONTROL_ROOM_APPROVER:owner,UGT_OWNER_REGISTRY_CUTOVER_MS:String(cutover)}}));
 const get=(path,cookie,options={})=>mf.dispatchFetch(origin+path,{...options,headers:{...(cookie?{Cookie:cookie}:{}),...options.headers}});
