@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import {handleDocumentVault,VAULT_PREFIX,MAX_FILE_BYTES} from '../document-vault/vault.mjs';
+import {handleDocumentVault,VAULT_PREFIX,MAX_FILE_BYTES,matchesDocument} from '../document-vault/vault.mjs';
 const origin='https://urbangangtour.co.ke',root='/admin/document-vault',email='owner@example.test',owner={version:2,email};
 class Store{
  map=new Map();
@@ -56,3 +56,42 @@ test('owner links register without fetching URLs, support batch and duplicates',
  const b=await invoke(s,'/archive/'+id,{method:'POST',headers:mutation});assert.equal(b.status,200);view=await (await invoke(s,'/list')).json();assert.ok(view.documents.find(x=>x.id===id).archived);
 });
 
+
+test('partial inventory retains readable records and blocks unsafe writes',async()=>{
+ const s=new Store();let r=await upload(s);const {document:d}=await r.json();
+ await s.put(VAULT_PREFIX+'files/aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',pdf,{metadata:{garbage:true}});
+ const v=await (await invoke(s,'/list')).json();
+ assert.equal(v.partial,true);assert.equal(v.unavailable,1);assert.equal(v.bytes,null);assert.equal(v.documents.length,1);
+ assert.equal(v.documents[0].id,d.id);assert.equal((await invoke(s,'/download/'+d.id)).status,200);
+ assert.equal((await upload(s,'Second.pdf')).status,503);
+ assert.equal((await invoke(s,'/archive/'+d.id,{method:'POST',headers:mutation})).status,503);assert.equal(s.map.size,2);
+ await s.put(VAULT_PREFIX+'archive/'+d.id,'1',{metadata:{id:d.id,archived:'unknown'}});
+ const v2=await (await invoke(s,'/list')).json();assert.equal(v2.documents.length,0);assert.equal(v2.unavailable,2);
+});
+test('retry exact original preserves prior identity, timestamp and archived status',async()=>{
+ const s=new Store();const {document:d}=await (await upload(s)).json();
+ await invoke(s,'/archive/'+d.id,{method:'POST',headers:mutation});
+ const r=await upload(s);assert.equal(r.status,200);const v=await r.json();assert.equal(v.duplicate,true);assert.equal(v.document.id,d.id);assert.equal(v.document.createdAt,d.createdAt);assert.equal(v.document.archived,true);assert.equal(s.map.size,2);
+ assert.equal((await upload(s,'Changed.pdf')).status,201);assert.equal(s.map.size,3);
+});
+test('multi-term search matches accent-insensitive words and filters without changing records',()=>{
+ const d={title:'École annual report',filename:'School.pdf',source:'2026 original',category:'Finance',kind:'original',archived:false};
+ assert.equal(matchesDocument(d,'REPORT  ecole finance 2026','','active'),true);
+ assert.equal(matchesDocument(d,'school original','Finance','all'),true);
+ assert.equal(matchesDocument(d,'school','Contracts','active'),false);
+ assert.equal(matchesDocument(d,'school','','archived'),false);
+ assert.equal(matchesDocument(d,'missing','','active'),false);
+});
+test('browser script initializes against a local mock DOM and paginates search results',async()=>{
+ const r=await invoke(new Store());const html=await r.text();
+ assert.ok(html.indexOf('id="search"')<html.indexOf('id="original"'));assert.match(html,/id="paging"/);
+ const script=html.match(/<script nonce="[^"]+">([\s\S]*?)<\/script>/)[1];
+ const ids=new Map();const el=()=>({value:'',dataset:{},children:[],listeners:{},addEventListener(k,v){this.listeners[k]=v},append(...xs){this.children.push(...xs)},replaceChildren(){this.children=[]}});
+ const doc={getElementById(id){if(!ids.has(id))ids.set(id,el());return ids.get(id)},createElement:el,querySelectorAll(){return []}};
+ doc.getElementById('state-filter').value='active';
+ const docs=Array.from({length:25},(_,i)=>({id:String(i),title:i===24?'Unique contract':'School report',category:'Finance',kind:'original',createdAt:Date.now(),size:100,archived:false}));
+ await new Function('document','fetch',script)(doc,async()=>Response.json({documents:docs,bytes:2500,partial:false}));await new Promise(resolve=>setTimeout(resolve,0));
+ assert.equal(doc.getElementById('vault-list').children.length,20);
+ doc.getElementById('next-page').listeners.click();assert.equal(doc.getElementById('vault-list').children.length,5);
+ doc.getElementById('search').value='unique';doc.getElementById('search').listeners.input();assert.equal(doc.getElementById('vault-list').children.length,1);assert.equal(doc.getElementById('paging').hidden,true);
+});

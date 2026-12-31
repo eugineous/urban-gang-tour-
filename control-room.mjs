@@ -1,3 +1,6 @@
+import {handleFinanceWorkspaceSummary} from './control-workspaces/finance-summary.mjs';
+import {salesSummaryRequest,salesSummary} from './commerce-workspaces/dashboard.mjs';
+import {handleWorkspaceTimeline} from './activity-timeline/service.mjs';
 import {paystackSummaryRequest,paystackSummary,paystackReportRequest,paystackReportPage} from './paystack-report/summary.mjs';
 import {ticketingDeskRequest,ticketingSnapshotRequest,ticketingDeskScreen,ticketingSnapshot} from './event-desk/gateway.mjs';
 import {handleFinance,financeStorage} from './finance-ledger/gateway.mjs';
@@ -211,6 +214,9 @@ export function protectControlRoom(live){
   if(paystackSummaryRequest(req))return paystackSummary(req,current,owner,env);
   if(paystackReportRequest(req))return addActivity(paystackReportPage(req,current,owner));
   if(workspaceRequest(req,current,owner))return addActivity(workspaceScreen(url.searchParams.get('workspace')||'overview'));
+  if(salesSummaryRequest(req))return salesSummary(req,current,owner,live,env,ctx);
+  if(path==='/api/control-room/workspace/activity')return handleWorkspaceTimeline(req,current,owner,env);
+  if(path==='/api/control-room/finance-summary')return handleFinanceWorkspaceSummary(req,current,env,()=>handleFinance(new Request(url.origin+'/admin/finance-ledger/action',{method:'POST',headers:{Origin:url.origin,'X-UGT-Finance':'1','Content-Type':'application/json'},body:'{"action":"state"}'}),current,env));
   if(path==='/api/control-room/workspace/status'){
    const op=(route,header,handler)=>()=>handler(new Request(url.origin+route,{method:'POST',headers:{Origin:url.origin,[header]:'1','Content-Type':'application/json','CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||''},body:JSON.stringify({action:'state'})}),current,live,env,ctx);
    const ledger=view=>()=>live.fetch(new Request(url.origin+'/api/admin/data?view='+view,{headers:{Cookie:'ugt_admin='+current.token,'CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||''}}),env,ctx);

@@ -1,0 +1,20 @@
+import assert from 'node:assert/strict';
+import {financeStorage,handleFinance} from '../finance-ledger/gateway.mjs';
+import {financeAction} from '../finance-ledger/service.mjs';
+import {handleFinanceWorkspaceSummary} from '../control-workspaces/finance-summary.mjs';
+// Fixture durable storage only: no real records, external connectors or production traffic.
+let db=new Map(),transactions=0;
+const storage={transaction:async fn=>{transactions++;const next=new Map(db);const result=await fn({get:async k=>next.get(k),put:async(k,v)=>next.set(k,v),list:async({prefix,limit})=>new Map([...next].filter(([k])=>k.startsWith(prefix)).slice(0,limit))});db=next;return result}};
+const owner='owner@example.test',origin='https://urbangangtour.co.ke',current={email:owner,version:2,token:'fixture'};
+const env={CONTROL_ROOM_APPROVER:owner,SESSION_SECRET:'isolated-fixture-secret',UGT_RATE_LIMITER:{idFromName:n=>n,get:n=>{assert.equal(n,'control-finance-ledger-v1');return{fetch:(url,options)=>financeStorage(storage,new Request(url,options),env)}}}};
+const record={id:'fixture-A',event:'Fixture event',date:'2026-12-01',amountMinor:432100,kind:'cash-in',status:'confirmed',source:'PRIVATE-FIXTURE-SOURCE',description:'Fixture',metadata:{company:'Urban Gang Tour',eventId:'fixture-school',sector:'high-school',proofType:'mpesa-statement',proofRef:'PRIVATE-FIXTURE-PROOF',receiptCode:'X123456789',receiptRole:'principal',paymentStatus:'received'}};
+const preview=await financeAction(storage,env,{action:'preview',records:[record]});
+await financeAction(storage,env,{action:'import',records:[record],digest:preview.digest,expectedRevision:preview.revision});
+const before=JSON.stringify([...db]);const initialTx=transactions;
+const request=new Request(origin+'/api/control-room/finance-summary',{method:'POST',headers:{Origin:origin,'X-UGT-Finance-Workspace':'1','Content-Type':'application/json'},body:JSON.stringify({company:'Urban Gang Tour',year:'2026'})});
+const readState=()=>handleFinance(new Request(origin+'/admin/finance-ledger/action',{method:'POST',headers:{Origin:origin,'X-UGT-Finance':'1','Content-Type':'application/json'},body:'{"action":"state"}'}),current,env);
+const r=await handleFinanceWorkspaceSummary(request,current,env,readState);assert.equal(r.status,200);const raw=await r.text();const d=JSON.parse(raw);
+assert.equal(d.headline.inMinor,432100);assert.equal(d.headline.codeBackedCashCount,1);assert.equal(d.headline.codeBackedCashReceipts,1);assert.equal(d.headline.outMinor,0);
+assert.equal(transactions,initialTx+1);assert.equal(JSON.stringify([...db]),before,'read-only API may not write durable storage');
+assert(!raw.includes('PRIVATE-FIXTURE-SOURCE'));assert(!raw.includes('PRIVATE-FIXTURE-PROOF'));assert(!raw.includes('X123456789'));
+console.log('Actual finance-ledger gateway fixture integration passed: authenticated internal DO read, exact cents, aggregate-only response, zero storage writes or external calls.');
