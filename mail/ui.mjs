@@ -41,6 +41,7 @@ export function mailClient(expiry){
    if(on)btn.scrollIntoView({block:'nearest',inline:'nearest'});
   }
   notify();
+  if(key==='history')historyFill();
   if(key==='brand')preview();
   if(key==='activity')showJobs();
   if(key==='newsletter')newsletterLoad().catch(e=>notify(e.message,true));
@@ -67,6 +68,57 @@ export function mailClient(expiry){
   field.subject.value=(/^re:/i.test(message.subject)?'':'Re: ')+message.subject;
   letter.querySelector('h2').textContent='Reply';tab('send');field.body.focus();
  }
+ let historyEpoch=0,historyRead=0,historyContact='',historyScope='',historyRecords=new Map(),historyPages=new Map(),historyErrors=new Map();
+ function historyFill(){
+  const select=$('history-account'),old=select.value;
+  select.replaceChildren(new Option('All connected mailboxes',''));
+  for(const a of state.accounts.filter(a=>['gmail','zoho'].includes(a.provider)))select.append(new Option(a.email,a.id));
+  if([...select.options].some(o=>o.value===old))select.value=old;
+ }
+ function historyReset(){historyEpoch++;historyRead++;historyContact='';historyRecords=new Map();historyPages=new Map();historyErrors=new Map();$('history-list').replaceChildren();$('history-count').textContent='Choose a correspondent.';$('history-reader').replaceChildren(element('h2','Conversation'),element('p','Select a message.','meta'));$('history-more').hidden=true;}
+ function historyOpen(message){
+  tab('history');$('history-contact').value=message.from.match(/<([^<>]+)>\s*$/)?.[1]||message.from;$('history-account').value='';return historyLoad(false);
+ }
+ async function historyReadMessage(m){
+  const epoch=historyEpoch,selection=++historyRead;
+  const body=await api('read',{id:m.box.id,ref:m.ref});
+  if(epoch!==historyEpoch||selection!==historyRead)return;
+  const metadata=element('div',null,'reader-meta stack');
+  metadata.append(element('span',names[m.box.provider]+' · '+m.box.email+' · '+m.direction,'tag'),element('h2',m.subject||'No subject'),element('p',m.from),element('small',new Date(m.date).toLocaleString()));
+  const actions=element('div',null,'row');if(m.direction==='inbound')actions.append(button('Reply',()=>reply(m),'primary'));
+  $('history-reader').replaceChildren(metadata,element('p',body.body||'No readable text. Open the original in your mail provider.','body'),actions);
+  $('history-reader').focus({preventScroll:true});if(matchMedia('(max-width:740px)').matches)$('history-reader').scrollIntoView({block:'start'});
+ }
+ function historyRows(){
+  const groups=new Map();for(const m of historyRecords.values()){if(!groups.has(m.duplicateKey))groups.set(m.duplicateKey,[]);groups.get(m.duplicateKey).push(m)}
+  const sorted=[...groups.values()].sort((a,b)=>Math.max(...a.map(m=>m.date))-Math.max(...b.map(m=>m.date)));
+  const sent=sorted.filter(c=>c[0].direction==='sent').length,last=sorted.at(-1)?.[0];
+  const complete=[...historyPages.values()].every(v=>v===null)&&historyErrors.size===0;
+  $('history-count').textContent=sorted.length+' unique messages loaded · '+(sorted.length-sent)+' received · '+sent+' sent'+(last?' · Latest '+last.direction+' '+new Date(last.date).toLocaleDateString():'')+(complete?' · Search complete':' · Partial search');
+  const list=$('history-list');list.replaceChildren();
+  for(const copies of sorted){
+   const m=copies[0],item=element('div',null,'panel stack');item.append(element('small',new Date(m.date).toLocaleString()+' · '+(m.direction==='sent'?'Sent':'Received'),'meta'),element('b',m.subject||'No subject'),element('p',m.snippet||'No preview','meta'));
+   const actions=element('div',null,'row');for(const copy of copies)actions.append(button('Open '+names[copy.box.provider]+' · '+copy.box.email,()=>historyReadMessage(copy)));item.append(actions);list.append(item);
+  }
+  if(!sorted.length)list.append(element('p','No matches loaded. Try another address or load more.','meta'));
+  $('history-more').hidden=complete;if(historyErrors.size)notify([...historyErrors.values()].join(' / '),true);
+ }
+ async function historyLoad(more=false){
+  const epoch=++historyEpoch;
+  if(!more){
+   const contact=$('history-contact').value.trim().toLowerCase();if(!$('history-contact').checkValidity()||!contact)throw Error('Enter the exact correspondent email address.');
+   historyContact=contact;historyScope=$('history-account').value;historyRecords=new Map();historyPages=new Map();historyErrors=new Map();historyRead++;
+   $('history-reader').replaceChildren(element('h2','Conversation'),element('p','Select a message to read it.','meta'));$('history-list').textContent='Looking for conversation…';$('history-more').hidden=true;
+   const selected=state.accounts.filter(a=>['gmail','zoho'].includes(a.provider)&&(!historyScope||a.id===historyScope));for(const a of selected)historyPages.set(a.id,'');if(!selected.length)throw Error('Connect a Gmail or Zoho mailbox first.');
+  }else if(historyContact!==$('history-contact').value.trim().toLowerCase()||historyScope!==$('history-account').value)throw Error('Run a new history search first.');
+  const boxes=state.accounts.filter(a=>historyPages.has(a.id)&&historyPages.get(a.id)!==null);
+  for(const box of boxes){
+   try{const result=await api('history',{id:box.id,contact:historyContact,cursor:historyPages.get(box.id)||undefined});if(epoch!==historyEpoch)return;historyPages.set(box.id,result.next||null);historyErrors.delete(box.id);for(const row of result.messages)historyRecords.set(row.stableId,{...row,box});}
+   catch(e){if(epoch!==historyEpoch)return;historyErrors.set(box.id,box.email+' · '+e.message)}
+  }
+  if(epoch===historyEpoch)historyRows();
+ }
+
  function rows(preserve=false){
   const list=$('list'),query=$('search').value.trim().toLowerCase(),oldScroll=preserve?list.scrollTop:0;
   list.replaceChildren();
@@ -82,7 +134,7 @@ export function mailClient(expiry){
     const metadata=element('div',null,'reader-meta stack');
     metadata.append(element('span',m.box.email,'tag'),element('h2',m.subject||'No subject'),element('p',m.from),element('small',new Date(m.date).toLocaleString()));
     const actions=element('div',null,'row');
-    actions.append(button('Reply',()=>reply(m),'primary'),button('Save school contact',async()=>{
+    actions.append(button('Reply',()=>reply(m),'primary'),button('History',()=>historyOpen(m)),button('Save school contact',async()=>{
      const school=prompt('Verified school or institution name');
      if(!school?.trim())return;
      const saved=await api('prospect_save',{id:m.box.id,ref:m.ref,school:school.trim()});notify('✓ Saved '+saved.school+' · '+saved.email+' in School contacts.');
@@ -152,7 +204,7 @@ export function mailClient(expiry){
     }
     row.append(button('Disconnect',async()=>{
      if(!confirm('Disconnect '+a.email+' from Mail studio?'))return;
-     await api('disconnect',{id:a.id});reset();await refresh();await load();notify('Mailbox disconnected.');
+     await api('disconnect',{id:a.id});historyReset();reset();await refresh();await load();notify('Mailbox disconnected.');
     }));
    }
    $('boxes').append(row);
@@ -398,12 +450,13 @@ export function mailClient(expiry){
  $('discard').onclick=()=>{if(discard())reset()};
  $('compose').onclick=()=>{if(discard()){reset();tab('send');field.to.focus()}};
  $('reload').onclick=()=>busy($('reload'),async()=>{state.jobs=(await api('state')).jobs;showJobs()});
+ $('history-form').onsubmit=e=>{e.preventDefault();return busy($('history-search'),()=>historyLoad(false));}; $('history-more').onclick=()=>busy($('history-more'),()=>historyLoad(true)); $('history-contact').oninput=historyReset; $('history-account').onchange=historyReset;
  $('search').oninput=()=>rows();$('account').onchange=()=>load();
  $('refresh').onclick=()=>busy($('refresh'),()=>load());$('more').onclick=()=>busy($('more'),()=>load(true));
  for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);
  refresh().then(()=>{
   const params=new URL(location.href).searchParams,status=params.get('connection'),requested=params.get('tab');
-  tab(status?'settings':['inbox','send','prospects','newsletter','activity','brand','settings'].includes(requested)?requested:'inbox');
+  tab(status?'settings':['inbox','history','send','prospects','newsletter','activity','brand','settings'].includes(requested)?requested:'inbox');
   if(status)notify(status==='alias'?'✓ Zoho accepted the alias. Refresh senders after verification.':status==='linked'?'✓ Mailbox connected.':'Could not confirm the request. Check your account at the provider before retrying.',status==='failed');
   return load();
  }).catch(e=>notify(e.message,true));

@@ -75,7 +75,7 @@ export async function handleMail(req,current,live,env,ctx){
   if(req.method==='GET'&&path==='/admin/mail')return mailScreen(env,current.exp,url.searchParams.get('connect')==='gmail');
   if(req.method!=='POST'||path!=='/admin/mail/action')return response({error:'Method unavailable.'},405);
   const payload=await parse(req);
-  if(!['banner','state','style','provider','sync','sample','connect','disconnect','inbox','read','review','approve','next','cancel','newsletter_list','newsletter_import','newsletter_remove','newsletter_prepare','prospect_list','prospect_import','prospect_save'].includes(payload?.action))return response({error:'Unknown action.'},400);
+  if(!['banner','state','style','provider','sync','sample','connect','disconnect','inbox','history','read','review','approve','next','cancel','newsletter_list','newsletter_import','newsletter_remove','newsletter_prepare','prospect_list','prospect_import','prospect_save'].includes(payload?.action))return response({error:'Unknown action.'},400);
   return await call({...payload,session,origin});
  }catch{return failure}
 }

@@ -169,3 +169,42 @@ export async function addZohoAlias(env,token,box,alias){
  const result=await request(base+'/organization/'+org+'/accounts/'+user,{method:'PUT',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({zuid:user,mode:'addEmailAlias',emailAlias:[alias]})},true);
  check(result.status?.code===200&&result.data?.some(row=>row[alias]),'Check the address in Zoho before trying again.');
 }
+
+function addressesIn(value){
+ const raw=(Array.isArray(value)?value.flatMap(v=>typeof v==='object'&&v?[v.address,v.email,v.mailId]:[v]):[value]).filter(Boolean).join(',').replace(/&lt;/gi,'<').replace(/&gt;/gi,'>');
+ return [...new Set((raw.match(/[a-z0-9_+%.-]+@[a-z0-9.-]+\.[a-z]{2,63}/gi)||[]).map(x=>x.toLowerCase()))];
+}
+function historyDirection(row,account,contact){
+ let sender;try{sender=address(String(row.from||'').match(/<([^<>]+)>\s*$/)?.[1]||row.from)}catch{return null}
+ const own=new Set(account.addresses),recipients=addressesIn(row.to);
+ if(sender===contact)return 'inbound';
+ if(own.has(sender)&&recipients.includes(contact))return 'sent';
+ return null;
+}
+export async function correspondentHistory(account,token,env,contact,cursor){
+ contact=address(contact);check(['gmail','zoho'].includes(account.provider));
+ const get=api(account,token,env),page=cursor||{};let rows=[],next=null;
+ if(account.provider==='gmail'){
+  const params=new URLSearchParams({q:'{from:'+contact+' to:'+contact+' cc:'+contact+' bcc:'+contact+'} -in:drafts -in:spam -in:trash',maxResults:'10'});
+  if(page.token){check(typeof page.token==='string'&&page.token.length<=2000);params.set('pageToken',page.token)}
+  const listing=await get('/messages?'+params);
+  for(let i=0;i<(listing.messages||[]).length;i+=4){
+   const full=await Promise.all(listing.messages.slice(i,i+4).map(m=>get('/messages/'+encodeURIComponent(m.id)+'?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Cc&metadataHeaders=Bcc&metadataHeaders=Subject&metadataHeaders=Message-ID')));
+   rows.push(...full.filter(m=>!(m.labelIds||[]).some(l=>['DRAFT','SPAM','TRASH'].includes(l))).map(m=>({...gmailMessage(m),to:[header(m.payload.headers,'To'),header(m.payload.headers,'Cc'),header(m.payload.headers,'Bcc')]})));
+  }
+  if(listing.nextPageToken)next={token:listing.nextPageToken};
+ }else{
+  const start=page.start??1,until=page.until??Date.now();
+  check(Number.isSafeInteger(start)&&start>=1&&start<=100000&&Number.isSafeInteger(until)&&until>0&&until<=Date.now());
+  const base='/accounts/'+account.accountId;
+  const params=new URLSearchParams({searchKey:'sender:'+contact+'::or:to:'+contact+'::or:cc:'+contact,start:String(start),limit:'20',includeto:'true',receivedTime:String(until)});
+  const [listing,folders]=await Promise.all([get(base+'/messages/search?'+params),get(base+'/folders')]);
+  check(Array.isArray(listing.data),'Zoho search response unavailable.');check(Array.isArray(folders.data),'Zoho folders unavailable.');
+  const drafts=new Set(folders.data.filter(f=>['draft','drafts','spam','trash'].includes(String(f.folderType||f.folderName||'').toLowerCase())).map(f=>String(f.folderId)));
+  const messages=listing.data;
+  rows=messages.filter(m=>!drafts.has(String(m.folderId))).map(m=>({id:String(m.messageId),folder:String(m.folderId),from:m.fromAddress,to:[m.toAddress,m.ccAddress].flat().filter(Boolean),subject:m.subject,date:Number(m.receivedTime||m.receivedtime||m.sentDateInGMT),snippet:plain(m.summary),messageId:m.internetMessageId||''}));
+  if(messages.length===20&&start<=99980)next={start:start+20,until};
+ }
+ const messages=rows.map(r=>({...r,direction:historyDirection(r,account,contact)})).filter(r=>r.direction&&Number.isFinite(r.date)&&r.date>0&&r.id);
+ return {messages,next};
+}
