@@ -6,6 +6,7 @@ import {handleMail,mailLink,mailStorage} from './mail/gateway.mjs';
 import {handleSocial,socialStorage,socialLink} from './social/gateway.mjs';
 import {socialAlarm} from './social/service.mjs';
 import {handleYouTube,youtubeStorage,youtubeAlarm,youtubeLink} from './youtube/gateway.mjs';
+import {workspaceRequest,workspaceScreen,workspaceStatus,decorateWorkspace} from './control-workspaces/console.mjs';
 import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
 import {photoBundle,photoPage,mediaLink} from './control-photos.mjs';
@@ -177,8 +178,18 @@ export function protectControlRoom(live){
    if(!current||current.version!==2||req.method!=='GET'||result.status!==200||!result.headers.get('content-type')?.includes('text/html')||typeof HTMLRewriter==='undefined')return result;
    const nonce=result.headers.get('Content-Security-Policy')?.match(/'nonce-([a-zA-Z0-9+/=_-]+)'/)?.[1];
    const source=nonce?' nonce="'+nonce+'"':'';
-   return new HTMLRewriter().on('body',{element(el){el.prepend('<script defer src="/api/control-approval/activity.js"'+source+'></script>',{html:true})}}).transform(result);
+   const transformed=new HTMLRewriter().on('body',{element(el){el.prepend('<script defer src="/api/control-approval/activity.js"'+source+'></script>',{html:true})}}).transform(result);
+   return decorateWorkspace(transformed,req,current,owner);
   };
+  if(workspaceRequest(req,current,owner))return addActivity(workspaceScreen(url.searchParams.get('workspace')||'overview'));
+  if(path==='/api/control-room/workspace/status'){
+   const op=(route,header,handler)=>()=>handler(new Request(url.origin+route,{method:'POST',headers:{Origin:url.origin,[header]:'1','Content-Type':'application/json','CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||''},body:JSON.stringify({action:'state'})}),current,live,env,ctx);
+   const ledger=view=>()=>live.fetch(new Request(url.origin+'/api/admin/data?view='+view,{headers:{Cookie:'ugt_admin='+current.token,'CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||''}}),env,ctx);
+   return workspaceStatus(req,current,owner,{
+    mail:op('/admin/mail/action','X-Tour-Mail',handleMail),social:op('/admin/social/action','X-Tour-Social',handleSocial),youtube:op('/admin/youtube/action','X-Tour-YouTube',handleYouTube),ops:op('/admin/ai-ops/action','X-UGT-AI-Ops',handleOps),
+    today:ledger('today'),worklist:ledger('worklist')
+   });
+  }
   if(path==='/admin/ai-ops'||path.startsWith('/admin/ai-ops/')||path.startsWith('/api/ai-ops/')||path==='/.well-known/oauth-protected-resource'||path==='/.well-known/oauth-protected-resource/api/ai-ops/mcp'||path==='/.well-known/oauth-authorization-server')return addActivity(await handleOps(req,current,live,env,ctx));
   if(path==='/admin/social'||path.startsWith('/admin/social/'))return addActivity(await handleSocial(req,current,live,env,ctx));
   if(path==='/admin/youtube'||path.startsWith('/admin/youtube/'))return addActivity(await handleYouTube(req,current,live,env,ctx));
@@ -241,7 +252,7 @@ export function protectControlRoom(live){
    return r;
   }
   if(req.method==='GET'&&result.status===200&&result.headers.get('content-type')?.includes('text/html')&&typeof HTMLRewriter!=='undefined'){
-   return new HTMLRewriter().on('head',{element(el){
+   const decorated=new HTMLRewriter().on('head',{element(el){
     const csp=result.headers.get('Content-Security-Policy');
     const inline=!csp||/style-src[^;]*'unsafe-inline'/.test(csp);
     el.append(inline?'<style data-tour-feedback>'+pageFeedback+'</style>':'<link rel="stylesheet" href="/tour-feedback-v2.css">',{html:true});
@@ -250,6 +261,7 @@ export function protectControlRoom(live){
     if(current&&path==='/admin')el.append('<script src="/api/control-approval/refresh.js"></script>',{html:true});
     if(current?.version===2&&(path==='/admin'||path.startsWith('/admin/'))){const n=csp?.match(/'nonce-([a-zA-Z0-9+/=_-]+)'/)?.[1];el.append('<script defer src="/api/control-approval/activity.js"'+(n?' nonce="'+n+'"':'')+'></script>',{html:true})}
    }}).transform(result);
+   return decorateWorkspace(decorated,req,current,owner);
   }
   return result;
  }};
