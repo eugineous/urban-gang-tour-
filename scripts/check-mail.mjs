@@ -119,7 +119,10 @@ try{
  await action('approve',{ticket:unknown.ticket});
  for(let i=0;i<2;i++)assert.equal((await action('next',{id:unknown.job.id})).job.entries[0].status,'unknown');
  assert.equal(sent.length,4);
- for(const provider of ['gmail','zoho','outlook']){
+ assert.deepEqual((await action('state')).providers.map(p=>p.name),['gmail','zoho']);
+ await action('provider',{provider:'outlook',clientId:'fixture',secret:'never-return-secret'},400);
+ await action('connect',{provider:'outlook',code:'fixture-code'},400);
+ for(const provider of ['gmail','zoho']){
   if(provider!=='gmail'){
    await action('provider',{provider,clientId:'fixture',secret:'never-return-secret',region:'com'});
    const check=await action('state');
@@ -155,8 +158,8 @@ try{
   await action('disconnect',{id:account.id});
   if(provider!=='gmail')await action('provider',{provider,remove:true});
  }
- assert.equal(gmail[0].threadId,'abc');assert.equal(zoho[0].action,'reply');assert.equal(outlook.length,1);
- console.log('Passed mocked Gmail, Zoho, Outlook, group approval, opt-out and replay checks.');
+ assert.equal(gmail[0].threadId,'abc');assert.equal(zoho[0].action,'reply');assert.equal(outlook.length,0);
+ console.log('Passed mocked Gmail and Zoho, blocked Outlook, group approval, opt-out and replay checks.');
  browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
  const content=await page.text();
  for(const width of [320,390,1280]){
