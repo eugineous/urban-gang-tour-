@@ -122,7 +122,7 @@ function shopLabels(){
     '/experiences/production':['Get a quote','/book?type=public&programme=production#booking-enquiry'],
     '/book':['Start enquiry','#booking-enquiry'],
     '/apply':['Start enquiry','#booking-enquiry'],
-    '/shop':['Shop all','#merchandise-catalogue'],
+    '/shop':['View cart','/cart'],
     '/events':['My tickets','/my-tickets'],
     '/faq':['Ticket help','#faq-quick-help'],
     '/account':['My tickets','/my-tickets'],
@@ -820,10 +820,19 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
     if(path==='/cart'||path==='/checkout')showPendingPrices(main);
     if(path==='/shop'){
       const alert=main.querySelector('.modern-alert[role=alert]');
-      if(alert?.querySelector('button')&&alert.textContent.includes('live catalogue')&&!alert.querySelector('.tour-assist')){
+      const hero=main.querySelector('[class*="ShopCatalogue_hero__"]');
+      const actions=hero?.querySelector('[class*="ShopCatalogue_heroActions__"]');
+      const offline=!!alert?.querySelector('button')&&alert.textContent.includes('live catalogue');
+      if(hero&&actions){
+        hero.toggleAttribute('data-preview-only',offline);
+        const preview=actions.querySelector('.tour-browse');
+        if(offline&&!preview)actions.prepend(Object.assign(link('View designs','/shop/lookbook'),{className:'tour-browse'}));
+        if(!offline)preview?.remove();
+      }
+      if(offline&&!alert.querySelector('.tour-assist')){
         const help=make('div','','tour-assist');
-        help.append(make('p','Stock and prices cannot be checked right now. You can still save designs or ask about availability.'),
-          link('Saved designs','/shop/design-bag'),link('Ask about merchandise',subject('Merchandise availability')));
+        help.append(
+          link('Ask about merchandise',subject('Merchandise availability')));
         alert.append(help);
       }
     }

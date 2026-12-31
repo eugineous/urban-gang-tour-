@@ -2,7 +2,7 @@
 
 **Decision record and launch criteria.** [Public route inventory](routes.md) · [Delivery register](delivery.md)
 
-The latest owner direction retires general news. It supersedes the earlier newsroom growth strategy. Preserve the public's orders, tickets, accounts, points, permissions and private editorial records. Baseline for code comparison is main at 98b4f98524a3eec287bad3192e0129bdf4c3dba8. Reconcile that revision with the actual production Worker before release. The goal text was verified. The A5 print brief remains inaccessible. See the [recovery guide](recovery.md) for database checks. Public copy below is a proposal.
+The latest owner direction retires general news. It supersedes the earlier newsroom growth strategy. Preserve the public's orders, tickets, accounts, points, permissions and private editorial records. Baseline for code comparison is main at 98b4f98524a3eec287bad3192e0129bdf4c3dba8. Reconcile that revision with the actual production Worker before release. The goal text was verified. The A5 print reference was reviewed in the 31 December delivery checkpoint. See the [recovery guide](recovery.md) for database checks. Public copy below is a proposal.
 
 ## The promise
 

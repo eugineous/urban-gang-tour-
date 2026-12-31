@@ -298,3 +298,9 @@ untested. No new endpoint, gallery write, provider call or migration.
 ### AI Operations continuation after Dot checkpoint 672f527
 
 Reviewed 16 non-merge changes since 8afa7ee. Retained owner session approvals, Mail Studio revisions, school prospects, newsletters, Instagram and Facebook tools, mobile reliability work and redacted query logging. Extended the existing AI Operations runtime only. See [AI Operations](../ai-operations.md) for activation and limitations. Rechecked both public catalogue APIs and observed HTTP 503. No database migration or live messaging performed.
+
+### 31 December · shop discovery and data access
+
+- **01, 03, 04.** The A5 findings are in the 31 December reference checkpoint. Supabase management reported a healthy project with no tables in public or urban_gang. The primary products and events APIs still returned 503. No cutover, new stock, payment tests or hosted database writes.
+- **13, 18, 19.** Mobile shop header condensed. View designs opens the lookbook on a catalogue failure and normal shop navigation returns after the error clears. The local browser regression covers 320, 360, 390, 768 and 1280 pixels. Checked the lookbook, cart and saved-design destinations via anonymous GET. Prices and purchase controls remain subject to inventory verification.
+- **20.** Rebased the release on Dot's WhatsApp and Instagram integration at bc7f77d. Candidate 9a6fbd24-c730-4768-ba0e-78dc86a7cf55 replaces installed-app assets and bridge only. Rollback version cdd88de4-2870-4538-80a4-a5f7f0f70874. No live social actions.
