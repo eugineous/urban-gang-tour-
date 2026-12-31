@@ -1,0 +1,14 @@
+import {build} from 'esbuild';
+import {mkdir,writeFile} from 'node:fs/promises';
+import {resolve} from 'node:path';
+import {gzipSync} from 'node:zlib';
+import {createHash} from 'node:crypto';
+const result=await build({entryPoints:['admin-client/entry.tsx'],bundle:true,write:false,format:'iife',platform:'browser',target:'es2020',jsx:'automatic',minify:true,outfile:'admin-client.js',alias:{'next/dynamic':resolve('admin-client/dynamic.tsx'),'next/navigation':resolve('admin-client/navigation.ts')},external:['/assets/*','/fonts/*','/design-assets/*','/uploads/*','/media-library/*','/favicon.ico'],define:{'process.env.NODE_ENV':'"production"'},metafile:true});
+const js=result.outputFiles.find(x=>x.path.endsWith('.js')),css=result.outputFiles.find(x=>x.path.endsWith('.css'));
+if(!js||!css)throw Error('Admin bundle incomplete');
+const ma=Object.keys(result.metafile.inputs);const unexpected=ma.filter(p=>/lib\/server\/|node_modules\/next\//.test(p)&&p!=='lib/server/event-lifecycle.ts');if(unexpected.length)throw Error('Unexpected modules: '+unexpected.join(', '));
+const out=resolve(process.argv[2]??'.admin-client-build');await mkdir(out,{recursive:true});await writeFile(resolve(out,'admin.js'),js.contents);await writeFile(resolve(out,'admin.css'),css.contents);
+const version=createHash('sha256').update(js.contents).update(css.contents).digest('hex').slice(0,20);
+const payload={version,js:gzipSync(js.contents,{level:9}).toString('base64'),css:gzipSync(css.contents,{level:9}).toString('base64')};
+await writeFile(resolve(out,'admin-payload.json'),JSON.stringify(payload));
+console.log(JSON.stringify({version,js:js.contents.length,css:css.contents.length,gzipBase64:payload.js.length+payload.css.length,inputs:ma.length}));

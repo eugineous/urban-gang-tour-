@@ -1,3 +1,4 @@
+import {legacyAdminAsset,legacyAdminPage} from './admin-client/runtime.mjs';
 import {handleFinanceWorkspaceSummary} from './control-workspaces/finance-summary.mjs';
 import {salesSummaryRequest,salesSummary} from './commerce-workspaces/dashboard.mjs';
 import {handleWorkspaceTimeline} from './activity-timeline/service.mjs';
@@ -178,6 +179,7 @@ export function hardenPrivateAdminResponse(request,result){
 export function protectControlRoom(live){
  const control={...live,async fetch(req,env,ctx){
   const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
+  const adminAsset=legacyAdminAsset(req);if(adminAsset)return adminAsset;
   if(path==='/api/social/webhook/instagram'||path==='/api/social/webhook/facebook')return handleSocial(req,null,live,env,ctx);
   if(path==='/api/social/webhook/whatsapp')return handleWhatsAppWebhook(req,env);
   if(path.startsWith('/mail-media/')){const asset=mailAsset(req,path);if(asset)return asset}
@@ -281,7 +283,8 @@ export function protectControlRoom(live){
    for(const name of [session,pending,'ugt_admin'])r.headers.append('Set-Cookie',cookie(name,'',0));
    return r;
   }
-  const result=await normalizeAdminResponse(await live.fetch(req,env,ctx),req,current,owner);
+  const adminPage=legacyAdminPage(req,current,owner,env);
+  const result=await normalizeAdminResponse(adminPage||await live.fetch(req,env,ctx),req,current,owner);
   if(path==='/api/admin/login'&&req.method==='DELETE'&&result.ok){
    const r=new Response(result.body,result);
    for(const name of [session,pending])r.headers.append('Set-Cookie',cookie(name,'',0));
