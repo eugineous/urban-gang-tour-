@@ -1,0 +1,47 @@
+import {mac} from '../control-approval.mjs';
+import {socialAction,SocialError,socialHeaders,json} from './service.mjs';
+import {socialScreen} from './screen.mjs';
+export const socialLink=`function socialShortcut(){
+ const nav=document.querySelector('#control-room-nav nav, .cr-sidebar nav');
+ const owner=nav?.querySelector('a[href="/admin/mail"],a[href="/admin/trivia"]');
+ if(!owner||nav.querySelector('a[href="/admin/social"]'))return;
+ const link=document.createElement('a');link.href='/admin/social';link.className='cr-nav-item';
+ link.textContent='◎  Social Operator';link.setAttribute('aria-label','Social Operator');owner.after(link);
+}
+socialShortcut();`;
+const origin='https://urbangangtour.co.ke';
+const redirect=path=>new Response(null,{status:303,headers:{...socialHeaders,Location:path}});
+export async function socialStorage(storage,request,env){
+ try{
+  if(!await storage.get('social-clock'))await storage.put('social-clock',true);
+  return json(await socialAction(storage,env,await request.json()));
+ }catch(e){return json({error:e instanceof SocialError?e.message:'Social Operator unavailable. Check the connection before retrying.'},e instanceof SocialError?400:503)}
+}
+export async function handleSocial(req,current,live,env,ctx){
+ const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
+ if(url.origin!==origin)return json({error:'Open the official canonical Urban Gang Tour website.'},403);
+ if(!current)return req.method==='GET'?redirect('/admin'):json({error:'Sign in again.'},401);
+ if(!env.UGT_RATE_LIMITER||!env.SESSION_SECRET||!env.CONTROL_ROOM_APPROVER)return json({error:'Social Operator unavailable.'},503);
+ if(req.method==='POST'&&(req.headers.get('Origin')!==origin||req.headers.get('X-Tour-Social')!=='1'))return json({error:'Invalid origin.'},403);
+ try{
+  const response=await live.fetch(new Request(origin+'/api/admin/me',{headers:{Cookie:'ugt_admin='+current.token,'CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||''}}),env,ctx);
+  if(!response.ok)return json({error:'Owner verification unavailable.'},response.status===401?401:503);
+  const identity=await response.json(),owner=env.CONTROL_ROOM_APPROVER.trim().toLowerCase();
+  if(identity.ok!==true||identity.scope!=='super_admin'||identity.email?.toLowerCase()!==owner||current.email!==owner)return json({error:'Owner access required.'},403);
+  const ns=env.UGT_RATE_LIMITER,stub=ns.get(ns.idFromName('control-social-v1'));
+  const session=mac(env.SESSION_SECRET,'social-session:'+current.id);
+  const call=payload=>stub.fetch('https://social.internal/action',{method:'POST',body:JSON.stringify({...payload,session})});
+  if(req.method==='GET'&&path==='/admin/social')return socialScreen(current.exp);
+  if(req.method==='GET'&&path==='/admin/social/callback/instagram'){
+   const result=await call({action:'callback',state:url.searchParams.get('state'),code:url.searchParams.get('code')});
+   return redirect('/admin/social?connection='+(result.ok?'linked':'failed'));
+  }
+  if(req.method!=='POST'||path!=='/admin/social/action')return json({error:'Method unavailable.'},405);
+  if(!req.headers.get('Content-Type')?.startsWith('application/json')||!req.body)return json({error:'JSON required.'},400);
+  let size=0;const chunks=[],reader=req.body.getReader();
+  for(;;){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>16000){await reader.cancel();return json({error:'Request too large.'},413)}chunks.push(x.value)}
+  const payload=JSON.parse(Buffer.concat(chunks).toString());
+  if(!['state','configure','connect','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
+  return call(payload);
+ }catch{return json({error:'Social Operator unavailable.'},503)}
+}

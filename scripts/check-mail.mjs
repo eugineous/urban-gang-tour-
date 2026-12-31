@@ -83,11 +83,14 @@ try{
  assert.equal(resolveTheme({...defaults,start:'2027-01-01',end:'2027-01-06'},'2027-01-01'),'custom');
  assert(!renderLetter({style:defaults,subject:'<img>',body:'<script>',theme:'classic',from:'a@example.org'}).html.includes('<script>'));
  assert.equal((await call('/admin/mail')).status,303);
+ assert.equal((await call('/admin/social')).status,303);
  assert.equal((await call('/admin/mail/action',{action:'state'})).status,401);
  const begin=await call('/api/control-approval/begin',{credential:'x'.repeat(32)});
  const verify=await call('/api/control-approval/verify',{method:'mail',code},begin.headers.get('set-cookie').split(';')[0]);
  cookie=verify.headers.get('set-cookie').split(';')[0];
- const page=await call('/admin/mail');
+ const social=await call('/admin/social');assert.equal(social.status,200);assert.match(await social.text(),/Social Operator/);
+ const noSocial=await mf.dispatchFetch(origin+'/admin/social/action',{method:'POST',headers:{cookie,'Content-Type':'application/json'},body:JSON.stringify({action:'state'})});assert.equal(noSocial.status,403);
+ const socialState=await mf.dispatchFetch(origin+'/admin/social/action',{method:'POST',headers:{cookie,Origin:origin,'X-Tour-Social':'1','Content-Type':'application/json'},body:JSON.stringify({action:'state'})});assert.equal(socialState.status,200);assert.deepEqual((await socialState.json()).accounts,[]); const page=await call('/admin/mail');
  assert.equal(page.status,200);assert.match(page.headers.get('cache-control'),/no-store/);
  assert.equal((await mf.dispatchFetch(origin+'/admin/mail/action',{method:'POST',headers:{cookie}})).status,403);
  const state=await action('state');
