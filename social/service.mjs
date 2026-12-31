@@ -1,5 +1,5 @@
 import {mac,seal,unseal} from '../control-approval.mjs';
-import {randomUUID} from 'node:crypto';
+import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
 
 const day=86400000, origin='https://urbangangtour.co.ke', callback=origin+'/admin/social/callback/instagram';
 const graph='https://graph.instagram.com/v27.0/', igBaseScopes=['instagram_business_basic','instagram_business_manage_messages'];
@@ -18,7 +18,7 @@ export class SocialError extends Error{}
 const check=(x,msg='Check this request and try again.')=>{if(!x)throw new SocialError(msg)};
 const id=value=>{check(typeof value==='string'&&/^[A-Za-z0-9_.:+/=\-]{1,512}$/.test(value),'Invalid provider identifier.');return value};
 const plain=(x,n=350)=>String(x??'').slice(0,n);
-const accountView=a=>({id:a.id,username:a.username,profile:a.profile,expires:a.expires,provider:providerOf(a),capabilities:a.capabilities||(providerOf(a)==='instagram'?{posts:true,comments:false,publish:false}:{posts:false,comments:false,publish:false})});
+const accountView=a=>({id:a.id,username:a.username,profile:a.profile,expires:a.expires,provider:providerOf(a),webhookSubscribedAt:a.webhookSubscribedAt||null,capabilities:a.capabilities||(providerOf(a)==='instagram'?{posts:true,comments:false,publish:false}:{posts:false,comments:false,publish:false})});
 const profileOf=x=>Array.isArray(x.data)?x.data[0]:x;
 async function request(url,options={},sending=false){
  const name=new URL(url).hostname==='graph.facebook.com'?'Facebook':'Instagram';
@@ -106,10 +106,51 @@ const inbound=(a,m)=>m&&!owns(a,m.fromId)&&m.toIds.some(x=>owns(a,x));
 const eligible=(a,m)=>inbound(a,m)&&(providerOf(a)!=='facebook'||m.toIds.length===1&&/^\d{1,40}$/.test(m.fromId))&&Number.isFinite(m.at)&&m.at<=Date.now()+60000&&Date.now()-m.at<day;
 export async function socialAlarm(storage){
  let next=Infinity;
- for(const prefix of ['nonce:','review:','dispatch:','budget:','facebook-select:'])for(const [key,row] of await storage.list({prefix})){
+ for(const prefix of ['nonce:','review:','dispatch:','budget:','facebook-select:','webhook-inbox:'])for(const [key,row] of await storage.list({prefix})){
   if(row.until<=Date.now())await storage.delete(key);else next=Math.min(next,row.until);
  }
  if(Number.isFinite(next))await storage.setAlarm(next);
+}
+const hookReply=(body,status=200)=>new Response(body,{status,headers:{...socialHeaders,'Content-Type':'text/plain; charset=utf-8'}});
+const equalHex=(a,b)=>typeof a==='string'&&typeof b==='string'&&/^[a-f0-9]{64}$/.test(a)&&/^[a-f0-9]{64}$/.test(b)&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'));
+export async function socialWebhook(storage,request,env){
+ const url=new URL(request.url),p=url.pathname.split('/').at(-1),owner=String(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase();
+ if(!['instagram','facebook'].includes(p)||!owner||!env.SESSION_SECRET)return hookReply('Unavailable',503);
+ const key=mac(env.SESSION_SECRET,'social-v1:'+owner);
+ const get=async(tx,name)=>{const row=await tx.get(name);return row&&(!row.until||row.until>Date.now())?unseal(key,row.box):null};
+ const put=(tx,name,value,until=0)=>tx.put(name,{until,box:seal(key,value)});
+ const hook=await get(storage,'webhook-config:'+p),app=await get(storage,p+'-app');
+ const appProof=app?mac(app.secret,app.appId+':'+(app.configId||'')):null;
+ if(!hook||!app||!equalHex(appProof,hook.appProof))return hookReply('Not configured',403);
+ if(request.method==='GET'){
+  const token=url.searchParams.get('hub.verify_token')||'',challenge=url.searchParams.get('hub.challenge')||'';
+  if(url.searchParams.get('hub.mode')!=='subscribe'||token.length>128||!/^\d{1,100}$/.test(challenge)||!equalHex(mac(key,token),hook.tokenHash))return hookReply('Forbidden',403);
+  const verified=await storage.transaction(async tx=>{const current=await get(tx,'webhook-config:'+p);if(current?.tokenHash!==hook.tokenHash)return false;if(!current.verifiedAt)await put(tx,'webhook-config:'+p,{...current,verifiedAt:Date.now()});return true});
+  return verified?hookReply(challenge):hookReply('Forbidden',403);
+ }
+ if(request.method!=='POST')return hookReply('Method unavailable',405);
+ if(!hook.verifiedAt)return hookReply('Not verified',403);
+ const signature=/^sha256=([a-f0-9]{64})$/.exec(request.headers.get('X-Hub-Signature-256')||'');
+ if(!signature||!request.headers.get('Content-Type')?.startsWith('application/json'))return hookReply('Forbidden',403);
+ const raw=Buffer.from(await request.arrayBuffer());
+ if(raw.length>131072)return hookReply('Too large',413);
+ if(!equalHex(mac(p==='facebook'?app.secret:hook.signingSecret,raw),signature[1]))return hookReply('Forbidden',403);
+ let data;try{data=JSON.parse(raw.toString('utf8'))}catch{return hookReply('Invalid JSON',400)}
+ if(data.object!==(p==='facebook'?'page':'instagram')||!Array.isArray(data.entry))return hookReply('OK');
+ const accounts=[...(await storage.list({prefix:'account:',limit:100})).values()].map(r=>unseal(key,r.box)).filter(a=>providerOf(a)===p&&a.expires>Date.now());
+ const byAccount=new Map(),stamp=Date.now();
+ const own=(a,x)=>[a.userId,a.scopedId].filter(Boolean).includes(String(x));
+ const record=(a,kind,eventId)=>{if(typeof eventId!=='string'||eventId.length>512||!eventId)return;const rows=byAccount.get(a.id)||[];if(rows.length>=100)return;rows.push({digest:mac(key,p+':'+a.id+':'+kind+':'+eventId),kind,at:stamp});byAccount.set(a.id,rows)};
+ for(const entry of data.entry.slice(0,100)){const a=accounts.find(a=>own(a,entry?.id));if(!a)continue;
+  for(const e of (Array.isArray(entry.messaging)?entry.messaging:[]).slice(0,100))if(e?.message?.mid&&!e.message.is_echo&&own(a,e.recipient?.id)&&!own(a,e.sender?.id))record(a,'message',e.message.mid);
+  for(const c of (Array.isArray(entry.changes)?entry.changes:[]).slice(0,100)){const v=c?.value;if(!v||own(a,v.from?.id))continue;if((p==='instagram'&&c.field==='comments')||(p==='facebook'&&c.field==='feed'&&v.item==='comment'&&v.verb==='add'))record(a,'comment',String(v.id||v.comment_id||''));}
+ }
+ await storage.transaction(async tx=>{
+  const current=await get(tx,'webhook-config:'+p);if(current?.tokenHash!==hook.tokenHash)return;
+  for(const [accountId,rows] of byAccount){const a=await get(tx,'account:'+accountId);if(!a||providerOf(a)!==p||a.expires<=stamp)continue;const name='webhook-inbox:'+accountId,prior=(await get(tx,name)||[]).filter(r=>r.at>stamp-7*day),seen=new Set(prior.map(r=>r.digest)),fresh=rows.filter(r=>{if(seen.has(r.digest))return false;seen.add(r.digest);return true});if(fresh.length)await put(tx,name,[...fresh,...prior].slice(0,100),stamp+7*day);}
+ });
+ if(byAccount.size){const alarm=await storage.getAlarm();if(!alarm||alarm>stamp+7*day)await storage.setAlarm(stamp+7*day)}
+ return hookReply('OK');
 }
 export async function socialAction(storage,env,d){
  const owner=String(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase();check(owner&&env.SESSION_SECRET&&typeof d.session==='string');
@@ -185,8 +226,10 @@ export async function socialAction(storage,env,d){
  const openRef=value=>{check(typeof value==='string'&&value.length<=5000);let r;try{r=unseal(key,value)}catch{throw new SocialError('Review this item again.')}
   check(r.session===d.session&&r.expires>Date.now(),'Review this item again.');return r};
  if(d.action==='state'){
-  const pending=await get(storage,selectionKey);
-  return {configured:!!config,facebookConfigured:!!fbConfig,facebookPending:pending&&fbConfig&&pending.configProof===mac(fbConfig.secret,fbConfig.appId+':'+(fbConfig.configId||''))?{profile:pending.profile,pages:pending.pages.map(x=>({id:x.page,name:x.name}))}:null,accounts:(await list('account:')).map(accountView),recent:(await list('dispatch:')).map(x=>({status:x.status,at:x.at,account:x.account,kind:x.kind||'message'})).sort((a,b)=>b.at-a.at).slice(0,30)};
+  const pending=await get(storage,selectionKey),accounts=await list('account:'),webhooks={},notifications=[];
+  for(const p of ['instagram','facebook']){const cfg=await get(storage,'webhook-config:'+p);webhooks[p]={configured:!!cfg,verifiedAt:cfg?.verifiedAt||null};}
+  for(const a of accounts)for(const r of await get(storage,'webhook-inbox:'+a.id)||[])if(r.at>Date.now()-7*day)notifications.push({account:a.id,provider:providerOf(a),kind:r.kind,at:r.at});
+  return {webhooks,notifications:notifications.sort((a,b)=>b.at-a.at).slice(0,60),configured:!!config,facebookConfigured:!!fbConfig,facebookPending:pending&&fbConfig&&pending.configProof===mac(fbConfig.secret,fbConfig.appId+':'+(fbConfig.configId||''))?{profile:pending.profile,pages:pending.pages.map(x=>({id:x.page,name:x.name}))}:null,accounts:(await list('account:')).map(accountView),recent:(await list('dispatch:')).map(x=>({status:x.status,at:x.at,account:x.account,kind:x.kind||'message'})).sort((a,b)=>b.at-a.at).slice(0,30)};
  }
  if(d.action==='configure'){
   const p=provider(d.provider);
@@ -196,8 +239,27 @@ export async function socialAction(storage,env,d){
   check(p!=='facebook'||typeof configId==='string'&&(!configId||/^\d{5,40}$/.test(configId)),'Enter a valid Facebook configuration ID, or leave blank.');
   await storage.transaction(async tx=>{
    check(![...(await tx.list({prefix:'account:'})).values()].some(r=>providerOf(unseal(key,r.box))===p),'Disconnect accounts first.');
-   await put(tx,p+'-app',{appId:d.appId,secret:d.secret,...(p==='facebook'?{configId}:{})});
+   await put(tx,p+'-app',{appId:d.appId,secret:d.secret,...(p==='facebook'?{configId}:{})});await tx.delete('webhook-config:'+p);
   });
+  return {ok:true};
+ }
+ if(d.action==='webhook-configure'){
+  const p=provider(d.provider),app=p==='facebook'?fbConfig:config;
+  check(app&&d.confirm===true,'Configure app and confirm rotation.');
+  check(p==='facebook'||typeof d.signingSecret==='string'&&d.signingSecret.length>=16&&d.signingSecret.length<=512,'Enter the Meta App Secret from Basic app settings.');
+  const token=randomBytes(24).toString('hex'),appProof=mac(app.secret,app.appId+':'+(app.configId||''));
+  await storage.transaction(async tx=>{const current=await get(tx,p+'-app');check(current&&mac(current.secret,current.appId+':'+(current.configId||''))===appProof,'App configuration changed.');await put(tx,'webhook-config:'+p,{tokenHash:mac(key,token),appProof,verifiedAt:null,...(p==='instagram'?{signingSecret:d.signingSecret}:{})});});
+  return {token};
+ }
+ if(d.action==='webhook-subscribe'){
+  const a=await access(await account(d.id)),p=providerOf(a),hook=await get(storage,'webhook-config:'+p);
+  check(d.confirm===true&&hook?.verifiedAt,'Verify callback in Meta before subscribing.');
+  const fields=['messages',...(a.capabilities?.comments?[p==='facebook'?'feed':'comments']:[])].join(',');
+  const apiRoot=p==='facebook'?fbGraph:graph;
+  const query=new URLSearchParams({subscribed_fields:fields,...(p==='facebook'?{appsecret_proof:a.proof}:{})});
+  const res=await request(apiRoot+encodeURIComponent(a.userId)+'/subscribed_apps?'+query,{method:'POST',headers:{Authorization:'Bearer '+a.token}});
+  check(res.success===true,'Meta did not confirm subscription.');
+  await storage.transaction(async tx=>{const old=await get(tx,'account:'+a.id),cfg=await get(tx,'webhook-config:'+p);check(old?.token===a.token&&cfg?.tokenHash===hook.tokenHash,'Connection changed. Verify subscription in Meta.');await put(tx,'account:'+a.id,{...old,webhookSubscribedAt:Date.now()})});
   return {ok:true};
  }
  if(d.action==='connect'){
@@ -253,7 +315,7 @@ export async function socialAction(storage,env,d){
   return {ok:true};
  }
  if(d.action==='disconnect'){
-  const a=await account(d.id);check(d.confirm===true,'Confirm removal.');await storage.delete('account:'+a.id);return {ok:true};
+  const a=await account(d.id);check(d.confirm===true,'Confirm removal.');await storage.transaction(async tx=>{await tx.delete('account:'+a.id);await tx.delete('webhook-inbox:'+a.id)});return {ok:true};
  }
  if(d.action==='instagram-posts'){
   const a=await igAccount(d.id,'posts');let cursor;
