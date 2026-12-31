@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { upload } from "@/lib/client/media-upload";
 import {AdminNotice,useAdminNotice} from '../AdminNotice';
 import OperationalDocumentForm from './OperationalDocumentForm';
+import {previewResult,type DocumentPreview} from './preview-state';
 import {OPERATIONAL_DOCS,isOperationalDoc,emptyOperationalForm,type OperationalDocType,type OperationalFormState} from '@/lib/documents/operational-record';
 import {
   card,
@@ -1083,9 +1084,8 @@ export default function DocGen() {
     error?: string;
   } | null>(null);
 
-  const [previewHtml, setPreviewHtml] = useState("");
-  const [computed, setComputed] = useState<any>({});
-  const [busy, setBusy] = useState(false);
+  const [preview, setPreview] = useState<DocumentPreview | null>(null);
+  const [previewRetry,setPreviewRetry] = useState(0);
   const [gen, setGen] = useState(false);
   const [result, setResult] = useState<{
     serial: string;
@@ -1446,25 +1446,21 @@ export default function DocGen() {
   }, [loadRecent]);
 
   // Debounced live preview.
-  const payloadKey = JSON.stringify({ type, previewPayload, previewReady });
+  const payloadKey = JSON.stringify({ type, previewPayload, previewReady, previewRetry });
+  const currentPreview=previewReady&&preview?.key===payloadKey?preview:null;
+  const previewHtml=currentPreview?.html||"";
+  const computed=currentPreview?.computed||{};
+  const busy=previewReady&&!currentPreview;
+  const previewMessage=!previewReady?"Fill the form to see a live preview.":busy?"Preparing preview…":currentPreview?.message||"";
   useEffect(() => {
-    if (!previewReady) {
-      setPreviewHtml("");
-      return;
-    }
+    if (!previewReady) return;
     let cancelled = false;
     const t = setTimeout(async () => {
-      setBusy(true);
       const { status, data } = await api("/api/admin/docs/preview", {
         method: "POST",
         body: JSON.stringify({ type, payload: previewPayload }),
       });
-      if (cancelled) return;
-      setBusy(false);
-      if (status === 200 && data.html) {
-        setPreviewHtml(data.html);
-        setComputed(data.computed || {});
-      } else if (data?.error) say("Preview: " + data.error);
+      if (!cancelled) setPreview(previewResult(payloadKey,status,data));
     }, 400);
     return () => {
       cancelled = true;
@@ -2345,7 +2341,8 @@ export default function DocGen() {
         {/* -------- LIVE PREVIEW -------- */}
         <div style={card}>
           <h3 style={h3}>Live preview</h3>
-          <Preview html={previewHtml} docType={type} />
+          <Preview html={previewHtml} docType={type} message={previewMessage} />
+          {currentPreview?.message&&<button type="button" style={btnSmall} onClick={()=>setPreviewRetry(n=>n+1)}>Retry preview</button>}
           <div style={{ fontSize: 11, color: "#999", marginTop: 8 }}>
             {batchMode
               ? "Preview shows the first CSV row. Real serials are issued only when you Generate All."
@@ -2985,7 +2982,7 @@ function buildZipStore(files: { name: string; data: Uint8Array }[]): Blob {
 // ---------------------------------------------------------------------------
 // Sandboxed, auto-scaled preview iframe.
 // ---------------------------------------------------------------------------
-function Preview({ html, docType }: { html: string; docType: DocType }) {
+function Preview({ html, docType,message }: { html: string; docType: DocType;message:string }) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.6);
   const dims = DIMS[docType];
@@ -3005,6 +3002,7 @@ function Preview({ html, docType }: { html: string; docType: DocType }) {
 
   return (
     <div ref={wrapRef} style={{ width: "100%", overflow: "hidden" }}>
+      {!html?<div role="status" style={{padding:24,color:"#655a62",fontSize:13}}>{message}</div>:
       <div
         style={{
           width: frameW * scale,
@@ -3012,8 +3010,7 @@ function Preview({ html, docType }: { html: string; docType: DocType }) {
           position: "relative",
         }}
       >
-        {html ? (
-          <iframe
+        <iframe
             title="preview"
             sandbox="allow-same-origin"
             srcDoc={html}
@@ -3029,12 +3026,7 @@ function Preview({ html, docType }: { html: string; docType: DocType }) {
               left: 0,
             }}
           />
-        ) : (
-          <div style={{ padding: 24, color: "#999", fontSize: 13 }}>
-            Fill the form to see a live preview.
-          </div>
-        )}
-      </div>
+      </div>}
     </div>
   );
 }
@@ -3198,9 +3190,9 @@ function InvoiceForm({ inv, setInv, rows, setRows, computed }: any) {
           fontSize: 13,
         }}
       >
-        <Line k="Subtotal" v={"KSH " + fmtKsh(computed?.subtotal || 0)} />
-        <Line k="Discount" v={"KSH " + fmtKsh(computed?.discount || 0)} />
-        <Line k="Total" v={"KSH " + fmtKsh(computed?.total || 0)} bold />
+        <Line k="Subtotal" v={typeof computed?.subtotal === "number" ? "KSH " + fmtKsh(computed.subtotal) : "Unavailable"} />
+        <Line k="Discount" v={typeof computed?.discount === "number" ? "KSH " + fmtKsh(computed.discount) : "Unavailable"} />
+        <Line k="Total" v={typeof computed?.total === "number" ? "KSH " + fmtKsh(computed.total) : "Unavailable"} bold />
         <div style={{ fontSize: 11, color: "#999", marginTop: 4 }}>
           Computed by the server - authoritative.
         </div>
@@ -3933,16 +3925,16 @@ function BudgetForm({
           fontSize: 13,
         }}
       >
-        <Line k="Total in" v={"KSH " + fmtKsh(computed?.totalIn || 0)} />
-        <Line k="Total out" v={"KSH " + fmtKsh(computed?.totalOut || 0)} />
+        <Line k="Total in" v={typeof computed?.totalIn === "number" ? "KSH " + fmtKsh(computed.totalIn) : "Unavailable"} />
+        <Line k="Total out" v={typeof computed?.totalOut === "number" ? "KSH " + fmtKsh(computed.totalOut) : "Unavailable"} />
         <Line
           k="Profit (in less out)"
-          v={"KSH " + fmtKsh(computed?.profit || 0)}
+          v={typeof computed?.profit === "number" ? "KSH " + fmtKsh(computed.profit) : "Unavailable"}
           bold
         />
         <Line
-          k={"Savings (" + (computed?.savingsPercent ?? 0) + "%)"}
-          v={"KSH " + fmtKsh(computed?.savings || 0)}
+          k={typeof computed?.savingsPercent==="number"?"Savings ("+computed.savingsPercent+"%)":"Savings"}
+          v={typeof computed?.savings === "number" ? "KSH " + fmtKsh(computed.savings) : "Unavailable"}
         />
         <div style={{ fontSize: 11, color: "#999", marginTop: 4 }}>
           Computed by the server - authoritative. Typed totals are ignored.
