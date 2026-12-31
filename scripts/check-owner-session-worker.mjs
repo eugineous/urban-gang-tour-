@@ -7,7 +7,7 @@ const built=await build({stdin:{resolveDir:process.cwd(),contents:`
  import {protectControlRoom,withApprovals} from './control-room.mjs';
  import {SharedRateLimiter as Base} from './shared-rate-limit.mjs';
  export const SharedRateLimiter=withApprovals(Base);
- export default protectControlRoom({fetch:async req=>new URL(req.url).pathname==='/api/admin/me'?Response.json({ok:true,scope:'super_admin',email:'fixture@gmail.com'}):new Response(req.headers.get('cookie')?.includes('ugt_admin=')?'approved':'anonymous')});
+ export default protectControlRoom({fetch:async req=>{const u=new URL(req.url);if(u.pathname==='/api/admin/me')return Response.json({ok:true,scope:'super_admin',email:'fixture@gmail.com'});if(u.pathname==='/api/admin/data'&&u.searchParams.get('view')==='today')return Response.json({error:'quota fixture'},{status:402});if(u.pathname==='/api/admin/data'&&u.searchParams.get('view')==='worklist')return Response.json({items:[{count:1}],sources:[{state:'ready'},{state:'unavailable'}]});if(u.pathname==='/admin'&&u.searchParams.get('tab')==='Orders')return new Response('<!doctype html><html><head><title>Orders fixture</title></head><body><div class=cr-shell><main>Order form preserved</main></div></body></html>',{headers:{'Content-Type':'text/html','Content-Security-Policy':"default-src 'self'; style-src 'unsafe-inline'"}});return new Response(req.headers.get('cookie')?.includes('ugt_admin=')?'approved':'anonymous')}});
  `},bundle:true,platform:'node',format:'esm',write:false});
 let code;
 const mf=new Miniflare(convertV4MiniflareOptions({name:'owner-session-test',compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled'],durableObjects:{UGT_RATE_LIMITER:{className:'SharedRateLimiter',useSQLite:true}},bindings:{CONTROL_ROOM_APPROVER:owner,GOOGLE_OAUTH_CLIENT_ID:'fixture',SESSION_SECRET:secret,ADMIN_ACCESS_CODE:'fake-test-code',RESEND_API_KEY:'mock'},modules:[{type:'ESModule',path:'entry.mjs',contents:built.outputFiles[0].text}],outboundService:async req=>{
@@ -21,9 +21,15 @@ try{
  const verified=await post('/api/control-approval/verify',{method:'mail',code},begin.headers.get('set-cookie').split(';')[0]);assert.equal(verified.status,200);
  const header=verified.headers.get('set-cookie');assert.match(header,/Max-Age=86400/);
  const cookie=header.split(';')[0];const envelope=unseal(secret,cookie.slice(cookie.indexOf('=')+1));assert.equal(envelope.version,2);assert.equal(envelope.token,undefined);
- const reopened=await mf.dispatchFetch(origin+'/admin',{headers:{cookie,Accept:'text/html'}});assert.equal(await reopened.text(),'approved');
- const mail=await mf.dispatchFetch(origin+'/admin/mail',{headers:{cookie}});assert.equal(mail.status,200);
- const ops=await mf.dispatchFetch(origin+'/admin/ai-ops',{headers:{cookie}});assert.equal(ops.status,200);
+ const reopened=await mf.dispatchFetch(origin+'/admin',{headers:{cookie,Accept:'text/html'}});assert.match(await reopened.text(),/Operations overview/);
+ const legacy=await mf.dispatchFetch(origin+'/admin?tab=Dashboard&legacy=1',{headers:{cookie,Accept:'text/html'}});assert.equal(await legacy.text(),'approved');
+ const workspace=await mf.dispatchFetch(origin+'/api/control-room/workspace/status',{method:'POST',headers:{cookie,Origin:origin,'X-UGT-Workspace':'1','Content-Type':'application/json'},body:'{}'});assert.equal(workspace.status,200);const ws=await workspace.json();assert.equal(ws.today.state,'quota');assert.equal(ws.worklist.state,'partial');assert.equal(ws.worklist.count,1);
+ const anonymousWorkspace=await mf.dispatchFetch(origin+'/api/control-room/workspace/status',{method:'POST',headers:{Origin:origin,'X-UGT-Workspace':'1','Content-Type':'application/json'},body:'{}'});assert.equal(anonymousWorkspace.status,401);
+ const orders=await mf.dispatchFetch(origin+'/admin?tab=Orders',{headers:{cookie,Accept:'text/html'}});const orderHTML=await orders.text();assert.match(orderHTML,/data-ugt-workspace-shell/);assert.match(orderHTML,/Order form preserved/);
+ const mail=await mf.dispatchFetch(origin+'/admin/mail',{headers:{cookie}});assert.equal(mail.status,200);assert.match(await mail.text(),/data-ugt-workspace-shell/);
+ const ops=await mf.dispatchFetch(origin+'/admin/ai-ops',{headers:{cookie}});assert.equal(ops.status,200);assert.match(await ops.text(),/data-ugt-workspace-shell/);
+ const social=await mf.dispatchFetch(origin+'/admin/social',{headers:{cookie}});assert.equal(social.status,200);assert.match(await social.text(),/data-ugt-workspace-shell/);
+ const tube=await mf.dispatchFetch(origin+'/admin/youtube',{headers:{cookie}});assert.equal(tube.status,200);assert.match(await tube.text(),/data-ugt-workspace-shell/);
  const activity=await mf.dispatchFetch(origin+'/api/control-approval/activity',{method:'POST',headers:{cookie,Origin:origin,'X-UGT-Activity':'1'}});assert.equal(activity.status,200);
  const cross=await mf.dispatchFetch(origin+'/api/control-approval/activity',{method:'POST',headers:{cookie,Origin:'https://evil.example','X-UGT-Activity':'1'}});assert.equal(cross.status,403);
  const logout=await mf.dispatchFetch(origin+'/api/admin/login',{method:'DELETE',headers:{cookie,Origin:origin}});assert.equal(logout.status,200);assert.match(logout.headers.get('set-cookie'),/Max-Age=0/);
