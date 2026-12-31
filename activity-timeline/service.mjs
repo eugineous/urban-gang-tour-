@@ -42,6 +42,20 @@ export function buildTimeline(workspace,sources,now=Date.now()){
    // Keep the work row, explicitly label it as workflow state, not delivery.
    push('ops',{at:w.created,state,title:w.type==='email'?'AI email work item':'Internal work item',account:'Dot work queue',preview:['Communications','Editorial','Bookings','Events','Finance','Commerce','Website operations'].includes(w.department)?w.department:'Department not recorded',detail:w.type==='email'?'Draft body is private; open AI Operations to inspect exact record.':'Work state as stored; check the task for completion evidence.',timeNote:'Work creation time'});
   }
+  // Social summaries are business-only; personal triage stays in the private
+  // owner AI Operations screen. Never surface message bodies or recipient IDs.
+  if(workspace==='social'){
+   const selected=new Map(arr(op.config?.socialAccounts).filter(a=>a.profile==='ugt'&&a.canReply===true&&officialSocial.has(a.id)).map(a=>[a.id,a]));
+   for(const w of arr(op.work).slice(0,50)){
+    const a=selected.get(w.socialAccount);if(w.source!=='Social triage'||!a||a.provider!==w.socialProvider)continue;
+    push('ops',{at:w.created,state:Object.hasOwn(statusMap,w.status)?w.status:'unrecorded',title:'Social reply review item',account:label(a.provider)+' · '+safe(a.username,70),preview:'Bounded inbound observation',detail:'Review only. No reply or resolution confirmed.',timeNote:'Work creation time'});
+   }
+   for(const c of arr(op.watch?.socialStatus).slice(0,12)){
+    const a=selected.get(c.id);if(!a||c.provider!==a.provider)continue;
+    const outcome=x=>x==='checked-bounded'?'bounded check completed':x==='not-authorized'?'not authorised':'unavailable';
+    push('ops',{at:c.at,state:c.messages==='unavailable'||c.comments==='unavailable'?'unknown':'recorded',title:'Scheduled social triage',account:label(a.provider)+' · '+safe(a.username,70),preview:'Messages: '+outcome(c.messages)+'; comments: '+outcome(c.comments),detail:'Partial account coverage; not a full unread total or proof of delivery.',timeNote:'Check time'});
+   }
+  }
   // Audit identifies recorded operations, not external delivery. Strict allowlist
   // prevents arbitrary private action text leaking through summaries.
   const socialActions=new Set(['social_inbox','social_thread','social_review_reply','social_send_reply','social_posts','social_comments']);
