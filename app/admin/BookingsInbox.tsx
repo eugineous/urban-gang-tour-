@@ -32,13 +32,15 @@ function formatAttendance(value: unknown) {
 }
 
 export default function BookingsInbox({
-  rows, cursor, extend,
+  rows, cursor, extend, readState="ready", onRetry,
   onPlan,
   googleClientId,
   onChanged,
   say,
 }: {
   rows: any[];
+  readState?: "loading"|"ready"|"unavailable";
+  onRetry?: ()=>void;
   cursor?: string|null;
   extend?: (kind:'before'|'reference',value:string)=>Promise<boolean>;
   onPlan?: (id:string)=>void;
@@ -66,6 +68,11 @@ export default function BookingsInbox({
   }
   const [status, setStatus] = useState('open');
   const [replies, setReplies] = useState<any[]>([]);
+  const [gmailRefresh,setGmailRefresh]=useState(0);
+  const [historyRefresh,setHistoryRefresh]=useState(0);
+  const [gmailRead,setGmailRead]=useState<'loading'|'ready'|'unavailable'>('loading');
+  const [replyRead,setReplyRead]=useState<'loading'|'ready'|'unavailable'>('loading');
+  const [replyReadyId,setReplyReadyId]=useState('');
   const [gmail, setGmail] = useState<{ connected: boolean; email?: string }>({ connected: false });
   const [sending, setSending] = useState(false);
   const [statusBusy,setStatusBusy]=useState(false);
@@ -94,22 +101,26 @@ export default function BookingsInbox({
   }, [selectedId, shown]);
 
   useEffect(() => {
-    fetchWithTimeout('/api/admin/gmail').then((r) => r.json()).then((data) => {
-      if (!data.error) setGmail({ connected: !!data.connected, email: data.email });
-    }).catch(()=>say('Could not check Gmail. Existing drafts are kept.'));
-  }, []);
+    setGmailRead('loading');
+    const controller=new AbortController();
+    fetchWithTimeout('/api/admin/gmail',{signal:controller.signal}).then(async (r) => {if(!r.ok)throw Error();return r.json()}).then((data) => {
+      if(data.error||typeof data.connected!=='boolean')throw Error();
+      if(!controller.signal.aborted){setGmail({ connected: data.connected, email: data.email });setGmailRead('ready');}
+    }).catch(()=>{if(!controller.signal.aborted){setGmailRead('unavailable');say('Could not check Gmail. Existing drafts are kept.');}});
+    return()=>controller.abort();
+  }, [gmailRefresh]);
 
   useEffect(() => {
     if (!selected) return;
     selection.current=selected.id;
-    const controller=new AbortController();setReplies([]);
+    const controller=new AbortController();setReplies([]);setReplyRead('loading');setReplyReadyId('');
     fetchWithTimeout(`/api/admin/bookings/reply?id=${encodeURIComponent(selected.id)}`,{signal:controller.signal})
-      .then(async r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{if(!controller.signal.aborted)setReplies(data.replies||[])}).catch(()=>{if(!controller.signal.aborted)say('Reply history could not load. Your draft is kept.')});
+      .then(async r=>{if(!r.ok)throw Error();return r.json()}).then(data=>{if(!Array.isArray(data.replies))throw Error();if(!controller.signal.aborted){setReplies(data.replies);setReplyRead('ready');setReplyReadyId(selected.id)}}).catch(()=>{if(!controller.signal.aborted){setReplyRead('unavailable');say('Reply history could not load. Your draft is kept.')}});
     return()=>controller.abort();
-  }, [selected?.id]);
+  }, [selected?.id,historyRefresh]);
 
   const changeStatus = async (next: string) => {
-    if (!selected||statusPending.current) return;
+    if (readState!=='ready'||!selected||statusPending.current) return;
     statusPending.current=true;setStatusBusy(true);
     try{
     const response = await fetchWithTimeout('/api/admin/save', {
@@ -124,7 +135,7 @@ export default function BookingsInbox({
   };
 
   const sendReply=async()=>{
-    if(!selected||!body.trim()||pending.current)return;
+    if(readState!=='ready'||gmailRead!=='ready'||replyRead!=='ready'||!gmail.connected||!selected||replyReadyId!==selected.id||!body.trim()||pending.current)return;
     const booking=selected,sentSubject=subject,sentBody=body;
     pending.current=true;setSending(true);
 
@@ -148,6 +159,8 @@ export default function BookingsInbox({
     ['Source', selected.source],
   ].filter(([, value]) => String(value || '').trim()) : [];
 
+  if(readState!=='ready')return <div className="cr-panel" role="status">{readState==='loading'?'Loading booking records…':'Booking records unavailable. Existing enquiries and saved drafts have not been removed.'}{readState==='unavailable'&&onRetry&&<button type="button" style={button} onClick={onRetry}>Retry bookings</button>}</div>;
+
   return (
     <div>
       <div style={{ ...card, padding: 16, marginBottom: 14, display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
@@ -155,9 +168,9 @@ export default function BookingsInbox({
           <div style={{ fontFamily: 'inherit', fontSize: 22 }}>BOOKING DESK</div>
           <div style={{ fontSize: 12, color: '#666' }}>Review requests, reply from Gmail, and keep every decision in one place.</div>
         </div>
-        {gmail.connected
+        {gmailRead!=='ready'?<div role="status">{gmailRead==='loading'?'Checking Gmail…':'Gmail connection status unavailable.'}{gmailRead==='unavailable'&&<button type="button" style={button} onClick={()=>setGmailRefresh(n=>n+1)}>Retry Gmail status</button>}</div>:gmail.connected
           ? <div style={{ border: '1px solid #ddd', borderRadius: 999, padding: '7px 11px', background: '#DDF6E8', fontSize: 12, fontWeight: 800 }}>Gmail connected · {gmail.email}</div>
-          : <GmailConnectButton clientId={googleClientId} onConnected={(email) => setGmail({ connected: true, email })} />}
+          : <GmailConnectButton clientId={googleClientId} onConnected={(email) => {setGmail({ connected: true, email });setGmailRead('ready')}} />}
         <a href="/api/admin/export?kind=bookings" style={{ ...button, textDecoration: 'none', background: '#fff' }}>Export CSV</a>
       </div>
 
@@ -233,7 +246,8 @@ export default function BookingsInbox({
 
             <div style={{ border: '1px solid #ddd', borderRadius: 12, padding: 14, background: '#F8F8F8', whiteSpace: 'pre-wrap', lineHeight: 1.55, fontSize: 14 }}>{selected.message || 'No message supplied.'}</div>
 
-            {replies.length > 0 && <div style={{ marginTop: 18 }}>
+            {(replyRead!=='ready'||replyReadyId!==selected.id)&&<p role="status">{replyRead==='loading'||replyRead==='ready'?'Loading reply history…':'Reply history unavailable. Sending is paused until history can be checked.'}{replyRead==='unavailable'&&<button type="button" style={button} onClick={()=>setHistoryRefresh(n=>n+1)}>Retry reply history</button>}</p>}
+            {replyRead==='ready'&&replyReadyId===selected.id&&replies.length > 0 && <div style={{ marginTop: 18 }}>
               <div style={{ fontFamily: 'inherit', fontSize: 16, marginBottom: 8 }}>REPLY HISTORY</div>
               <div style={{ display: 'grid', gap: 8 }}>
                 {replies.map((reply) => <div key={reply.id} style={{ borderLeft: `4px solid ${C.cyan}`, padding: '8px 12px', background: '#F3FBFD', fontSize: 12 }}>
@@ -246,12 +260,12 @@ export default function BookingsInbox({
 
             <div style={{ marginTop: 20, borderTop: '3px solid #111', paddingTop: 16 }}>
               <div style={{ fontFamily: 'inherit', fontSize: 18, marginBottom: 8 }}>REPLY FROM GMAIL</div>
-              {!gmail.connected && <div style={{ background: '#FFF6CC', border: '1px solid #ddd', borderRadius: 10, padding: 12, marginBottom: 10, fontSize: 12 }}>Connect Gmail above to send without leaving the Control Room.</div>}
+              {gmailRead==='ready'&&!gmail.connected && <div style={{ background: '#FFF6CC', border: '1px solid #ddd', borderRadius: 10, padding: 12, marginBottom: 10, fontSize: 12 }}>Connect Gmail above to send without leaving the Control Room.</div>}
               <div style={{ display: 'grid', gap: 8 }}>
                 <input style={field} value={subject} onChange={(event) => draft.edit({subject:event.target.value})} aria-label="Reply subject" />
                 <textarea style={{ ...field, minHeight: 180, resize: 'vertical' }} value={body} onChange={(event) => draft.edit({body:event.target.value})} aria-label="Reply message" />
                 <ReplyDraftStatus entry={draft.entry} onSave={()=>void draft.store.save(selected.id,true)} onClear={()=>{if(confirm('Clear this private draft? This does not cancel or resend an email.'))void draft.store.clear(selected.id)}} onRetry={()=>void draft.store.load(selected.id,defaults)}/>
-                <button type="button" style={{ ...button, background: C.ink, color: C.yellow, justifySelf: 'start', opacity: !gmail.connected || sending ? .6 : 1 }} disabled={!gmail.connected || sending || !body.trim()} onClick={sendReply}>{sending ? 'Sending…' : 'Send reply'}</button>
+                <button type="button" style={{ ...button, background: C.ink, color: C.yellow, justifySelf: 'start', opacity: gmailRead!=='ready'||replyRead!=='ready'||replyReadyId!==selected.id||!gmail.connected || sending ? .6 : 1 }} disabled={gmailRead!=='ready'||replyRead!=='ready'||replyReadyId!==selected.id||!gmail.connected || sending || !body.trim()} onClick={sendReply}>{sending ? 'Sending…' : 'Send reply'}</button>
               </div>
             </div>
           </>}
