@@ -1,5 +1,5 @@
 import {mac} from '../control-approval.mjs';
-import {socialAction,SocialError,socialHeaders,json} from './service.mjs';
+import {socialAction,socialWebhook,SocialError,socialHeaders,json} from './service.mjs';
 import {socialScreen} from './screen.mjs';
 export const socialLink=`function socialShortcut(){
  const nav=document.querySelector('#control-room-nav nav, .cr-sidebar nav');
@@ -14,12 +14,26 @@ const redirect=path=>new Response(null,{status:303,headers:{...socialHeaders,Loc
 export async function socialStorage(storage,request,env){
  try{
   if(!await storage.get('social-clock'))await storage.put('social-clock',true);
+  if(['/webhook/instagram','/webhook/facebook'].includes(new URL(request.url).pathname))return await socialWebhook(storage,request,env);
   return json(await socialAction(storage,env,await request.json()));
  }catch(e){return json({error:e instanceof SocialError?e.message:'Social Operator unavailable. Check the connection before retrying.'},e instanceof SocialError?400:503)}
 }
 export async function handleSocial(req,current,live,env,ctx){
  const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
  if(url.origin!==origin)return json({error:'Open the official canonical Urban Gang Tour website.'},403);
+ if(['/api/social/webhook/instagram','/api/social/webhook/facebook'].includes(path)){
+  if(!env.UGT_RATE_LIMITER||!env.SESSION_SECRET||!env.CONTROL_ROOM_APPROVER)return json({error:'Unavailable'},503);
+  try{
+   const ns=env.UGT_RATE_LIMITER,stub=ns.get(ns.idFromName('control-social-v1')),target='https://social.internal/webhook/'+path.split('/').at(-1);
+   if(req.method==='GET'){if(url.search.length>1024)return json({error:'Invalid query'},400);return await stub.fetch(target+url.search,{method:'GET'})}
+   if(req.method!=='POST')return json({error:'Method unavailable'},405);
+   const signature=req.headers.get('X-Hub-Signature-256');
+   if(!/^sha256=[a-f0-9]{64}$/.test(signature||'')||!req.headers.get('Content-Type')?.startsWith('application/json')||!req.body)return json({error:'Forbidden'},403);
+   let size=0;const chunks=[],reader=req.body.getReader();
+   for(;;){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>131072){await reader.cancel();return json({error:'Too large'},413)}chunks.push(x.value)}
+   return await stub.fetch(target,{method:'POST',headers:{'Content-Type':'application/json','X-Hub-Signature-256':signature},body:Buffer.concat(chunks)});
+  }catch{return json({error:'Unavailable'},503)}
+ }
  if(!current)return req.method==='GET'?redirect('/admin'):json({error:'Sign in again.'},401);
  if(!env.UGT_RATE_LIMITER||!env.SESSION_SECRET||!env.CONTROL_ROOM_APPROVER)return json({error:'Social Operator unavailable.'},503);
  if(req.method==='POST'&&(req.headers.get('Origin')!==origin||req.headers.get('X-Tour-Social')!=='1'))return json({error:'Invalid origin.'},403);
@@ -42,7 +56,7 @@ export async function handleSocial(req,current,live,env,ctx){
   let size=0;const chunks=[],reader=req.body.getReader();
   for(;;){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>16000){await reader.cancel();return json({error:'Request too large.'},413)}chunks.push(x.value)}
   const payload=JSON.parse(Buffer.concat(chunks).toString());
-  if(!['state','configure','connect','select-facebook','facebook-posts','facebook-comments','facebook-review','facebook-approve','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
+  if(!['state','webhook-configure','webhook-subscribe','configure','connect','select-facebook','facebook-posts','instagram-posts','instagram-comments','instagram-review','instagram-approve','facebook-comments','facebook-review','facebook-approve','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
   return call(payload);
  }catch{return json({error:'Social Operator unavailable.'},503)}
 }

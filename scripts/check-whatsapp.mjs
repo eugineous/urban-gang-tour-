@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {mac,seal} from '../control-approval.mjs';
+import {whatsappAction,webhook,whatsappAlarm} from '../whatsapp/service.mjs';
+import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage} from '../whatsapp/gateway.mjs';
+const day=86400000;
+const env={SESSION_SECRET:'mock-session-secret',CONTROL_ROOM_APPROVER:'owner@example.test'};
+class Storage{map=new Map;alarm=null;async get(k){return this.map.get(k)}async put(k,v){this.map.set(k,v)}async delete(k){this.map.delete(k)}async list({prefix=''}={}){return new Map([...this.map].filter(([k])=>k.startsWith(prefix)))}async getAlarm(){return this.alarm}async setAlarm(a){this.alarm=a}async transaction(fn){return fn(this)}}
+const s=new Storage;let dispatches=0,uncertain=false,clock=Date.now();Date.now=()=>clock;
+const cfg={action:'configure',mode:'business',noPayment:true,businessConsent:true,expectedNumber:'254700000000',appId:'12345',phone:'56789',waba:'34567',secret:'a'.repeat(32),token:'mock-secret-token-xxxxxxxx',session:'session-a'};
+globalThis.fetch=async (url,opts)=>{
+ const u=new URL(url);assert.equal(u.hostname,'graph.facebook.com');
+ if(u.pathname.endsWith('/debug_token'))return Response.json({data:{is_valid:true,app_id:cfg.appId,scopes:['whatsapp_business_management','whatsapp_business_messaging']}});
+ if(u.pathname.endsWith('/phone_numbers'))return Response.json({data:[{id:cfg.phone,display_phone_number:'+254 700000000',verified_name:'UGT mock'}]});
+ if(u.pathname.endsWith('/messages')){dispatches++;assert.equal(opts.method,'POST');const b=JSON.parse(opts.body);assert.equal(b.type,'text');assert.equal(b.to,'254711111111');assert.equal(b.text.body,'Thanks!');if(uncertain)throw Error('mock timeout');return Response.json({messages:[{id:'wamid.mockout'}]})}
+ throw Error('unexpected');
+};
+const act=(d)=>whatsappAction(s,env,{session:'session-a',...d});
+await assert.rejects(act({...cfg,noPayment:false}),/payment/);await assert.rejects(act({...cfg,expectedNumber:'254700000001'}),/identity/);const a=await act(cfg);assert.equal(a.account.number,cfg.expectedNumber);assert.ok(!JSON.stringify([...s.map]).includes(cfg.token));assert.ok(!JSON.stringify(a).includes(cfg.token));
+const hook='https://whatsapp.internal/webhook';
+assert.equal((await webhook(s,env,new Request(hook+'?hub.mode=subscribe&hub.verify_token=wrong&hub.challenge=12'))).status,403);
+assert.equal(await (await webhook(s,env,new Request(hook+'?hub.mode=subscribe&hub.verify_token='+a.account.verifyToken+'&hub.challenge=123'))).text(),'123');
+const payload=(id,at=clock,phone=cfg.phone,waba=cfg.waba)=>JSON.stringify({object:'whatsapp_business_account',entry:[{id:waba,changes:[{field:'messages',value:{messaging_product:'whatsapp',metadata:{phone_number_id:phone},messages:[{id:'wamid.'+id,from:'254711111111',timestamp:String(Math.floor(at/1000)),type:'text',text:{body:'Hello <script> private'}}]}}]}]});
+const inbound=(raw,sig='sha256='+mac(cfg.secret,raw))=>webhook(s,env,new Request(hook,{method:'POST',body:raw,headers:{'X-Hub-Signature-256':sig}}));
+assert.equal((await inbound(payload('bad'),'sha256=bad')).status,403);
+await inbound(payload('wrong',clock,'99999'));await inbound(payload('wrong2',clock,cfg.phone,'99999'));assert.equal((await act({action:'inbox'})).messages.length,0);
+await inbound(payload('one'));await inbound(payload('one'));assert.equal((await s.list({prefix:'msg:'})).size,1);assert.ok(!JSON.stringify([...s.map]).includes('private'));let m=(await act({action:'inbox'})).messages[0];
+let r=await act({action:'review',key:m.key,text:'Thanks!'});assert.equal(dispatches,0);await assert.rejects(act({action:'approve',nonce:r.nonce,confirm:true,noPayment:false}),/confirm/);await assert.rejects(act({action:'approve',nonce:r.nonce,confirm:true,noPayment:true,session:'other'}),/Review/);
+assert.equal((await act({action:'approve',nonce:r.nonce,confirm:true,noPayment:true})).status,'accepted');assert.equal(dispatches,1);await assert.rejects(act({action:'approve',nonce:r.nonce,confirm:true,noPayment:true}),/Review/);await assert.rejects(act({action:'review',key:m.key,text:'Thanks!'}),/attempted/);
+clock+=11000;await inbound(payload('two'));m=(await act({action:'inbox'})).messages[0];r=await act({action:'review',key:m.key,text:'Thanks!'});uncertain=true;assert.equal((await act({action:'approve',nonce:r.nonce,confirm:true,noPayment:true})).status,'uncertain');assert.equal(dispatches,2);await assert.rejects(act({action:'review',key:m.key,text:'Thanks!'}),/attempted/);
+clock+=day+1000; m=(await act({action:'inbox'})).messages[0];assert.equal(m.open,false);await assert.rejects(act({action:'review',key:m.key,text:'Thanks!'}),/window/);
+await act({action:'disconnect',confirm:true});await act({...cfg,mode:'test',noPayment:false});await inbound(payload('three'));m=(await act({action:'inbox'})).messages[0];await assert.rejects(act({action:'review',key:m.key,text:'Thanks!'}),/receive-only/);assert.equal(dispatches,2);
+await act({action:'disconnect',confirm:true});await act(cfg);
+await inbound(payload('four'));m=(await act({action:'inbox'})).messages[0];const key=mac(env.SESSION_SECRET,'whatsapp-storage:v1'),budget='budget:'+mac(key,'phone:'+cfg.phone);assert.ok(await s.get(budget));await s.put(budget,{data:seal(key,{times:Array.from({length:900},()=>clock-day*2),next:0}),until:clock+31*day});r=await act({action:'review',key:m.key,text:'Thanks!'});await assert.rejects(act({action:'approve',nonce:r.nonce,confirm:true,noPayment:true}),/limit/);assert.equal(dispatches,2);
+clock+=31*day;await whatsappAlarm(s);assert.equal((await s.list({prefix:'msg:'})).size,0);
+const base='https://urbangangtour.co.ke';const current={email:env.CONTROL_ROOM_APPROVER,id:'owner-session',token:'mock'};
+const live={fetch:async()=>Response.json({ok:true,scope:'super_admin',email:env.CONTROL_ROOM_APPROVER})};env.UGT_RATE_LIMITER={idFromName:x=>x,get:()=>({fetch:(input,init)=>whatsappStorage(s,new Request(input,init),env)})};
+assert.equal((await handleWhatsApp(new Request(base+'/admin/whatsapp'),null,live,env,{})).status,303);
+assert.equal((await handleWhatsApp(new Request(base+'/admin/whatsapp'),{...current,email:'other@test'},live,env,{})).status,403);
+assert.equal((await handleWhatsApp(new Request(base+'/admin/whatsapp'),current,live,env,{})).status,200);
+assert.equal((await handleWhatsApp(new Request(base+'/admin/whatsapp/action',{method:'POST',body:'{}'}),current,live,env,{})).status,403);
+assert.equal((await handleWhatsAppWebhook(new Request(base+'/api/social/webhook/whatsapp',{method:'POST',body:'{}'}),env)).status,403);
+console.log('WhatsApp mock functional: PASSED (identity, credentials encrypted, wrong signatures/IDs, dedupe, session/approval, no-payment, delivery uncertainty, rate caps, expiry, roles, CSRF, public route). Real sends: zero.');

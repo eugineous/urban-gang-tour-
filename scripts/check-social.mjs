@@ -34,7 +34,7 @@ try{
  await assert.rejects(act('configure',{appId:'1234567',secret:'fixture-secret-123456'}),/confirm/i);
  await act('configure',{appId:'1234567',secret:'fixture-secret-123456',confirm:true});
  const c=await act('connect',{profile:'ugt'}),u=new URL(c.url),state=u.searchParams.get('state');
- assert.equal(u.origin,'https://www.instagram.com');assert.equal(u.searchParams.get('scope'),'instagram_business_basic,instagram_business_manage_messages');
+ assert.equal(u.origin,'https://www.instagram.com');assert.equal(u.searchParams.get('scope'),'instagram_business_basic,instagram_business_manage_messages,instagram_business_manage_comments,instagram_business_content_publish');
  await assert.rejects(act('callback',{state,code:'fixture-code'},'other-session'),/expired/i);
  await act('callback',{state,code:'fixture-code'});
  await assert.rejects(act('callback',{state,code:'fixture-code'}),/expired/i);
