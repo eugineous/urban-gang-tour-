@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import { forecast } from './capacity-model.mjs';
+const at10k=forecast();
+assert.equal(at10k.mediaBytes,2_550_000_000);
+assert.equal(at10k.dbBytes,835_000_000);
+assert.equal(at10k.dailyRequests,70_000);
+assert.equal(at10k.dailyQueries,80_000);
+assert.equal(at10k.assets,20_000);
+assert.deepEqual(at10k.warnings,{db:true,workers:false,queries:true,kv:true,assets:true});
+const at5k=forecast({attendees:5000,photos:5000});
+assert.equal(at5k.mediaBytes,1_275_000_000);
+assert.equal(at5k.dbBytes,467_500_000);
+assert.equal(at5k.dailyRequests,40_000);
+assert.equal(at5k.dailyQueries,45_000);
+assert.throws(()=>forecast({photos:-1}),/Invalid photos/);
+assert.throws(()=>forecast({attendees:NaN}),/Invalid attendees/);
+assert.throws(()=>forecast({photos:Number.MAX_SAFE_INTEGER}),/numerical range/);
+console.log('Capacity scenarios and invalid inputs verified.');
