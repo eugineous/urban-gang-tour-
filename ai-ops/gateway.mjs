@@ -1,3 +1,4 @@
+import {companyTotals} from './watch.mjs';
 import {randomBytes} from 'node:crypto';
 import {mac} from '../control-approval.mjs';
 import {definitions,resource,oauthScope} from './service.mjs';
@@ -85,7 +86,11 @@ export async function handleOps(req,current,live,env,ctx){
   if(req.method!=='POST'||path!=='/admin/ai-ops/action')return json({error:'Method not allowed'},405);
   if(req.headers.get('origin')!==origin||req.headers.get('X-UGT-AI-Ops')!=='1')return json({error:'Invalid origin'},403);
   const input=await parse(req);
-  if(!['state','activate','revoke','review','approve','send_next','dismiss'].includes(input.action))return json({error:'Unknown action'},400);
+  if(input.action==='snapshot'){
+   const figures=await companyTotals(view=>live.fetch(new Request(origin+'/api/admin/data?view='+view,{headers:{Cookie:'ugt_admin='+current.token}}),env,ctx));
+   return call({action:'snapshot',owner:true,figures});
+  }
+  if(!['workflow','state','activate','revoke','review','approve','send_next','dismiss'].includes(input.action))return json({error:'Unknown action'},400);
   return call({...input,owner:true,session:mac(env.SESSION_SECRET,'ai-ops-session:'+current.id)});
  }catch{return json({error:'AI Operations unavailable. Check connection.'},503)}
 }

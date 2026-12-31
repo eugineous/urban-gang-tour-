@@ -1,6 +1,6 @@
-# AI Operations (first release candidate)
+# AI Operations
 
-The owner-only control at /admin/ai-ops uses the existing Control Room approval, existing Durable Object binding, and Mail Studio provider connection; no new paid resources, cron changes, or modification of email templates. /api/ai-ops/mcp is a private stateless JSON-RPC endpoint with OAuth 2.1 discovery, dynamic client registration, PKCE authorization, expiring audience-bound tokens, and seven narrow tools.
+The owner-only control at /admin/ai-ops uses the existing Control Room approval, existing Durable Object binding, and Mail Studio provider connection; no new paid resources, cron changes, or modification of email templates. /api/ai-ops/mcp is a private stateless JSON-RPC endpoint with OAuth 2.1 discovery, dynamic client registration, PKCE authorization, expiring audience-bound tokens, and ten narrow tools.
 
 ## Setup (owner)
 1. Connect the intended **company** inbox in /admin/mail and verify its sender. Do not select a personal inbox when staff should not see its contents.
@@ -9,8 +9,13 @@ The owner-only control at /admin/ai-ops uses the existing Control Room approval,
 4. Operator uses queue_email; owner opens its exact review in AI Operations and confirms sending. It delegates to existing Mail Studio review, approval, quota, renderer, and send handling. A provider-accepted status does not establish delivery; unknown attempts remain un-retried.
 5. Use the activation toggle in AI Operations to revoke access immediately. OAuth access tokens expire within an hour; rotating refresh tokens expire after 30 days without refresh. The permission remains active until revoked. Each mailbox operation uses its authorised mailbox ID, as returned by mailbox; cross-mailbox access is rejected.
 
-## Implemented / remaining
-Communications: authorised Gmail and Zoho mailbox metadata and optional read, one-recipient drafts, owner review and dispatch. All seven departments have the encrypted internal work queue and audit entries. Other module-specific read/write tools, scheduled/event wake integration, lifecycle/retention limits, live ChatGPT plugin connection, and full production verification remain to be completed. Nothing runs on a cron yet; do not advertise autonomous 24/7 operation at this stage.
+## Executive desk
+
+- Start 30-minute checks to run a Durable Object alarm while the browser is closed. It checks four public pages and the two public catalogue endpoints. HTTP and metadata checks cannot prove checkout readiness. A morning briefing appears in the dashboard on the first successful run after 07:00 Nairobi time. Seven briefings are retained.
+- Refresh company figures reads the approved admin worklist and today's sales aggregates. The last refresh time is displayed. This does not save admin credentials or refresh private figures in the background. An unavailable source produces no figure. Sharing those totals and public checks through the business_snapshot tool requires separate consent.
+- Mailbox selection and reading start unchecked on new activation. Choose a read-enabled business inbox separately for scheduled triage. The rules inspect up to twenty previews per poll, recognise school enquiries, sponsor requests and possible artist fees, and prepare internal review items with deadlines. The last 300 fingerprints suppress duplicates. No outbound mail, automatic subscription, contract, payment, public post or verified financial record results from these rules.
+- Department controls pause corresponding operator tools and hide their work from the connector. Owner actions remain available. Disconnecting Dot clears the triage mailbox and snapshot sharing. Stop the scheduled checks separately to suspend public monitoring.
+- The queue still needs end-to-end live account acceptance. Polling can miss bursts, keyword matches can be wrong and follow-ups require owner review. Live mailbox connection, delivery, full company data recovery, scheduled external delivery, and coverage of every department's specialist workflow remain unverified or incomplete.
 
 ## Tests
 node --test scripts/check-ai-ops.mjs

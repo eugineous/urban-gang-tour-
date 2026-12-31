@@ -7,7 +7,7 @@ const env={SESSION_SECRET:'test-only-secret',CONTROL_ROOM_APPROVER:'owner@exampl
 const boxes=[{id:'a',provider:'gmail',email:'fixture@gmail.com',addresses:['fixture@gmail.com']},{id:'b',provider:'zoho',email:'admin@example.test',addresses:['admin@example.test']}];
 function setup(){
  const m=new Map(),calls=[];
- const storage={get:async k=>m.get(k),put:async(k,v)=>m.set(k,v),delete:async k=>m.delete(k),list:async({prefix,limit})=>new Map([...m].filter(([k])=>k.startsWith(prefix)).slice(0,limit)),transaction:async fn=>fn(storage)};
+ const storage={getAlarm:async()=>null,setAlarm:async()=>{},get:async k=>m.get(k),put:async(k,v)=>m.set(k,v),delete:async k=>m.delete(k),list:async({prefix,limit})=>new Map([...m].filter(([k])=>k.startsWith(prefix)).slice(0,limit)),transaction:async fn=>fn(storage)};
  const mail=async p=>{calls.push(p);return Response.json(p.action==='state'?{accounts:boxes}:p.action==='review'?{ticket:'preview-ticket',job:{id:'j'},html:'<p>Preview</p>'}:p.action==='approve'?{job:{id:'j'}}:p.action==='next'?{job:{id:'j',entries:[{status:'accepted'}]}}:{messages:[]})};
  const act=x=>opsAction(storage,env,x,mail);
  const owner=(action,p={})=>act({owner:true,action,session:'session',...p});
@@ -18,7 +18,7 @@ function setup(){
   return act({action:'oauth_exchange',client_id:registered.client_id,redirect_uri,resource,grant_type:'authorization_code',code:approved.code,code_verifier:verifier});
  };
  const call=(token,tool,args)=>act({token,tool,args});
- return {m,calls,act,owner,activate,authorize,call};
+ return {storage,m,calls,act,owner,activate,authorize,call};
 }
 test('activation selects two mailboxes without exposing a key; OAuth required, revocation and rotation work',async()=>{
  const s=setup();assert.equal((await s.call('no','mailbox')).denied,true);
@@ -80,4 +80,31 @@ test('school prospect saves are mailbox scoped and never send or subscribe',asyn
  assert.equal(s.calls.find(x=>x.action==='prospect_save').id,'a');
  assert.equal(s.calls.find(x=>x.action==='prospect_list').id,'b');
  assert(!s.calls.some(x=>x.action==='next'||x.action==='newsletter_import'));
+});
+import {companyTotals,runWatch} from '../ai-ops/watch.mjs';
+test('scheduled checks honour read opt-in, department pauses, revocation and duplicate messages',async()=>{
+ const s=setup();
+ await s.activate();
+ const {access_token:token}=await s.authorize();
+ const toggle=(department,enabled)=>s.owner('workflow',{department,enabled});
+ let reads=0;
+ const cycle=()=>runWatch(s.storage,env,async()=>{
+  reads++;return {messages:[{from:'principal',subject:'School visit',snippet:'Can we book you?',date:100}]};
+ },async url=>url.endsWith('products')?new Response(null,{status:503}):Response.json({}));
+ await toggle('checks',true);await cycle();assert.equal(reads,0);
+ await s.owner('workflow',{department:'inbox',mailbox:'a'});
+ await cycle();await cycle();
+ const state=await s.owner('state');
+ assert.equal(state.work.length,1);assert.equal(state.work[0].department,'Bookings');
+ assert.equal(state.watch.pages.at(-1).warning,'HTTP 503');
+ await toggle('Bookings',false);
+ assert.deepEqual((await s.call(token,'list_work')).work,[]);
+ await assert.rejects(s.call(token,'create_work',{department:'Bookings',title:'test',details:'test'}),/paused/);
+ await assert.rejects(s.call(token,'business_snapshot'),/not shared/);
+ const figures=await companyTotals(async view=>view==='today'?new Response(null,{status:503}):Response.json({ok:true,items:[{key:'orders',count:3,email:'private'}]}));
+ await s.owner('snapshot',{figures});await toggle('share',true);
+ const shared=await s.call(token,'business_snapshot');
+ assert.deepEqual(shared.values,[{department:'Commerce',label:'Paid orders to review',count:3}]);
+ await s.owner('revoke');await cycle();assert.equal(reads,2);
+ assert.equal((await s.owner('state')).watch.share,false);
 });

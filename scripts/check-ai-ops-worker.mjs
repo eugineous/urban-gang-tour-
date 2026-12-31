@@ -51,7 +51,16 @@ try{
  assert.equal((await exchange({grant_type:'refresh_token',client_id:args.client_id,resource,refresh_token:access.body.refresh_token})).status,400);
  const token=refreshed.body.access_token,headers={authorization:'Bearer '+token};
  const mcp=(method,params)=>post('/api/ai-ops/mcp',{jsonrpc:'2.0',id:1,method,params},headers);
- const list=await mcp('tools/list');assert.equal(list.status,200);assert.equal(list.body.result.tools.length,7);
+ const list=await mcp('tools/list');assert.equal(list.status,200);assert.equal(list.body.result.tools.length,10);
+ assert.equal((await o('snapshot')).status,200);
+ assert.equal((await mcp('tools/call',{name:'business_snapshot',arguments:{}})).body.result.isError,true);
+ assert.equal((await o('workflow',{department:'share',enabled:true})).status,200);
+ assert.equal((await mcp('tools/call',{name:'business_snapshot',arguments:{}})).body.result.isError,false);
+ assert.equal((await o('workflow',{department:'checks',enabled:true})).status,200);
+ await new Promise(resolve=>setTimeout(resolve,4400));
+ const overview=await o('state');
+ assert.equal(overview.body.watch.pages.length,6);
+ assert.equal((await o('workflow',{department:'checks',enabled:false})).status,200);
  const draft=await mcp('tools/call',{name:'queue_email',arguments:{mailbox_id:account.id,to:'recipient@example.org',subject:'Fixture only',body:'No actual email'}});
  assert.equal(draft.status,200);assert.equal(draft.body.result.isError,false,JSON.stringify(draft.body));
  const id=JSON.parse(draft.body.result.content[0].text).id;assert.equal(sent,0);
