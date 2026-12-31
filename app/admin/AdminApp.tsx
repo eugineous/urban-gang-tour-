@@ -1211,6 +1211,7 @@ function Shell({
             <div className="cr-nav-group">
               {(account?.perms.includes('gate_scanner')||(['Events','Orders','Payments','Payouts','People'] as const).some(canSee))&&<a className="cr-nav-item" href="/admin/ticketing">Ticketing desk</a>}
               {account?.scope==='super_admin'&&<a className="cr-nav-item" href="/admin/trivia">TV trivia & replies</a>}
+              {account?.scope==='super_admin'&&<a className="cr-nav-item" href="/admin/mail"><span aria-hidden="true">✉</span> Mail Studio</a>}
             </div>
             <label className="cr-module-search">Find a module<input type="search" value={moduleQuery} onChange={e=>setModuleQuery(e.target.value)} placeholder="Tickets, payments, media…"/></label>
             {groups.map((group) => (
