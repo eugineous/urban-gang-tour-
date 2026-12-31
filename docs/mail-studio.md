@@ -24,3 +24,9 @@ Keep the tab open during a send. Resume interrupted work from Activity. Cancella
 The dedicated control-mail-v1 Durable Object stores encrypted mailbox credentials, settings and seven-day outbound jobs. Disconnect unused accounts and revoke grants at the provider. Preserve SESSION_SECRET and the storage binding across releases. Plan migration before changing the secret because existing encrypted records, unsubscribe links and suppression lookups depend on it.
 
 Run `node scripts/stage-control-approval.mjs <baseline> <new-directory>` against a production-compatible Worker bundle, then run `node scripts/check-mail.mjs <new-directory>` and `node scripts/check-control-approval.mjs <new-directory>`. The tests use simulated providers. For a live acceptance check, use an authorized company test recipient and verify the reply in the original mailbox.
+
+## Poster layout
+
+New messages use the hosts banner, a Nairobi broadcast strip, a sender signature and two linked highlights. Replies default to compact. Change this in Signature & themes. The message, schedule and video links also appear in the plain-text alternative. Video files are never attached. The links are public and shared across recipients.
+
+The versioned media in public/mail-media/v1 is also bundled by the retained Worker staging script. Keep existing URLs available for sent mail. Run node scripts/render-mail-art.mjs with Chromium and FFmpeg to regenerate the JPEG components from the source portrait, logo and clips. Check sponsor approvals and schedule accuracy before campaigns.

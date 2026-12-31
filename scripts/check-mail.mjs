@@ -61,6 +61,19 @@ async function action(name,args={},expect=200){
  return body;
 }
 try{
+ const example={style:defaults,subject:'Test',body:'Hello',theme:'classic',from:'a@example.org'};
+ const visual=renderLetter(example);
+ assert(visual.html.includes('hosts.jpg')&&!visual.html.includes('<video'));
+ assert(!renderLetter({...example,reply:{}}).html.includes('hosts.jpg'));
+ assert(!renderLetter({...example,style:{...defaults,layout:'compact'}}).html.includes('studio.mp4'));
+ for(const clip of ['school','studio']){
+  const path='/mail-media/v1/'+clip+'.mp4';
+  assert(visual.html.includes(path)&&visual.text.includes(path));
+  const range=await mf.dispatchFetch(origin+path,{headers:{Range:'bytes=0-1'}});
+  assert.equal(range.status,206);
+  assert.equal(range.headers.get('Content-Type'),'video/mp4');
+  assert.equal((await range.arrayBuffer()).byteLength,2);
+ }
  assert.equal(resolveTheme(defaults,'2027-10-20'),'mashujaa');
  assert.equal(resolveTheme(defaults,'2027-01-01'),'newyear');
  assert.equal(resolveTheme({...defaults,start:'2027-01-01',end:'2027-01-06'},'2027-01-01'),'custom');

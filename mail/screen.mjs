@@ -87,6 +87,7 @@ export function mailScreen(env,exp,google){
  <p class="meta">Last 30 sends within seven days. Accepted means the provider took the message. Delivery is unconfirmed. Check unknown results in Sent before sending again.</p><div id="jobs" class="stack"></div></section>
  <section id="brand" hidden class="split">
  <form class="panel" id="style"><h2>Email signature</h2><label>Sign-off name<input name="name" maxlength="90" required></label><label>Team or title<input name="role" maxlength="90"></label><label>Phone<input name="phone" maxlength="32"></label>
+ <label>Email layout<select name="layout"><option value="auto">Poster for new mail · compact replies</option><option value="poster">Always include hosts and videos</option><option value="compact">Compact · signature only</option></select></label>
  <label>Theme<select name="theme"><option value="auto">Automatic · Nairobi time</option>${select}</select></label>
  <small>Automatic uses New Year, Madaraka, Mashujaa and Jamhuri Day on their calendar dates. An optional date range below overrides those days.</small>
  <div class="pair"><label>Accent<input type="color" name="accent"></label><label>Background<input type="color" name="paper"></label></div>

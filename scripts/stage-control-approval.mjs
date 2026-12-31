@@ -20,7 +20,9 @@ const media=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
 const js=media.outputFiles.find(f=>f.path.endsWith('.js')).text;
 const css=media.outputFiles.find(f=>f.path.endsWith('.css')).text;
 if(/<\/script/i.test(js)||/<\/style/i.test(css))throw Error('Review inline photo assets');
-const result=await build({define:{TOUR_PHOTO_BUNDLE:JSON.stringify({js,css})},entryPoints:['control-room.mjs'],bundle:true,platform:'node',format:'esm',write:false});
+const files={};
+for(const name of ['studio.mp4','school.mp4','hosts.jpg','logo.jpg','studio.jpg','school.jpg'])files[name]=(await readFile('public/mail-media/v1/'+name)).toString('base64');
+const result=await build({define:{TOUR_LETTER_FILES:JSON.stringify(files),TOUR_PHOTO_BUNDLE:JSON.stringify({js,css})},entryPoints:['control-room.mjs'],bundle:true,platform:'node',format:'esm',write:false});
 await cp(src,dest,{recursive:true,errorOnExist:true,force:false});
 await writeFile(resolve(dest,'control-room.mjs'),result.outputFiles[0].contents);
 if(!wrapped)await writeFile(resolve(dest,'worker.js'),source.replace(marker,`
