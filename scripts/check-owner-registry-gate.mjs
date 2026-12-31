@@ -3,10 +3,14 @@ import {readFile} from 'node:fs/promises';
 
 const names=['control-room.mjs','control-owner-session.mjs','control-owner-registry-candidate.mjs','control-owner-registry-gateway.mjs','control-approval.mjs'];
 const files=Object.fromEntries(await Promise.all(names.map(async n=>[n,await readFile(n,'utf8')])));
+const compiledPath=process.env.UGT_OWNER_REGISTRY_COMPILED;
+const compiledName='ugt-owner-session-runtime.mjs';
+if(compiledPath){files[compiledName]=await readFile(compiledPath,'utf8');names.push(compiledName)}
+const withRuntime=s=>compiledPath?s.replaceAll("'./control-owner-session.mjs'","'./"+compiledName+"'").replaceAll("'./control-owner-registry-gateway.mjs'","'./"+compiledName+"'").replaceAll("'./control-owner-registry-candidate.mjs'","'./"+compiledName+"'"):s;
 const origin='https://urbangangtour.co.ke';
 const owner='fixture@example.invalid';
 const cutover=Date.now()+100;
-const room=files['control-room.mjs'];
+const room=withRuntime(files['control-room.mjs']);
 const modulePaths=new Set(names);
 const stubs=new Map();
 let workerRoom=room.replace(/^import \{([^}]+)\} from '(\.[^']+)';$/gm,(line,exports,path)=>{
@@ -22,7 +26,7 @@ let workerRoom=room.replace(/^import \{([^}]+)\} from '(\.[^']+)';$/gm,(line,exp
 });
 workerRoom=workerRoom.replace("import QR from 'qrcode/lib/core/qrcode.js';","import QR from './fixture-qr.mjs';");
 stubs.set('fixture-qr.mjs','export default {};');
-const main=`
+let main=`
 import {protectControlRoom,withApprovals} from './control-room.mjs';
 import {ownerSessionRequestDetailed} from './control-owner-session.mjs';
 import {ownerRegistryCreate} from './control-owner-registry-gateway.mjs';
@@ -51,6 +55,7 @@ export default {async fetch(req,env,ctx){
  return app.fetch(req,env,ctx);
 }};
 `;
+main=withRuntime(main);
 const urls=new Map();
 function compile(name,src){
  const resolved=src.replace(/from '(\.[^']+)'/g,(a,path)=>{const file=path.slice(2);if(urls.has(file))return 'from '+JSON.stringify(urls.get(file));throw Error('missing import '+file)});
@@ -58,6 +63,7 @@ function compile(name,src){
 }
 for(const [name,src] of stubs)compile(name,src);
 for(const name of ['control-approval.mjs','control-owner-session.mjs','control-owner-registry-candidate.mjs','control-owner-registry-gateway.mjs'])compile(name,files[name]);
+if(compiledPath)compile(compiledName,files[compiledName]);
 compile('control-room.mjs',workerRoom);
 const {default:app,FixtureDO}=await import(compile('fixture-main.mjs',main));
 function storage(){let tail=Promise.resolve();const rows=new Map();const s={get:async k=>structuredClone(rows.get(k)),put:async(k,v)=>{rows.set(k,structuredClone(v))},delete:async k=>rows.delete(k),setAlarm:async()=>{},transaction(fn){const run=tail.then(()=>fn(s));tail=run.catch(()=>{});return run}};return s}
