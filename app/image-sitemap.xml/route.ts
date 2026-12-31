@@ -1,5 +1,6 @@
 import { SITE } from '@/lib/site';
 import { hasDb, q } from '@/lib/server/db';
+import {readGallerySitemapImages} from '@/lib/server/gallery-sitemap';
 import {retiredColorBlastIds} from '@/data/official-merch';
 import mediaLibrary from '@/ui/data/media-library.json';
 import publicRoutes from '@/data/public-page-routes.json';
@@ -33,15 +34,8 @@ export async function GET() {
   // DB gallery items
   if (hasDb()) {
     try {
-      const rows = await q<{ url: string; caption: string }>(
-        `SELECT url, COALESCE(NULLIF(caption,''),alt_text,'') AS caption FROM gallery_photos
-         WHERE published=true AND url IS NOT NULL AND to_jsonb(gallery_photos)->>'removed_at' IS NULL
-         AND coalesce(to_jsonb(gallery_photos)->>'media_type','photograph')='photograph' ORDER BY sort_order ASC,id ASC`
-      );
-      for (const r of rows) {
-        const imageUrl = discoveryImageUrl(r.url);
-        if (imageUrl) entries.push({ pageUrl: `${base}/gallery`, imageUrl, title: r.caption || 'Urban Gang Tour Gallery' });
-      }
+      const images=await readGallerySitemapImages(discoveryImageUrl);
+      for(const image of images)entries.push({pageUrl:`${base}/gallery`,...image});
     } catch { /* db not ready */ }
   }
 
