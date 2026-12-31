@@ -22,10 +22,9 @@ configuration and the existing shared Durable Object binding in place.
    of the email code when desired. App codes are single-use across all requests.
    Only share an email code for a particular staff request. A current app code
    is not tied to a particular person until redeemed.
-4. Owner recovery lasts 14 minutes. Staff keep existing registry and role checks.
-   Sign out on shared devices. Approval cannot restore unavailable database data.
+4. A freshly approved owner session survives closing and reopening the browser. It expires after two hours without activity or 24 hours after sign-in, whichever comes first. Human navigation, pointer and keyboard activity extend the idle timer; background polling does not. Staff retain their existing registry and role checks. Sign out on shared devices; logout immediately revokes the owner session. Approval cannot restore unavailable database data.
 
-The browser receives encrypted, HttpOnly, same-site cookies. Legacy raw cookies
+The browser receives encrypted, HttpOnly, same-site cookies. Owner sessions use a revocable, per-session Durable Object record independent of the database. The underlying recovery token is still short-lived and renewed only after the durable session and owner binding pass verification. Rotating the underlying access code or session secret invalidates existing sessions. Existing short sessions are not silently extended; sign in once after deployment. Legacy raw cookies
 are excluded at the edge. The old login POST endpoints are blocked externally.
 The app still has internal auth routes for registry checks. During an emergency
 rotate compromised credentials and suspend affected staff. Authenticator loss
@@ -34,5 +33,5 @@ For delivery failures check sender verification and quota without logging tokens
 
 Run node scripts/check-control-approval.mjs with local Chromium. For the retained
 Worker use scripts/stage-control-approval.mjs with two private directories, then
-pass the output directory to the check script. These tests simulate delivery.
+pass the output directory to the check script. These tests simulate delivery. Run node --test scripts/check-owner-session.mjs and node scripts/check-owner-session-worker.mjs to verify idle/absolute expiry, activity, logout, replay rejection and the new persistent cookie.
 Do not stage a fresh gateway over a Worker that already has one.
