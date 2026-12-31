@@ -6,6 +6,7 @@ import {validateMerchFulfillment,isCompletedMerchFulfillment} from '@/lib/shared
 import { NextResponse, after } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { q, db, hasDb } from "@/lib/server/db";
+import { BudgetConflict, saveBudgetVersion, validBudgetExpectation } from "@/lib/server/budget-save";
 import {
   isAdmin,
   isSuperAdmin,
@@ -246,7 +247,7 @@ export async function GET(req: Request) {
       }
       case "event": {
         if (!id) return bad("missing_id");
-        const ev = await q(`SELECT * FROM ops_events WHERE id=$1`, [id]);
+        const ev = await q(`SELECT *, COALESCE(EXTRACT(EPOCH FROM updated_at)::text,'none') AS budget_revision FROM ops_events WHERE id=$1`, [id]);
         if (!ev.length) return bad("not_found", 404);
         const access = {
           budgets: hasPerm(req, "ops_budgeter"),
@@ -800,6 +801,13 @@ export async function POST(req: Request) {
   } else if (KIND_PERM[kind]) {
     if (!hasPerm(req, KIND_PERM[kind])) return bad("forbidden", 403);
   }
+  // Reject malformed budget saves before even schema bootstrap or pool creation.
+  if (kind === "budget.save") {
+    if (d.eventId !== null && (!Number.isSafeInteger(d.eventId) || d.eventId <= 0)) return bad("invalid_event_id");
+    if (!d.data || typeof d.data !== "object" || Array.isArray(d.data)) return bad("missing_data");
+    if (!validBudgetExpectation(d.eventId, d.expectedVersion, d.expectedEventRevision)) return bad("budget_revision_required", 428);
+    if (!s(d.data.eventName, 200)) return bad("missing_event_name");
+  }
   // Unknown kinds fall through unscoped and 400 in the switch below, same
   // as before this change - there is nothing sensitive to gate for a kind
   // that doesn't exist.
@@ -886,49 +894,29 @@ export async function POST(req: Request) {
 
       // ---- Budgets (versioned: every save is a new immutable version) ----
       case "budget.save": {
-        let eventId = intOrNull(d.eventId);
+        const eventId = d.eventId === null ? null : d.eventId;
         const data = d.data;
-        if (!data || typeof data !== "object") return bad("missing_data");
-        if (!eventId) {
-          // Create the event from the budget header so the Budgeter can start
-          // from a blank sheet. Do not create a made-up event label in the
-          // operational ledger when the user has not supplied a real one.
-          const name = s(data.eventName, 200);
-          if (!name) return bad("missing_event_name");
-          const ev = await q(
-            `INSERT INTO ops_events (name, school, event_date, distance_band) VALUES ($1,$2,$3,$4) RETURNING id`,
-            [
-              name,
-              s(data.school, 200),
-              dateOrNull(data.eventDate),
-              s(data.distanceBand || "near", 10),
-            ],
-          );
-          eventId = ev[0].id;
-        } else {
-          // Keep the event header in sync with the budget sheet.
-          await q(
-            `UPDATE ops_events SET name=COALESCE(NULLIF($1,''),name), school=$2, event_date=COALESCE($3,event_date), distance_band=$4, updated_at=now() WHERE id=$5`,
-            [
-              s(data.eventName, 200),
-              s(data.school, 200),
-              dateOrNull(data.eventDate),
-              s(data.distanceBand || "near", 10),
-              eventId,
-            ],
-          );
+        if (eventId !== null && (!Number.isSafeInteger(eventId) || eventId <= 0)) return bad("invalid_event_id");
+        if (!data || typeof data !== "object" || Array.isArray(data)) return bad("missing_data");
+        const expectedVersion = d.expectedVersion;
+        const expectedEventRevision = d.expectedEventRevision;
+        if (!validBudgetExpectation(eventId, expectedVersion, expectedEventRevision))
+          return bad("budget_revision_required", 428);
+        const name = s(data.eventName, 200);
+        if (!name) return bad("missing_event_name");
+        const pool = db();
+        if (!pool) return bad("db_not_configured", 503);
+        try {
+          const saved = await saveBudgetVersion(pool, {
+            eventId, expectedVersion, expectedEventRevision, data,
+            header: [name, s(data.school, 200), dateOrNull(data.eventDate), s(data.distanceBand || "near", 10)],
+          });
+          await opsAudit("ops.budget.save", { eventId: saved.eventId, version: saved.row.version });
+          return NextResponse.json({ ok: true, ...saved });
+        } catch (error) {
+          if (error instanceof BudgetConflict) return bad(error.code, error.status);
+          throw error;
         }
-        const v = await q<{ next: number }>(
-          `SELECT COALESCE(MAX(version),0)+1 AS next FROM ops_budgets WHERE event_id=$1`,
-          [eventId],
-        );
-        const version = Number(v[0].next);
-        const ins = await q(
-          `INSERT INTO ops_budgets (event_id, version, data) VALUES ($1,$2,$3) RETURNING id, version, created_at`,
-          [eventId, version, JSON.stringify(data)],
-        );
-        await opsAudit("ops.budget.save", { eventId, version });
-        return NextResponse.json({ ok: true, eventId, row: ins[0] });
       }
 
       // ---- Documents (quote / invoice; receipts are auto-created) ----
