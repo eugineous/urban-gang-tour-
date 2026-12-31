@@ -6,12 +6,12 @@ import ManagedFilms from './ManagedFilms';
  * Admin-published photos and films. `only="photos"` is the /gallery?type=photos
  * view (films live in the Videos view there, so they are not listed twice).
  */
-export default async function PublishedGallery({only}:{only?:'photos'}={}){
+export default async function PublishedGallery({only,after=null,term=''}:{only?:'photos';after?:string|null;term?:string}={}){
  const [first,films]=await Promise.all([
-  photoWindow(null,'').catch(()=>null),
+  photoWindow(after,term).catch(()=>null),
   only==='photos'?Promise.resolve([]):publishedFilms({strict:true}).catch(()=>null),
  ]);
- if(only==='photos')return first===null||first.photos.length?<TourPhotoStream first={first}/>:null;
+ if(only==='photos')return <TourPhotoStream key={(after||'')+'|'+term} first={first} initialAfter={after} initialTerm={term}/>;
  if(first!==null&&!first.photos.length&&films!==null&&!films.length)return null;
  return <>
   {(first===null||first.photos.length>0)&&<TourPhotoStream first={first}/>}
