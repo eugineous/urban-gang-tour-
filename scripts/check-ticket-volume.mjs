@@ -54,7 +54,7 @@ function fixture(capacity,label){
  }
  const finish=rels=>{for(const release of rels.splice(0).reverse())release()};
  function checkCapacity(){model.maxCommitted=Math.max(model.maxCommitted,sold.size+reserved.size);assert(sold.size+reserved.size<=capacity,'capacity oversold')}
- const lookup=code=>{const t=tickets.get(code);if(!t)return [];const o=orders.get(t.order_id);return [{...t,order_status:o?.status,pay_method:o?.pay_method,ticket_refund_policy:o?.ticket_refund_policy}]};
+ const lookup=code=>{const t=tickets.get(code);if(!t)return [];const o=orders.get(t.order_id);return [{...t,order_status:o?.status,pay_method:o?.pay_method,ticket_refund_policy:o?.ticket_refund_policy,ticket_fulfillment_status:o?.ticket_fulfillment_status}]};
  function run(sql,p=[]){
   count();
   if(/^(CREATE|ALTER) /i.test(sql.trim()))return row([]);
@@ -145,8 +145,9 @@ async function diagnostics(){
  co.ticket_fulfillment_status='refund_review';r=await POST(scanReq(s,unused.code,0));const reviewGate=(await r.json()).result;
  const surplus=s.make(3),so=s.orders.get(surplus.id);so.status='paid';so.items[0].qty=2;await ensureTickets(so);so.items[0].qty=1;
  r=await GET(pollReq(so.id));const delivery=(await r.json()).delivery.tickets;
- const replay=await ensureTickets(so);
- return {partialRefundAllocation:'void denied; retained admitted',cancelled:'denied without mutation',wrongEvent:'denied without mutation',forged:'denied',unauthorized:'denied',reviewGateObserved:reviewGate,surplusDeliveryObserved:delivery,surplusReplayCount:replay.length};
+ let surplusReplayCount=null,surplusReplayBlocked=false;
+ try{surplusReplayCount=(await ensureTickets(so)).length}catch(e){if(e?.message!=='ticket_entitlement_mismatch')throw e;surplusReplayBlocked=true}
+ return {partialRefundAllocation:'void denied; retained admitted',cancelled:'denied without mutation',wrongEvent:'denied without mutation',forged:'denied',unauthorized:'denied',reviewGateObserved:reviewGate,surplusDeliveryObserved:delivery,surplusReplayCount,surplusReplayBlocked};
 }
 try{
  console.log=()=>{};const reports=[await run(5000,'A'),await run(10000,'B')],observed=await diagnostics();console.log=realLog;realLog(JSON.stringify({scope:'in-process original application code + fake DB/Next transport; no real DB, provider, staff sessions or email',reports,diagnostics:observed},null,2));
