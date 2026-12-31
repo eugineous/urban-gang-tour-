@@ -49,49 +49,19 @@ async function readGalleryBody(response,limit){
   const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}return {data:JSON.parse(new TextDecoder().decode(bytes))};
  }catch{return {data:null}}
 }
-function integer(value,min,max){return Number.isSafeInteger(value)&&value>=min&&value<=max}
-function adaptLegacyPhotos(data,cursor,rawQuery){
- const seen=new Set(),rows=[];const term=rawQuery.trim().slice(0,100).toLowerCase();
- for(const photo of data.photos){
-  if(!photo||typeof photo!=='object'||!['string','number'].includes(typeof photo.id))return null;
-  const id=Number(photo.id),sort=photo.sortOrder;
-  if(!integer(id,1,2147483647)||!integer(sort,-2147483648,2147483647)||seen.has(id))return null;
-  seen.add(id);
-  // Legacy gallery's published reader omits mediaType for stills.
-  if(photo.mediaType==='video'||photo.mediaType==='youtube')continue;
-  if(photo.mediaType&&photo.mediaType!=='photograph')return null;
-  if(typeof photo.url!=='string'||!photo.url||photo.removedAt||photo.removed_at||photo.published===false)return null;
-  if(cursor&&(sort<cursor.sort||sort===cursor.sort&&id<=cursor.id))continue;
-  const caption=typeof photo.caption==='string'?photo.caption:'',category=typeof photo.category==='string'?photo.category:'',altText=typeof photo.altText==='string'?photo.altText:'';
-  if(term&&!(category+' '+caption+' '+altText).toLowerCase().includes(term))continue;
-  rows.push({id,sort,photo:{id:String(id),url:photo.url,caption,category,altText}});
- }
- rows.sort((a,b)=>a.sort-b.sort||a.id-b.id);
- const last=rows[galleryPageSize-1];
- return {ok:true,verified:true,photos:rows.slice(0,galleryPageSize).map(row=>row.photo),next:rows.length>galleryPageSize?last.sort+':'+last.id:null};
-}
 async function verifiedGalleryResponse(result,params,cursor){
  if(!result.ok)return result;
- const isWindow=params.get('view')==='photos';
  if(!result.headers.get('Content-Type')?.includes('application/json'))return galleryError();
- // Full-list callers only need inspection of the small legacy empty payload.
- // Do not duplicate a large stream. Photo-window adaptation is separately
- // bounded; source Next serves at most 40 rows in the supported path.
- const {data,large}=await readGalleryBody(result,isWindow?4*1024*1024:2048);
- if(large)return isWindow?galleryError():result;
- if(data?.ok!==true||!Array.isArray(data.photos))return galleryError();
- if(!isWindow){
-  if(!data.photos.length&&data.source!=='archive'&&data.verified!==true)return galleryError();
-  return result;
- }
- if(Object.prototype.hasOwnProperty.call(data,'next')){
-  if(data.photos.length>galleryPageSize||!(data.next===null||typeof data.next==='string'&&data.next.length>0))return galleryError();
-  try{galleryCursor(data.next)}catch{return galleryError()}
-  return result;
- }
- if(data.source!=='published'||(!data.photos.length&&data.verified!==true))return galleryError();
- const adapted=adaptLegacyPhotos(data,cursor,params.get('q')||'');
- return adapted?Response.json(adapted,{headers:{...expiry,'Cloudflare-CDN-Cache-Control':'no-store'}}):galleryError();
+ // Only a native database keyset page is accepted. A legacy response would
+ // already have transferred the entire dataset: never adapt or retry it.
+ const {data,large}=await readGalleryBody(result,4*1024*1024);
+ if(large||data?.ok!==true||!Array.isArray(data.photos)||data.photos.length>galleryPageSize||!Object.prototype.hasOwnProperty.call(data,'next'))return galleryError();
+ const view=params.get('view')||'all';
+ if(data.source==='archive')return view==='all'&&!cursor&&!(params.get('q')||'').trim()&&data.next===null?result:galleryError();
+ if(data.verified!==true||!(data.next===null||typeof data.next==='string'&&data.next.length>0))return galleryError();
+ if(data.next!==null&&(!data.photos.length||data.next===params.get('after')))return galleryError();
+ try{galleryCursor(data.next)}catch{return galleryError()}
+ return result;
 }
 // Only the retained renderer needs this shell. The client checks the staff
 // session before enabling the camera. Every verdict comes from the existing
@@ -128,8 +98,10 @@ export function tourPublic(live,manifest,now=Date.now) {
    if(archives.test(path))return new Response(head?null:gone,{status:410,headers:{...expiry,'Content-Type':'text/html; charset=utf-8'}});
    if(!head&&path===galleryPath){
     const params=new URL(request.url).searchParams;let cursor=null;
-    try{if(params.get('view')==='photos')cursor=galleryCursor(params.get('after'))}catch{return galleryError(400,'invalid_photo_cursor')}
-    const key=galleryPath+(params.get('view')==='photos'?':photos':'');
+    const view=params.get('view')||'all';
+    if(!['all','photos','films'].includes(view))return galleryError(400,'invalid_gallery_view');
+    try{cursor=galleryCursor(params.get('after'))}catch{return galleryError(400,'invalid_photo_cursor')}
+    const key=galleryPath+':'+view;
     const seconds=Math.ceil(((retryAt.get(key)||0)-now())/1000);
     if(seconds>0&&!request.headers.has('Authorization'))return galleryError(503,'gallery_unavailable',seconds);
     const result=await verifiedGalleryResponse(await live.fetch(request,env,ctx),params,cursor);
