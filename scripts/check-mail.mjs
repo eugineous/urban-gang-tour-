@@ -60,6 +60,10 @@ async function action(name,args={},expect=200){
  assert(!JSON.stringify(body).includes('private-refresh'));
  return body;
 }
+async function nextReady(id){
+ for(let i=0;i<4;i++){const r=await action('next',{id});if(!r.retryAfterMs||r.halt)return r;if(r.retryAfterMs>1500)throw Error('Unexpected long cooldown in fixture');await new Promise(resolve=>setTimeout(resolve,r.retryAfterMs+30))}
+ throw Error('Dispatch still waiting');
+}
 try{
  const example={style:defaults,subject:'Test',body:'Hello',theme:'classic',from:'a@example.org'};
  const visual=renderLetter(example);
@@ -106,18 +110,18 @@ try{
  const id=approved.job.id;
  assert.equal((await action('approve',{ticket:draft.ticket})).job.id,id);
  await Promise.all(Array.from({length:4},()=>action('next',{id})));
- await action('next',{id});
+ await nextReady(id);
  assert.equal(sent.length,2);assert.equal(sent[0].to.length,1);assert(!JSON.stringify(sent[0]).includes('two@example.org'));
  const path=new URL(sent[0].headers['List-Unsubscribe'].slice(1,-1)).pathname;
  assert.equal((await call(path,undefined,'')).status,200);
  assert.equal((await call(path,{},'')).status,200);
  const next=await action('review',{...input,subject:'Another',consent:true});
  await action('approve',{ticket:next.ticket});
- const update=await action('next',{id:next.job.id});
+ const update=await nextReady(next.job.id);
  assert.equal(update.job.entries[0].status,'unsubscribed');
  const unknown=await action('review',{...input,to:'timeout@example.org'});
  await action('approve',{ticket:unknown.ticket});
- for(let i=0;i<2;i++)assert.equal((await action('next',{id:unknown.job.id})).job.entries[0].status,'unknown');
+ for(let i=0;i<2;i++)assert.equal((await nextReady(unknown.job.id)).job.entries[0].status,'unknown');
  assert.equal(sent.length,4);
  assert.deepEqual((await action('state')).providers.map(p=>p.name),['gmail','zoho']);
  await action('provider',{provider:'outlook',clientId:'fixture',secret:'never-return-secret'},400);
@@ -154,13 +158,13 @@ try{
   assert.equal((await action('read',{id:account.id,ref})).body,'Hello there');
   const draft=await action('review',{id:account.id,from:account.email,ref,to:'guest@example.org',subject:'Re: School event '+provider,body:'Thank you'});
   await action('approve',{ticket:draft.ticket});
-  assert.equal((await action('next',{id:draft.job.id})).job.entries[0].status,'accepted');
+  assert.equal((await nextReady(draft.job.id)).job.entries[0].status,'accepted');
   await action('disconnect',{id:account.id});
   if(provider!=='gmail')await action('provider',{provider,remove:true});
  }
  assert.equal(gmail[0].threadId,'abc');assert.equal(zoho[0].action,'reply');assert.equal(outlook.length,0);
  console.log('Passed mocked Gmail and Zoho, blocked Outlook, group approval, opt-out and replay checks.');
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  const content=await page.text();
  for(const width of [320,390,1280]){
   const tab=await browser.newPage({viewport:{width,height:820}});

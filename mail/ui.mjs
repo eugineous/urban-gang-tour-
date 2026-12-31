@@ -5,6 +5,7 @@ export function mailClient(expiry){
  $('feedback').append(notice);
  const frames=document.querySelector('#send iframe');
  let state,ref='',ticket='',version=0,messages=[],pages={},loading=0,running='',reviewing=false;
+ let newsletterDraft=false,bulkDraft=false,subscribers=[],newsletterNext=null,selectedSchools=new Set();
  const names={gmail:'Gmail',zoho:'Zoho Mail',outlook:'Outlook',resend:'Official sender'};
  function element(tag,text,cls){
   const el=document.createElement(tag);if(text)el.textContent=text;if(cls)el.className=cls;return el;
@@ -41,17 +42,18 @@ export function mailClient(expiry){
   notify();
   if(key==='brand')preview();
   if(key==='activity')showJobs();
+  if(key==='newsletter')newsletterLoad().catch(e=>notify(e.message,true));
  }
  function invalidate(){
   ticket='';version++;
   $('copy').hidden=true;$('approve').hidden=true;frames.hidden=true;frames.removeAttribute('srcdoc');
   $('details').textContent='Check the recipients and branded email before sending.';
-  const group=field.to.value.split(/[,;\n]/).filter(s=>s.trim()).length>1;
+  const group=newsletterDraft||bulkDraft||field.to.value.split(/[,;\n]/).filter(s=>s.trim()).length>1;
   $('consent').hidden=!group;field.consent.required=group;
   if(!group)field.consent.checked=false;
  }
  function reset(){
-  letter.reset();ref='';field.sender.disabled=false;field.to.readOnly=false;
+  letter.reset();ref='';newsletterDraft=false;bulkDraft=false;field.sender.disabled=false;field.to.readOnly=false;
   letter.querySelector('h2').textContent='New email';invalidate();
  }
  function discard(){return !(field.to.value||field.subject.value||field.body.value)||confirm('Discard this draft?')}
@@ -185,6 +187,44 @@ export function mailClient(expiry){
   }
   for(const [key,value] of Object.entries(state.style))style.elements.namedItem(key).value=value;
  }
+ function newsletterRows(){
+  const list=$('newsletter-list'),query=$('newsletter-search').value.trim().toLowerCase();list.replaceChildren();
+  for(const s of subscribers.filter(s=>[s.school,s.email,s.source].join(' ').toLowerCase().includes(query))){
+   const row=element('div',null,'panel stack'),top=element('div',null,'row'),box=element('input');box.type='checkbox';box.checked=selectedSchools.has(s.email);box.disabled=!s.active;box.setAttribute('aria-label','Select '+s.email);
+   box.onchange=()=>{if(box.checked){if(selectedSchools.size>=100){box.checked=false;notify('Select at most 100 contacts.',true);return}selectedSchools.add(s.email)}else selectedSchools.delete(s.email);newsletterRows()};
+   top.append(box,element('b',s.school),element('span',s.status,'tag'));row.append(top,element('p',s.email),element('small','Consent: '+s.source));
+   if(s.active)row.append(button('Remove from newsletter',async()=>{
+    if(!confirm('Remove '+s.email+' from group mail?'))return;
+    await api('newsletter_remove',{email:s.email});selectedSchools.delete(s.email);await newsletterLoad();notify('Subscription removed.');
+   }));
+   list.append(row);
+  }
+  if(!list.children.length)list.append(element('p',query?'No matching contacts.':'No school subscribers yet.'));
+  $('newsletter-count').textContent=subscribers.filter(s=>s.active).length+' subscribed · '+selectedSchools.size+' selected'+(newsletterNext?' · More available':'');
+  $('newsletter-compose').disabled=selectedSchools.size===0;
+  $('newsletter-more').hidden=!newsletterNext;
+ }
+ async function newsletterLoad(more=false){
+  if(!more){subscribers=[];newsletterNext=null;selectedSchools.clear()}
+  const r=await api('newsletter_list',more&&newsletterNext?{cursor:newsletterNext}:{});
+  subscribers=[...subscribers,...r.rows];newsletterNext=r.next;newsletterRows();
+ }
+ $('newsletter-import').onsubmit=e=>{e.preventDefault();busy($('newsletter-add'),async()=>{
+  const rows=$('newsletter-rows').value.split('\n').map(x=>x.trim()).filter(Boolean).map(x=>{const parts=x.split('|').map(y=>y.trim());if(parts.length!==3)throw Error('Use school name | email | consent source on each line.');return {school:parts[0],email:parts[1],source:parts[2]}});
+  const r=await api('newsletter_import',{rows,consent:$('newsletter-consent').checked});
+  $('newsletter-import').reset();await newsletterLoad();notify('✓ '+r.added+' added · '+r.existing+' existing · '+r.blocked+' unsubscribed.');
+ })};
+ $('newsletter-refresh').onclick=()=>busy($('newsletter-refresh'),()=>newsletterLoad());$('newsletter-more').onclick=()=>busy($('newsletter-more'),()=>newsletterLoad(true));
+ $('newsletter-search').oninput=newsletterRows;
+ $('newsletter-select').onclick=()=>{for(const s of subscribers.filter(s=>s.active)){if(selectedSchools.size>=100)break;selectedSchools.add(s.email)}newsletterRows()};
+ $('newsletter-clear').onclick=()=>{selectedSchools.clear();newsletterRows()};
+ $('newsletter-compose').onclick=()=>busy($('newsletter-compose'),async()=>{
+  const company=state.accounts.find(a=>a.provider==='zoho'&&a.addresses.includes('admin@urbangangtour.co.ke'));
+  if(!company)throw Error('Connect the official Zoho mailbox first.');
+  if(!discard())return;
+  const r=await api('newsletter_prepare',{emails:[...selectedSchools]});
+  reset();newsletterDraft=true;field.sender.value=company.id+'|admin@urbangangtour.co.ke';field.sender.disabled=true;field.to.value=r.emails.join('\n');field.to.readOnly=true;letter.querySelector('h2').textContent='School newsletter';invalidate();field.consent.checked=true;tab('send');field.subject.focus();
+ });
  function showJobs(){
   const list=$('jobs');list.replaceChildren();
   if(!state.jobs.length)list.append(element('p','No recent mail sent here.'));
@@ -216,8 +256,11 @@ export function mailClient(expiry){
   running=job.id;update(job);
   try{
    while(running===job.id&&job.entries.some(e=>['ready','sending'].includes(e.status))){
-    job=(await api('next',{id:job.id})).job;
-    update(job);
+    const result=await api('next',{id:job.id});
+    job=result.job;update(job);
+    if(result.halt){notify(result.reason||'Sending paused. Resume from Activity when available.',true);return}
+    if(result.retryAfterMs&&result.retryAfterMs>10000){notify('A send is already in progress or a provider cooldown is active. Resume shortly.');break}
+    if(result.retryAfterMs){await new Promise(r=>setTimeout(r,Math.max(250,result.retryAfterMs)));continue}
     if(job.entries.some(e=>e.status==='sending')){notify('A send is already in progress. Refresh activity shortly.');break}
     if(job.entries.some(e=>e.status==='ready'))await new Promise(r=>setTimeout(r,850));
    }
@@ -256,7 +299,7 @@ export function mailClient(expiry){
   busy($('review'),async()=>{
    const [id,from]=field.sender.value.split('|'),revision=version;
    if(!id)throw Error('Link a sending account first.');
-   const result=await api('review',{id,from,subject:field.subject.value,body:field.body.value,to:field.to.value,consent:field.consent.checked,ref});
+   const result=await api('review',{id,from,subject:field.subject.value,body:field.body.value,to:field.to.value,consent:field.consent.checked,ref,newsletter:newsletterDraft,group:bulkDraft||newsletterDraft});
    if(revision!==version)return;
    ticket=result.ticket;
    $('copy').hidden=result.job.group||!navigator.clipboard?.write||!window.ClipboardItem;
@@ -278,6 +321,7 @@ export function mailClient(expiry){
    reset();tab('activity');await run(job);
   }finally{reviewing=false}
  });
+ $('bulk-compose').onclick=()=>{if(discard()){reset();bulkDraft=true;letter.querySelector('h2').textContent='Bulk messaging';invalidate();tab('send');field.to.focus()}};
  $('discard').onclick=()=>{if(discard())reset()};
  $('compose').onclick=()=>{if(discard()){reset();tab('send');field.to.focus()}};
  $('reload').onclick=()=>busy($('reload'),async()=>{state.jobs=(await api('state')).jobs;showJobs()});

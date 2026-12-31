@@ -50,7 +50,7 @@ export function renderLetter({subject,body,style,from,theme,reply,bannerId},unsu
  const role=personal?'':legacy?defaults.role:style.role;
  const poster=!personal&&(style.layout==='poster'||(!reply&&style.layout!=='compact'));
  const media=site+'/mail-media/v2/',loops=site+'/mail-media/v3/';
- const reels=[['studio','Behind the scenes','40s'],['school','High school tour','23s']];
+ const reels=[['studio','Behind the scenes'],['school','High school tour']];
  const lines=[name,role,personal?'':'Urban Gang Tour',personal?'':style.phone,from,personal?'':'urbangangtour.co.ke'].filter(Boolean);
  const text=[!personal?title:'',body,lines.join('\n'),...(poster?reels.map(([id,label])=>label+' — '+media+id+'.mp4'):[]),...(!personal?socials.map(([label,url])=>label+' — '+url):[]),unsubscribe?'Unsubscribe: '+unsubscribe:''].filter(Boolean).join('\n\n');
  const art=bannerId?site+'/admin/mail/banner/'+encodeURIComponent(bannerId):media+'banner.jpg';
@@ -83,11 +83,11 @@ export function renderLetter({subject,body,style,from,theme,reply,bannerId},unsu
  </td></tr>
  ${poster?`<tr><td class="ugt-panel ugt-body" align="center" bgcolor="#fff1f7" style="padding:18px 3% 20px;border-top:1px solid #facde2;color:#211423">
  <div class="ugt-ink" style="font:900 23px/1.2 Arial,sans-serif;letter-spacing:-1px;color:${ink};margin-bottom:14px">ON AIR &amp; ON TOUR</div>
- <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed"><tr>${reels.map(([id,label,duration])=>`<td class="ugt-card" width="50%" valign="top" align="center" style="padding:0 2%">
+ <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="table-layout:fixed"><tr>${reels.map(([id,label])=>`<td class="ugt-card" width="50%" valign="top" align="center" style="padding:0 2%">
  <div class="ugt-video" style="display:none;max-height:0;overflow:hidden;mso-hide:all"><video autoplay muted loop playsinline controls preload="metadata" poster="${media}${id}.jpg" width="340" style="display:block;width:100%;height:auto;border-radius:12px;background:#211423"><source src="${media}${id}.mp4" type="video/mp4"></video></div>
  <a class="ugt-loop" href="${media}${id}.mp4" style="display:block;text-decoration:none"><img src="${loops}${id}.gif" width="340" alt="${esc(label)}" style="display:block;width:100%;height:auto;border-radius:12px;border:0"></a>
  <a class="ugt-still" href="${media}${id}.mp4" style="display:none;mso-hide:all"><img src="${media}${id}.jpg" width="340" alt="${esc(label)}" style="display:block;width:100%;height:auto;border-radius:12px;border:0"></a>
- <div class="ugt-text" style="font:bold 14px/1.3 Arial,sans-serif;color:#25121e;margin:9px 0">${label}</div><a aria-label="Watch ${esc(label)}" href="${media}${id}.mp4" style="display:inline-block;background:${ink};color:white;text-decoration:none;font:bold 12px/1 Arial,sans-serif;padding:12px 16px;border-radius:30px">WATCH · ${duration}</a></td>`).join('')}</tr></table>
+ <div class="ugt-text" style="font:bold 14px/1.3 Arial,sans-serif;color:#25121e;margin:9px 0">${label}</div></td>`).join('')}</tr></table>
  </td></tr>`:''}
  ${!personal?`<tr><td class="ugt-surface" align="center" style="padding:14px 8px;font:13px/1.6 Arial,sans-serif;background:#ffffff">
  <a href="${site}" class="ugt-ink" style="color:${ink};font-weight:bold"><img src="${site}/mail-media/v1/logo.jpg" alt="Urban Gang Tour" width="76" style="display:block;margin:0 auto 5px;border-radius:4px;border:0;background:white">urbangangtour.co.ke</a>
