@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {departments,workspaceScreen,workspaceStatus,workspaceRequest,workspaceBar} from '../control-workspaces/console.mjs';
+import {departments,workspaceScreen,workspaceStatus,workspaceRequest,workspaceBar,workspaceNavigationScript} from '../control-workspaces/console.mjs';
 const expected=['Inbox','Bookings','Orders','Content','Urban News','Magazine','Website','Newsroom','Comms','Site & SEO','People','Traffic','Admins','Security','Connected Tools','System','Sessions','Events','Event Operations','Products','Merch Desk','Gallery','Marketplace','Budgeter','Invoices','Documents','Payments','Contacts','Suppliers','Payouts','Expenses','Pipeline','Promos','Campaigns','Checklists','Reviews'];
 const links=departments.flatMap(d=>d.tools),tabs=links.filter(x=>x.href.startsWith('/admin?tab=')).map(x=>new URL(x.href,'https://urbangangtour.co.ke').searchParams.get('tab'));
 assert.deepEqual(new Set(tabs),new Set(expected));assert.equal(tabs.length,new Set(tabs).size);
@@ -18,7 +18,7 @@ assert.equal(screen.status,200);assert(screen.headers.get('Cache-Control').inclu
 assert(screen.headers.get('Content-Security-Policy').includes("frame-ancestors 'none'"));
 const html=await screen.text();assert(html.includes('Communications'));assert(html.includes('Events &amp; Ticketing'));assert(html.includes('AI Operations'));assert(html.includes('Checking'));assert(!html.includes('Stories publish by themselves'));assert(!html.includes('No promos yet'));
 for(const d of departments){const res=workspaceScreen(d.id);const t=await res.text();assert(t.includes(d.label.replace('&','&amp;')));for(const tool of d.tools)assert(t.includes(tool.href.replace(/&/g,'&amp;')),tool.href)}
-const bar=workspaceBar('/admin/social');assert(bar.includes('Social Media'));assert(bar.includes('/admin?workspace=social'));
+const bar=workspaceBar('/admin/social');assert(bar.includes('Social Media'));assert(bar.includes('/admin?workspace=social'));const navCode=workspaceNavigationScript();assert(navCode.includes('MutationObserver'));assert(navCode.includes('data-ugt-workspace-shell'));new Function(navCode);
 const response=d=>Response.json(d);
 let calls=0;
 const reads={
