@@ -75,8 +75,26 @@ export async function identify(provider,token,env){
  return {provider,email,accountId,addresses:[...addresses]};
 }
 function header(headers,name){return (headers||[]).find(h=>h.name.toLowerCase()===name.toLowerCase())?.value||''}
+// Provider previews and HTML parts may contain entities. Decode exactly once,
+// after removing markup. The Mail Studio renders these values using textContent;
+// actual MIME text/plain parts must not be passed through this conversion.
+const namedEntities=Object.freeze({
+ amp:'&',lt:'<',gt:'>',quot:'"',apos:"'",nbsp:' ',ensp:' ',emsp:' ',
+ ndash:'–',mdash:'—',lsquo:'‘',rsquo:'’',ldquo:'“',rdquo:'”',hellip:'…',
+ bull:'•',middot:'·',copy:'©',reg:'®',trade:'™',euro:'€',pound:'£',
+ yen:'¥',cent:'¢',laquo:'«',raquo:'»',times:'×',divide:'÷'
+});
+function decodeEntities(source){
+ return source.replace(/&(#(?:[xX][0-9a-fA-F]+|[0-9]+)|[a-zA-Z][a-zA-Z0-9]*);/g,(original,name)=>{
+  if(name[0]!=='#')return Object.hasOwn(namedEntities,name)?namedEntities[name]:original;
+  const hex=name[1]==='x'||name[1]==='X',code=Number.parseInt(name.slice(hex?2:1),hex?16:10);
+  if(!Number.isFinite(code)||code===0||code>0x10ffff||(code>=0xd800&&code<=0xdfff))return '�';
+  return code===160?' ':String.fromCodePoint(code);
+ });
+}
 function plain(source){
- return String(source||'').slice(0,150000).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<br\s*\/?>|<\/p>/gi,'\n').replace(/<[^>]+>/g,'').replace(/&nbsp;/g,' ').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&amp;/g,'&').trim();
+ const stripped=String(source||'').slice(0,150000).replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/gi,'').replace(/<br\s*\/?>|<\/p>/gi,'\n').replace(/<[^>]+>/g,'');
+ return decodeEntities(stripped).trim();
 }
 function part(node,type){
  if(node.filename)return '';
@@ -120,7 +138,7 @@ export async function readMessage(account,token,env,m){
  const get=api(account,token,env),id=encodeURIComponent(m.id);
  if(account.provider==='gmail'){
   const data=await get('/messages/'+id+'?format=full');
-  return part(data.payload,'text/plain')||plain(part(data.payload,'text/html'))||data.snippet;
+  return part(data.payload,'text/plain')||plain(part(data.payload,'text/html'))||plain(data.snippet);
  }
  if(account.provider==='zoho'){
   check(/^\d+$/.test(m.folder));
@@ -216,6 +234,7 @@ export async function readGmailThread(account,token,env,m){
  const d=await api(account,token,env)('/threads/'+encodeURIComponent(m.thread)+'?format=full');
  check(d.id===m.thread&&Array.isArray(d.messages)&&d.messages.some(r=>r.id===m.id&&r.threadId===m.thread),'Thread did not match selected message.');
  const valid=d.messages.filter(r=>r.threadId===m.thread&&!(r.labelIds||[]).some(l=>['DRAFT','SPAM','TRASH'].includes(l))&&r.payload?.headers).sort((a,b)=>Number(a.internalDate)-Number(b.internalDate));
- const rows=valid.slice(-40).map(r=>({...gmailMessage(r),to:header(r.payload.headers,'To'),cc:header(r.payload.headers,'Cc'),bcc:header(r.payload.headers,'Bcc'),direction:(r.labelIds||[]).includes('SENT')?'sent':'received',body:(part(r.payload,'text/plain')||plain(part(r.payload,'text/html'))||r.snippet||'').slice(0,12000)}));
+ const rows=valid.slice(-40).map(r=>({...gmailMessage(r),to:header(r.payload.headers,'To'),cc:header(r.payload.headers,'Cc'),bcc:header(r.payload.headers,'Bcc'),direction:(r.labelIds||[]).includes('SENT')?'sent':'received',body:(part(r.payload,'text/plain')||plain(part(r.payload,'text/html'))||plain(r.snippet)).slice(0,12000)}));
  return {messages:rows,truncated:valid.length>40,excluded:d.messages.length-valid.length};
 }
+
