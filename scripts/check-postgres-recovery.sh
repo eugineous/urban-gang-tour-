@@ -41,7 +41,19 @@ openssl req -x509 -newkey rsa:3072 -nodes -days 1 -subj /CN=disposable-test -key
 export PGSERVICE=original
 bash "$here/postgres-recovery.sh" backup "$work/backup" "$work/cert"
 if bash "$here/postgres-recovery.sh" backup "$work/backup" "$work/cert" 2>/dev/null; then exit 1; fi
+# Never let the destination accidentally be the source, even when the caller
+# provides the current database name as the confirmation.
+export UGT_RESTORE_EXPECTED_DB=original
+if PGSERVICE=original bash "$here/postgres-recovery.sh" restore "$work/backup" "$work/cert" "$work/key" 2>/dev/null; then exit 1; fi
 export PGSERVICE=restored
+export UGT_RESTORE_EXPECTED_DB=wrong_database
+if bash "$here/postgres-recovery.sh" restore "$work/backup" "$work/cert" "$work/key" 2>/dev/null; then exit 1; fi
+export UGT_RESTORE_EXPECTED_DB=restored
+sql restored "CREATE SCHEMA existing_application"
+if bash "$here/postgres-recovery.sh" restore "$work/backup" "$work/cert" "$work/key" 2>/dev/null; then exit 1; fi
+sql restored "DROP SCHEMA existing_application; CREATE SEQUENCE public.decoy"
+if bash "$here/postgres-recovery.sh" restore "$work/backup" "$work/cert" "$work/key" 2>/dev/null; then exit 1; fi
+sql restored "DROP SEQUENCE public.decoy"
 bash "$here/postgres-recovery.sh" restore "$work/backup" "$work/cert" "$work/key"
 for db in original restored; do
  PGSERVICE=$db psql -X -qAt -v ON_ERROR_STOP=1 -v exact=1 -f "$here/recovery-inventory.sql" >"$work/$db.inventory"
