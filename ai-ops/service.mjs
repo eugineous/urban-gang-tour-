@@ -1,3 +1,4 @@
+import {financeTools,isFinanceTool,financeInternalCall,dispatchFinance} from './finance.mjs';
 import {emptyWatch,runWatch} from './watch.mjs';
 import {randomBytes,randomUUID,timingSafeEqual,createHash} from 'node:crypto';
 import {mac,seal,unseal} from '../control-approval.mjs';
@@ -39,8 +40,8 @@ export const definitions=[
  ['queue_email','Queue a single business email for human review in Mail Studio; never sends it',{mailbox_id:{type:'string'},to:{type:'string'},subject:{type:'string'},body:{type:'string'},ref:{type:'string'}},['mailbox_id','to','subject','body']],
  ['list_work','List recent work items, including email draft status',{},[]],
  ['create_work','Create a private internal work item, not a booking, publication or payment',{department:{type:'string',enum:departments},title:{type:'string'},details:{type:'string'},due:{type:'string',format:'date'}},['department','title','details']]
-].map(([name,description,properties,required])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false},annotations:{readOnlyHint:!['queue_email','create_work','save_prospect','social_send_reply'].includes(name),destructiveHint:false,idempotentHint:true,openWorldHint:name==='social_send_reply'},_meta:{securitySchemes:[{type:'oauth2',scopes:[oauthScope]}]}}));
-export async function opsAction(storage,env,data,mailCall,socialCall){
+,...financeTools].map(([name,description,properties,required])=>({name,description,inputSchema:{type:'object',properties,required,additionalProperties:false},annotations:{readOnlyHint:!['queue_email','create_work','save_prospect','social_send_reply','finance_ledger_apply'].includes(name),destructiveHint:false,idempotentHint:name!=='finance_ledger_apply',openWorldHint:name==='social_send_reply'},_meta:{securitySchemes:[{type:'oauth2',scopes:[oauthScope]}]}}));
+export async function opsAction(storage,env,data,mailCall,socialCall,financeCall){
  const key=mac(env.SESSION_SECRET,'ugt-ai-ops:v1');
  const get=async (tx,k)=>{const v=await tx.get(k);return v?unseal(key,v):null};
  const put=(tx,k,v)=>tx.put(k,seal(key,v));
@@ -53,6 +54,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall){
  const active=!!config&&(config.expires==null||config.expires>Date.now());
  const mailboxes=active?(Array.isArray(config.mailboxes)?config.mailboxes:[{id:config.mailbox,from:config.from,canRead:config.canRead}]):[];
  const socialAccounts=active&&Array.isArray(config.socialAccounts)?config.socialAccounts:[];
+ const financeLedger=active&&config.financeLedger===true;
  const socialSelection=id=>{const selected=socialAccounts.find(x=>x.id===id);if(!selected)fail('Select an authorised social account using account_id from social_accounts.');return selected};
  const supportedSocial=a=>a&&/^[a-f0-9]{64}$/.test(a.id)&&['instagram','facebook'].includes(a.provider)&&['personal','ugt'].includes(a.profile);
  const socialCatalogue=async session=>{const result=await social({action:'state',session});return (result.accounts||[]).filter(supportedSocial).map(a=>({id:a.id,provider:a.provider,profile:a.profile,username:String(a.username||'').slice(0,150),expires:a.expires,capabilities:a.capabilities,webhookSubscribedAt:a.webhookSubscribedAt||null}))};
@@ -113,7 +115,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall){
    const socials=await socialCatalogue(data.session).catch(()=>[]);
    const connection=await get(storage,'connection');
    const connected=active&&connection?.epoch===config.hash&&connection.expires>Date.now();
-   return {watch,config:active?{mailboxes,socialAccounts,expires:config.expires??null,connected:!!connected,lastConnected:connected?connection.lastConnected:null}:null,socialAccounts:socials,accounts:(m.accounts||[]).filter(x=>['gmail','zoho'].includes(x.provider)),work:await list('work:'),audit:await list('audit:')};
+   return {watch,config:active?{mailboxes,socialAccounts,financeLedger,expires:config.expires??null,connected:!!connected,lastConnected:connected?connection.lastConnected:null}:null,socialAccounts:socials,accounts:(m.accounts||[]).filter(x=>['gmail','zoho'].includes(x.provider)),work:await list('work:'),audit:await list('audit:')};
   }
   if(data.action==='workflow'){
    await storage.transaction(async tx=>{
@@ -141,7 +143,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall){
   }
   if(data.action==='activate'){
    const requestedMail=data.mailboxes??[],requestedSocial=data.socialAccounts??[];
-   if(!Array.isArray(requestedMail)||requestedMail.length>12||!Array.isArray(requestedSocial)||requestedSocial.length>12||!requestedMail.length&&!requestedSocial.length)fail('Select at least one connected mailbox or social account.');
+   if(!Array.isArray(requestedMail)||requestedMail.length>12||!Array.isArray(requestedSocial)||requestedSocial.length>12||!requestedMail.length&&!requestedSocial.length&&data.financeLedger!==true)fail('Select at least one connected mailbox, social account, or explicit finance ledger grant.');
    const m=requestedMail.length?await mail({action:'state'}):{accounts:[]};
    const socialChoices=requestedSocial.length?await socialCatalogue(data.session):[];
    const socials=[];
@@ -154,9 +156,21 @@ export async function opsAction(storage,env,data,mailCall,socialCall){
    }
    // Activation changes the permission epoch and invalidates every previous OAuth grant.
    // No bearer credential is exposed to the owner or written to the UI.
-   await put(storage,'config',{hash:mac(key,tokenValue()),mailboxes:selections,socialAccounts:socials,expires:null});
+   await put(storage,'config',{hash:mac(key,tokenValue()),mailboxes:selections,socialAccounts:socials,financeLedger:data.financeLedger===true,expires:null});
    await audit('operator enabled',selections.map(a=>a.id).join(','));
-   return {active:true,connected:false,mailboxes:selections,socialAccounts:socials};
+   return {active:true,connected:false,mailboxes:selections,socialAccounts:socials,financeLedger:data.financeLedger===true};
+  }
+  if(data.action==='finance_grant'){
+   if(!active||typeof data.enabled!=='boolean')fail('Choose explicit finance access on an active operator.');
+   if(financeLedger===data.enabled)return {ok:true,changed:false,financeLedger};
+   await storage.transaction(async tx=>{
+    const latest=await get(tx,'config');
+    if(!latest||latest.hash!==config.hash)fail('Permissions changed. Refresh and review.');
+    await put(tx,'config',{...latest,hash:mac(key,tokenValue()),financeLedger:data.enabled});
+    await tx.delete('connection');
+   });
+   await audit(data.enabled?'Finance ledger grant enabled':'Finance ledger grant revoked','');
+   return {ok:true,changed:true,financeLedger:data.enabled,connected:false};
   }
   if(data.action==='revoke'){await storage.delete('config');await put(storage,'watch',{...watch,share:false,mailbox:null,mailStatus:'',revision:randomUUID()});await storage.delete('connection');await audit('operator revoked','');return {ok:true}}
   if(data.action==='review'){
@@ -193,13 +207,36 @@ export async function opsAction(storage,env,data,mailCall,socialCall){
  }
  if(!active||!tokenShape(data.token))return {denied:true};
  const hash=mac(key,data.token);
+ let grant=null;
  if(Array.isArray(config.mailboxes)||!equal(config.hash,hash)){
-  const grant=await get(storage,'oauth-access:'+hash);
+  grant=await get(storage,'oauth-access:'+hash);
   if(!grant||grant.expires<=Date.now()||grant.epoch!==config.hash||grant.resource!==resource)return {denied:true};
  }
- if(data.action==='authenticate')return {ok:true};
+ if(data.action==='authenticate')return {ok:true,financeLedger:financeLedger&&!!grant};
  const a=data.args||{}, tool=data.tool;
  if(!definitions.some(t=>t.name===tool))fail('Unknown tool');
+ if(isFinanceTool(tool)){
+  if(!financeLedger||!grant)fail('Owner has not authorised finance ledger access.');
+  if(watch.paused.includes('Finance'))fail('Department paused');
+  if(typeof financeCall!=='function')fail('Finance ledger unavailable.');
+  const reviewKey=b=>'finance-review:'+b;
+  const reviewStore={
+   fingerprint:(kind,payload)=>mac(key,JSON.stringify([config.hash,kind,payload])),
+   get:b=>get(storage,reviewKey(b)),
+   put:(b,value)=>put(storage,reviewKey(b),value),
+   consume:(b,review)=>storage.transaction(async tx=>{
+    const current=await get(tx,reviewKey(b)),latest=await get(tx,'config');
+    if(!latest||latest.hash!==config.hash||latest.financeLedger!==true||!current||JSON.stringify(current)!==JSON.stringify(review)||current.expires<=Date.now())return false;
+    await tx.delete(reviewKey(b));return true;
+   })
+  };
+  const guarded=async p=>{
+   const latest=await get(storage,'config'),w=await get(storage,'watch')||emptyWatch();
+   if(latest?.hash!==config.hash||latest.financeLedger!==true||w.paused.includes('Finance')||grant.expires<=Date.now())fail('Finance grant changed or expired.');
+   return financeCall(p);
+  };
+  return dispatchFinance(tool,a,guarded,reviewStore,config.hash,audit);
+ }
  if(tool==='business_snapshot'){
   if(!watch.share)fail('Owner has not shared business figures');
   await audit('Read business figures','');
@@ -207,7 +244,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall){
  }
  const department=tool==='create_work'?a.department:['save_prospect','list_prospects'].includes(tool)?'Bookings':'Communications';
  if(!['departments','list_work'].includes(tool)&&watch.paused.includes(department))fail('Department paused');
- if(tool==='departments')return {departments:departments.map(name=>({name,status:watch.paused.includes(name)?'Paused':name==='Communications'?'Mail and authorised social accounts':'Internal work queue only'}))};
+ if(tool==='departments')return {departments:departments.map(name=>({name,status:watch.paused.includes(name)?'Paused':name==='Communications'?'Mail and authorised social accounts':name==='Finance'&&financeLedger&&grant?'Historical ledger and internal work queue':'Internal work queue only'}))};
  if(tool==='mailbox')return {mailboxes:mailboxes.map(x=>({id:x.id,from:x.from,provider:x.provider,email:x.email,readEnabled:x.canRead}))};
  if(tool.startsWith('social_')){
   if(tool==='social_accounts'){
@@ -276,7 +313,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall){
 export async function opsAlarm(storage,env){
  const key=mac(env.SESSION_SECRET,'ugt-ai-ops:v1'),now=Date.now();
  let pending=false;
- for(const prefix of ['oauth-code:','oauth-access:','oauth-refresh:']){
+ for(const prefix of ['oauth-code:','oauth-access:','oauth-refresh:','finance-review:']){
   for(const [k,v] of await storage.list({prefix,limit:100})){
    try{if(unseal(key,v).expires<=now)await storage.delete(k);else pending=true}catch{pending=true}
   }
@@ -297,8 +334,9 @@ export async function opsStorage(storage,request,env){
   const data=await request.json(), ns=env.UGT_RATE_LIMITER, stub=ns.get(ns.idFromName('control-mail-v1'));
   if(!await storage.get('ops-clock'))await storage.put('ops-clock',true);
   const socialStub=ns.get(ns.idFromName('control-social-v1'));
-  const result=await opsAction(storage,env,data,p=>stub.fetch('https://mail.internal/action',{method:'POST',body:JSON.stringify(p)}),p=>socialStub.fetch('https://social.internal/action',{method:'POST',body:JSON.stringify(p)}));
+  const result=await opsAction(storage,env,data,p=>stub.fetch('https://mail.internal/action',{method:'POST',body:JSON.stringify(p)}),p=>socialStub.fetch('https://social.internal/action',{method:'POST',body:JSON.stringify(p)}),p=>financeInternalCall(env,p));
   if(['oauth_grant','oauth_exchange'].includes(data.action)&&!await storage.getAlarm())await storage.setAlarm(Date.now()+DAY);
   return Response.json(result,{status:result.denied?401:200,headers:{'Cache-Control':'no-store'}});
  }catch(e){return Response.json({error:e instanceof Error?String(e.message).slice(0,220):'Operation unavailable'},{status:400,headers:{'Cache-Control':'no-store'}})}
 }
+
