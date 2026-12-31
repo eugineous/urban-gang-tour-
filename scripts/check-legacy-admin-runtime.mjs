@@ -23,5 +23,5 @@ test('versioned assets exact and method-limited, default mode retains fallback',
  assert.equal(await r.asset(req(js,'HEAD')).text(),'');
  assert.equal(r.asset(req(js,'POST')),null);assert.equal(r.asset(req(js.replace(payload.version,'wrong'))),null);
  assert.equal(await r.asset(req(js.replace('admin.js','admin.css'))).text(),'body{color:black}');
- const def=createLegacyAdminRuntime(payload,{defaultEnabled:true});assert.ok(def.page(req('/admin?tab=Invoices'),session,owner,{}));assert.equal(def.page(req('/admin?tab=Invoices&renderer=next'),session,owner,{}),null);
+ const def=createLegacyAdminRuntime(payload,{defaultEnabled:true});assert.ok(def.page(req('/admin?tab=Invoices'),session,owner,{}));assert.equal(def.page(req('/admin?tab=Orders'),session,owner,{}),null);assert.equal(def.page(req('/admin?tab=Invoices&renderer=next'),session,owner,{}),null);
 });
