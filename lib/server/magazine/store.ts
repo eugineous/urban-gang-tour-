@@ -146,7 +146,9 @@ export async function updateIssue(id:string,expectedRevision:number,edit:IssueEd
 export async function paidPurchaseCount(id:string):Promise<number>{
  await ensureMagazineSchema();
  const rows=await q<{n:string}>(`SELECT count(*)::text AS n FROM magazine_purchases p JOIN orders o ON o.id=p.order_id WHERE p.issue_id=$1 AND o.status IN ('paid','fulfilled')`,[id]);
- return Number(rows[0]?.n||0);
+ const raw=rows[0]?.n, count=typeof raw==='string'&&/^\d+$/.test(raw)?Number(raw):NaN;
+ if(!Number.isSafeInteger(count)||count<0)throw Error('buyer_count_unavailable');
+ return count;
 }
 /** Delete is refused while buyers hold the issue: their library must keep working. */
 export async function deleteIssue(id:string):Promise<{deleted:boolean;keys:string[];blocked?:'issue_has_buyers'}>{
