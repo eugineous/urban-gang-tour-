@@ -154,8 +154,26 @@ async function signIn(req,env,live,ctx,action,current){
  r.headers.append('Set-Cookie',cookie(pending,'',0));
  return r;
 }
+// Private admin responses bypass all shared storage and receive the missing
+// response protections even when an earlier login/operator branch returns.
+// Do not rewrite provider callback Location/cookies, CSP, COOP, or an existing
+// camera policy; same-origin document preview and gate camera remain usable.
+export function hardenPrivateAdminResponse(request,result){
+ const url=new URL(request.url);
+ if(url.protocol!=='https:'||!['urbangangtour.co.ke','www.urbangangtour.co.ke'].includes(url.hostname)||!/^\/(?:admin|api\/(?:admin|control-approval|control-room))(?:\/|$)/.test(url.pathname)||result.status===101||result.webSocket)return result;
+ const headers=new Headers(result.headers);
+ headers.set('Cache-Control','private, no-store, no-transform');
+ headers.set('Cloudflare-CDN-Cache-Control','no-store');
+ headers.set('X-Robots-Tag','noindex, nofollow');
+ if(!headers.has('Strict-Transport-Security'))headers.set('Strict-Transport-Security','max-age=86400');
+ if(!headers.has('X-Content-Type-Options'))headers.set('X-Content-Type-Options','nosniff');
+ if(!headers.has('Referrer-Policy'))headers.set('Referrer-Policy','no-referrer');
+ if(!headers.has('X-Frame-Options'))headers.set('X-Frame-Options',/frame-ancestors\s+'none'/.test(headers.get('Content-Security-Policy')||'')?'DENY':'SAMEORIGIN');
+ if(!headers.has('Permissions-Policy'))headers.set('Permissions-Policy','camera=(self), microphone=(), geolocation=()');
+ return new Response(result.body,{status:result.status,statusText:result.statusText,headers});
+}
 export function protectControlRoom(live){
- return {...live,async fetch(req,env,ctx){
+ const control={...live,async fetch(req,env,ctx){
   const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
   if(path==='/api/social/webhook/instagram'||path==='/api/social/webhook/facebook')return handleSocial(req,null,live,env,ctx);
   if(path==='/api/social/webhook/whatsapp')return handleWhatsAppWebhook(req,env);
@@ -277,6 +295,7 @@ export function protectControlRoom(live){
   }
   return result;
  }};
+ return {...control,async fetch(req,env,ctx){return hardenPrivateAdminResponse(req,await control.fetch(req,env,ctx))}};
 }
 
 import {approvalStorage} from './control-approval.mjs';
