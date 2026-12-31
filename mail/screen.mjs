@@ -37,6 +37,71 @@ input[type=checkbox]{width:21px;min-height:21px;accent-color:#b40060;flex:none}
 progress{accent-color:#b40060;width:100%}
 @media(max-width:740px){main{padding:18px 12px 50px}.split{grid-template-columns:minmax(0,1fr)}header strong{display:none}nav{margin-block:12px}nav button{font-size:14px;padding-inline:11px}.bar{gap:8px}.preview{height:390px}}
 @media(prefers-reduced-motion:no-preference){button,.button{transition:scale .15s,filter .2s}button:active,.button:active{scale:.97}button:hover{filter:brightness(.96)}.panel{animation:enter .22s ease-out}@keyframes enter{from{opacity:.7;translate:0 5px}}}
+/* Control Room workspace: restrained contrast, bounded panes, and native controls. */
+:root{--ink:#251d29;--muted:#706777;--brand:#b40060;--line:#e9e2ea;--soft:#fbf5f9;--radius:20px}
+body{background:radial-gradient(ellipse at 12% 0,#f9edf6 0,transparent 35%),#f6f5f7;color:var(--ink)}
+header{padding:12px max(16px,calc((100% - 1380px)/2));box-shadow:0 2px 12px #3b163c06}
+header img{width:70px;height:40px}header strong{font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+header a{font-size:13px;font-weight:700;text-decoration:none;border:1px solid var(--line);padding:9px 12px;border-radius:10px}
+main{max-width:1400px;padding:24px 22px 56px}
+.workspace-hero{display:flex;align-items:center;justify-content:space-between;gap:22px;background:linear-gradient(125deg,#251526,#481d43 64%,#8e1b5c);color:#fff;border-radius:24px;overflow:hidden;position:relative;padding:24px 28px;isolation:isolate}
+.workspace-hero::after{content:'';height:230px;width:230px;position:absolute;right:20%;top:-115px;background:radial-gradient(circle,#e147a247,transparent 70%);z-index:-1;pointer-events:none}
+.workspace-hero h1{font-size:clamp(32px,4.2vw,48px)}.workspace-hero .kicker{color:#f2b2d3}.workspace-hero p{max-width:45ch;color:#ead5e6;margin-top:8px;font-size:14px}
+.workspace-hero .row{flex-wrap:nowrap}.workspace-hero button{white-space:nowrap}.workspace-hero .primary{background:#e02a87;color:#fff}.workspace-hero #bulk-compose{background:#ffffff0d;border-color:#ffffff44;color:#fff}
+nav{background:white;border:1px solid var(--line);border-radius:16px;box-shadow:0 8px 24px -22px #401139;gap:5px;margin-block:17px;padding:6px;scrollbar-width:thin}
+nav button{border-radius:11px;font-weight:650;flex:0 0 auto;min-height:44px}
+nav button[aria-current=true]{background:#f8e6f1;color:#920045;border-color:#f0cee2;box-shadow:inset 0 -2px #c00065}
+.panel{padding:20px;border-radius:var(--radius);box-shadow:0 8px 30px -25px #5105363d}
+.split{grid-template-columns:minmax(290px,.95fr) minmax(0,1.25fr);gap:16px}
+#inbox{grid-template-columns:minmax(300px,.8fr) minmax(0,1.2fr)}
+#inbox .inbox-list{padding:18px;gap:12px}
+#inbox .inbox-list #list{max-height:min(58vh,640px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;min-height:150px;border:1px solid var(--line);border-radius:15px;background:#fff}
+#list .empty{margin:10px}
+.list-summary{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 2px}
+.message{display:grid;gap:3px;padding:13px 14px;margin:0;border-left:3px solid transparent;border-bottom:1px solid var(--line)}
+.message:last-child{border-bottom:0}.message:hover{background:var(--soft)}
+.message[aria-pressed=true]{background:#f9e8f2;border-left-color:var(--brand);color:#6d1649}
+.message small,.message .meta{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.message b{font-size:14px;line-height:1.35}.message span{font-size:13px}
+#reader{min-height:320px;align-content:start}.reader-meta{padding-bottom:10px;border-bottom:1px solid var(--line)}
+#reader .body{max-height:55vh;padding-right:8px;line-height:1.65;scrollbar-gutter:stable}
+#reader .primary{justify-self:start;min-width:120px}.reader-placeholder{color:var(--muted);background:#f9f6fa;border-radius:12px;padding:18px}
+#newsletter{grid-template-columns:minmax(280px,.82fr) minmax(0,1.18fr)}
+.newsletter-intro{background:linear-gradient(145deg,#fff,#fff2f9);border:1px solid #f4d8e9;padding:15px;border-radius:14px}
+.newsletter-intro .kicker{margin-bottom:3px}.newsletter-metrics{display:flex;gap:10px;flex-wrap:wrap;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;background:#faf7fb}
+#newsletter-list{max-height: min(55vh,580px);overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding-right:2px;gap:8px}
+#newsletter-list .subscriber{padding:12px 14px;border-radius:12px;border:1px solid var(--line);background:#fff;gap:5px}
+#newsletter-list .subscriber .row{align-items:center;gap:8px}
+#newsletter-list .subscriber .row b{flex:1;min-width:0;overflow-wrap:anywhere}
+#newsletter-list .subscriber .button{justify-self:start;min-height:40px}
+#newsletter-list .subscriber button{justify-self:start;padding:8px 12px;min-height:40px;font-size:13px}
+.status-pill{display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:20px;padding:4px 10px;font-size:12px;font-weight:700;line-height:1.45;word-break:normal;white-space:nowrap;background:#f1edf3;color:#675a69}
+.status-pill::before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
+.status-pill.accepted,.status-pill.active,.status-pill.subscribed{background:#e3f4e9;color:#267044}
+.status-pill.failed,.status-pill.unknown{background:#fff0e3;color:#944b0e}
+.status-pill.ready,.status-pill.sending{background:#f8e5f1;color:#98004d}
+.status-pill.cancelled,.status-pill.unsubscribed,.status-pill.inactive{background:#eeeaf0;color:#675d69}
+#jobs{gap:14px}#jobs .job-card{box-shadow:none;border-color:var(--line);padding:18px}
+.job-meta{display:flex;gap:7px;flex-wrap:wrap}.job-meta .tag{background:#f5eff4;color:#79536e}
+.job-head{display:flex;align-items:start;justify-content:space-between;gap:12px}.job-head>div{min-width:0}
+.job-progress{display:grid;gap:6px}.job-summary{display:flex;justify-content:space-between;gap:8px;align-items:center}
+.job-progress progress{height:8px;border:none;border-radius:8px;overflow:hidden;background:#f2eaf2}
+.job-progress progress::-webkit-progress-bar{background:#f2eaf2;border-radius:8px}.job-progress progress::-webkit-progress-value{background:#b40060;border-radius:8px}
+.job-stats{display:flex;flex-wrap:wrap;gap:6px}.job-stats span{font-size:12px;padding:4px 8px;border-radius:8px;background:#f6f2f6;color:#625764}
+.job-controls{padding:5px 0}.job-controls button{font-size:13px}
+details{min-width:0}details summary{cursor:pointer;font-weight:700;min-height:36px;padding:6px 0}
+.results-wrap{max-width:100%;max-height:360px;overflow:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:12px}
+.results-table{width:100%;border-collapse:collapse;font-size:13px;text-align:left;table-layout:fixed}
+.results-table th{position:sticky;top:0;background:#f9f4f8;padding:11px 12px;color:#6e5b6e;font-size:12px;text-transform:uppercase;letter-spacing:.04em;z-index:1}
+.results-table th:nth-child(1){width:45%}.results-table th:nth-child(2){width:24%}
+.results-table td{padding:10px 12px;border-top:1px solid var(--line);vertical-align:top;overflow-wrap:anywhere}
+.results-table tr:nth-child(even){background:#fdfbfc}
+#activity>.bar{padding-bottom:10px;border-bottom:1px solid var(--line)}
+#feedback{position:relative}.preview{height: min(67vh,640px);border:1px solid var(--line)}
+@media(max-width:740px){main{padding:18px 14px 48px}.workspace-hero{padding:22px}.split,#inbox,#newsletter{grid-template-columns:minmax(0,1fr)}#inbox .inbox-list #list{max-height:42vh}#reader{min-height:220px}.preview{height:490px}#newsletter-list{max-height:45vh}}
+@media(max-width:550px){main{padding:12px 10px 44px}.workspace-hero{padding:20px 16px;display:grid;gap:15px;border-radius:18px}.workspace-hero .row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.workspace-hero button{width:100%;font-size:13px;padding-inline:8px}.workspace-hero p{font-size:13px}.panel,#inbox .inbox-list{padding:14px;border-radius:15px}nav{border-radius:12px;margin-block:12px}nav button{padding-inline:11px}header{padding:10px}header img{width:60px}header a{font-size:12px}#reader .body{max-height:46vh}.preview{height:400px}#jobs .job-card{padding:13px}.job-head{display:grid}.job-controls button{flex:1 1 auto}.job-summary{align-items:start}.results-wrap{max-height:300px}.results-table{min-width:390px}.results-table th,.results-table td{padding:9px}.job-meta{display:grid}.list-summary{font-size:12px}}
+@media(prefers-reduced-motion:no-preference){.workspace-hero{animation:enter .28s ease both}.status-pill.sending::before{animation:pulse 1.4s ease-in-out infinite}@keyframes pulse{50%{opacity:.35;transform:scale(.75)}}.message,.status-pill{transition:background .18s,color .18s}.message:active{scale:1}}
+
 `;
 const gmailConnect=function(clientId,scope){
  const button=document.querySelector('button'),status=document.querySelector('#notice');
@@ -65,13 +130,13 @@ export function mailScreen(env,exp,google){
  const markup=google?`<div class="panel stack"><h2>Connect Gmail</h2><p>Choose the business mailbox you want to read and send from. Google will ask for permission to read messages, send email and list your approved senders.</p><div class="row"><button class="primary">Continue with Google</button><a href="/admin/mail">Cancel</a></div></div>
  <script src="https://accounts.google.com/gsi/client"></script>
  <script nonce="${nonce}">(${gmailConnect.toString()})(${JSON.stringify(env.GOOGLE_OAUTH_CLIENT_ID).replace(/</g,'\\u003c')},${JSON.stringify(gmailScope)})</script>`:`
- <div class="bar"><div><div class="kicker">Urban Gang Tour</div><h1>Mail studio</h1></div><div class="row"><button id="bulk-compose">Bulk messaging</button><button class="primary" id="compose">＋ Compose</button></div></div>
+ <div class="workspace-hero"><div><div class="kicker">Urban Gang Tour / Communications</div><h1>Mail studio</h1><p>One workspace for conversations, school newsletters and reviewed campaigns.</p></div><div class="row"><button id="bulk-compose">Bulk messaging</button><button class="primary" id="compose">＋ Compose</button></div></div>
  <nav aria-label="Mail workspace"><button data-tab="inbox">Inbox</button><button data-tab="send">Write</button><button data-tab="newsletter">School newsletter</button><button data-tab="activity">Activity</button><button data-tab="brand">Signature & themes</button><button data-tab="settings">Accounts</button></nav>
  <div id="feedback"></div>
  <section id="inbox" class="split" hidden>
- <div class="panel stack"><div class="bar"><h2>Inbox</h2><button id="refresh">Refresh</button></div><select id="account" aria-label="Mailbox"></select><input id="search" type="search" aria-label="Search loaded messages" placeholder="Search loaded messages">
- <div id="list"></div><button id="more" hidden>Load older mail</button></div>
- <article id="reader" class="panel stack" tabindex="-1"><h2>Read a conversation</h2><p>Select a message to read it here. Remote images and attachments stay at your mail provider.</p></article></section>
+ <div class="panel stack inbox-list"><div class="bar"><h2>Inbox</h2><button id="refresh">Refresh</button></div><select id="account" aria-label="Mailbox"></select><input id="search" type="search" aria-label="Search loaded messages" placeholder="Search loaded messages">
+ <div class="list-summary"><p id="mail-count" class="meta" aria-live="polite">Loading messages…</p><span class="meta">Newest first</span></div><div id="list" aria-label="Inbox messages" tabindex="0"></div><button id="more" hidden>Load older mail</button></div>
+ <article id="reader" class="panel stack" tabindex="-1"><h2>Read a conversation</h2><p class="reader-placeholder">Select a message to read it here. Remote images and attachments stay at your mail provider.</p></article></section>
  <section id="send" class="split" hidden>
  <form id="letter" class="panel"><h2>New email</h2>
  <label>From<select name="sender" required></select></label>
@@ -84,13 +149,13 @@ export function mailScreen(env,exp,google){
  <div class="panel stack"><h2>Review</h2><p id="details">Check the recipients and branded email before sending.</p><iframe class="preview" title="Email preview" sandbox hidden></iframe><button id="copy" hidden>Copy formatted email</button><button id="approve" class="primary" hidden>Confirm send</button></div>
  </section>
  <section id="newsletter" class="split" hidden>
- <form id="newsletter-import" class="panel stack"><h2>School newsletter</h2><p class="meta">Maintain a permission-based list of schools. Only add contacts who agreed to receive your newsletter. No email is sent when a contact is added.</p>
+ <form id="newsletter-import" class="panel stack"><div class="newsletter-intro"><div class="kicker">Subscriber management</div><h2>School newsletter</h2><p class="meta">Maintain a permission-based list of schools. Only add contacts who agreed to receive your newsletter. No email is sent when a contact is added.</p></div>
  <label>School contacts<textarea id="newsletter-rows" rows="7" required placeholder="School name | email address | consent source"></textarea></label>
  <small>One entry per line. Add up to 100 at a time. Include how or when the school consented.</small>
  <label class="row"><input type="checkbox" id="newsletter-consent" required>I have recorded newsletter consent for each contact.</label>
  <button class="primary" id="newsletter-add">Add school subscribers</button></form>
  <div class="panel stack"><div class="bar"><h2>Subscribers</h2><button id="newsletter-refresh">Refresh</button></div>
- <p id="newsletter-count" class="meta">Loading subscribers…</p><input type="search" id="newsletter-search" placeholder="Search school or email" aria-label="Search school subscribers">
+ <div class="newsletter-metrics"><p id="newsletter-count" class="meta" aria-live="polite">Loading subscribers…</p></div><input type="search" id="newsletter-search" placeholder="Search school or email" aria-label="Search school subscribers">
  <div class="row"><button id="newsletter-select">Select loaded active schools</button><button id="newsletter-clear">Clear selection</button></div><div id="newsletter-list" class="stack"></div>
  <button id="newsletter-more" hidden>Load more subscribers</button>
  <button id="newsletter-compose" class="primary" disabled>Prepare newsletter</button><small>Choose up to 100 subscribed contacts. Your newsletter uses the official company mailbox, includes opt-out, and must be reviewed before sending.</small></div></section>

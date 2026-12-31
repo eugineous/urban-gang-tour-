@@ -5,11 +5,11 @@ import {mailScreen} from './screen.mjs';
 
 export const mailLink=`
 function mailShortcut(){
- const nav=document.querySelector('.cr-sidebar nav');
- const owner=nav?.querySelector('a[href="/admin/trivia"],a[href*="tab=Inbox"]');
+ const nav=document.querySelector('#control-room-nav nav, .cr-sidebar nav');
+ const owner=nav?.querySelector('a[href="/admin/trivia"]');
  if(!owner||nav.querySelector('a[href="/admin/mail"]'))return;
  const link=document.createElement('a');link.href='/admin/mail';link.className='cr-nav-item';
- link.textContent='✉  Mail studio';owner.after(link);
+ link.textContent='✉  Mail Studio';link.setAttribute('aria-label','Mail Studio');owner.after(link);
 }
 mailShortcut();`;
 export async function mailStorage(storage,request,env){
