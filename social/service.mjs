@@ -8,6 +8,8 @@ const fbGraph='https://graph.facebook.com/v27.0/', fbCallback=origin+'/admin/soc
 const fbBaseScopes=['pages_show_list','pages_messaging','pages_manage_metadata','pages_read_engagement'];
 const fbScopes=[...fbBaseScopes,'pages_read_user_content','pages_manage_engagement','pages_manage_posts'];
 const providerOf=a=>a?.provider||'instagram';
+// Old grants have no generation, preserving their existing encrypted proof.
+const appConfigProof=a=>mac(a.secret,a.appId+':'+(a.configId||'')+(a.configGeneration?':'+a.configGeneration:''));
 const label=p=>p==='facebook'?'Facebook':'Instagram';
 const provider=p=>{check(p===undefined||['instagram','facebook'].includes(p),'Choose a supported provider.');return p||'instagram'};
 const pageToken=t=>typeof t==='string'&&t.length>=8&&t.length<=4096;
@@ -173,7 +175,7 @@ export async function socialWebhook(storage,request,env){
  const get=async(tx,name)=>{const row=await tx.get(name);return row&&(!row.until||row.until>Date.now())?unseal(key,row.box):null};
  const put=(tx,name,value,until=0)=>tx.put(name,{until,box:seal(key,value)});
  const hook=await get(storage,'webhook-config:'+p),app=await get(storage,p+'-app');
- const appProof=app?mac(app.secret,app.appId+':'+(app.configId||'')):null;
+ const appProof=app?appConfigProof(app):null;
  if(!hook||!app||!equalHex(appProof,hook.appProof))return hookReply('Not configured',403);
  if(request.method==='GET'){
   const token=url.searchParams.get('hub.verify_token')||'',challenge=url.searchParams.get('hub.challenge')||'';
@@ -282,7 +284,7 @@ export async function socialAction(storage,env,d){
   const pending=await get(storage,selectionKey),accounts=await list('account:'),webhooks={},notifications=[];
   for(const p of ['instagram','facebook']){const cfg=await get(storage,'webhook-config:'+p);webhooks[p]={configured:!!cfg,verifiedAt:cfg?.verifiedAt||null};}
   for(const a of accounts)for(const r of await get(storage,'webhook-inbox:'+a.id)||[])if(r.at>Date.now()-7*day)notifications.push({account:a.id,provider:providerOf(a),kind:r.kind,at:r.at});
-  return {webhooks,notifications:notifications.sort((a,b)=>b.at-a.at).slice(0,60),configured:!!config,facebookConfigured:!!fbConfig,facebookPending:pending&&fbConfig&&pending.configProof===mac(fbConfig.secret,fbConfig.appId+':'+(fbConfig.configId||''))?{profile:pending.profile,pages:pending.pages.map(x=>({id:x.page,name:x.name}))}:null,accounts:(await list('account:')).map(accountView),recent:(await list('dispatch:')).map(x=>({status:x.status,at:x.at,account:x.account,kind:x.kind||'message'})).sort((a,b)=>b.at-a.at).slice(0,30)};
+  return {webhooks,notifications:notifications.sort((a,b)=>b.at-a.at).slice(0,60),configured:!!config,facebookConfigured:!!fbConfig,facebookConfigId:fbConfig?.configId||'',facebookPending:pending&&fbConfig&&pending.configProof===appConfigProof(fbConfig)?{profile:pending.profile,pages:pending.pages.map(x=>({id:x.page,name:x.name}))}:null,accounts:(await list('account:')).map(accountView),recent:(await list('dispatch:')).map(x=>({status:x.status,at:x.at,account:x.account,kind:x.kind||'message'})).sort((a,b)=>b.at-a.at).slice(0,30)};
  }
  if(d.action==='configure'){
   const p=provider(d.provider);
@@ -296,6 +298,22 @@ export async function socialAction(storage,env,d){
   });
   return {ok:true};
  }
+ if(d.action==='update-facebook-config-id'){
+  check(d.confirm===true&&typeof d.configId==='string'&&/^\d{5,40}$/.test(d.configId)&&typeof d.expectedConfigId==='string'&&(!d.expectedConfigId||/^\d{5,40}$/.test(d.expectedConfigId)),'Enter a valid Facebook configuration ID and confirm.');
+  return storage.transaction(async tx=>{
+   const current=await get(tx,'facebook-app');check(current,'Configure the Facebook app first.');
+   check((current.configId||'')===d.expectedConfigId,'Facebook configuration changed. Reload before saving.');
+   if(current.configId===d.configId)return {ok:true,configId:current.configId};
+   const hook=await get(tx,'webhook-config:facebook'),oldProof=appConfigProof(current);
+   // Do not silently bless a webhook that was already mismatched before this update.
+   if(hook)check(equalHex(hook.appProof,oldProof),'Saved webhook does not match the current app. No changes were made.');
+   const updated={...current,configId:d.configId,configGeneration:randomUUID()};
+   await put(tx,'facebook-app',updated);
+   // Same app, same signing secret and verify token: only rebind the local proof.
+   if(hook)await put(tx,'webhook-config:facebook',{...hook,appProof:appConfigProof(updated)});
+   return {ok:true,configId:updated.configId};
+  });
+ }
  if(d.action==='verify-facebook-app'){
   check(fbConfig,'Configure the Facebook app first.');
   const response=await fbGet(fbConfig.appId+'|'+fbConfig.secret,encodeURIComponent(fbConfig.appId),{fields:'id,name'});
@@ -307,8 +325,8 @@ export async function socialAction(storage,env,d){
   check(app&&d.confirm===true,'Configure app and confirm rotation.');
   check(p==='facebook'||d.useSavedMetaSecret===true&&fbConfig||typeof d.signingSecret==='string'&&d.signingSecret.length>=16&&d.signingSecret.length<=512,'Enter the Meta App Secret from Basic app settings.');
   const signingSecret=d.useSavedMetaSecret===true?fbConfig?.secret:d.signingSecret;
-  const token=randomBytes(24).toString('hex'),appProof=mac(app.secret,app.appId+':'+(app.configId||''));
-  await storage.transaction(async tx=>{const current=await get(tx,p+'-app');check(current&&mac(current.secret,current.appId+':'+(current.configId||''))===appProof,'App configuration changed.');await put(tx,'webhook-config:'+p,{tokenHash:mac(key,token),appProof,verifiedAt:null,...(p==='instagram'?{signingSecret}:{})});});
+  const token=randomBytes(24).toString('hex'),appProof=appConfigProof(app);
+  await storage.transaction(async tx=>{const current=await get(tx,p+'-app');check(current&&appConfigProof(current)===appProof,'App configuration changed.');await put(tx,'webhook-config:'+p,{tokenHash:mac(key,token),appProof,verifiedAt:null,...(p==='instagram'?{signingSecret}:{})});});
   return {token};
  }
  if(d.action==='webhook-subscribe'){
@@ -327,18 +345,18 @@ export async function socialAction(storage,env,d){
   check(c,'Configure the '+label(p)+' app first.');check(['personal','ugt'].includes(d.profile),'Choose the correct profile.');
   const state=randomUUID();
   if(p==='facebook')await storage.delete(selectionKey);
-  await put(storage,'nonce:'+state,{session:d.session,profile:d.profile,appId:c.appId,provider:p,configProof:mac(c.secret,c.appId+':'+(c.configId||''))},Date.now()+600000);await alarm(Date.now()+601000);
+  await put(storage,'nonce:'+state,{session:d.session,profile:d.profile,appId:c.appId,provider:p,configProof:appConfigProof(c)},Date.now()+600000);await alarm(Date.now()+601000);
   if(p==='facebook')return {url:'https://www.facebook.com/v27.0/dialog/oauth?'+new URLSearchParams({client_id:c.appId,redirect_uri:fbCallback,response_type:'code',display:'page',state,...(c.configId?{config_id:c.configId,override_default_response_type:'true'}:{scope:fbScopes.join(',')})})};
   return {url:'https://www.instagram.com/oauth/authorize?'+new URLSearchParams({client_id:config.appId,redirect_uri:callback,response_type:'code',scope:scopes.join(','),state,enable_fb_login:'false',force_reauth:'true'})};
  }
  if(d.action==='callback'){
   const p=provider(d.provider),c=p==='facebook'?fbConfig:config;
   check(c&&typeof d.state==='string'&&/^[a-f0-9-]{36}$/.test(d.state)&&typeof d.code==='string'&&d.code.length>=8&&d.code.length<=4096,'Authorization expired. Connect again.');
-  const configProof=mac(c.secret,c.appId+':'+(c.configId||''));
-  const nonce=await storage.transaction(async tx=>{const n=await get(tx,'nonce:'+d.state);check(n&&n.session===d.session&&n.appId===c.appId&&providerOf(n)===p&&(!n.configProof&&p==='instagram'||n.configProof===configProof),'Authorization expired. Connect again.');await tx.delete('nonce:'+d.state);return n});
+  const configProof=appConfigProof(c);
+  const nonce=await storage.transaction(async tx=>{const n=await get(tx,'nonce:'+d.state),current=await get(tx,p+'-app');check(current&&appConfigProof(current)===configProof&&n&&n.session===d.session&&n.appId===c.appId&&providerOf(n)===p&&(!n.configProof&&p==='instagram'||n.configProof===configProof),'Authorization expired. Connect again.');await tx.delete('nonce:'+d.state);return n});
   if(p==='facebook'){
    const pages=await facebookAuthorization(c,d.code);
-   await storage.transaction(async tx=>{const current=await get(tx,'facebook-app');check(current&&mac(current.secret,current.appId+':'+(current.configId||''))===configProof,'Facebook configuration changed. Connect again.');await put(tx,selectionKey,{profile:nonce.profile,pages,configProof},Date.now()+600000)});
+   await storage.transaction(async tx=>{const current=await get(tx,'facebook-app');check(current&&appConfigProof(current)===configProof,'Facebook configuration changed. Connect again.');await put(tx,selectionKey,{profile:nonce.profile,pages,configProof},Date.now()+600000)});
    await alarm(Date.now()+601000);
    return {ok:true,pending:true};
   }
@@ -361,13 +379,13 @@ export async function socialAction(storage,env,d){
  if(d.action==='select-facebook'){
   check(d.confirm===true&&fbConfig,'Confirm the Facebook Page selection.');
   const selected=pageId(d.page),pending=await get(storage,selectionKey);
-  const proof=mac(fbConfig.secret,fbConfig.appId+':'+(fbConfig.configId||''));
+  const proof=appConfigProof(fbConfig);
   check(pending&&pending.configProof===proof&&pending.profile===d.profile,'Page selection expired. Connect Facebook again.');
   const page=pending.pages.find(x=>x.page===selected);check(page,'Select an authorized Facebook Page.');
   const identity=await verifyFacebookPage(fbConfig,page),ref=mac(key,'facebook:'+selected);
   await storage.transaction(async tx=>{
    const pendingNow=await get(tx,selectionKey),current=await get(tx,'facebook-app');
-   check(pendingNow&&pendingNow.configProof===proof&&pendingNow.profile===pending.profile&&pendingNow.pages.some(x=>x.page===selected&&x.token===page.token)&&current&&mac(current.secret,current.appId+':'+(current.configId||''))===proof,'Page selection changed. Connect again.');
+   check(pendingNow&&pendingNow.configProof===proof&&pendingNow.profile===pending.profile&&pendingNow.pages.some(x=>x.page===selected&&x.token===page.token)&&current&&appConfigProof(current)===proof,'Page selection changed. Connect again.');
    const existing=await get(tx,'account:'+ref);
    check(!existing||existing.profile===pending.profile,'This Page belongs to the other profile. Disconnect it there before switching.');
    await put(tx,'account:'+ref,{id:ref,provider:'facebook',userId:selected,scopedId:selected,username:identity.username,profile:pending.profile,token:page.token,connectionId:randomUUID(),proof:page.proof,expires:identity.expires,capabilities:identity.capabilities});
