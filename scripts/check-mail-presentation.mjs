@@ -18,5 +18,5 @@ assert(!renderLetter({...input,reply:{}}).html.includes('banner.jpg'));
 assert(renderLetter(input,'https://example.org/unsubscribe').html.includes('Unsubscribe'));
 console.log('Original design, accessibility and video fallback checks passed');
 assert(v.html.includes('class="ugt-frame"')&&v.html.includes('bgcolor="#af235f"'),'Actual magenta background wrapping the letter');
-for(const social of ['instagram','tiktok','facebook','x','youtube'])assert(v.html.includes('/mail-media/v4/'+social+'.png'),'Clickable original brand mark: '+social);
+for(const social of ['instagram','tiktok','facebook','x','youtube'])assert(v.html.includes('/mail-media/v5/'+social+'.png'),'Clickable original brand mark: '+social);
 for(const id of ['studio','school'])assert(v.html.includes('/mail-media/v4/'+id+'.mp4')&&v.html.includes('/mail-media/v4/'+id+'.gif')&&v.html.includes('/mail-media/v4/'+id+'.jpg'),'New 16:9 clips and previews');
