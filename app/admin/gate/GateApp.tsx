@@ -277,6 +277,7 @@ export default function GateApp() {
           ) : verdict.result === 'invalid' ? (
             <div style={{ marginTop: 14, fontSize: 15, fontWeight: 700, opacity: .95 }}>
               {verdict.reason === 'order_not_paid' ? 'Ticket exists but the order is not paid.'
+                : verdict.reason === 'ticket_review' ? 'Payment received but admission requires manual refund review. Ask the supervisor.'
                 : verdict.reason === 'ticket_voided' ? 'This ticket has been voided. Ask the supervisor to review the order.'
                 : verdict.reason === 'wrong_event' ? 'This ticket is for another event. It was not checked in here.'
                 : verdict.reason === 'event_not_open' ? 'Confirm the event ID and opening status with the gate lead.'
