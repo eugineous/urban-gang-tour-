@@ -58,7 +58,7 @@ export async function handleSocial(req,current,live,env,ctx){
   let size=0;const chunks=[],reader=req.body.getReader();
   for(;;){const x=await reader.read();if(x.done)break;size+=x.value.length;if(size>16000){await reader.cancel();return json({error:'Request too large.'},413)}chunks.push(x.value)}
   const payload=JSON.parse(Buffer.concat(chunks).toString());
-  if(!['state','verify-facebook-app','webhook-configure','webhook-subscribe','configure','connect','select-facebook','facebook-posts','instagram-posts','instagram-comments','instagram-review','instagram-approve','facebook-comments','facebook-review','facebook-approve','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
+  if(!['state','verify-facebook-app','webhook-configure','webhook-subscribe','configure','connect','select-facebook','facebook-posts','instagram-posts','instagram-comments','instagram-review','instagram-approve','facebook-comments','facebook-review','facebook-approve','schedule-review','schedule-approve','schedule-list','schedule-cancel','disconnect','inbox','thread','review','approve'].includes(payload?.action))return json({error:'Unknown action.'},400);
   return call(payload);
  }catch{return json({error:'Social Operator unavailable.'},503)}
 }
