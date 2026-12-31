@@ -14,7 +14,7 @@ function run(path,{method='GET',current=session,host=origin}={}){
 }
 const location=r=>{assert.equal(r.status,302);assert.equal(r.headers.get('Cache-Control'),'private, no-store');return r.headers.get('Location')};
 test('owner legacy/next dashboard routes canonicalize, do not loop or reveal old dashboard',()=>{
- for(const path of ['/admin?legacy=1','/admin?renderer=next','/admin?legacy=&tab=Dashboard','/admin/?legacy=1','/admin?renderer=direct&renderer=next']){
+ for(const path of ['/admin?legacy=1','/admin?renderer=next','/admin?legacy=&tab=Dashboard','/admin/?legacy=1','/admin?renderer=direct&renderer=next','/admin?tab=dashboard','/admin?tab=','/admin?tab=%20','/admin?tab=NotReal','/admin?tab=Dashboard&renderer=bad','/admin?tab=Bookings&tab=Orders','/admin?tab=Dashboard&tab=Magazine','/admin?tab=bad&tab=Magazine']){
   const dest=location(run(path));assert.equal(dest,'/admin');assert.equal(run(dest),null);
  }
  assert.equal(location(run('/admin?legacy=1&workspace=finance')),'/admin?workspace=finance');
@@ -37,4 +37,19 @@ test('no external redirect, staff/no-session/API/write/sign-in unchanged',()=>{
  for(const raw of ['https://evil.invalid/admin','//evil.invalid/admin','/admin/../../external','/admin\\evil.invalid','/admin%2Fevil'])assert.equal(location(run('/admin?return='+encodeURIComponent(raw))),'/admin');
  for(const opts of [{current:null},{current:{version:1,email:owner}},{current:{version:2,email:'crew@example.invalid'}},{method:'POST'},{host:'https://other.invalid'}])assert.equal(run('/admin?legacy=1&tab=Newsroom',opts),null);
  for(const path of ['/admin?signin=1&legacy=1&tab=Newsroom','/admin/gate?legacy=1','/api/admin/ops?tab=Newsroom','/admin?tab=Magazine','/admin?workspace=finance'])assert.equal(run(path),null);
+});
+
+test('canonical registry matches actual AdminApp tab definitions, repeated and case variants resolve without fallback',()=>{
+ const admin=globalThis.__retireAdminApp??readFileSync('app/admin/AdminApp.tsx','utf8');
+ const declared=Array.from(admin.slice(admin.indexOf('const TABS = ['),admin.indexOf('export type Tab')).matchAll(/"([^"]+)"/g)).map(m=>m[1]).filter(x=>!['Dashboard','Inbox','Content','Urban News','Newsroom'].includes(x));
+ const configured=JSON.parse(inline.match(/const operationalTabs=(\[[^\n]+\]);/)[1]);assert.deepEqual(configured,declared);
+ for(const tab of configured)assert.equal(run('/admin?tab='+encodeURIComponent(tab)),null);
+ assert.equal(location(run('/admin?tab=magazine')),'/admin?tab=Magazine&renderer=direct');
+ assert.equal(location(run('/admin?tab=Magazine&tab=magazine')),'/admin?tab=Magazine&renderer=direct');
+ assert.equal(location(run('/admin?tab=payments&tab=Payments')),'/admin?tab=Payments');
+ assert.equal(location(run('/admin?tab=unknown&workspace=finance')),'/admin?workspace=finance');
+ assert.equal(location(run('/admin?tab=dashboard&return=%2Fadmin%3Ftab%3DMagazine')),'/admin?tab=Magazine&renderer=direct');
+ assert.equal(location(run('/admin?return=%2Fadmin%3Ftab%3Dunknown')),'/admin');
+ assert.equal(location(run('/admin?tab=Magazine&renderer=bad')),'/admin?tab=Magazine&renderer=direct');
+ assert.equal(location(run('/admin?tab=Payments&renderer=bad')),'/admin?tab=Payments');
 });
