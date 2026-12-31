@@ -2,7 +2,8 @@ import {mac,seal,unseal} from '../control-approval.mjs';
 import {randomUUID} from 'node:crypto';
 
 const day=86400000, origin='https://urbangangtour.co.ke', callback=origin+'/admin/social/callback/instagram';
-const graph='https://graph.instagram.com/v27.0/', scopes=['instagram_business_basic','instagram_business_manage_messages'];
+const graph='https://graph.instagram.com/v27.0/', igBaseScopes=['instagram_business_basic','instagram_business_manage_messages'];
+const scopes=[...igBaseScopes,'instagram_business_manage_comments','instagram_business_content_publish'];
 const fbGraph='https://graph.facebook.com/v27.0/', fbCallback=origin+'/admin/social/callback/facebook';
 const fbBaseScopes=['pages_show_list','pages_messaging','pages_manage_metadata','pages_read_engagement'];
 const fbScopes=[...fbBaseScopes,'pages_read_user_content','pages_manage_engagement','pages_manage_posts'];
@@ -17,7 +18,7 @@ export class SocialError extends Error{}
 const check=(x,msg='Check this request and try again.')=>{if(!x)throw new SocialError(msg)};
 const id=value=>{check(typeof value==='string'&&/^[A-Za-z0-9_.:+/=\-]{1,512}$/.test(value),'Invalid provider identifier.');return value};
 const plain=(x,n=350)=>String(x??'').slice(0,n);
-const accountView=a=>({id:a.id,username:a.username,profile:a.profile,expires:a.expires,provider:providerOf(a),...(providerOf(a)==='facebook'?{capabilities:a.capabilities||{posts:false,comments:false,publish:false}}:{})});
+const accountView=a=>({id:a.id,username:a.username,profile:a.profile,expires:a.expires,provider:providerOf(a),capabilities:a.capabilities||(providerOf(a)==='instagram'?{posts:true,comments:false,publish:false}:{posts:false,comments:false,publish:false})});
 const profileOf=x=>Array.isArray(x.data)?x.data[0]:x;
 async function request(url,options={},sending=false){
  const name=new URL(url).hostname==='graph.facebook.com'?'Facebook':'Instagram';
@@ -27,7 +28,7 @@ async function request(url,options={},sending=false){
  if(!res.ok){
   if(sending&&(res.status>=500||res.status===408))throw Error('uncertain');
   let code;try{code=(await res.json())?.error?.code}catch{}
-  const throttled=res.status===429||[4,17,32,613,80006].includes(code);
+  const throttled=res.status===429||[4,17,32,613,80001,80002,80006].includes(code);
   const e=new SocialError(throttled?name+' rate limit reached. Pause and resume later.':res.status===401||res.status===403?name+' permissions expired or were denied. Reconnect or check App Review.':name+' declined this request. Check account and permission settings.');
   if(throttled){const h=res.headers.get('Retry-After');e.retryAfterMs=Math.max(60000,Number.isFinite(+h)?+h*1000:Date.parse(h)-Date.now()||0)}
   throw e;
@@ -132,6 +133,26 @@ export async function socialAction(storage,env,d){
  };
  const reference=(value)=>seal(key,{...value,session:d.session,expires:Date.now()+15*60000});
  const fbAccount=async(ref,capability)=>{const a=await access(await account(ref));check(providerOf(a)==='facebook'&&a.capabilities?.[capability],'This Page needs the corresponding Facebook permission and task. Reconnect with the appropriate grant.');return a};
+ const igAccount=async(ref,capability)=>{const a=await access(await account(ref));check(providerOf(a)==='instagram'&&(capability==='posts'||a.capabilities?.[capability]),'Instagram needs the corresponding permission. Reconnect your professional account and grant the requested scope.');return a};
+ const igNumeric=x=>{check(typeof x==='string'&&/^\d{1,40}$/.test(x),'Select a valid Instagram media or comment.');return x};
+ const ownedIgMedia=async(a,media)=>{
+  const m=await accountGraph(a,encodeURIComponent(igNumeric(media)),{fields:'id,owner,caption,comments_count,is_comment_enabled,media_type,timestamp'});
+  check(m.id===media&&owns(a,m.owner?.id),'Instagram did not verify this account as the media owner.');
+  return m;
+ };
+ const getIgComments=async(a,media,cursor)=>accountGraph(a,encodeURIComponent(igNumeric(media))+'/comments',{fields:'id,from,username,text,timestamp,hidden,parent_id,media',limit:'25',...(cursor?{after:cursor}:{})});
+ const igEligible=(a,c,media)=>c?.hidden===false&&!c.parent_id&&String(c.media?.id)===media&&typeof c.from?.id==='string'&&!owns(a,c.from.id)&&typeof (c.from?.username||c.username)==='string'&&Boolean(c.from?.username||c.username)&&String(c.from?.username||c.username).toLowerCase()!==a.username.toLowerCase()&&typeof c.text==='string'&&Boolean(c.text)&&typeof c.id==='string'&&/^\d{1,40}$/.test(c.id);
+ const igFingerprint=c=>mac(key,JSON.stringify([c.id,c.from?.id,c.from?.username||c.username,c.text,c.timestamp,c.media?.id]));
+ const igIdentity=async a=>{
+  const user=profileOf(await accountGraph(a,'me',{fields:'user_id,id,username'}));
+  check(owns(a,user?.user_id||user?.id)&&user.username===a.username,'Instagram identity changed. Reconnect and review.');
+ };
+ const approvedImage=x=>{
+  check(typeof x==='string'&&x.length<=400,'Use a public UGT-hosted JPEG image URL.');
+  check(/^https:\/\/urbangangtour\.co\.ke\/(?:assets|design-assets|events|mail-media)\/[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.jpe?g$/i.test(x),'Use a public https://urbangangtour.co.ke static JPEG asset URL (no query or fragment).');
+  return x;
+ };
+ const igWrite=(a,path,body)=>request(graph+path,{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify(body)},true);
  const getPost=async(a,post)=>{
   check(typeof post==='string'&&post.startsWith(a.userId+'_')&&/^\d+_\d+$/.test(post),'Select a published post belonging to this Page.');
   const p=await accountGraph(a,encodeURIComponent(post),{fields:'id,from,created_time,message,is_published'});
@@ -202,7 +223,7 @@ export async function socialAction(storage,env,d){
   const form=new FormData();for(const [name,val] of Object.entries({client_id:config.appId,client_secret:config.secret,grant_type:'authorization_code',redirect_uri:callback,code:d.code}))form.set(name,val);
   const short=profileOf(await request('https://api.instagram.com/oauth/access_token',{method:'POST',body:form}));
   const granted=Array.isArray(short?.permissions)?short.permissions:String(short?.permissions||'').split(/[,\s]+/);
-  check(scopes.every(s=>granted.includes(s))&&typeof short.access_token==='string','Approve Instagram basic and message access for this professional account.');
+  check(igBaseScopes.every(s=>granted.includes(s))&&typeof short.access_token==='string','Approve Instagram basic and message access for this professional account.');
   const long=await request('https://graph.instagram.com/access_token?'+new URLSearchParams({grant_type:'ig_exchange_token',client_secret:config.secret,access_token:short.access_token}));
   check(typeof long.access_token==='string'&&Number(long.expires_in)>0,'Instagram token exchange failed.');
   const user=profileOf(await getGraph(long.access_token,'me',{fields:'user_id,username,account_type,id'}));
@@ -210,7 +231,8 @@ export async function socialAction(storage,env,d){
   check(username&&/^[a-zA-Z0-9_.]+$/.test(username),'Instagram did not confirm the account identity.');
   check(['BUSINESS','MEDIA_CREATOR','CREATOR'].includes(String(user.account_type||'').toUpperCase()),'Only Instagram Business or Creator accounts are supported.');
   const ref=mac(key,'instagram:'+userId);
-  await storage.transaction(async tx=>{const existing=await get(tx,'account:'+ref);check(!existing||existing.profile===nonce.profile,'This account belongs to the other profile. Disconnect it there before switching.');await put(tx,'account:'+ref,{id:ref,userId,scopedId,username,profile:nonce.profile,token:long.access_token,expires:Date.now()+Number(long.expires_in)*1000})});
+  const capabilities={posts:true,comments:granted.includes('instagram_business_manage_comments'),publish:granted.includes('instagram_business_content_publish')};
+  await storage.transaction(async tx=>{const current=await get(tx,'instagram-app');check(current&&mac(current.secret,current.appId+':')===configProof,'Instagram configuration changed. Connect again.');const existing=await get(tx,'account:'+ref);check(!existing||existing.profile===nonce.profile,'This account belongs to the other profile. Disconnect it there before switching.');await put(tx,'account:'+ref,{id:ref,userId,scopedId,username,profile:nonce.profile,token:long.access_token,expires:Date.now()+Number(long.expires_in)*1000,capabilities})});
   return {ok:true};
  }
  if(d.action==='select-facebook'){
@@ -232,6 +254,90 @@ export async function socialAction(storage,env,d){
  }
  if(d.action==='disconnect'){
   const a=await account(d.id);check(d.confirm===true,'Confirm removal.');await storage.delete('account:'+a.id);return {ok:true};
+ }
+ if(d.action==='instagram-posts'){
+  const a=await igAccount(d.id,'posts');let cursor;
+  if(d.cursor){const r=openRef(d.cursor);check(r.kind==='ig-post-cursor'&&r.account===a.id);cursor=plain(r.value,2000)}
+  const result=await accountGraph(a,encodeURIComponent(igNumeric(a.userId))+'/media',{fields:'id,owner,caption,timestamp,media_type',limit:'15',...(cursor?{after:cursor}:{})});
+  check(Array.isArray(result.data),'Instagram did not return media.');
+  return {account:accountView(a),rows:result.data.filter(p=>typeof p.id==='string'&&/^\d{1,40}$/.test(p.id)&&owns(a,p.owner?.id)).slice(0,15).map(p=>({text:plain(p.caption||'['+plain(p.media_type||'Media',40)+']',2000),at:plain(p.timestamp,100),ref:reference({kind:'ig-post',account:a.id,media:p.id})})),next:result.paging?.next&&result.paging?.cursors?.after?reference({kind:'ig-post-cursor',account:a.id,value:plain(result.paging.cursors.after,2000)}):null};
+ }
+ if(d.action==='instagram-comments'){
+  const r=openRef(d.ref);check(['ig-post','ig-comment-cursor'].includes(r.kind));const a=await igAccount(r.account,'comments');
+  const media=await ownedIgMedia(a,r.media),cursor=r.kind==='ig-comment-cursor'?plain(r.value,2000):'';
+  const data=await getIgComments(a,r.media,cursor);
+  check(Array.isArray(data.data),'Instagram did not return comments.');
+  return {account:accountView(a),post:plain(media.caption||'[Instagram media]',2000),rows:data.data.slice(0,25).map(c=>({text:plain(c.text||'[No plain text]',4000),name:plain(c.from?.username||c.username||'Instagram user',120),at:plain(c.timestamp,100),ref:media.is_comment_enabled!==false&&igEligible(a,c,r.media)?reference({kind:'ig-comment',account:a.id,media:r.media,comment:igNumeric(c.id),fingerprint:igFingerprint(c),cursor,name:plain(c.from?.username||c.username,120)}):null})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'ig-comment-cursor',account:a.id,media:r.media,value:plain(data.paging.cursors.after,2000)}):null};
+ }
+ if(d.action==='instagram-review'){
+  check(['comment','photo'].includes(d.kind),'Choose the Instagram action to review.');
+  check(typeof d.text==='string'&&d.text.trim()&&Buffer.byteLength(d.text.trim())<=(d.kind==='comment'?1000:1500),'Enter plain text within the size limit.');
+  const text=d.text.trim();
+  if(d.kind==='comment'){
+   const r=openRef(d.ref);check(r.kind==='ig-comment');const a=await igAccount(r.account,'comments');
+   return {from:a.username,to:r.name,text,ticket:reference({...r,kind:'ig-comment-approval',text})};
+  }
+  const a=await igAccount(d.id,'publish');
+  check(d.rightsConfirmed===true,'Confirm that the public image is owned or licensed and all people pictured have granted publication permission (including appropriate guardian consent for minors).');
+  const image=approvedImage(d.image);
+  return {from:a.username,to:'Public Instagram feed',text,image,ticket:reference({kind:'ig-photo-approval',account:a.id,text,image,rightsConfirmed:true})};
+ }
+ if(d.action==='instagram-approve'){
+  check(d.confirm===true,'Review and confirm the exact public action.');
+  const r=openRef(d.ticket),comment=r.kind==='ig-comment-approval';
+  check(comment||r.kind==='ig-photo-approval','Review the public action again.');
+  const a=await igAccount(r.account,comment?'comments':'publish');
+  const fingerprint=mac(key,JSON.stringify([r.text,r.image||'']));
+  const slot='dispatch:'+mac(key,a.id+':'+(comment?'ig-comment:'+r.comment:'ig-photo:'+fingerprint));
+  const existing=await get(storage,slot);
+  if(existing){
+   check(existing.fingerprint===fingerprint,'This public action already has a recorded attempt. Check Instagram.');
+   if(comment||existing.status!=='prepared'||d.publishPrepared!==true)return {status:existing.status};
+   check(existing.tokenProof===mac(key,a.token)&&existing.container&&existing.created>Date.now()-day,'Prepared image expired or credential changed. Verify in Instagram.');
+   await igIdentity(a);
+   const allow=await storage.transaction(async tx=>{
+    const row=await get(tx,slot);if(row?.status!=='prepared')return false;
+    check(!row.lastCheck||Date.now()-row.lastCheck>=60000,'Instagram is processing the photo. Wait one minute before checking again.');
+    await put(tx,slot,{...row,lastCheck:Date.now()},Date.now()+30*day);return true;
+   });
+   if(!allow)return {status:(await get(storage,slot))?.status||'unknown'};
+   const status=await accountGraph(a,encodeURIComponent(igNumeric(existing.container)),{fields:'status_code'});
+   if(status.status_code==='IN_PROGRESS')return {status:'prepared'};
+   if(status.status_code!=='FINISHED'){
+    const final=['ERROR','EXPIRED'].includes(status.status_code)?'declined':'unknown';
+    await storage.transaction(async tx=>{const row=await get(tx,slot);if(row?.status==='prepared')await put(tx,slot,{...row,status:final},Date.now()+30*day)});
+    return {status:final};
+   }
+   const claimed=await storage.transaction(async tx=>{
+    const row=await get(tx,slot);if(row?.status!=='prepared'||row.container!==existing.container)return false;
+    const pace=await get(tx,'budget:pace');check(!pace||pace.until<=Date.now(),'A social action is in progress or the provider asked us to wait.');
+    await put(tx,'budget:pace',{until:Date.now()+60000},Date.now()+day);
+    await put(tx,slot,{...row,status:'pending'},Date.now()+30*day);return true;
+   });
+   if(!claimed)return {status:(await get(storage,slot))?.status||'unknown'};
+   return finishWrite(a,slot,async()=>{const result=await igWrite(a,encodeURIComponent(igNumeric(a.userId))+'/media_publish',{creation_id:existing.container});if(!result.id)throw Error('uncertain')});
+  }
+  if(comment){
+   const media=await ownedIgMedia(a,r.media);
+   check(media.is_comment_enabled!==false,'Comments are closed on this media.');
+   const data=await getIgComments(a,r.media,r.cursor),c=data.data?.find(c=>c.id===r.comment);
+   check(igEligible(a,c,r.media)&&igFingerprint(c)===r.fingerprint,'The Instagram comment changed, disappeared, or cannot receive a public reply.');
+   const replies=await accountGraph(a,encodeURIComponent(igNumeric(r.comment))+'/replies',{fields:'id,from,username',limit:'50'});
+   check(Array.isArray(replies.data)&&!replies.paging?.next&&replies.data.every(x=>x.from?.id&&!owns(a,x.from.id)&&Boolean(x.from?.username||x.username)&&String(x.from?.username||x.username).toLowerCase()!==a.username.toLowerCase()),'This comment may already have an account reply. Check Instagram directly.');
+   const claim=await claimWrite(a,slot,fingerprint,'instagram-comment');if(claim.already)return {status:claim.already};
+   return finishWrite(a,slot,async()=>{const result=await igWrite(a,encodeURIComponent(igNumeric(r.comment))+'/replies',{message:r.text});if(!result.id)throw Error('uncertain')});
+  }
+  check(r.rightsConfirmed===true,'Image rights confirmation required.');approvedImage(r.image);await igIdentity(a);
+  const claim=await claimWrite(a,slot,fingerprint,'instagram-photo');if(claim.already)return {status:claim.already};
+  await alarm(Date.now()+day);
+  let status='prepared',cooldown=1500,container;
+  try{
+   check((await account(a.id)).token===a.token,'Account connection changed.');
+   const result=await igWrite(a,encodeURIComponent(igNumeric(a.userId))+'/media',{image_url:r.image,caption:r.text});
+   if(typeof result.id!=='string'||!/^\d{1,40}$/.test(result.id))throw Error('uncertain');container=result.id;
+  }catch(e){status=e instanceof SocialError?'declined':'unknown';if(e.retryAfterMs)cooldown=Math.max(cooldown,e.retryAfterMs)}
+  await storage.transaction(async tx=>{const row=await get(tx,slot);await put(tx,slot,{...row,status,...(container?{container,created:Date.now(),tokenProof:mac(key,a.token)}:{})},Date.now()+30*day);await put(tx,'budget:pace',{until:Date.now()+cooldown},Date.now()+Math.max(day,cooldown+1000))});
+  return {status};
  }
  if(d.action==='facebook-posts'){
   const a=await fbAccount(d.id,'posts');let cursor;
