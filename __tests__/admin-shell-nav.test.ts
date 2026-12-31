@@ -50,7 +50,7 @@ describe('grouped Control Room navigation', () => {
 
 describe('client tab visibility (UI only; every route re-checks server-side)', () => {
   it('keeps owner tools hidden from crew admins whatever perms they hold', () => {
-    for (const t of ['Inbox', 'Admins', 'Security', 'Sessions', 'System', 'Connected Tools'] as Tab[]) {
+    for (const t of ['Admins', 'Security', 'Sessions', 'System', 'Connected Tools'] as Tab[]) {
       expect(tabVisible(t, owner), t).toBe(true);
       expect(tabVisible(t, crew('bookings', 'orders', 'content')), t).toBe(false);
     }
@@ -64,7 +64,7 @@ describe('client tab visibility (UI only; every route re-checks server-side)', (
 });
 
 describe('retired native navigation', () => {
-  it.each(['Content','Urban News','Newsroom'] as Tab[])('blocks retired destination %s even for owner', retired => {
+  it.each(['Content','Urban News','Newsroom','Inbox'] as Tab[])('blocks retired destination %s even for owner', retired => {
     expect(ALL_TABS).not.toContain(retired);
     expect(tabVisible(retired, owner)).toBe(false);
     expect(resolveAdminTab(retired, owner)).toBe('Dashboard');
