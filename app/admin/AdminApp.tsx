@@ -8,10 +8,9 @@ import RefundRecorder from './RefundRecorder';
 import {storyDraftContent} from '@/lib/story-draft';
 
 import { useEffect, useState, useCallback,useRef } from "react";
-import {CalendarBlank,House,Newspaper,SquaresFour,Ticket,type Icon} from "@phosphor-icons/react";
+import {CalendarBlank,House,BookOpen,SquaresFour,Ticket,type Icon} from "@phosphor-icons/react";
 import dynamic from "next/dynamic";
 import "./control-room.css";
-import ControlRoomHome from "./ControlRoomHome";
 import SystemPanel from "./SystemPanel";
 import ConnectedTools from "./ConnectedTools";
 import { downloadOrderReceipt } from '@/lib/client/print-order-receipt';
@@ -228,7 +227,8 @@ const OPS_TABS = [
   "Reviews",
 ] as const;
 export type Tab = (typeof TABS)[number] | (typeof OPS_TABS)[number];
-export const ALL_TABS: readonly Tab[] = [...TABS, ...OPS_TABS];
+const RETIRED_TABS: readonly Tab[] = ["Content", "Urban News", "Newsroom", "Inbox"];
+export const ALL_TABS: readonly Tab[] = [...TABS, ...OPS_TABS].filter(t => !RETIRED_TABS.includes(t));
 
 export type NavItem = { tab: Tab; icon: string; label: string };
 export type NavGroup = { label: string; items: NavItem[]; more: NavItem[] };
@@ -258,14 +258,11 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: "Publish",
     items: [
-      { tab: "Urban News", icon: "▤", label: "Urban News" },
       { tab: "Magazine", icon: "▥", label: "Magazine" },
       { tab: "Gallery", icon: "▧", label: "Media" },
       { tab: "Website", icon: "▦", label: "Website" },
     ],
     more: [
-      { tab: "Content", icon: "✎", label: "Stories" },
-      { tab: "Newsroom", icon: "✉", label: "Story pitches" },
       { tab: "Comms", icon: "◒", label: "Comms" },
       { tab: "Site & SEO", icon: "⌕", label: "Site & SEO" },
       { tab: "Reviews", icon: "♥", label: "Reviews" },
@@ -280,7 +277,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { tab: "Expenses", icon: "−", label: "Expenses" },
     ],
     more: [
-      { tab: "Inbox", icon: "✉", label: "Inbox" },
       { tab: "Pipeline", icon: "↗", label: "Leads pipeline" },
       { tab: "Checklists", icon: "✓", label: "Checklists" },
       { tab: "Invoices", icon: "▤", label: "Invoices" },
@@ -375,6 +371,7 @@ export interface AdminSession {
 // session every scoped or owner tab stays hidden rather than flashing access
 // the account may not actually have.
 export function tabVisible(t: Tab, session: Pick<AdminSession, "scope" | "perms"> | null): boolean {
+  if (RETIRED_TABS.includes(t)) return false;
   if (t === "Dashboard") return true;
   if (OWNER_TABS.includes(t)) return session?.scope === "super_admin";
   const perm = TAB_PERM[t];
@@ -386,12 +383,11 @@ export function tabVisible(t: Tab, session: Pick<AdminSession, "scope" | "perms"
 
 // A scoped teammate should land in the place where they can act immediately,
 // rather than in a super-admin financial overview full of irrelevant cards.
-function startingTab(scope: AdminSession["scope"], perms: string[]): Tab {
+export function startingTab(scope: AdminSession["scope"], perms: string[]): Tab {
   if (scope === "super_admin") return "Dashboard";
   const first: [string, Tab][] = [
     ["gallery", "Gallery"],
-    ["newsroom", "Newsroom"],
-    ["content", "Content"],
+    ["content", "Magazine"],
     ["bookings", "Bookings"],
     ["events", "Event Operations"],
     ["products", "Products"],
@@ -400,9 +396,14 @@ function startingTab(scope: AdminSession["scope"], perms: string[]): Tab {
     ["ops_school_contacts", "Contacts"],
     ["ops_talent_partners", "Contacts"],
     ["documents", "Documents"],
-    ["gate_scanner", "Events"],
   ];
-  return first.find(([perm]) => perms.includes(perm))?.[1] || "Dashboard";
+  const session = {scope, perms};
+  return first.find(([perm, tab]) => perms.includes(perm) && tabVisible(tab,session))?.[1] || ALL_TABS.find(tab => tab !== "Dashboard" && tabVisible(tab,session)) || "Dashboard";
+}
+
+export function resolveAdminTab(requested: string | null, session: Pick<AdminSession,"scope"|"perms">): Tab {
+  const tab = requested as Tab | null;
+  return tab && ALL_TABS.includes(tab) && tabVisible(tab,session) && tab !== "Dashboard" ? tab : startingTab(session.scope,session.perms);
 }
 
 async function api(path: string, opts?: RequestInit) {
@@ -430,7 +431,13 @@ export default function AdminApp({
   const currentTab=useRef<Tab>(tab);
   useEffect(()=>{currentTab.current=tab;},[tab]);
   const [openedTools,setOpenedTools]=useState<Tab[]>([]);
-  const setTab = (next: Tab) => {setTabState(next);try{const url=new URL(window.location.href);if(url.searchParams.get('tab')!==next){url.searchParams.set('tab',next);history.pushState(null,'',url)}}catch{}};
+  const setTab = (next: Tab) => {
+    if (!session) return;
+    if(next==="Inbox"&&session.scope==="super_admin"){window.location.assign("/admin/mail");return;}
+    const target=resolveAdminTab(next,session);
+    if(target==="Dashboard"&&session.scope==="super_admin"){window.location.assign("/admin");return;}
+    setTabState(target);try{const url=new URL(window.location.href);if(url.searchParams.get("tab")!==target){url.searchParams.set("tab",target);history.pushState(null,"",url)}}catch{}
+  };
   const [rows, setRows] = useState<any[]>([]);
   const [planningId,setPlanningId]=useState('');
   const [bookingRows,setBookingRows]=useState<any[]>([]);
@@ -451,7 +458,6 @@ export default function AdminApp({
     return data.rows.length>0;
   };
   const [refundOrder,setRefundOrder]=useState<any>(null);
-  const [stats, setStats] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [toast, say] = useAdminNotice();
   const [receiptPending,setReceiptPending]=useState('');
@@ -519,21 +525,23 @@ export default function AdminApp({
     const next: AdminSession = { scope: data.scope, perms: data.perms, ...(typeof data.email === "string" && data.email.length <= 320 ? { email: data.email } : {}) };
     setSession(next);
     const requested = new URLSearchParams(window.location.search || '').get("tab") as Tab | null;
-    setTab(requested && (ALL_TABS as readonly string[]).includes(requested) && tabVisible(requested, next) ? requested : startingTab(data.scope, data.perms));
+    if(requested==="Inbox"&&next.scope==="super_admin"){window.location.replace("/admin/mail");return;}
+    const target=resolveAdminTab(requested,next);
+    if(target==="Dashboard"&&next.scope==="super_admin"&&requested){window.location.replace("/admin");return;}
+    setTabState(target);
+    if(requested!==target&&next.scope==="crew_admin"){const url=new URL(window.location.href);url.searchParams.set("tab",target);history.replaceState(null,"",url);}
     setAuthed(true);
-    const s = await load("stats");
-    setStats(s[0] || null);
-  }, [load]);
+  }, []);
   useEffect(() => {
     void probeSession();
   }, [probeSession]);
   useEffect(()=>{
-    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setSettings({});setTix({});setStats(null)}return}
-    if(['Events','Products','Gallery','Contacts','Inbox','Bookings','Pipeline','Website','Urban News','Site & SEO'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
+    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setSettings({});setTix({})}return}
+    if(['Events','Products','Gallery','Contacts','Bookings','Pipeline','Website','Site & SEO'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
   },[authed,tab]);
   useEffect(()=>{
     if(!session)return;
-    const restore=()=>{const requested=new URLSearchParams(location.search).get('tab') as Tab|null;setTabState(requested&&([...TABS,...OPS_TABS] as readonly string[]).includes(requested)&&canSee(requested)?requested:startingTab(session.scope,session.perms));};
+    const restore=()=>{const requested=new URLSearchParams(location.search).get('tab');if(requested==='Inbox'&&session.scope==='super_admin'){window.location.replace('/admin/mail');return;}const target=resolveAdminTab(requested,session);if(target==='Dashboard'&&session.scope==='super_admin'){window.location.replace('/admin');return;}setTabState(target);if(requested!==target){const url=new URL(window.location.href);url.searchParams.set('tab',target);history.replaceState(null,'',url);}};
     window.addEventListener('popstate',restore);return()=>window.removeEventListener('popstate',restore);
   },[session,canSee]);
   useEffect(()=>{
@@ -553,8 +561,7 @@ export default function AdminApp({
   useEffect(() => {
     if (!authed) return;
     let active=true;
-    if (tab === "Dashboard") load("stats").then((r) => {if(active)setStats(r[0] || null)});
-    else if (tab === "Comms")
+    if (tab === "Comms")
       load("settings").then((r) => {
         if(!active)return;
         const map: Record<string, any> = {};
@@ -816,12 +823,10 @@ export default function AdminApp({
       {canSee('Orders')&&refundOrder&&<div hidden={tab!=='Orders'}><RefundRecorder key={refundOrder.id} order={refundOrder} onClose={()=>setRefundOrder(null)} onSaved={()=>{void load('orders').then(next=>{if(currentTab.current==='Orders')setRows(next)})}}/></div>}
 
       {tab === "Connected Tools" && canSee("Connected Tools") && <ConnectedTools />}
-      {canSee('Urban News')&&(tab==='Urban News'||openedTools.includes('Urban News'))&&<div hidden={tab!=='Urban News'}><UrbanNewsDesk/></div>}
       {tab==='Magazine'&&canSee('Magazine')&&<MagazineDesk/>}
       {tab === "Dashboard" && (
-        <ControlRoomHome stats={stats} scope={session?.scope} perms={session?.perms || []} onOpen={(next) => setTab(next as Tab)} />
+        <section className="cr-panel"><h1>Control Room</h1>{session?.scope==="super_admin"?<a href="/admin">Open Control Room</a>:session?.perms.includes("gate_scanner")?<a href="/admin/ticketing">Open ticketing desk</a>:<p>No operational modules are assigned to this account. If you need access, contact an administrator.</p>}</section>
       )}
-      {canSee('Inbox')&&(tab==='Inbox'||openedTools.includes('Inbox'))&&<div hidden={tab!=='Inbox'}><GmailInbox googleClientId={googleClientId} say={say}/></div>}
       {canSee('Events')&&(tab==='Events'||openedTools.includes('Events'))&&<div hidden={tab!=='Events'}><Events/></div>}
       {tab === "Event Operations" && (
         <EventOperations openChecklist={() => setTab("Checklists")} />
@@ -1082,7 +1087,7 @@ const PHONE_ADMIN_LINKS:ReadonlyArray<{tab:Tab;label:string;Icon:Icon}>=[
   {tab:'Dashboard',label:'Home',Icon:House},
   {tab:'Events',label:'Events',Icon:CalendarBlank},
   {tab:'Orders',label:'Tickets',Icon:Ticket},
-  {tab:'Urban News',label:'News',Icon:Newspaper},
+  {tab:'Magazine',label:'Magazine',Icon:BookOpen},
 ];
 
 function Shell({
@@ -1157,6 +1162,7 @@ function Shell({
     window.scrollTo({top:0,behavior:'instant'});
   };
   const navigate=(event:React.MouseEvent<HTMLAnchorElement>,next:Tab)=>{
+    if(next==="Dashboard"&&account?.scope==="super_admin")return;
     if(event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
     event.preventDefault();
     go(next);
@@ -1164,7 +1170,7 @@ function Shell({
   const link=(item:NavItem)=>(
     <a
       key={item.tab}
-      href={'/admin?tab='+encodeURIComponent(item.tab)}
+      href={item.tab==='Dashboard'&&account?.scope==='super_admin'?'/admin':'/admin?tab='+encodeURIComponent(item.tab)}
       className="cr-nav-button"
       aria-current={tab === item.tab ? "page" : undefined}
       onClick={event=>navigate(event,item.tab)}
@@ -1229,7 +1235,7 @@ function Shell({
           </nav>
         </aside>
         <div ref={workspaceRef} id="control-room-main" className="cr-main" role="region" aria-label="Current admin module" tabIndex={-1} inert={navOpen}>
-          {tab!=='Dashboard'&&<button type="button" className="cr-back" onClick={()=>setTab('Dashboard')}><span aria-hidden="true">← </span>Home</button>}
+          {tab!=='Dashboard'&&(account?.scope==='super_admin'?<a className="cr-back" href="/admin"><span aria-hidden="true">← </span>Home</a>:<button type="button" className="cr-back" onClick={()=>setTab('Dashboard')}><span aria-hidden="true">← </span>Home</button>)}
           {tab!=='Dashboard'&&(
             <div className="cr-page-head">
               <div>
@@ -1243,7 +1249,7 @@ function Shell({
       </div>
       <nav className="cr-phone-dock" aria-label="Control Room shortcuts" inert={navOpen}>
         {PHONE_ADMIN_LINKS.filter(item=>canSee(item.tab)).map(({tab:target,label,Icon})=>(
-          <a key={target} href={'/admin?tab='+encodeURIComponent(target)} onClick={event=>navigate(event,target)} aria-current={tab===target?'page':undefined}>
+          <a key={target} href={target==='Dashboard'&&account?.scope==='super_admin'?'/admin':'/admin?tab='+encodeURIComponent(target)} onClick={event=>navigate(event,target)} aria-current={tab===target?'page':undefined}>
             <Icon size={21} weight={tab===target?'fill':'regular'} aria-hidden="true"/><span>{label}</span>
           </a>
         ))}
