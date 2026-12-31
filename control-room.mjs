@@ -5,6 +5,7 @@ import {mailAsset} from './mail/assets.mjs';
 import {handleMail,mailLink,mailStorage} from './mail/gateway.mjs';
 import {handleSocial,socialStorage,socialLink} from './social/gateway.mjs';
 import {socialAlarm} from './social/service.mjs';
+import {handleYouTube,youtubeStorage,youtubeAlarm,youtubeLink} from './youtube/gateway.mjs';
 import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
 import {photoBundle,photoPage,mediaLink} from './control-photos.mjs';
@@ -180,6 +181,7 @@ export function protectControlRoom(live){
   };
   if(path==='/admin/ai-ops'||path.startsWith('/admin/ai-ops/')||path.startsWith('/api/ai-ops/')||path==='/.well-known/oauth-protected-resource'||path==='/.well-known/oauth-protected-resource/api/ai-ops/mcp'||path==='/.well-known/oauth-authorization-server')return addActivity(await handleOps(req,current,live,env,ctx));
   if(path==='/admin/social'||path.startsWith('/admin/social/'))return addActivity(await handleSocial(req,current,live,env,ctx));
+  if(path==='/admin/youtube'||path.startsWith('/admin/youtube/'))return addActivity(await handleYouTube(req,current,live,env,ctx));
   if(path==='/admin/whatsapp'||path.startsWith('/admin/whatsapp/'))return addActivity(await handleWhatsApp(req,current,live,env,ctx));
   if(path==='/admin/mail'||path.startsWith('/admin/mail/')||path.startsWith('/mail/unsubscribe/'))return addActivity(await handleMail(req,current,live,env,ctx));
   if(photoBundle&&path==='/admin/photo-tools')return addActivity(await photoPage(req,current,live,env,ctx));
@@ -195,12 +197,14 @@ export function protectControlRoom(live){
     ${opsLink}
     ${socialLink}
     ${whatsappLink}
+    ${youtubeLink}
     ${photoBundle?mediaLink:''}
     const observer=new MutationObserver(()=>{
      mailShortcut();
      opsShortcut();
      socialShortcut();
      whatsappShortcut();
+     youtubeShortcut();
      ${photoBundle?'offerPhotoTools();':''}
      if(document.getElementById('control-room-password')){
        observer.disconnect();location.replace('/admin?signin=1');
@@ -259,6 +263,7 @@ export const withApprovals=Base=>class extends Base {
   if(await storage.get('owner-session-v2'))return ownerSessionAlarm(storage);
   if(await storage.get('ops-clock'))return opsAlarm(storage,this.mailEnv);
   if(await storage.get('social-clock'))return socialAlarm(storage,this.mailEnv);
+  if(await storage.get('youtube-clock'))return youtubeAlarm(storage);
   if(await storage.get('whatsapp-clock'))return whatsappAlarm(storage);
   if(await storage.get('mail-clock'))return mailAlarm(storage);
   if(!await storage.get('approval-clock'))return super.alarm();
@@ -277,6 +282,7 @@ export const withApprovals=Base=>class extends Base {
   if(new URL(request.url).hostname==='owner-session.internal')return ownerSessionStorage(this.approvalState.storage,request);
   if(new URL(request.url).hostname==='ai-ops.internal')return opsStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='social.internal')return socialStorage(this.approvalState.storage,request,this.mailEnv);
+  if(new URL(request.url).hostname==='youtube.internal')return youtubeStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='whatsapp.internal')return whatsappStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='mail.internal')return mailStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='approval.internal')return approvalStorage(this.approvalState,request,this.approvalKey);
