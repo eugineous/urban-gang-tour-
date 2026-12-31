@@ -1,7 +1,8 @@
 // Isolated registry state-machine candidate. NOT wired into production.
 // Inputs come exclusively from authenticated Worker/DO boundary, not browsers.
 export const IDLE=2*60*60*1000, MAX=24*60*60*1000;
-const KEY='owner-registry-candidate:v1',valid=h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
+export const REGISTRY_KEY='owner-registry-candidate:v1';
+const KEY=REGISTRY_KEY,valid=h=>typeof h==='string'&&/^[a-f0-9]{64}$/.test(h);
 const record=h=>Object.prototype.hasOwnProperty.call(h||{},'started');
 const active=(r,now)=>record(r)&&!r.revoked&&r.started<=r.lastSeen&&r.lastSeen<=now&&r.lastSeen+IDLE>now&&r.expires>now;
 const fail=(error='denied')=>({ok:false,error});
@@ -12,11 +13,13 @@ export async function registryOperation(storage,config,input,now=Date.now()){
  const deadline=config.cutover+MAX;
  if(now<config.cutover||!safeTime(deadline))return fail('unavailable');
  return storage.transaction(async tx=>{
-  const s=await tx.get(KEY)||{cutover:config.cutover,binding:config.binding,legacyBlocked:false,rows:{}};
+  const s=await tx.get(KEY)||{cutover:config.cutover,binding:config.binding,legacyBlocked:false,rows:{},replays:{}};
   if(s.cutover!==config.cutover||s.binding!==config.binding)return fail('unavailable');
+  s.replays=s.replays||{};for(const [n,until] of Object.entries(s.replays))if(until<=now)delete s.replays[n];
+  if(input.nonce&&(!valid(input.nonce)||s.replays[input.nonce]))return fail('replayed');
   for(const [h,r] of Object.entries(s.rows))if(r.expires<=now)delete s.rows[h];
   const h=input.handle,r=s.rows[h];
-  const save=async result=>{if(JSON.stringify(s).length>65536)return fail('capacity_or_conflict');await tx.put(KEY,s);return result};
+  const save=async result=>{if(input.nonce){if(Object.keys(s.replays).length>=512)return fail('capacity_or_conflict');s.replays[input.nonce]=now+60000}if(JSON.stringify(s).length>65536)return fail('capacity_or_conflict');await tx.put(KEY,s);const next=Math.min(...Object.values(s.rows).map(r=>r.expires));if(Number.isFinite(next)&&tx.getAlarm&&tx.setAlarm){const alarm=await tx.getAlarm();if(!alarm)await tx.setAlarm(next);else if(alarm>next)await tx.setAlarm(next)}return result};
   if(input.action==='create'){
    if(r||Object.keys(s.rows).length>=256||Object.values(s.rows).filter(x=>active(x,now)).length>=128)return fail('capacity_or_conflict');
    const row={version:3,started:now,lastSeen:now,expires:now+MAX};
@@ -59,5 +62,16 @@ export async function registryOperation(storage,config,input,now=Date.now()){
    return save({ok:true,endedKnown:ended,unseenLegacyBlocked:true,currentEnded:false});
   }
   return fail('invalid_action');
+ });
+}
+
+export async function registryAlarm(storage,now=Date.now()){
+ return storage.transaction(async tx=>{
+  const s=await tx.get(KEY);if(!s)return;
+  for(const [h,r] of Object.entries(s.rows))if(r.expires<=now)delete s.rows[h];
+  for(const [n,until] of Object.entries(s.replays||{}))if(until<=now)delete s.replays[n];
+  await tx.put(KEY,s);
+  const next=Math.min(...Object.values(s.rows).map(r=>r.expires));
+  if(Number.isFinite(next)&&tx.setAlarm)await tx.setAlarm(next);
  });
 }
