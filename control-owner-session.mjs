@@ -41,3 +41,15 @@ export async function ownerSessionRequest(env,action,id,email,touch=false){
  }catch{return null}
 }
 export const activityScript=`(()=>{let last=0;const touch=e=>{if(!e.isTrusted||document.visibilityState!=='visible'||Date.now()-last<300000)return;last=Date.now();fetch('/api/control-approval/activity',{method:'POST',headers:{'X-UGT-Activity':'1'},credentials:'same-origin',cache:'no-store'}).then(r=>{if(r.status===401)location.replace('/admin?signin=1')}).catch(()=>{});};document.addEventListener('pointerdown',touch,{passive:true,capture:true});document.addEventListener('keydown',touch,{passive:true,capture:true});})();`;
+
+// V2 sessions are deliberately stored in per-session Durable Objects; the
+// legacy PostgreSQL list cannot enumerate them or revoke other devices.
+// Fail closed at the authenticated Worker boundary until a real registry
+// exists. Returning a successful empty list or legacy revocation would lie.
+export function ownerSessionManagement(req,current,owner){
+ const path=new URL(req.url).pathname.replace(/\/+$/,'');
+ if(path!=='/api/admin/sessions'||current?.version!==2||!owner||current.email!==owner||!current.token)return null;
+ const headers={'Cache-Control':'private, no-store'};
+ if(!['GET','POST'].includes(req.method))return Response.json({error:'method_not_allowed'},{status:405,headers:{...headers,Allow:'GET, POST'}});
+ return Response.json({error:'owner_session_registry_unavailable',scope:'owner_v2',canRevokeOthers:false},{status:503,headers});
+}
