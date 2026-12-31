@@ -11,13 +11,20 @@ const worker=tourPublic({
  },
 },'{"id":"/"}');
 const get=(path,method='GET')=>worker.fetch(new Request('https://urbangangtour.co.ke'+path,{method}),{},{});
-for(const path of ['/news','/news?a=1','/news/slug','/blog/a','/urban-news','/news-sitemap.xml','/feed.xml','/api/site-data/news-wire','/api/site-data/breaking']){
+for(const path of ['/news','/news?a=1','/news/slug','/blog/a','/urban-news','/newsroom','/jobs','/careers','/news-sitemap.xml','/feed.xml','/api/site-data/news-wire','/api/site-data/breaking']){
  const r=await get(path);
  assert.equal(r.status,410,path);
  assert.equal(r.headers.get('X-Robots-Tag'),'noindex');
  assert.equal(await (await get(path,'HEAD')).text(),'');
 }
 assert.equal((await get('/explore')).headers.get('Location'),'/');
+assert.equal((await get('/corrections')).headers.get('Location'),'/book?type=general');
+const deletion=await get('/data-deletion');
+assert.equal(deletion.status,200);
+assert.match(deletion.headers.get('Content-Security-Policy'),/default-src 'none'/);
+assert.match(await deletion.text(),/admin@urbangangtour.co.ke/);
+assert.equal(await (await get('/data-deletion','HEAD')).text(),'');
+
 assert.deepEqual(await (await get('/manifest.json')).json(),{id:'/'});
 for(const job of ['editorial','content-announcements','urban-news']){
  const r=await get('/api/internal/cron/'+job+'/?retry=1','POST');

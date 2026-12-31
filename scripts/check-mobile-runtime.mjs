@@ -1,0 +1,37 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import {readFileSync} from 'node:fs';
+const sw=readFileSync(new URL('../public/sw.js',import.meta.url),'utf8');
+const entry=readFileSync(new URL('../public/installed-app-entry.js',import.meta.url),'utf8');
+const path='https://urbangangtour.co.ke';
+async function fetchFixture(route,headers={},responseHeaders={},dest=''){
+ const handlers={},writes=[],wait=[];
+ const response=new Response('payload',{headers:responseHeaders});
+ const context={URL,Response,Promise,Number,self:{location:{origin:path},addEventListener:(n,h)=>handlers[n]=h},caches:{match:async()=>undefined,open:async()=>({put:async()=>writes.push(route),keys:async()=>[]})},fetch:async()=>response};
+ vm.runInNewContext(sw,context);
+ let result;handlers.fetch({request:{url:path+route,method:'GET',headers:new Headers(headers),destination:dest,mode:'cors'},respondWith:p=>result=p,waitUntil:p=>wait.push(p)});
+ if(result)assert.equal(await (await result).text(),'payload');
+ await Promise.all(wait);
+ return {handled:!!result,writes};
+}
+assert.equal((await fetchFixture('/assets/small.jpg',{}, {'Content-Length':'7','Content-Type':'image/jpeg'})).writes.length,1);
+assert.equal((await fetchFixture('/assets/large.jpg',{}, {'Content-Length':'3000000','Content-Type':'image/jpeg'})).writes.length,0);
+assert.equal((await fetchFixture('/assets/unknown.webp',{}, {'Content-Type':'image/webp'})).writes.length,0);
+assert.equal((await fetchFixture('/assets/a.jpg',{}, {'Content-Length':'7','Content-Type':'image/jpeg','Content-Range':'bytes 0-6/20'})).writes.length,0);
+assert.equal((await fetchFixture('/assets/film.mp4')).handled,false);
+assert.equal((await fetchFixture('/assets/file',{}, {},'video')).handled,false);
+assert.equal((await fetchFixture('/assets/film',{Range:'bytes=0-5'})).handled,false);
+assert.equal((await fetchFixture('/events?_rsc=fixture')).handled,false);
+assert.equal((await fetchFixture('/admin/mail')).handled,false);
+assert.equal((await fetchFixture('/checkout')).handled,false);
+assert.equal((await fetchFixture('/manifest.json')).writes.length,1);
+assert.equal((await fetchFixture('/_next/static/chunks/main.js',{}, {'Content-Length':'7','Content-Type':'text/javascript'})).writes.length,1);
+const properties=new Map(),handlers={},context={window:{visualViewport:{scale:1},orientation:0},document:{documentElement:{dataset:{},style:{zoom:'',getPropertyValue:k=>properties.get(k)||'',setProperty:(k,v)=>properties.set(k,v)}},activeElement:null,querySelector:()=>null},navigator:{standalone:true,maxTouchPoints:5},screen:{width:390,height:844},innerWidth:980,matchMedia:()=>({matches:false}),addEventListener:(n,h)=>{(handlers[n]??=[]).push(h)},requestAnimationFrame:f=>f()};
+vm.createContext(context);vm.runInContext(entry,context);
+assert.equal(Number(context.document.documentElement.style.zoom),980/390);
+context.innerWidth=2400;handlers.resize[0]();assert.equal(Number(context.document.documentElement.style.zoom),980/390);
+context.window.orientation=90;context.innerWidth=844;handlers.orientationchange[0]();assert.equal(context.document.documentElement.style.zoom,'');
+assert.equal(context.document.documentElement.dataset.phoneViewport,undefined);
+const preexisting={...context,window:{visualViewport:{scale:1},orientation:0},document:{documentElement:{dataset:{phoneViewport:'wide'},style:{zoom:'2.5',getPropertyValue:()=> '2.5',setProperty:()=>{throw Error('double normalization')}}},activeElement:null,querySelector:()=>null},innerWidth:2500};
+vm.runInNewContext(entry,preexisting);assert.equal(preexisting.document.documentElement.style.zoom,'2.5');
+console.log('PASS: bounded SW storage, media/range/private/RSC bypasses, compiled/manifest caching, stable wide-phone viewport and legacy shared-normalizer cooperation.');

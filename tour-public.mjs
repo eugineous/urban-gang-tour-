@@ -2,7 +2,7 @@
 // Private records, customer documents, storefront inventory and staff APIs pass through.
 import {runScheduledTick} from './scheduler.mjs';
 
-const archives=/^\/(?:news|urban-news|blog|for-you|news-preferences|editorial-policy|ownership)(?:\/|$)|^\/(?:feed|news-sitemap)\.xml\/?$/;
+const archives=/^\/(?:news|urban-news|newsroom|jobs|careers|blog|for-you|news-preferences|editorial-policy|ownership)(?:\/|$)|^\/(?:feed|news-sitemap)\.xml\/?$/;
 // Retired jobs can also arrive via direct POST from older schedulers.
 const retiredJobs=/^\/api\/internal\/cron\/(?:editorial|urban-news|content-announcements)\/?$/;
 const feeds=/^\/api\/site-data\/(?:news-[\w-]+|posts|breaking)(?:\/|$)/;
@@ -10,6 +10,17 @@ const expiry={'Cache-Control':'no-store, no-transform','X-Robots-Tag':'noindex',
 const gone='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page retired | Urban Gang Tour</title><main style="max-width:38rem;margin:12vh auto;padding:1.5rem;font:18px/1.6 system-ui;color:#29162a"><a href="/" style="color:#980058">Urban Gang Tour</a><h1>This page has closed.</h1><p>Find a show or browse photographs and films from the tour.</p><a href="/events" style="color:#980058">Events &amp; tickets</a> · <a href="/gallery" style="color:#980058">Gallery</a></main></html>';
 // Back off only on failed anonymous catalogue reads. Store a timestamp, never
 // a response, price, customer record or pending request from another invocation.
+// Human-readable Meta data deletion instructions. This is intentionally not
+// an automated callback and collects no identifiers or credentials on-page.
+const deletionDocument=`<!doctype html><html lang="en-KE"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Data deletion | Urban Gang Tour</title><style>
+*{box-sizing:border-box}body{margin:0;background:#fff;color:#261923;font:16px/1.6 system-ui,sans-serif}main{max-width:42rem;margin:auto;padding:clamp(1rem,5vw,2.5rem);overflow-wrap:anywhere}header{display:flex;align-items:center;gap:1rem;font-weight:750;padding:1rem 0}header img{width:4rem;height:auto}h1{font-size:clamp(2rem,7vw,3rem);line-height:1.1}h2{font-size:1.25rem;line-height:1.3}a{color:#940052;font-weight:650}a:focus-visible{outline:3px solid #492b92;outline-offset:3px}.button{display:inline-flex;align-items:center;min-height:48px;padding:.65rem 1rem;background:#a6005c;color:#fff;border-radius:1rem;text-decoration:none}li{margin:.4rem 0}aside{border-left:4px solid #a6005c;padding:0 1rem;margin:1.5rem 0}
+</style></head><body><main><header><img src="/assets/ugt-logo.png" alt="">Urban Gang Tour</header><h1>Request deletion of your data</h1><p>Urban Gang Tour Africa respects your privacy. You can request deletion of personal information we hold about you, including information received through our Facebook or Instagram integrations.</p>
+<h2>How to request deletion</h2><ol><li>Email <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> with the subject “Data deletion request”.</li><li>Tell us which service or social account the request relates to, your relevant account name or handle, and what you want deleted. Include only the information needed to identify your records.</li><li>Our team will verify that the request concerns your information, review lawful retention requirements, and respond about the outcome.</li></ol><a class="button" href="mailto:admin@urbangangtour.co.ke?subject=Data%20deletion%20request">Email our privacy team</a>
+<aside><strong>Keep your account secure.</strong> Never send passwords, access tokens, payment PINs, one-time codes or unrelated identity documents. Removing our app in Facebook or Instagram settings withdraws its access; requesting deletion addresses information already held by us.</aside>
+<h2>Site accounts and event information</h2><p>Signed-in customers may also use the privacy request option in their account. We may retain specific information where necessary for a lawful obligation, fraud prevention, dispute resolution or financial recordkeeping. We will explain any applicable limitation.</p><p><a href="/privacy-policy">Privacy policy</a> · <a href="/">Back to Urban Gang Tour</a></p></main></body></html>`;
+function deletionInstructions(head){
+ return new Response(head?null:deletionDocument,{headers:{...expiry,'Content-Type':'text/html; charset=utf-8','Referrer-Policy':'no-referrer','X-Frame-Options':'DENY','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+}
 const catalogues=new Map([
  ['/api/site-data/products',{error:'catalog_unavailable'}],
  ['/api/site-data/events',{ok:false,events:[],error:'events_unavailable'}]
@@ -40,6 +51,8 @@ export function tourPublic(live,manifest,now=Date.now) {
    const head=request.method==='HEAD';
    if(retiredJobs.test(path)||((head||request.method==='GET')&&feeds.test(path)))return new Response(head?null:'{"error":"retired"}',{status:410,headers:{...expiry,'Content-Type':'application/json'}});
    if(!head&&request.method!=='GET')return live.fetch(request,env,ctx);
+   if(/^\/data-deletion\/?$/.test(path))return deletionInstructions(head);
+   if(/^\/corrections\/?$/.test(path))return new Response(null,{status:302,headers:{Location:'/book?type=general',...expiry}});
    if(legacyGateClient&&['/admin/gate','/admin/gate/','/admin/gate/scanner.js'].includes(path))return gateShell(path,head);
    if(path==='/manifest.json'&&manifest)return new Response(head?null:manifest,{headers:{'Content-Type':'application/manifest+json','Cache-Control':'no-cache'}});
    if(/^\/explore\/?$/.test(path))return new Response(null,{status:302,headers:{Location:'/',...expiry}});
@@ -93,7 +106,7 @@ export function tourPublic(live,manifest,now=Date.now) {
       if(!loc)return entry;
       try{
        const p=new URL(loc).pathname;
-       return archives.test(p)||['/advertise','/explore','/gallery/urban-news'].includes(p)?'':entry;
+       return archives.test(p)||['/advertise','/explore','/corrections','/gallery/urban-news'].includes(p)?'':entry;
       }catch{return entry;}
      });
     for(const key of ['Content-Length','Content-Encoding','ETag','Last-Modified'])headers.delete(key);

@@ -4,6 +4,7 @@ export const VIEWPORT_BOOTSTRAP = `(()=>{
 let layoutWidth=0,restingHeight=0,orientationKey='',appliedZoom=1;
 const update=()=>{try{
  const root=document.documentElement;
+ root.dataset.ugtViewportManaged='true';
  const viewport=window.visualViewport;
  if((viewport?.scale||1)>1.05)return;
  const landscape=screen.orientation?.type?screen.orientation.type.startsWith('landscape'):typeof window.orientation==='number'?Math.abs(window.orientation)===90:matchMedia('(orientation:landscape)').matches;
