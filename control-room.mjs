@@ -150,6 +150,7 @@ async function signIn(req,env,live,ctx,action,current){
 export function protectControlRoom(live){
  return {...live,async fetch(req,env,ctx){
   const url=new URL(req.url),path=url.pathname.replace(/\/+$/,'');
+  if(path==='/api/social/webhook/instagram'||path==='/api/social/webhook/facebook')return handleSocial(req,null,live,env,ctx);
   if(path.startsWith('/mail-media/')){const asset=mailAsset(req,path);if(asset)return asset}
   const key=env.SESSION_SECRET;
   const candidate=read(req,key,session),owner=(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase();
