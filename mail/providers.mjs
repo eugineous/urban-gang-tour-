@@ -28,8 +28,13 @@ async function request(url,init={},sending=false){
  catch{if(sending)throw Error('uncertain');throw new MailError('Mail provider unreachable. Try again.')}
  if(!res.ok){
   if(sending&&(res.status>=500||res.status===408))throw Error('uncertain');
-  throw new MailError(res.status===429?'Provider limit reached. Wait before sending again.':
+  const error=new MailError(res.status===429?'Provider limit reached. Wait before sending again.':
    res.status===401||res.status===403?'Mailbox access denied. Reconnect and check permissions.':'Provider declined the request. Check account settings.');
+  if(res.status===429){
+   const retry=res.headers.get('Retry-After'),seconds=Number(retry),when=Date.parse(retry);
+   error.retryAfterMs=Math.max(60000,retry&&Number.isFinite(seconds)?seconds*1000:Number.isFinite(when)?when-Date.now():0);
+  }
+  throw error;
  }
  if(res.status===202||res.status===204)return {};
  const data=await res.json();

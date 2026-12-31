@@ -12,7 +12,7 @@ for(const id of ['studio','school']){
  assert(v.html.includes('/mail-media/v2/'+id+'.mp4')&&v.html.includes('/mail-media/v3/'+id+'.gif'),'Full original video + animated preview');
 }
 assert(v.html.includes('<video')&&v.html.includes('autoplay muted loop playsinline'),'Request muted autoplay where supported');
-assert(v.html.includes('WATCH · 40s')&&v.html.includes('WATCH · 23s'));
+assert(!v.html.includes('WATCH ·')&&!v.html.includes('aria-label="Watch '));
 assert(!renderLetter({...input,from:'euginemicah@gmail.com'}).html.includes('banner.jpg'));
 assert(!renderLetter({...input,reply:{}}).html.includes('banner.jpg'));
 assert(renderLetter(input,'https://example.org/unsubscribe').html.includes('Unsubscribe'));

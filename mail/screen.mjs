@@ -65,8 +65,8 @@ export function mailScreen(env,exp,google){
  const markup=google?`<div class="panel stack"><h2>Connect Gmail</h2><p>Choose the business mailbox you want to read and send from. Google will ask for permission to read messages, send email and list your approved senders.</p><div class="row"><button class="primary">Continue with Google</button><a href="/admin/mail">Cancel</a></div></div>
  <script src="https://accounts.google.com/gsi/client"></script>
  <script nonce="${nonce}">(${gmailConnect.toString()})(${JSON.stringify(env.GOOGLE_OAUTH_CLIENT_ID).replace(/</g,'\\u003c')},${JSON.stringify(gmailScope)})</script>`:`
- <div class="bar"><div><div class="kicker">Urban Gang Tour</div><h1>Mail studio</h1></div><button class="primary" id="compose">＋ Compose</button></div>
- <nav aria-label="Mail workspace"><button data-tab="inbox">Inbox</button><button data-tab="send">Write</button><button data-tab="activity">Activity</button><button data-tab="brand">Signature & themes</button><button data-tab="settings">Accounts</button></nav>
+ <div class="bar"><div><div class="kicker">Urban Gang Tour</div><h1>Mail studio</h1></div><div class="row"><button id="bulk-compose">Bulk messaging</button><button class="primary" id="compose">＋ Compose</button></div></div>
+ <nav aria-label="Mail workspace"><button data-tab="inbox">Inbox</button><button data-tab="send">Write</button><button data-tab="newsletter">School newsletter</button><button data-tab="activity">Activity</button><button data-tab="brand">Signature & themes</button><button data-tab="settings">Accounts</button></nav>
  <div id="feedback"></div>
  <section id="inbox" class="split" hidden>
  <div class="panel stack"><div class="bar"><h2>Inbox</h2><button id="refresh">Refresh</button></div><select id="account" aria-label="Mailbox"></select><input id="search" type="search" aria-label="Search loaded messages" placeholder="Search loaded messages">
@@ -75,7 +75,7 @@ export function mailScreen(env,exp,google){
  <section id="send" class="split" hidden>
  <form id="letter" class="panel"><h2>New email</h2>
  <label>From<select name="sender" required></select></label>
- <label>To<textarea name="to" rows="2" required placeholder="One email per line, up to 50"></textarea></label>
+ <label>To<textarea name="to" rows="2" required placeholder="One email per line, up to 100"></textarea></label>
  <label>Subject<input name="subject" maxlength="170" required></label>
  <label>Message<textarea name="body" maxlength="10000" rows="9" required placeholder="Write your message…"></textarea></label>
  <p class="meta">Each recipient gets a private copy. Group emails include an unsubscribe link. Up to 100 recipients per day across all accounts. Provider limits and charges may apply.</p>
@@ -83,6 +83,17 @@ export function mailScreen(env,exp,google){
  <button class="primary" id="review">Review email</button><button id="discard" type="button">Discard draft</button></form>
  <div class="panel stack"><h2>Review</h2><p id="details">Check the recipients and branded email before sending.</p><iframe class="preview" title="Email preview" sandbox hidden></iframe><button id="copy" hidden>Copy formatted email</button><button id="approve" class="primary" hidden>Confirm send</button></div>
  </section>
+ <section id="newsletter" class="split" hidden>
+ <form id="newsletter-import" class="panel stack"><h2>School newsletter</h2><p class="meta">Maintain a permission-based list of schools. Only add contacts who agreed to receive your newsletter. No email is sent when a contact is added.</p>
+ <label>School contacts<textarea id="newsletter-rows" rows="7" required placeholder="School name | email address | consent source"></textarea></label>
+ <small>One entry per line. Add up to 100 at a time. Include how or when the school consented.</small>
+ <label class="row"><input type="checkbox" id="newsletter-consent" required>I have recorded newsletter consent for each contact.</label>
+ <button class="primary" id="newsletter-add">Add school subscribers</button></form>
+ <div class="panel stack"><div class="bar"><h2>Subscribers</h2><button id="newsletter-refresh">Refresh</button></div>
+ <p id="newsletter-count" class="meta">Loading subscribers…</p><input type="search" id="newsletter-search" placeholder="Search school or email" aria-label="Search school subscribers">
+ <div class="row"><button id="newsletter-select">Select loaded active schools</button><button id="newsletter-clear">Clear selection</button></div><div id="newsletter-list" class="stack"></div>
+ <button id="newsletter-more" hidden>Load more subscribers</button>
+ <button id="newsletter-compose" class="primary" disabled>Prepare newsletter</button><small>Choose up to 100 subscribed contacts. Your newsletter uses the official company mailbox, includes opt-out, and must be reviewed before sending.</small></div></section>
  <section id="activity" hidden class="panel stack"><div class="bar"><h2>Sending activity</h2><button id="reload">Refresh</button></div>
  <p class="meta">Last 30 sends within seven days. Accepted means the provider took the message. Delivery is unconfirmed. Check unknown results in Sent before sending again.</p><div id="jobs" class="stack"></div></section>
  <section id="brand" hidden class="split">

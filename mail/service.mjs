@@ -3,7 +3,7 @@ import {mac,seal,unseal} from '../control-approval.mjs';
 import {addZohoAlias,config,grant,identify,deliver,inbox,localSender,readMessage} from './providers.mjs';
 import {site,cleanStyle,defaults,day,resolveTheme,renderLetter,MailError,address,line,check} from './letter.mjs';
 
-const week=7*86400000;
+const week=7*86400000,dispatchInterval=1000,dispatchLease=90000;
 export const mailHeaders={'Cache-Control':'private, no-store, no-transform','Cloudflare-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','X-Robots-Tag':'noindex, nofollow','X-Frame-Options':'DENY'};
 export const response=(data,status=200)=>Response.json(data,{status,headers:mailHeaders});
 const expire=(storage,when)=>storage.getAlarm().then(old=>!old||old>when?storage.setAlarm(when):undefined);
@@ -35,6 +35,54 @@ export async function mailAction(storage,env,data){
  };
  const list=async(prefix,limit)=>[...await storage.list({prefix,limit,reverse:true}).then(m=>m.values())].filter(r=>!r.until||r.until>Date.now()).map(r=>unseal(key,r.box));
  const suppression=email=>'stop:'+mac(env.SESSION_SECRET,'optout:'+email);
+ const subscriberKey=email=>'newsletter:'+mac(key,'subscriber:'+email);
+ const approvedSubscribers=async emails=>{
+  check(Array.isArray(emails)&&emails.length>0&&emails.length<=100,'Choose up to 100 school subscribers.');
+  const unique=[...new Set(emails.map(address))];
+  for(const email of unique){
+   const row=await get(storage,subscriberKey(email));
+   check(row&&row.active===true&&!await storage.get(suppression(email)),'Select active school subscribers. An address may have unsubscribed.');
+  }
+  return unique;
+ };
+ if(action==='newsletter_list'){
+  const cursor=data.cursor;
+  check(cursor===undefined||typeof cursor==='string'&&/^newsletter:[a-f0-9]{64}$/.test(cursor),'Invalid list page.');
+  const page=[...await storage.list({prefix:'newsletter:',limit:101,...(cursor?{startAfter:cursor}:{})})];
+  const rows=await Promise.all(page.slice(0,100).map(async ([,value])=>{
+   const row=unseal(key,value.box);
+   const stopped=!!await storage.get(suppression(row.email));
+   return {...row,active:row.active&&!stopped,status:stopped?'unsubscribed':row.active?'subscribed':'removed'};
+  }));
+  return {rows,next:page.length>100?page[99][0]:null};
+ }
+ if(action==='newsletter_import'){
+  check(data.consent===true,'Confirm recorded newsletter consent for every school.');
+  check(Array.isArray(data.rows)&&data.rows.length>0&&data.rows.length<=100,'Add between 1 and 100 school contacts.');
+  const rows=data.rows.map(r=>({school:line(r.school,140),email:address(r.email),source:line(r.source,240)}));
+  check(rows.every(r=>r.school&&r.source),'Each school must have a name and consent source.');
+  const counts=await storage.transaction(async tx=>{
+   let added=0,existing=0,blocked=0;
+   for(const r of rows){
+    if(await tx.get(suppression(r.email))){blocked++;continue}
+    const id=subscriberKey(r.email);
+    if(await get(tx,id)){existing++;continue}
+    await put(tx,id,{...r,active:true,subscribedAt:Date.now()});added++;
+   }
+   return {added,existing,blocked};
+  });
+  return counts;
+ }
+ if(action==='newsletter_remove'){
+  const email=address(data.email),id=subscriberKey(email);
+  await storage.transaction(async tx=>{
+   const row=await get(tx,id);check(row,'School subscriber not found.');
+   await put(tx,id,{...row,active:false,removedAt:Date.now()});
+   await tx.put(suppression(email),true);
+  });
+  return {ok:true};
+ }
+ if(action==='newsletter_prepare')return {emails:await approvedSubscribers(data.emails)};
  if(action==='unsubscribe'){
   const email=optOutEmail(env.SESSION_SECRET,data.token);
   check(email,'This link is invalid.');
@@ -192,8 +240,10 @@ export async function mailAction(storage,env,data){
   const body=String(data.body||'').trim();
   check(subject&&body&&body.length<=10000,'Enter a subject and up to 10,000 characters.');
   const recipients=[...new Set(String(data.to).split(/[,;\n]/).filter(s=>s.trim()).map(address))];
-  check(recipients.length&&recipients.length<=50,'Choose between 1 and 50 recipients.');
-  const group=recipients.length>1||data.group===true;
+  check(recipients.length&&recipients.length<=100,'Choose between 1 and 100 distinct recipients.');
+  const newsletter=data.newsletter===true;
+  if(newsletter){check(a.provider==='zoho'&&from==='admin@urbangangtour.co.ke','Use the official connected Zoho mailbox for school newsletters.');await approvedSubscribers(recipients);}
+  const group=newsletter||recipients.length>1||data.group===true;
   check(!group||data.consent===true,'Confirm permission for all group recipients.');
   let reply=null;
   if(data.ref){
@@ -203,7 +253,7 @@ export async function mailAction(storage,env,data){
   }
   const now=Date.now();
   const id=now+'-'+randomUUID();
-  const job={id,bannerId,created:now,account:a.id,from,subject,body,reply,style,theme:resolveTheme(style),group,entries:recipients.map(email=>({email,status:'ready'}))};
+  const job={id,bannerId,created:now,account:a.id,from,subject,body,reply,style,theme:resolveTheme(style),group,consent:group?true:false,entries:recipients.map(email=>({email,status:'ready'}))};
   check(Buffer.byteLength(JSON.stringify(job))<65000,'Shorten the message.');
   const preview=renderLetter(job,group?site+'/mail/unsubscribe':'');
   return {job:summary(job),html:preview.html,ticket:seal(key,{...job,session,expires:now+900000})};
@@ -222,7 +272,7 @@ export async function mailAction(storage,env,data){
    const count=await get(tx,countKey)||0;
    check(count+draft.entries.length<=100,'Daily limit reached. Review your sending history tomorrow.');
    await put(tx,countKey,count+draft.entries.length,Date.now()+172800000);
-   await put(tx,dedupe,draft.id,Date.now()+900000);
+   await put(tx,dedupe,draft.id,Date.now()+(draft.group?week:900000));
    await put(tx,'job:'+draft.id,draft,draft.created+week);
    return draft;
   });
@@ -239,38 +289,53 @@ export async function mailAction(storage,env,data){
    }
    const pending=job.entries.find(e=>e.status==='sending');
    if(pending){
-    if(Date.now()-pending.at<90000)return {job};
+    if(Date.now()-pending.at<dispatchLease)return {job,retryAfterMs:Math.max(250,dispatchLease-(Date.now()-pending.at))};
     pending.status='unknown';
    }
    for(const entry of job.entries){
     if(entry.status!=='ready')continue;
     if(job.group&&await tx.get(suppression(entry.email))){entry.status='unsubscribed';continue}
-    entry.status='sending';entry.at=Date.now();
-    await put(tx,name,job,job.created+week);return {job,email:entry.email};
+    const now=Date.now(),lease=await get(tx,'count:dispatch');
+    if(lease?.until>now){await put(tx,name,job,job.created+week);return {job,retryAfterMs:lease.until-now}}
+    const spendKey='count:attempted:'+day(),spent=await get(tx,spendKey)||0;
+    if(spent>=100){await put(tx,name,job,job.created+week);return {job,halt:true,reason:'Daily sending limit reached. Resume tomorrow.'}}
+    await put(tx,spendKey,spent+1,now+172800000);
+    const dispatchId=randomUUID();
+    await put(tx,'count:dispatch',{id:dispatchId,until:now+dispatchLease},now+86400000);
+    entry.status='sending';entry.at=now;
+    await put(tx,name,job,job.created+week);return {job,email:entry.email,dispatchId};
    }
    await put(tx,name,job,job.created+week);return {job};
   });
-  const {job,email}=claim;
-  if(!email)return {job:summary(job)};
-  let status='accepted',error='',attempted=false;
+  const {job,email,dispatchId,retryAfterMs,halt,reason}=claim;
+  if(!email)return {job:summary(job),...(retryAfterMs?{retryAfterMs}:{}),...(halt?{halt,reason}:{})};
+  let status='accepted',error='',attempted=false,cooldown=dispatchInterval;
   try{
    const a=await account(job.account);check(a.addresses.includes(job.from),'Sender unavailable.');
    const token=await access(a);
-   const unsubscribe=job.group?site+'/mail/unsubscribe/'+seal(signatureKey(env.SESSION_SECRET),{email}):'';
-   const message=renderLetter(job,unsubscribe);
-   attempted=true;
-   await deliver(env,a,token,{...message,from:job.from,to:email,subject:job.subject,reply:job.reply,unsubscribe,key:mac(key,job.id+':'+email)});
+   // Recheck immediately before dispatch; provider refresh may take time.
+   if(job.group&&await storage.get(suppression(email)))status='unsubscribed';
+   else{
+    const unsubscribe=job.group?site+'/mail/unsubscribe/'+seal(signatureKey(env.SESSION_SECRET),{email}):'';
+    const message=renderLetter(job,unsubscribe);
+    attempted=true;
+    await deliver(env,a,token,{...message,from:job.from,to:email,subject:job.subject,reply:job.reply,unsubscribe,key:mac(key,job.id+':'+email)});
+   }
   }catch(e){
    status=attempted&&!(e instanceof MailError)?'unknown':'failed';
    error=e instanceof MailError?e.message:status==='unknown'?'Check the sender’s Sent folder before retrying.':'Check the mailbox connection.';
+   if(e instanceof MailError&&e.retryAfterMs)cooldown=Math.max(dispatchInterval,e.retryAfterMs);
   }
   const saved=await storage.transaction(async tx=>{
    const current=await get(tx,name);check(current);
    const entry=current.entries.find(e=>e.email===email);
-   Object.assign(entry,{status,error});
+   // A stale provider completion cannot overwrite a newer claim's pacing lease.
+   if(entry.status==='sending')Object.assign(entry,{status,error});
+   const lease=await get(tx,'count:dispatch');
+   if(lease?.id===dispatchId)await put(tx,'count:dispatch',{id:dispatchId,until:Date.now()+cooldown},Date.now()+Math.max(86400000,cooldown+1000));
    await put(tx,name,current,current.created+week);return current;
   });
-  return {job:summary(saved)};
+  return {job:summary(saved),...(cooldown>dispatchInterval?{halt:true,reason:'Provider limit reached. Sending paused. Resume after the provider allows it.',retryAfterMs:cooldown}:{})};
  }
  throw new MailError('Unknown action.');
 }
