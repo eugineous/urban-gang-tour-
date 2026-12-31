@@ -399,12 +399,24 @@ Page-view counter (path only, no PII, no third-party trackers). 429 (60/min/IP).
 
 ## Public gallery feed
 
-`GET /api/site-data/gallery` is a public, rate-limited read. Returns
-`{ ok: true, source: 'published', photos }` from published Gallery desk rows.
-Only when no database is configured, it returns `source: 'archive'` and the
-repository's neutral archive photos. An empty configured gallery or a database
-failure remains empty; unpublished images never become a fallback. Photos expose
-`id`, `url`, `caption`, `category`, `altText`, and `sortOrder` only.
+`GET /api/site-data/gallery` is a public, rate-limited, no-store read. It returns
+at most 40 published records, in stable `(sort_order,id)` keyset order. Default
+`view=all` retains the legacy mixed-media item DTO (`id`, `url`, `caption`,
+`category`, `altText`, `sortOrder`, optional `mediaType` for video/YouTube).
+Use `view=films` for managed films only; use `view=photos` for photographs
+only (the existing string IDs and exact photo DTO are unchanged). Each page
+includes `next` (opaque `sort:id` string or null on completion). Pass
+`after=next` with the SAME view/query in the next request. Optional `q`
+searches caption, category and alt text case-insensitively. A new search or
+view must reset the cursor. For mixed media, `source:'published'` and
+`verified:true` mean a successful bounded read. Only an unfiltered first
+default view with no configured database returns the neutral archive,
+`source:'archive', next:null`. A successful configured empty page is
+verified; configured read failure returns HTTP 503 and no claimed photos.
+Invalid view/cursor returns 400 before SQL. Removed and unpublished media
+never appear as a fallback. Compatibility consumers must follow `next`;
+do not assume the first page is the entire catalogue.
+
 
 ## Uploaded media
 
