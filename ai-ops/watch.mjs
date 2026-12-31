@@ -53,7 +53,7 @@ export function lines(w){
  return [...(w.figures?.values||[]).filter(x=>!w.paused.includes(x.department)).map(x=>x.label+' · '+x.count),
  ...w.pages.filter(p=>p.warning).map(p=>p.path+' · '+p.warning)];
 }
-export async function runWatch(storage,env,mail,read=fetch){
+export async function runWatch(storage,env,mail,read=fetch,social){
  const key=mac(env.SESSION_SECRET,'ugt-ai-ops:v1');
  const get=async(tx,k)=>{const v=await tx.get(k);return v?unseal(key,v):null};
  const put=(tx,k,v)=>tx.put(k,seal(key,v));
@@ -61,6 +61,21 @@ export async function runWatch(storage,env,mail,read=fetch){
  if(!before?.checks)return;
  const config=await get(storage,'config');
  const selected=config?.mailboxes?.find(m=>m.id===before.mailbox&&m.canRead);
+ // One selected reply-enabled social account per 30-minute check. This is a
+ // bounded inbox review, not a send or evidence of provider-wide unread totals.
+ const socialGrants=config&&(config.expires==null||config.expires>Date.now())&&Array.isArray(config.socialAccounts)?config.socialAccounts.filter(a=>a.canReply===true&&/^[a-f0-9]{64}$/.test(a.id)&&['facebook','instagram'].includes(a.provider)&&['personal','ugt'].includes(a.profile)):[];
+ const triageEnabled=before.socialTriage!==false&&!before.paused.includes('Communications');
+ const socialIndex=Number.isSafeInteger(before.socialCursor)&&before.socialCursor>=0?before.socialCursor:0;
+ const socialAccount=triageEnabled&&socialGrants.length?socialGrants[socialIndex%socialGrants.length]:null;
+ let socialResult=null;
+ if(socialAccount){
+  try{
+   if(typeof social!=='function')throw Error();
+   const result=await social({action:'triage',id:socialAccount.id,session:mac(key,'social-triage:'+config.hash),allowedAccount:socialAccount.id,allowedProfile:socialAccount.profile,allowedProvider:socialAccount.provider});
+   if(result.account?.id!==socialAccount.id||result.account?.profile!==socialAccount.profile||result.account?.provider!==socialAccount.provider||!Array.isArray(result.candidates)||!['checked-bounded','unavailable'].includes(result.states?.messages)||!['checked-bounded','unavailable','not-authorized'].includes(result.states?.comments))throw Error();
+   socialResult=result;
+  }catch{socialResult={states:{messages:'unavailable',comments:'unavailable'},candidates:[]};}
+ }
  let messages=[],mailStatus='';
  if(selected&&!before.paused.includes('Communications')){
   try{
@@ -86,9 +101,9 @@ export async function runWatch(storage,env,mail,read=fetch){
  }));
  await storage.transaction(async tx=>{
   const w=await get(tx,'watch'),current=await get(tx,'config'),now=Date.now();
-  if(!w?.checks||w.revision!==before.revision||current?.hash!==config?.hash)return;
+  if(!w?.checks||w.revision!==before.revision||current?.hash!==config?.hash||socialAccount&&current?.expires!=null&&current.expires<=now)return;
   w.pages=pages;w.checked=now;w.mailStatus=mailStatus;
-  let count=0;
+  let count=0,socialCount=0;
   // Migrate only superseded *generated review tasks* after a successful inbox
   // fetch. Keep all manual tasks and all provider emails. Re-evaluate the
   // fetched messages once so the stricter classifier does not lose real leads.
@@ -114,12 +129,35 @@ export async function runWatch(storage,env,mail,read=fetch){
    pendingCases.add(caseKey);
    w.seen=[fingerprint,...w.seen].slice(0,300);count++;
   }
+  // Aging out is not evidence an item was answered. Keep history, but no
+  // stale DM/older comment qualifies as a fresh pending triage item.
+  for(const [id,box] of await tx.list({prefix:'work:',reverse:true,limit:100})){
+   const task=unseal(key,box);
+   if(task.source==='Social triage'&&task.status==='pending'){
+    if(!socialGrants.some(a=>a.id===task.socialAccount&&a.provider===task.socialProvider&&a.profile===task.socialProfile))await put(tx,id,{...task,status:'expired',details:'Reply grant no longer selected. No reply or resolution confirmed.'});
+    else if(Number.isFinite(task.inboundAt)&&now-task.inboundAt>=day)await put(tx,id,{...task,status:'expired',details:'Earlier inbound observation aged out of the bounded triage window. No reply or resolution confirmed.'});
+   }
+  }
+  w.socialStatus=(Array.isArray(w.socialStatus)?w.socialStatus:[]).filter(x=>socialGrants.some(a=>a.id===x.id));
+  if(socialAccount&&socialResult){
+   w.socialCursor=socialIndex+1;
+   w.socialStatus=[{id:socialAccount.id,provider:socialAccount.provider,profile:socialAccount.profile,username:socialAccount.username,at:now,...socialResult.states},...w.socialStatus.filter(s=>s.id!==socialAccount.id)].slice(0,12);
+   w.socialSeen=(Array.isArray(w.socialSeen)?w.socialSeen:[]).filter(x=>Number.isFinite(x.at)&&now-x.at<2*day).slice(0,299);
+   for(const c of socialResult.candidates.slice(0,4)){
+    if(!['message','comment'].includes(c.kind)||socialResult.states[c.kind==='message'?'messages':'comments']!=='checked-bounded'||! /^[a-f0-9]{64}$/.test(c.key)||!Number.isFinite(c.at)||c.at>now+60000||now-c.at>=day)continue;
+    const fingerprint=mac(key,JSON.stringify([socialAccount.id,c.kind,c.key]));
+    if(w.socialSeen.some(x=>x.key===fingerprint))continue;
+    const id=now+'-'+randomUUID();
+    await put(tx,'work:'+id,{id,created:now,department:'Communications',type:'work',status:'pending',socialAccount:socialAccount.id,socialProvider:socialAccount.provider,socialProfile:socialAccount.profile,source:'Social triage',title:'Review '+socialAccount.provider+' '+c.kind+' · '+String(socialAccount.username||'').slice(0,110),details:'Recent qualifying inbound item observed in a bounded check. Open Social Operator for the current conversation or comment; recheck provider history and eligibility before sending. No reply sent.',inboundAt:c.at,caseKey:fingerprint,due:date(now)});
+    w.socialSeen=[{key:fingerprint,at:now},...w.socialSeen].slice(0,300);socialCount++;
+   }
+  }
   if(new Date(now+10800000).getUTCHours()>=7&&w.briefs[0]?.date!==date(now)){
    const pending=[...(await tx.list({prefix:'work:',reverse:true,limit:100})).values()].map(v=>unseal(key,v)).filter(x=>x.status==='pending');
    const due=pending.filter(i=>i.due&&i.due<=date(now)).length;
    w.briefs=[{date:date(now),lines:[pending.length+' pending in latest 100 · '+due+' due',w.figures?.values?.length?'Figures as of '+new Date(w.figures.at).toISOString():'No verified business figures',...lines(w)]},...w.briefs].slice(0,7);
   }
   await put(tx,'watch',w);
-  await put(tx,'audit:'+now+':'+randomUUID(),{action:'Scheduled checks · '+count+' review items · '+pages.filter(x=>x.warning).length+' web alerts',at:now,actor:'Scheduler',status:mailStatus||'Checked'});
+  await put(tx,'audit:'+now+':'+randomUUID(),{action:'Scheduled checks · '+count+' inbox review items · '+socialCount+' social pending reviews · '+pages.filter(x=>x.warning).length+' web alerts',at:now,actor:'Scheduler',status:mailStatus||'Checked'});
  });
 }
