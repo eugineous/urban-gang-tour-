@@ -6,7 +6,9 @@ import {paystackSummaryRequest,paystackSummary,paystackReportRequest,paystackRep
 import {ticketingDeskRequest,ticketingSnapshotRequest,ticketingDeskScreen,ticketingSnapshot} from './event-desk/gateway.mjs';
 import {handleFinance,financeStorage} from './finance-ledger/gateway.mjs';
 import {handleDocumentVault} from './document-vault/vault.mjs';
-import {OWNER_MAX_MS,ownerSessionRequest,ownerSessionStorage,ownerSessionAlarm,activityScript,ownerSessionManagement} from './control-owner-session.mjs';
+import {OWNER_MAX_MS,ownerSessionStorage,ownerSessionAlarm,activityScript} from './control-owner-session.mjs';
+import {registryConfig,ownerRegistryCreate,ownerRegistryCheck,ownerRegistryEnd,registryManagement,ownerRegistryStorage} from './control-owner-registry-gateway.mjs';
+import {REGISTRY_KEY,registryAlarm} from './control-owner-registry-candidate.mjs';
 import {handleOps,opsLink} from './ai-ops/gateway.mjs';
 import {opsStorage,opsAlarm} from './ai-ops/service.mjs';
 import {mailAsset} from './mail/assets.mjs';
@@ -141,6 +143,7 @@ async function signIn(req,env,live,ctx,action,current){
  if(!challenge)return reply({error:'expired'},401);
  if(!['mail','app'].includes(body.method)||typeof body.code!=='string'||!/^\d{6,8}$/.test(body.code))return reply({error:'invalid'},400);
  const {id,subject,email,token}=challenge;
+ if(email===owner&&!registryConfig(env))return reply({error:'session_unavailable'},503);
  const outcome=await storage({action,id,subject,method:body.method,code:body.code});
  if(!outcome.ok){
   const r=reply({error:outcome.error||'invalid'},401);
@@ -150,10 +153,10 @@ async function signIn(req,env,live,ctx,action,current){
  const isOwner=email===owner;
  if(!isOwner&&!token)return reply({error:'expired'},401);
  const started=Date.now(),sessionId=nonce(),seconds=isOwner?OWNER_MAX_MS/1000:82800;
- const durable=isOwner?await ownerSessionRequest(env,'create',sessionId,email):null;
+ const durable=isOwner?await ownerRegistryCreate(env,sessionId,email):null;
  if(isOwner&&!durable?.ok)return reply({error:'session_unavailable'},503);
  const data={kind:session,id:sessionId,email,started:durable?.started||started,canPair:isOwner&&body.method==='mail',
-  owner:mac(key,'owner:'+owner),...(isOwner?{version:2}:{token}),exp:durable?.expires||started+seconds*1000};
+  owner:mac(key,'owner:'+owner),...(isOwner?{version:2,registryVersion:durable.registryVersion}:{token}),exp:durable?.expires||started+seconds*1000};
  const r=reply({ok:true,canPair:data.canPair});
  r.headers.append('Set-Cookie',cookie(session,seal(key,data),seconds));
  r.headers.append('Set-Cookie',cookie(pending,'',0));
@@ -195,12 +198,13 @@ export function protectControlRoom(live){
    const staticAsset=path.startsWith('/_next/')||path.startsWith('/assets/')||path.startsWith('/mail-media/')||path.endsWith('.css')||path.endsWith('.js');
    if(staticAsset)current=null;
    else{
-    const durable=current.email===owner&&await ownerSessionRequest(env,'check',current.id,current.email,navigation||validActivity);
+    const durable=current.email===owner&&await ownerRegistryCheck(env,current,navigation||validActivity);
+    if(durable?.status===503)return reply({error:'owner_session_registry_unavailable'},503);
     if(!durable?.ok)current=null;
     else current={...current,token:ownerToken(env,current.email),exp:durable.expires};
    }
   }
-  const sessionsResult=ownerSessionManagement(req,current,owner);if(sessionsResult)return sessionsResult;
+  const sessionsResult=await registryManagement(req,current,owner,env);if(sessionsResult){if(sessionsResult.clear)for(const name of [session,pending,'ugt_admin'])sessionsResult.response.headers.append('Set-Cookie',cookie(name,'',0));return sessionsResult.response;}
   if(path==='/api/control-room/workspace-nav.js'&&req.method==='GET')return new Response(workspaceNavigationScript(),{headers:{...headers,'Content-Type':'application/javascript'}});
   if(path==='/api/control-approval/activity.js'&&req.method==='GET')return new Response(activityScript,{headers:{...headers,'Content-Type':'application/javascript'}});
   if(activity)return !validActivity?reply({error:'origin'},403):current?reply({ok:true}):reply({error:'expired'},401);
@@ -327,7 +331,7 @@ export function protectControlRoom(live){
    req=new Request(req,{headers:h});
   }
   if(path==='/api/admin/login'&&req.method==='DELETE'&&current?.version===2){
-   const revoked=await ownerSessionRequest(env,'revoke',current.id,current.email);
+   const revoked=await ownerRegistryEnd(env,current);
    if(!revoked?.ok)return reply({error:'session_unavailable'},503);
    const r=reply({ok:true});
    for(const name of [session,pending,'ugt_admin'])r.headers.append('Set-Cookie',cookie(name,'',0));
@@ -363,6 +367,7 @@ export const withApprovals=Base=>class extends Base {
  async alarm(){
   const storage=this.approvalState.storage;
   if(await storage.get('owner-session-v2'))return ownerSessionAlarm(storage);
+  if(await storage.get(REGISTRY_KEY))return registryAlarm(storage);
   if(await storage.get('ops-clock'))return opsAlarm(storage,this.mailEnv);
   if(await storage.get('social-clock'))return socialAlarm(storage,this.mailEnv);
   if(await storage.get('youtube-clock'))return youtubeAlarm(storage);
@@ -383,6 +388,7 @@ export const withApprovals=Base=>class extends Base {
  async fetch(request){
   if(new URL(request.url).hostname==='finance-ledger.internal')return financeStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='owner-session.internal')return ownerSessionStorage(this.approvalState.storage,request);
+  if(new URL(request.url).hostname==='owner-registry.internal')return ownerRegistryStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='ai-ops.internal')return opsStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='social.internal')return socialStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='youtube.internal')return youtubeStorage(this.approvalState.storage,request,this.mailEnv);
