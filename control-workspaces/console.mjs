@@ -26,6 +26,7 @@ export const departments=[
  {id:'social',label:'Social Media',icon:'social',subtitle:'Manage social accounts, content, media and public-facing brand assets.',tools:[
   direct('/admin/social#conversation-desk','Social conversation desk','Facebook and Instagram account-specific messages, replies and activity.','Meta'),
   direct('/admin/social','Social Operator','Comments, publishing and scheduling.','Meta'),
+  tab('Magazine','Magazine publishing','Prepare monthly issues, review PDF and carousel, set pricing and manage publication.','Magazine'),
   direct('/admin/youtube','YouTube Operator','Multiple channel connections, scope checks and published video comments.','YouTube'),
   {href:'https://chatgpt.com/plugins/plugins_6b3653954b008191aba5319f40993a15',label:'TikTok Operator',detail:'Official TikTok Social MCP consent and supported organic tools.',tag:'External approval',external:true},
   tab('Gallery','Media library','Owned photos and videos, rights and gallery publication.'),
@@ -36,7 +37,6 @@ export const departments=[
   tab('Content','Stories & content','Retained story drafts and editorial library.','Editorial archive'),
   tab('Urban News','Urban News archive','Retained editorial desk; public general newsroom is retired.','Editorial archive'),
   tab('Newsroom','Story pitches','Historical story submissions and drafts.','Editorial archive'),
-  tab('Magazine','Magazine desk','Existing magazine records and review controls.','Editorial archive'),
  ]},
  {id:'events',label:'Events & Ticketing',icon:'ticket',subtitle:'From enquiries and production to guest orders and gate scanning.',tools:[
   tab('Events','Event catalogue','Create, review and manage school, campus and public events.'),

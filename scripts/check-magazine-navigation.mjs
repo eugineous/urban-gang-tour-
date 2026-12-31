@@ -1,0 +1,17 @@
+import assert from 'node:assert/strict';
+import {departments,workspaceScreen,workspaceBar,workspaceRequest} from '../control-workspaces/console.mjs';
+const social=departments.find(d=>d.id==='social');
+const target='/admin?tab=Magazine';
+const matches=departments.flatMap(d=>d.tools).filter(t=>t.href===target);
+assert.equal(matches.length,1);assert.equal(matches[0].tag,'Magazine');
+assert(social.tools.slice(0,3).some(t=>t.href===target),'Magazine should be visible in executive overview summary');
+const html=await workspaceScreen('social').text();
+const tools=html.slice(html.indexOf('id="ugt-tools"'));
+const archive=tools.indexOf('<details class="ugt-archive"');
+assert(archive>0);assert(tools.indexOf('href="'+target+'"')<archive);
+assert(!tools.slice(archive).includes('href="'+target+'"'));
+for(const name of ['Content','Urban%20News','Newsroom'])assert(tools.slice(archive).includes('href="/admin?tab='+name+'"'));
+assert(workspaceBar(target).includes('Social Media'));
+assert((await workspaceScreen().text()).includes('Magazine publishing'));
+assert.equal(workspaceRequest(new Request('https://urbangangtour.co.ke/admin?workspace=social'),null,'fixture@example.invalid'),false);
+console.log('PASS Magazine primary card, overview placement, retained newsroom archive and owner-only workspace gate');
