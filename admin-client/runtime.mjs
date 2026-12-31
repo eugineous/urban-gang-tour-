@@ -6,6 +6,7 @@ const csp="default-src 'self'; script-src 'self' https://accounts.google.com; st
 export function createLegacyAdminRuntime(payload,{defaultEnabled=false}={}){
  if(!payload||!/^[a-f0-9]{20}$/.test(payload.version)||typeof payload.js!=='string'||typeof payload.css!=='string')return {asset:()=>null,page:()=>null};
  const root='/api/control-room/admin-client/'+payload.version;
+ const verifiedTabs=new Set(['Invoices','Event Operations','Budgeter','Merch Desk','Marketplace','Reviews','People','Traffic','Site & SEO','Connected Tools']);
  function asset(req){
   const path=new URL(req.url).pathname;
   const ext=path===root+'/admin.js'?'js':path===root+'/admin.css'?'css':null;
@@ -17,7 +18,7 @@ export function createLegacyAdminRuntime(payload,{defaultEnabled=false}={}){
  }
  function page(req,current,owner,env){
   const url=new URL(req.url);const requested=url.searchParams.get('renderer');
-  if(req.method!=='GET'||url.origin!=='https://urbangangtour.co.ke'||url.pathname!=='/admin'||!url.searchParams.has('tab')||url.searchParams.get('signin')==='1'||url.searchParams.has('legacy')||requested==='next'||!(requested==='direct'||defaultEnabled))return null;
+  if(req.method!=='GET'||url.origin!=='https://urbangangtour.co.ke'||url.pathname!=='/admin'||!url.searchParams.has('tab')||url.searchParams.get('signin')==='1'||url.searchParams.has('legacy')||requested==='next'||!verifiedTabs.has(url.searchParams.get('tab'))||!(requested==='direct'||defaultEnabled))return null;
   // Caller already checked the Durable Object session. Do not support crew,
   // stale, unsigned, absent or wrong-account sessions in this renderer.
   if(current?.version!==2||!current.token||!owner||current.email!==owner)return null;
