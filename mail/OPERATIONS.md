@@ -4,7 +4,7 @@
 - New company communication: Zoho `admin@urbangangtour.co.ke` (verified company mailbox), not the send-only Resend address.
 - Personal communication: Eugine's Gmail, compact format; do not use a company showcase for private mail.
 - Always reply in the original mailbox and thread. Never duplicate an existing reply. No claims, quotes, bookings or commitments that are unverified.
-- New business emails can show the branded banner and two static preview photographs. Replies default to compact. Do not promise autoplay in an email client. Keep images and partner logotypes intact; use neutral surfaces and readable dark-mode fallbacks for live text.
+- New business emails retain the original banner and two clips. Request muted autoplay in supported clients; show animated GIF previews in other clients and link to each full video. Replies default to compact. Do not guarantee autoplay across email clients. Keep images and partner logotypes intact; use neutral surfaces and readable dark-mode fallbacks for live text.
 - Unsubscribe links apply to authorised group mail only, not ordinary replies or personal mail.
 
 ## Inbox coverage
