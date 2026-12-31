@@ -214,7 +214,7 @@ export async function socialAction(storage,env,d){
  const alarm=async when=>{const old=await storage.getAlarm();if(!old||old>when)await storage.setAlarm(when)};
  const config=await get(storage,'instagram-app'),fbConfig=await get(storage,'facebook-app');
  const selectionKey='facebook-select:'+mac(key,d.session);
- const account=async (ref)=>{check(typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref),'Select an account.');const a=await get(storage,'account:'+ref);check(a,'Account disconnected.');return a};
+ const account=async (ref)=>{check(typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref),'Select an account.');if(d.allowedAccount!==undefined)check(ref===d.allowedAccount,'Account not authorized for this operator.');const a=await get(storage,'account:'+ref);check(a,'Account disconnected.');if(d.allowedAccount!==undefined)check(a.profile===d.allowedProfile&&providerOf(a)===d.allowedProvider,'Account permission changed.');return a};
  const access=async a=>{
   check(a.expires>Date.now(),label(providerOf(a))+' token expired. Connect the account again.');
   if(providerOf(a)==='facebook')return a;
@@ -355,6 +355,7 @@ export async function socialAction(storage,env,d){
   const ref=mac(key,'instagram:'+userId);
   const capabilities={posts:true,comments:granted.includes('instagram_business_manage_comments'),publish:granted.includes('instagram_business_content_publish')};
   await storage.transaction(async tx=>{const current=await get(tx,'instagram-app');check(current&&mac(current.secret,current.appId+':')===configProof,'Instagram configuration changed. Connect again.');const existing=await get(tx,'account:'+ref);check(!existing||existing.profile===nonce.profile,'This account belongs to the other profile. Disconnect it there before switching.');await put(tx,'account:'+ref,{id:ref,userId,scopedId,username,profile:nonce.profile,token:long.access_token,connectionId:randomUUID(),expires:Date.now()+Number(long.expires_in)*1000,capabilities})});
+  if((await get(storage,'webhook-config:instagram'))?.verifiedAt)try{await socialAction(storage,env,{action:'webhook-subscribe',id:ref,session:d.session,confirm:true})}catch{}
   return {ok:true};
  }
  if(d.action==='select-facebook'){
@@ -372,6 +373,7 @@ export async function socialAction(storage,env,d){
    await put(tx,'account:'+ref,{id:ref,provider:'facebook',userId:selected,scopedId:selected,username:identity.username,profile:pending.profile,token:page.token,connectionId:randomUUID(),proof:page.proof,expires:identity.expires,capabilities:identity.capabilities});
    await tx.delete(selectionKey);
   });
+  if((await get(storage,'webhook-config:facebook'))?.verifiedAt)try{await socialAction(storage,env,{action:'webhook-subscribe',id:ref,session:d.session,confirm:true})}catch{}
   return {ok:true};
  }
  if(d.action==='disconnect'){

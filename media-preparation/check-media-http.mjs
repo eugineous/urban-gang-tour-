@@ -1,0 +1,13 @@
+import {createMediaPreparationHandler} from './http-handler.mjs';
+import sharp from 'sharp';import assert from 'node:assert/strict';import {unzipSync,strFromU8} from 'fflate';
+const t='x'.repeat(32),handler=createMediaPreparationHandler({token:t}),path='http://localhost/v1/prepare';
+assert.equal((await handler(new Request(path,{method:'POST',body:'x'}))).status,401);
+const photo=await sharp({create:{width:1200,height:900,channels:3,background:'#89a'}}).jpeg().toBuffer();
+const spec={rightsConfirmed:true,files:[{name:'example.jpg',origin:'camera',presets:['instagram-square'],format:'jpeg'}]};
+const form=new FormData();form.set('job',JSON.stringify(spec));form.append('files',new Blob([photo],{type:'image/jpeg'}),'example.jpg');
+const response=await handler(new Request(path,{method:'POST',headers:{Authorization:'Bearer '+t},body:form}));
+assert.equal(response.status,200);
+const zip=unzipSync(new Uint8Array(await response.arrayBuffer())),manifest=JSON.parse(strFromU8(zip['manifest.json']));assert.equal(manifest.files[0].status,'ready-for-review');
+assert.deepEqual(Buffer.from(zip[manifest.files[0].original.asset]),photo);
+assert.equal((await sharp(zip[manifest.files[0].outputs[0].asset]).metadata()).width,1080);
+console.log('Private Node HTTP multipart API: authenticated ZIP with byte-identical original, reviewed manifest and actual 1080px derivative.');

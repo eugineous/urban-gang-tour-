@@ -1,0 +1,1 @@
+{"name":"@ugt/media-preparation","private":true,"type":"module","version":"1.0.0","engines":{"node":">=20"},"scripts":{"test":"node check-media.mjs && node check-media-http.mjs","prepare":"node cli.mjs"},"dependencies":{"sharp":"0.35.6","fflate":"0.8.4"}}
