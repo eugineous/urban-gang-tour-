@@ -110,12 +110,59 @@ async function listMessages(a,conversation,limit=10){
 }
 const inbound=(a,m)=>m&&!owns(a,m.fromId)&&m.toIds.some(x=>owns(a,x));
 const eligible=(a,m)=>inbound(a,m)&&(providerOf(a)!=='facebook'||m.toIds.length===1&&/^\d{1,40}$/.test(m.fromId))&&Number.isFinite(m.at)&&m.at<=Date.now()+60000&&Date.now()-m.at<day;
-export async function socialAlarm(storage){
- let next=Infinity;
+const scheduleTerminal=new Set(['accepted','declined','unknown','cancelled','expired']);
+const connectionBinding=(key,a)=>a.connectionId||mac(key,a.token);
+const scheduleView=j=>({id:j.id,group:j.group,account:j.account,profile:j.profile,provider:j.provider,username:j.username,text:j.text,image:j.image||'',link:j.link||'',aiGenerated:j.aiGenerated,at:j.at,status:j.status,reason:j.reason||''});
+async function imageFingerprint(url){
+ // Only caller-validated canonical, public UGT static JPEG assets may be read.
+ let res;try{res=await fetch(url,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(12000)})}catch{throw new SocialError('Could not verify approved image bytes.')}
+ check(res.status===200&&res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()==='image/jpeg'&&res.body,'Image must be an accessible public JPEG without redirects.');
+ const reader=res.body.getReader(),chunks=[];let size=0;
+ for(;;){const x=await reader.read();if(x.done)break;size+=x.value.byteLength;if(size>8*1024*1024){await reader.cancel();throw new SocialError('Image exceeds 8 MB.')}chunks.push(x.value)}
+ const bytes=Buffer.concat(chunks);check(bytes.length>=4&&bytes[0]===255&&bytes[1]===216,'Image is not a JPEG.');
+ return Buffer.from(await crypto.subtle.digest('SHA-256',bytes)).toString('hex');
+}
+async function runScheduled(storage,env){
+ const owner=String(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase();if(!owner||!env.SESSION_SECRET)return Infinity;
+ const key=mac(env.SESSION_SECRET,'social-v1:'+owner),now=Date.now(),prefix='schedule:';
+ const get=async(tx,name)=>{const row=await tx.get(name);return row?unseal(key,row.box):null};
+ const put=(tx,name,j)=>tx.put(name,{until:j.at+31*day,box:seal(key,j)});
+ let jobs=[];for(const [name,row] of await storage.list({prefix})){try{const j=unseal(key,row.box);if(row.until<=now&&scheduleTerminal.has(j.status)){await storage.delete(name);continue}jobs.push(j)}catch{/* corrupt jobs never execute */}}
+ for(const j of jobs.filter(j=>j.status==='running'&&j.runAt<=now-120000)){
+  await storage.transaction(async tx=>{const current=await get(tx,prefix+j.id);if(current?.status==='running'&&current.runAt===j.runAt)await put(tx,prefix+j.id,{...current,status:'unknown',reason:'Execution interrupted. Check the native account; no automatic retry.'})});
+ }
+ const due=jobs.filter(j=>['queued','prepared'].includes(j.status)&&j.nextAt<=now).sort((a,b)=>a.nextAt-b.nextAt)[0];
+ if(due){
+  const job=await storage.transaction(async tx=>{const current=await get(tx,prefix+due.id);if(!current||!['queued','prepared'].includes(current.status)||current.nextAt>Date.now())return null;if(Date.now()>current.at+15*60000){await put(tx,prefix+due.id,{...current,status:'expired',reason:'Scheduled window elapsed without publication.'});return null}
+   const pace=await get(tx,'budget:pace');if(pace?.until>Date.now()){await put(tx,prefix+due.id,{...current,nextAt:Math.min(current.at+15*60000+1,pace.until)});return null}
+   const claimed={...current,status:'running',previous:current.status,runAt:Date.now()};await put(tx,prefix+due.id,claimed);return claimed;
+  });
+  if(job){
+   const watchdog=Date.now()+120000;await storage.setAlarm(watchdog);
+   let status='declined',reason='Preflight or permission check failed; review in the native account.';
+   try{
+    const a=await get(storage,'account:'+job.account);
+    check(a&&providerOf(a)===job.provider&&a.profile===job.profile&&a.username===job.username&&a.userId===job.userId&&connectionBinding(key,a)===job.binding&&a.capabilities?.publish,'Account changed. Create a new approval.');
+    if(job.image)check(await imageFingerprint(job.image)===job.imageHash,'Image changed since approval.');
+    const session='scheduled:'+job.id,kind=job.provider==='instagram'?'ig-photo-approval':job.image?'fb-photo-approval':'fb-post-approval';
+    const ticket=seal(key,{kind,account:job.account,text:job.text,image:job.image||'',link:job.link||'',rightsConfirmed:job.rightsConfirmed,session,expires:Date.now()+15*60000});
+    const res=await socialAction(storage,env,{action:job.provider+'-approve',session,ticket,confirm:true,publishPrepared:job.previous==='prepared'});
+    status=res.status==='pending'?'unknown':res.status;
+    if(!['accepted','declined','unknown','prepared'].includes(status))status='unknown';
+    reason=status==='accepted'?'Provider accepted publication.':status==='prepared'?'Instagram photo prepared; waiting for readiness.':status==='unknown'?'Verify in native account; no automatic retry.':'Provider declined publication; review first.';
+   }catch(e){status=e instanceof SocialError?'declined':'unknown';reason=status==='unknown'?'Result not confirmed; no automatic retry.':'Preflight or permission check failed; review in the native account.';}
+   await storage.transaction(async tx=>{const current=await get(tx,prefix+job.id);if(current?.status==='running'&&current.runAt===job.runAt)await put(tx,prefix+job.id,{...current,status,reason,...(status==='prepared'?{nextAt:Date.now()+61000}:{})})});
+  }
+ }
+ let next=Infinity;for(const [name,row] of await storage.list({prefix})){let j;try{j=unseal(key,row.box)}catch{continue}if(scheduleTerminal.has(j.status))next=Math.min(next,row.until);else if(j.status==='running')next=Math.min(next,j.runAt+120000);else next=Math.min(next,Math.max(Date.now()+2000,j.nextAt));}
+ return next;
+}
+export async function socialAlarm(storage,env){
+ let next=env?await runScheduled(storage,env):Infinity;
  for(const prefix of ['nonce:','review:','dispatch:','budget:','facebook-select:','webhook-inbox:'])for(const [key,row] of await storage.list({prefix})){
   if(row.until<=Date.now())await storage.delete(key);else next=Math.min(next,row.until);
  }
- if(Number.isFinite(next))await storage.setAlarm(next);
+ if(Number.isFinite(next)){const scheduled=await storage.getAlarm();await storage.setAlarm(Math.min(next,scheduled||Infinity));}
 }
 const hookReply=(body,status=200)=>new Response(body,{status,headers:{...socialHeaders,'Content-Type':'text/plain; charset=utf-8'}});
 const equalHex=(a,b)=>typeof a==='string'&&typeof b==='string'&&/^[a-f0-9]{64}$/.test(a)&&/^[a-f0-9]{64}$/.test(b)&&timingSafeEqual(Buffer.from(a,'hex'),Buffer.from(b,'hex'));
@@ -307,7 +354,7 @@ export async function socialAction(storage,env,d){
   check(['BUSINESS','MEDIA_CREATOR','CREATOR'].includes(String(user.account_type||'').toUpperCase()),'Only Instagram Business or Creator accounts are supported.');
   const ref=mac(key,'instagram:'+userId);
   const capabilities={posts:true,comments:granted.includes('instagram_business_manage_comments'),publish:granted.includes('instagram_business_content_publish')};
-  await storage.transaction(async tx=>{const current=await get(tx,'instagram-app');check(current&&mac(current.secret,current.appId+':')===configProof,'Instagram configuration changed. Connect again.');const existing=await get(tx,'account:'+ref);check(!existing||existing.profile===nonce.profile,'This account belongs to the other profile. Disconnect it there before switching.');await put(tx,'account:'+ref,{id:ref,userId,scopedId,username,profile:nonce.profile,token:long.access_token,expires:Date.now()+Number(long.expires_in)*1000,capabilities})});
+  await storage.transaction(async tx=>{const current=await get(tx,'instagram-app');check(current&&mac(current.secret,current.appId+':')===configProof,'Instagram configuration changed. Connect again.');const existing=await get(tx,'account:'+ref);check(!existing||existing.profile===nonce.profile,'This account belongs to the other profile. Disconnect it there before switching.');await put(tx,'account:'+ref,{id:ref,userId,scopedId,username,profile:nonce.profile,token:long.access_token,connectionId:randomUUID(),expires:Date.now()+Number(long.expires_in)*1000,capabilities})});
   return {ok:true};
  }
  if(d.action==='select-facebook'){
@@ -322,13 +369,52 @@ export async function socialAction(storage,env,d){
    check(pendingNow&&pendingNow.configProof===proof&&pendingNow.profile===pending.profile&&pendingNow.pages.some(x=>x.page===selected&&x.token===page.token)&&current&&mac(current.secret,current.appId+':'+(current.configId||''))===proof,'Page selection changed. Connect again.');
    const existing=await get(tx,'account:'+ref);
    check(!existing||existing.profile===pending.profile,'This Page belongs to the other profile. Disconnect it there before switching.');
-   await put(tx,'account:'+ref,{id:ref,provider:'facebook',userId:selected,scopedId:selected,username:identity.username,profile:pending.profile,token:page.token,proof:page.proof,expires:identity.expires,capabilities:identity.capabilities});
+   await put(tx,'account:'+ref,{id:ref,provider:'facebook',userId:selected,scopedId:selected,username:identity.username,profile:pending.profile,token:page.token,connectionId:randomUUID(),proof:page.proof,expires:identity.expires,capabilities:identity.capabilities});
    await tx.delete(selectionKey);
   });
   return {ok:true};
  }
  if(d.action==='disconnect'){
   const a=await account(d.id);check(d.confirm===true,'Confirm removal.');await storage.transaction(async tx=>{await tx.delete('account:'+a.id);await tx.delete('webhook-inbox:'+a.id)});return {ok:true};
+ }
+ if(d.action==='schedule-review'){
+  check(Array.isArray(d.targets)&&d.targets.length>=1&&d.targets.length<=8,'Choose one to eight connected accounts.');
+  const group=randomUUID(),seen=new Set(),jobs=[];
+  for(const t of d.targets){
+   const a=await account(t.id),p=providerOf(a),at=Number(t.at);
+   check(a.capabilities?.publish&&a.expires>Date.now()&&['facebook','instagram'].includes(p),'Reconnect an account with publication permission.');
+   check(!seen.has(a.id),'Choose each account once per draft.');seen.add(a.id);
+   check(Number.isSafeInteger(at)&&at>=Date.now()+60000&&at<=Date.now()+30*day,'Schedule between one minute and 30 days from now.');
+   check(typeof t.text==='string'&&t.text.trim()&&Buffer.byteLength(t.text.trim())<=1500,'Enter a caption within the size limit.');
+   const text=t.text.trim();check(typeof t.aiGenerated==='boolean','Declare whether this content is AI-generated or materially AI-edited.');
+   check(!t.aiGenerated||/\bAI[- ](?:generated|edited|assisted)\b/i.test(text),'Include a clear AI-generated/edited/assisted disclosure in this caption.');
+   let image='',imageHash='',link='';
+   if(t.image){check(t.rightsConfirmed===true,'Confirm image rights and applicable consent, including guardians for minors.');image=approvedImage(t.image);imageHash=await imageFingerprint(image);}
+   check(p!=='instagram'||image,'Instagram requires an approved JPEG.');
+   check(!(t.link&&image)&&!(t.link&&p==='instagram'),'Choose an image or a Facebook link.');
+   if(t.link){const review=await socialAction(storage,env,{action:'facebook-review',kind:'post',id:a.id,text,link:t.link,session:d.session});link=review.link;}
+   const j={group,account:a.id,profile:a.profile,provider:p,username:a.username,userId:a.userId,binding:connectionBinding(key,a),at,nextAt:at,text,image,imageHash,link,rightsConfirmed:t.rightsConfirmed===true,aiGenerated:t.aiGenerated,status:'queued'};
+   j.id=mac(key,JSON.stringify([a.id,text,image,link]));jobs.push({...scheduleView(j),ticket:reference({kind:'schedule-approval',job:j})});
+  }
+  return {group,jobs};
+ }
+ if(d.action==='schedule-approve'){
+  check(d.confirm===true,'Review and explicitly approve this exact scheduled publication.');
+  const r=openRef(d.ticket),j=r.job;check(r.kind==='schedule-approval'&&j?.at>=Date.now()+30000&&j.at<=Date.now()+30*day,'Schedule expired. Review again.');
+  const name='schedule:'+j.id;
+  const result=await storage.transaction(async tx=>{
+   const a=await get(tx,'account:'+j.account);check(a&&connectionBinding(key,a)===j.binding&&a.capabilities?.publish&&a.profile===j.profile,'Connection changed. Review again.');
+   const old=await get(tx,name);if(old){check(old.at===j.at&&old.text===j.text&&old.image===j.image&&old.link===j.link&&old.imageHash===j.imageHash&&old.aiGenerated===j.aiGenerated,'Identical publication already recorded. Check the queue first.');return old;}
+   const all=await tx.list({prefix:'schedule:',limit:101});check(all.size<100,'Scheduling queue is full; wait for older records to expire.');
+   await put(tx,name,j,j.at+31*day);return j;
+  });
+  if(!scheduleTerminal.has(result.status))await alarm(result.nextAt);return scheduleView(result);
+ }
+ if(d.action==='schedule-list')return {jobs:(await list('schedule:')).map(scheduleView).sort((a,b)=>a.at-b.at)};
+ if(d.action==='schedule-cancel'){
+  check(d.confirm===true&&typeof d.id==='string'&&/^[a-f0-9]{64}$/.test(d.id),'Confirm cancellation.');
+  const name='schedule:'+d.id;
+  return storage.transaction(async tx=>{const j=await get(tx,name);check(j&&['queued','prepared'].includes(j.status),'Only queued or prepared items may be cancelled.');const cancelled={...j,status:'cancelled',reason:'Cancelled before public publication.'};await put(tx,name,cancelled,j.at+31*day);return scheduleView(cancelled)});
  }
  if(d.action==='instagram-posts'){
   const a=await igAccount(d.id,'posts');let cursor;
@@ -443,9 +529,11 @@ export async function socialAction(storage,env,d){
  if(d.action==='facebook-approve'){
   check(d.confirm===true,'Review and confirm the exact public action.');
   const r=openRef(d.ticket),isComment=r.kind==='fb-comment-approval';
-  check(isComment||r.kind==='fb-post-approval','Review the public action again.');
+  const isPhoto=r.kind==='fb-photo-approval';
+  check(isComment||isPhoto||r.kind==='fb-post-approval','Review the public action again.');
+  if(isPhoto){check(r.rightsConfirmed===true,'Image rights confirmation required.');approvedImage(r.image);}
   const a=await fbAccount(r.account,isComment?'comments':'publish');
-  const fingerprint=mac(key,JSON.stringify([r.text,r.link||'']));
+  const fingerprint=mac(key,JSON.stringify([r.text,isPhoto?r.image:r.link||'']));
   const slot='dispatch:'+mac(key,a.id+':'+(isComment?'comment:'+r.comment:'post:'+fingerprint));
   const existing=await get(storage,slot);if(existing){check(existing.fingerprint===fingerprint,'This action already has a recorded attempt. Check Facebook.');return {status:existing.status}}
   if(isComment){
@@ -460,8 +548,8 @@ export async function socialAction(storage,env,d){
   }
   const claim=await claimWrite(a,slot,fingerprint,isComment?'comment':'post');if(claim.already)return {status:claim.already};
   return finishWrite(a,slot,async()=>{
-   const target=isComment?encodeURIComponent(r.comment)+'/comments':encodeURIComponent(a.userId)+'/feed';
-   const result=await request(fbGraph+target+'?'+new URLSearchParams({appsecret_proof:a.proof}),{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify({message:r.text,...(!isComment&&r.link?{link:r.link}:{}),...(!isComment?{published:true}:{})})},true);
+   const target=isComment?encodeURIComponent(r.comment)+'/comments':encodeURIComponent(a.userId)+(isPhoto?'/photos':'/feed');
+   const result=await request(fbGraph+target+'?'+new URLSearchParams({appsecret_proof:a.proof}),{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify(isPhoto?{caption:r.text,url:r.image,published:true}:{message:r.text,...(!isComment&&r.link?{link:r.link}:{}),...(!isComment?{published:true}:{})})},true);
    if(!result.id)throw Error('uncertain');
   });
  }
