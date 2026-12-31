@@ -6,7 +6,7 @@ import {handleMail,mailLink,mailStorage} from './mail/gateway.mjs';
 import {handleSocial,socialStorage,socialLink} from './social/gateway.mjs';
 import {socialAlarm} from './social/service.mjs';
 import {handleYouTube,youtubeStorage,youtubeAlarm,youtubeLink} from './youtube/gateway.mjs';
-import {workspaceRequest,workspaceScreen,workspaceStatus,decorateWorkspace} from './control-workspaces/console.mjs';
+import {workspaceRequest,workspaceScreen,workspaceStatus,decorateWorkspace,workspaceNavigationScript} from './control-workspaces/console.mjs';
 import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
 import {photoBundle,photoPage,mediaLink} from './control-photos.mjs';
@@ -172,6 +172,7 @@ export function protectControlRoom(live){
     else current={...current,token:ownerToken(env,current.email),exp:durable.expires};
    }
   }
+  if(path==='/api/control-room/workspace-nav.js'&&req.method==='GET')return new Response(workspaceNavigationScript(),{headers:{...headers,'Content-Type':'application/javascript'}});
   if(path==='/api/control-approval/activity.js'&&req.method==='GET')return new Response(activityScript,{headers:{...headers,'Content-Type':'application/javascript'}});
   if(activity)return !validActivity?reply({error:'origin'},403):current?reply({ok:true}):reply({error:'expired'},401);
   const addActivity=result=>{
@@ -204,7 +205,8 @@ export function protectControlRoom(live){
   }
   if(path==='/control-feedback-v1.css')return new Response(feedback,{headers:{'Content-Type':'text/css','Cache-Control':'public,max-age=86400'}});
   if(path==='/api/control-approval/refresh.js'&&req.method==='GET'){
-   return new Response(`${mailLink}
+   return new Response(`${workspaceNavigationScript()}
+    ${mailLink}
     ${opsLink}
     ${socialLink}
     ${whatsappLink}
