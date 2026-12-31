@@ -5,12 +5,13 @@ import {makePlan,patchBudgetWorker} from './stage-budget-backend-compat.mjs';
 const helper=await readFile(process.env.UGT_BUDGET_HELPER_SOURCE||'lib/server/budget-save.ts','utf8');
 const plan=await makePlan(helper);
 const [pre,get,save]=plan.patches;
-const baseline=['// '+plan.routeMarker,pre.before,get.before,save.before,plan.exportMarker,'\n//# sourceMappingURL=worker.js.map\n'].join('\n');
+const baseline=['// '+plan.routeMarker,pre.before,get.before,save.before,...plan.preserve,plan.exportMarker,'\n//# sourceMappingURL=worker.js.map\n'].join('\n');
 test('exact compiled route anchors changed, exports and unrelated bytes preserved',()=>{
  const patched=patchBudgetWorker(baseline,plan);
  for(const p of plan.patches){assert.equal(patched.split(p.after).length,2);assert(!patched.includes(p.before))}
  assert.equal(patched.split(plan.exportMarker).length,2);
  assert(patched.includes("EXTRACT(EPOCH FROM updated_at)::text"));
+ for(const a of plan.preserve){assert.equal(patched.split(a).length,2);assert.throws(()=>patchBudgetWorker(baseline.replace(a,''),plan));assert.throws(()=>patchBudgetWorker(baseline+a,plan))}
  for(const bad of [baseline.replace(pre.before,pre.before+'\n'+pre.before),baseline.replace(get.before,''),baseline.replace(plan.exportMarker,''),patched])assert.throws(()=>patchBudgetWorker(bad,plan))
 });
 const run=new Function('fixture','return (async()=>{'+plan.closure+
