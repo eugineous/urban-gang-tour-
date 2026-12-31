@@ -140,6 +140,7 @@ export function mailClient(expiry){
   }
   if(!state.accounts.length)$('boxes').textContent='Connect a provider below to start sending.';
   if([...field.sender.options].some(o=>o.value===old))field.sender.value=old;
+  else {const company=state.accounts.find(a=>a.provider==='zoho'&&a.addresses.includes('admin@urbangangtour.co.ke'));if(company)field.sender.value=company.id+'|admin@urbangangtour.co.ke';}
   for(const p of state.providers){
    const row=element('div',null,'bar');
    row.append(element('b',names[p.name]));

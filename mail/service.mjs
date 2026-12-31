@@ -77,7 +77,8 @@ export async function mailAction(storage,env,data){
   return {id};
  }
  const bannerId=await storage.get('active-art');
- const style=(await get(storage,'style'))||defaults;
+ const savedStyle=(await get(storage,'style'))||defaults;
+ const style=savedStyle.name==='Urban Gang Tour'&&savedStyle.role==='Events & production'?{...savedStyle,name:defaults.name,role:defaults.role}:savedStyle;
  const account=async id=>{
   check(typeof id==='string'&&/^[a-z0-9-]{1,80}$/.test(id));
   const a=id==='official'?official:await get(storage,'box:'+id);

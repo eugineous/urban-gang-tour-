@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import {defaults,renderLetter} from '../mail/letter.mjs';
+const input={style:defaults,subject:'School event',body:'Dear team,\n\nThank you for getting in touch.\n\nBest regards,',theme:'classic',from:'admin@urbangangtour.co.ke'};
+const v=renderLetter(input);
+assert(!v.html.includes('#af235f'),'No edge-to-edge magenta');
+assert(v.html.includes('max-width:760px'),'Roomier reading column');
+assert(v.html.includes('prefers-color-scheme: dark'),'Dark-mode fallback');
+assert(v.html.includes('align="left"'),'Left-aligned business body');
+assert(v.html.includes('Eugine Micah')&&v.html.includes('Founder &amp; Executive Producer'),'Founder signature');
+assert(v.html.includes('From potential to purpose')&&v.html.includes('School tours')&&v.html.includes('Campus concerts'),'Clear brand offer');
+for(const s of ['instagram.com','tiktok.com','facebook.com','x.com','youtube.com/@urban_newsgang/playlists'])assert(v.html.includes(s),s);
+assert(v.html.includes('/mail-media/v2/banner.jpg')&&!v.html.includes('<video')&&!v.html.includes('.mp4'),'Original header and static photo cards');
+const p=renderLetter({...input,from:'euginemicah@gmail.com'});
+assert(!p.html.includes('banner.jpg')&&!p.html.includes('ON AIR')&&!p.html.includes('School tours'),'Personal Gmail only compact signature');
+const r=renderLetter({...input,reply:{}});assert(!r.html.includes('banner.jpg'),'Compact reply');
+const group=renderLetter(input,'https://urbangangtour.co.ke/mail/unsubscribe/fixture');assert(group.html.includes('Unsubscribe'));
+assert(!v.html.includes('Unsubscribe'));
+console.log('Email presentation assertions passed');
