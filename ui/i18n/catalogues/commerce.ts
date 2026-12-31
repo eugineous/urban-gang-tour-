@@ -196,6 +196,7 @@ const rows = [
  ['tickets.choose','Choose your tickets','Chagua tiketi zako','Choisissez vos billets','选择门票','Выберите билеты','Elige tus entradas'],
  ['tickets.tier','Ticket tier','Aina ya tiketi','Catégorie de billet','票种','Категория билета','Categoría de entrada'],
  ['tickets.unavailable',' · Unavailable',' · Haipatikani',' · Indisponible',' · 不可用',' · Недоступно',' · No disponible'],
+ ["tickets.checkFailed", "We couldn’t check ticket availability.", "Hatukuweza kuthibitisha upatikanaji wa tiketi.", "Impossible de vérifier la disponibilité des billets.", "暂时无法查询余票。", "Не удалось проверить наличие билетов.", "No pudimos comprobar la disponibilidad de entradas."],
  ['tickets.closed','Ticket sales are not open.','Uuzaji wa tiketi haujafunguliwa.','La vente de billets n’est pas ouverte.','门票尚未开售。','Продажа билетов не открыта.','La venta de entradas no está abierta.'],
  ['tickets.other','Find another event','Tafuta tukio jingine','Trouver un autre événement','查找其他活动','Найти другое событие','Buscar otro evento'],
  ['marketplace.heading','Ticket marketplace.','Soko la tiketi.','Billetterie.','门票市场。','Билетная площадка.','Mercado de entradas.'],

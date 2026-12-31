@@ -619,6 +619,47 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
   // Compatibility for the retained commerce renderer. Missing prices must
   // never read as zero. Never change basket data, active quotes or receipts.
   const cartPreviews={"ugt-oversized-tee":["Urban Gang Tour Oversized Tee",["black","white","royal-blue","hot-pink","lime-green","purple","cream","red","charcoal","yellow","orange"]],"ugt-hoodie":["Urban Gang Tour Pullover Hoodie",["black","cream","charcoal"]],"ugt-crewneck":["Urban Gang Tour Crewneck",["black","cream","charcoal"]],"ugt-baby-tee":["Urban Gang Tour Baby Tee",["black","white","cream"]],"ugt-jersey":["Urban Gang Tour Performance Jersey",["black","white","royal-blue"]],"ugt-snapback":["Urban Gang Tour Snapback",["black","white"]],"ugt-bucket-hat":["Urban Gang Tour Bucket Hat",["black","cream"]],"ugt-beanie":["Urban Gang Tour Cuffed Beanie",["black","cream","charcoal"]],"ugt-tote":["Urban Gang Tour Canvas Tote",["black","cream"]],"ugt-crossbody":["Urban Gang Tour Crossbody Bag",["black","royal-blue"]],"ugt-gym-sack":["Urban Gang Tour Drawstring Sack",["black","white"]],"ugt-lanyard":["Urban Gang Tour Lanyard",["black","royal-blue"]],"ugt-wristbands":["Urban Gang Tour Wristband Duo",["black-white","magenta-charcoal"]],"ugt-stickers":["Urban Gang Tour Sticker Sheet",["official-logo","magenta-edition"]],"ugt-bottle":["Urban Gang Tour 500 ml Bottle",["black","white"]],"ugt-pin-badge":["Urban Gang Tour Pin Badge",["official-logo","magenta-edition"]],"ugt-keychain":["Urban Gang Tour Acrylic Keychain",["clear-acrylic","smoke-acrylic"]],"ugt-photocards":["Urban Gang Tour Founders Photocard Pack",["founders-pack","magenta-edition"]],"ugt-poster":["Urban Gang Tour A3 Art Poster",["official-logo","magenta-edition"]],"ugt-bandana":["Urban Gang Tour Bandana",["black","cream"]],"ugt-bookmark":["Urban Gang Tour Bookmark",["official-logo","magenta-edition"]],"ugt-notepad":["Urban Gang Tour A6 Pocket Notepad",["official-logo","magenta-edition"]],"ugt-hand-fan":["Urban Gang Tour Paddle Fan",["official-logo","cream-magenta"]],"i-love-eugine-micah-hoodie":["I Love Eugine Micah Hoodie",["black","cream","royal-blue"]],"i-love-eugine-micah-t-shirt":["I Love Eugine Micah T-shirt",["black","cream","royal-blue"]],"i-love-eugine-micah-banner":["I Love Eugine Micah Banner",["black","cream","royal-blue"]],"i-love-lucy-ogunde-hoodie":["I Love Lucy Ogunde Hoodie",["black","cream","magenta"]],"i-love-lucy-ogunde-t-shirt":["I Love Lucy Ogunde T-shirt",["black","cream","magenta"]],"i-love-lucy-ogunde-banner":["I Love Lucy Ogunde Banner",["black","cream","magenta"]],"urban-gang-tour-handheld-flag":["Urban Gang Tour Handheld Flag",["black","cream","magenta"]],"urban-gang-tour-large-flag":["Urban Gang Tour Large Flag",["black","cream","magenta"]],"urban-gang-tour-rally-pennant":["Urban Gang Tour Rally Pennant",["black","cream","magenta"]],"i-love-eugine-micah-handheld-flag":["I Love Eugine Micah Handheld Flag",["black","cream","royal-blue"]],"i-love-eugine-micah-large-flag":["I Love Eugine Micah Large Flag",["black","cream","royal-blue"]],"i-love-eugine-micah-rally-pennant":["I Love Eugine Micah Rally Pennant",["black","cream","royal-blue"]],"i-love-lucy-ogunde-handheld-flag":["I Love Lucy Ogunde Handheld Flag",["black","cream","magenta"]],"i-love-lucy-ogunde-large-flag":["I Love Lucy Ogunde Large Flag",["black","cream","magenta"]],"i-love-lucy-ogunde-rally-pennant":["I Love Lucy Ogunde Rally Pennant",["black","cream","magenta"]]};
+  // Retained checkout bundles show a closed-sales message even on a network error.
+  // Match only catalogue failures. Payment errors and saved-order links stay intact.
+  const ticketFailures=new Map([
+  [
+    "We could not load the live catalogue. Try again.",
+    "We couldn’t check ticket availability."
+  ],
+  [
+    "Hatukuweza kupakia orodha ya sasa. Jaribu tena.",
+    "Hatukuweza kuthibitisha upatikanaji wa tiketi."
+  ],
+  [
+    "Impossible de charger le catalogue actuel. Réessayez.",
+    "Impossible de vérifier la disponibilité des billets."
+  ],
+  [
+    "无法加载当前目录。请重试。",
+    "暂时无法查询余票。"
+  ],
+  [
+    "Не удалось загрузить актуальный каталог. Повторите.",
+    "Не удалось проверить наличие билетов."
+  ],
+  [
+    "No pudimos cargar el catálogo actual. Inténtalo de nuevo.",
+    "No pudimos comprobar la disponibilidad de entradas."
+  ]
+]);
+  function ticketLookup(main){
+    const section=main.querySelector('section[class*="GuidedCheckout_checkoutPage__"]');
+    if(!section)return;
+    const alert=section.querySelector(':scope > .modern-alert[role="alert"]:has(button)');
+    const label=new URLSearchParams(location.search).get('event')&&alert&&
+      ticketFailures.get([...alert.childNodes].filter(n=>n.nodeType===3).map(n=>n.textContent).join('').trim());
+    section.toggleAttribute('data-ticket-lookup-failed',!!label);
+    const previous=section.querySelector('.tour-ticket-status');
+    if(!label){previous?.remove();return}
+    if(previous?.textContent===label)return;
+    previous?.remove();
+    alert.prepend(make('strong',label,'tour-ticket-status'));
+  }
   function showPendingPrices(main){
     const list=main.querySelector('[class*="Commerce_cartItems__"]');
     if(!list||list.hasAttribute('data-catalogue-aware'))return;
@@ -881,6 +922,7 @@ if(location.pathname==='/admin'&&!document.querySelector('script[src*="/__ugt_fr
       contactPaths(main);
       if(form&&!form.querySelector('.tour-assist'))enquiry(form);
     }
+    if(path==='/checkout')ticketLookup(main);
     if(path==='/cart'||path==='/checkout')showPendingPrices(main);
     if(path==='/shop'){
       const alert=main.querySelector('.modern-alert[role=alert]');

@@ -137,7 +137,7 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
   const load=()=>{const savedItems=readLiveCart();cartRef.current=savedItems;startTransition(()=>{setCartItems(savedItems);setReady(true)})};
   const unsubscribe=subscribeLiveCart(load);load();return unsubscribe;
  },[]);
- useEffect(()=>{if(embedded&&initialProducts!==undefined){startTransition(()=>{setProducts(initialProducts);setLoading(false);setError(null)});return}const controller=new AbortController();setLoading(initialProducts===undefined||!!eventId);setError(null);fetchWithTimeout(eventId?'/api/site-data/events':'/api/site-data/products',{signal:controller.signal}).then(async r=>{if(!r.ok)throw Error();const d=await r.json();if(!d.ok)throw Error();startTransition(()=>{if(eventId){const current=d.events?.find((e:Event)=>e.id===eventId);setEvent(current);const chosen=ticketSelectionFromSearch(current,location.search);setTier(chosen.tier);setQty(chosen.qty)}else setProducts(d.products||[])});}).catch(()=>{if(!controller.signal.aborted)setError({key:'catalogue.loadFailed'});}).finally(()=>{if(!controller.signal.aborted)startTransition(()=>setLoading(false))});return()=>controller.abort()},[eventId,retry,initialProducts,embedded]);
+ useEffect(()=>{if(embedded&&initialProducts!==undefined){startTransition(()=>{setProducts(initialProducts);setLoading(false);setError(null)});return}const controller=new AbortController();setLoading(initialProducts===undefined||!!eventId);setError(null);fetchWithTimeout(eventId?'/api/site-data/events':'/api/site-data/products',{signal:controller.signal}).then(async r=>{if(!r.ok)throw Error();const d=await r.json();if(d.ok!==true||d.error||!Array.isArray(eventId?d.events:d.products))throw Error();startTransition(()=>{if(eventId){const current=d.events?.find((e:Event)=>e.id===eventId);setEvent(current);const chosen=ticketSelectionFromSearch(current,location.search);setTier(chosen.tier);setQty(chosen.qty)}else setProducts(d.products||[])});}).catch(()=>{if(!controller.signal.aborted)setError({key:'catalogue.loadFailed'});}).finally(()=>{if(!controller.signal.aborted)startTransition(()=>setLoading(false))});return()=>controller.abort()},[eventId,retry,initialProducts,embedded]);
  useEffect(()=>{
   if(!eventId&&view!=='checkout')return;
   const controller=new AbortController();startTransition(()=>{setFulfillmentLoading(true);setFulfillmentError(null)});
@@ -312,6 +312,7 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
  const {min:ticketMinimum,max:ticketMaximum}=ticketBounds(selectedTier);
  const cartCount=items.reduce((sum,item)=>sum+item.qty,0);
  const subtotal=items.reduce((sum,item)=>sum+amount(item)*item.qty,0);
+ const ticketLookupFailed=!!eventId&&error?.key==='catalogue.loadFailed';
  const pendingCatalogue=!eventId && (loading||error?.key==='catalogue.loadFailed');
  const summary=pendingCatalogue||unavailable&&!eventId
   ? <aside className={styles.summary} aria-label={t('checkout.summary')}><p role="status">{t(pendingCatalogue?'cart.pendingPrices':'cart.reduce')}</p></aside>
@@ -383,8 +384,8 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
   {notice&&<div className={styles.notice} role="status"><span>{t(notice.key,notice.values)}</span><a href="/cart">{t('cart.view')}</a></div>}
   {loading&&<p className={styles.loading} role="status">{t('shop.loading')}</p>}
   {view==='checkout'&&savedAttempts.map(({provider,attempt})=>attempt&&<p key={provider} role="status">{attempt.orderId?<MessageText catalogue={commerceMessages} message="checkout.saved" values={{order:<a data-saved-payment={provider} href={'/pay/success?ref='+encodeURIComponent(attempt.orderId)}>{t('checkout.existing')}</a>}}/>:<button type="button" data-saved-payment={provider} disabled={busy} onClick={provider==='mpesa'?handleRecoverMpesa:handleRecoverCard}>{t('checkout.existing')}</button>}</p>)}
-  {(view==='checkout'||eventId)&&<>{fulfillmentLoading?<p role="status">{t('checkout.loadingMethods')}</p>:!fulfillmentError&&!paymentAvailable&&<p role="status">{t(eventId?'checkout.ticketsUnavailable':'checkout.onlineUnavailable')} <a href="/contact-us">{t('checkout.getHelp')}</a></p>}{fulfillmentError&&<div role="alert"><p>{t(fulfillmentError.key)}</p><button type="button" onClick={()=>setFulfillmentRetry(value=>value+1)}>{t('fulfillment.retry')}</button></div>}</>}
-  {error&&<div className="modern-alert" role="alert">{t(error.key,error.values)} {!busy&&<button type="button" onClick={()=>setRetry(n=>n+1)}>{t('checkout.reload')}</button>}</div>}
+  {(view==='checkout'||eventId)&&<>{fulfillmentLoading?<p role="status">{t('checkout.loadingMethods')}</p>:!fulfillmentError&&!paymentAvailable&&!(eventId&&(loading||ticketLookupFailed))&&<p role="status">{t(eventId?'checkout.ticketsUnavailable':'checkout.onlineUnavailable')} <a href="/contact-us">{t('checkout.getHelp')}</a></p>}{fulfillmentError&&<div role="alert"><p>{t(fulfillmentError.key)}</p><button type="button" onClick={()=>setFulfillmentRetry(value=>value+1)}>{t('fulfillment.retry')}</button></div>}</>}
+  {error&&<div className="modern-alert" role="alert">{ticketLookupFailed?<><strong>{t('tickets.checkFailed')}</strong> <a href="/book">{t('checkout.getHelp')}</a></>:t(error.key,error.values)} {!busy&&<button type="button" onClick={()=>setRetry(n=>n+1)}>{t('checkout.reload')}</button>}</div>}
   {payIssue&&<div className="modern-alert" role="alert" data-ticket-issue>{copy(payIssue.key,payIssue.values)}</div>}
   {heldPayment&&<div className="modern-alert" ref={reviewRef} tabIndex={-1} role="alert" data-held-payment={heldPayment.id}>
    <strong>{t(heldPayment.changedPrice?'checkout.totalChanged':'checkout.reviewSaved')}</strong>
@@ -405,7 +406,7 @@ function CommerceClient({view='shop',eventId,embedded=false,initialProducts,cate
    {needsVariant&&<p role="alert" className={styles.error}>{t('cart.chooseVariant')}</p>}
    {i.printableName&&<p>{t('personalization.label')}: <strong lang="">{i.printableName}</strong> · {t('free')}</p>}<div className={styles.cartControls}><label>{t('quantity')} <input aria-label={t('quantity.for',{name:product?.name||i.id})} type="number" min={1} max={20} value={i.qty} onChange={e=>{setItems(old=>old.map((x,n)=>n===index?{...x,qty:Math.min(20,Math.max(1,Number(e.target.value)||1))}:x));}}/></label><button type="button" aria-label={t('remove.product',{name})} onClick={()=>{setItems(old=>old.filter((_,n)=>n!==index));}}>{t('remove')}</button></div>{product?.name_on_back_enabled&&<PrintedNameEditor id={'cart-name-'+index} value={i.printableName} disabled={busy} onSave={name=>{setItems(old=>old.map((line,n)=>{if(n!==index)return line;const {printableName:_previous,...base}=line;return {...base,...(name?{printableName:name}:{})}}));}}/>}</div></article>
   })}{view==='checkout'&&summary}</section>{view==='cart'?summary:paymentForm}</div>)}
-  {eventId&&!loading&&(!event||!event.sellable)&&<div className={styles.empty}><h2>{t('tickets.closed')}</h2><a className="button" href="/events">{t('tickets.other')}</a></div>}
+  {eventId&&!loading&&!ticketLookupFailed&&(!event||!event.sellable)&&<div className={styles.empty}><h2>{t('tickets.closed')}</h2><a className="button" href="/events">{t('tickets.other')}</a></div>}
   {eventId&&guidedPayment}
  </section>
 }

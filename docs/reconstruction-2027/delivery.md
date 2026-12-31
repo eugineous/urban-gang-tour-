@@ -321,3 +321,9 @@ Reviewed 16 non-merge changes since 8afa7ee. Retained owner session approvals, M
 - **04, 15, 20.** Scheduled website checks now validate the public catalogue response and distinguish empty listings, invalid payloads and HTTP failures. Only counts and fixed status text enter the watch. Opt-in and department pauses still apply. Tested 320px rendering, Worker OAuth and mocked mail delivery, nine watch and readiness checks and the Facebook OAuth fixture. No real messages.
 - No recognisable database archive in the project files or names of 297 keys in the two tour KV namespaces. No key values read. R2 inventory unavailable. Both live catalogue reads returned HTTP 503.
 - Reviewed Dot PR 213 and rebuilt the candidate from its live version 7b3b64bc-25a5-4d22-aef2-62b88dd5cf0e. Only the AI Operations bundle changes in 4367c302-625f-468d-864e-8708858d0261.
+
+### 31 December · ticket availability during outages
+
+- **10, 11, 13.** Reproduced the closed-sales heading following an unsuccessful event read. Added a localised availability warning for the retained checkout shell and corrected the source component for future builds. Retry still uses the original event selection. Existing payment references and support links are preserved.
+- Browser regression on anonymous checkout with all writes blocked simulated 503 and then a confirmed closed event. Checked 320, 390, 768 and 1280 pixels. Saved basket regression verified two matching photos and variants and a KES 4,500 total after fixture recovery. Six commerce copy tests passed. No charge, sale or live event created.
+- Reviewed Dot PR 214 and ran the Facebook fixture. Candidate 1375e95a-267a-4009-b638-5c8e1425f0d8 retains the live Worker modules from 14f9311c-e266-49d9-af99-d6d82e5747f8 except the installed bridge and assets. The full framework build remains separate. Catalogue records still require recovery.
