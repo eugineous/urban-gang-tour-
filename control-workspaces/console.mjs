@@ -44,6 +44,7 @@ export const departments=[
  ]},
  {id:'finance',label:'Finance',icon:'finance',subtitle:'Review the ledger, expenses, invoices and payout records.',tools:[
   direct('/admin/finance-ledger','Company accounts & historical ledger','Verified M-Pesa, contracts, expenses and reconciliation history; separate from online sales.','Private finance'),
+  direct('/admin/paystack-report','Paystack annual report','Read-only KES merchant volume and successful main-account settlement evidence.','Paystack'),
   tab('Payments','Payments','Provider-confirmed payment and settlement records.'),
   tab('Invoices','Invoices','Invoice preparation and records.'),
   tab('Expenses','Expenses','Company expense tracking.'),

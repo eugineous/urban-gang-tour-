@@ -1,3 +1,4 @@
+import {paystackSummaryRequest,paystackSummary,paystackReportRequest,paystackReportPage} from './paystack-report/summary.mjs';
 import {ticketingDeskRequest,ticketingSnapshotRequest,ticketingDeskScreen,ticketingSnapshot} from './event-desk/gateway.mjs';
 import {handleFinance,financeStorage} from './finance-ledger/gateway.mjs';
 import {handleDocumentVault} from './document-vault/vault.mjs';
@@ -189,6 +190,8 @@ export function protectControlRoom(live){
   if(path==='/admin/finance-ledger'||path.startsWith('/admin/finance-ledger/'))return addActivity(await handleFinance(req,current,env));
   if(ticketingSnapshotRequest(req))return ticketingSnapshot(req,current,owner,live,env,ctx);
   if(ticketingDeskRequest(req,current,owner))return addActivity(ticketingDeskScreen());
+  if(paystackSummaryRequest(req))return paystackSummary(req,current,owner,env);
+  if(paystackReportRequest(req))return addActivity(paystackReportPage(req,current,owner));
   if(workspaceRequest(req,current,owner))return addActivity(workspaceScreen(url.searchParams.get('workspace')||'overview'));
   if(path==='/api/control-room/workspace/status'){
    const op=(route,header,handler)=>()=>handler(new Request(url.origin+route,{method:'POST',headers:{Origin:url.origin,[header]:'1','Content-Type':'application/json','CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||''},body:JSON.stringify({action:'state'})}),current,live,env,ctx);

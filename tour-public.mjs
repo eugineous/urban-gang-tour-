@@ -25,6 +25,74 @@ const catalogues=new Map([
  ['/api/site-data/products',{error:'catalog_unavailable'}],
  ['/api/site-data/events',{ok:false,events:[],error:'events_unavailable'}]
 ]);
+// Retained Next builds may return successful empty gallery arrays on a
+// failed database read; older builds also ignore photo-window parameters.
+// Preserve authoritative new responses and adapt only a verified nonempty
+// legacy published list. Never infer that an unverified empty source is empty.
+const galleryPath='/api/site-data/gallery';
+const galleryPageSize=40;
+const galleryError=(status=503,code='gallery_unavailable',retry=0)=>Response.json({ok:false,error:code},{status,headers:{...expiry,'Cloudflare-CDN-Cache-Control':'no-store',...(retry?{'Retry-After':String(retry)}:{})}});
+function galleryCursor(raw){
+ if(raw===null||raw==='')return null;
+ const parts=/^(-?\d{1,10}):([1-9]\d{0,9})$/.exec(raw);
+ if(!parts)throw Error('invalid_photo_cursor');
+ const sort=Number(parts[1]),id=Number(parts[2]);
+ if(sort< -2147483648||sort>2147483647||id>2147483647)throw Error('invalid_photo_cursor');
+ return {sort,id};
+}
+async function readGalleryBody(response,limit){
+ try{
+  const length=Number(response.headers.get('Content-Length')||0);if(length>limit)return {large:true};
+  const reader=response.clone().body?.getReader();if(!reader)return {data:null};
+  let size=0;const chunks=[];
+  for(;;){const part=await reader.read();if(part.done)break;size+=part.value.length;if(size>limit){void reader.cancel();return {large:true}}chunks.push(part.value)}
+  const bytes=new Uint8Array(size);let offset=0;for(const chunk of chunks){bytes.set(chunk,offset);offset+=chunk.length}return {data:JSON.parse(new TextDecoder().decode(bytes))};
+ }catch{return {data:null}}
+}
+function integer(value,min,max){return Number.isSafeInteger(value)&&value>=min&&value<=max}
+function adaptLegacyPhotos(data,cursor,rawQuery){
+ const seen=new Set(),rows=[];const term=rawQuery.trim().slice(0,100).toLowerCase();
+ for(const photo of data.photos){
+  if(!photo||typeof photo!=='object'||!['string','number'].includes(typeof photo.id))return null;
+  const id=Number(photo.id),sort=photo.sortOrder;
+  if(!integer(id,1,2147483647)||!integer(sort,-2147483648,2147483647)||seen.has(id))return null;
+  seen.add(id);
+  // Legacy gallery's published reader omits mediaType for stills.
+  if(photo.mediaType==='video'||photo.mediaType==='youtube')continue;
+  if(photo.mediaType&&photo.mediaType!=='photograph')return null;
+  if(typeof photo.url!=='string'||!photo.url||photo.removedAt||photo.removed_at||photo.published===false)return null;
+  if(cursor&&(sort<cursor.sort||sort===cursor.sort&&id<=cursor.id))continue;
+  const caption=typeof photo.caption==='string'?photo.caption:'',category=typeof photo.category==='string'?photo.category:'',altText=typeof photo.altText==='string'?photo.altText:'';
+  if(term&&!(category+' '+caption+' '+altText).toLowerCase().includes(term))continue;
+  rows.push({id,sort,photo:{id:String(id),url:photo.url,caption,category,altText}});
+ }
+ rows.sort((a,b)=>a.sort-b.sort||a.id-b.id);
+ const last=rows[galleryPageSize-1];
+ return {ok:true,verified:true,photos:rows.slice(0,galleryPageSize).map(row=>row.photo),next:rows.length>galleryPageSize?last.sort+':'+last.id:null};
+}
+async function verifiedGalleryResponse(result,params,cursor){
+ if(!result.ok)return result;
+ const isWindow=params.get('view')==='photos';
+ if(!result.headers.get('Content-Type')?.includes('application/json'))return galleryError();
+ // Full-list callers only need inspection of the small legacy empty payload.
+ // Do not duplicate a large stream. Photo-window adaptation is separately
+ // bounded; source Next serves at most 40 rows in the supported path.
+ const {data,large}=await readGalleryBody(result,isWindow?4*1024*1024:2048);
+ if(large)return isWindow?galleryError():result;
+ if(data?.ok!==true||!Array.isArray(data.photos))return galleryError();
+ if(!isWindow){
+  if(!data.photos.length&&data.source!=='archive'&&data.verified!==true)return galleryError();
+  return result;
+ }
+ if(Object.prototype.hasOwnProperty.call(data,'next')){
+  if(data.photos.length>galleryPageSize||!(data.next===null||typeof data.next==='string'&&data.next.length>0))return galleryError();
+  try{galleryCursor(data.next)}catch{return galleryError()}
+  return result;
+ }
+ if(data.source!=='published'||(!data.photos.length&&data.verified!==true))return galleryError();
+ const adapted=adaptLegacyPhotos(data,cursor,params.get('q')||'');
+ return adapted?Response.json(adapted,{headers:{...expiry,'Cloudflare-CDN-Cache-Control':'no-store'}}):galleryError();
+}
 // Only the retained renderer needs this shell. The client checks the staff
 // session before enabling the camera. Every verdict comes from the existing
 // authenticated server endpoint, including retries.
@@ -58,6 +126,17 @@ export function tourPublic(live,manifest,now=Date.now) {
    if(/^\/explore\/?$/.test(path))return new Response(null,{status:302,headers:{Location:'/',...expiry}});
    if(/^\/advertise\/?$/.test(path))return new Response(null,{status:302,headers:{Location:'/partnerships',...expiry}});
    if(archives.test(path))return new Response(head?null:gone,{status:410,headers:{...expiry,'Content-Type':'text/html; charset=utf-8'}});
+   if(!head&&path===galleryPath){
+    const params=new URL(request.url).searchParams;let cursor=null;
+    try{if(params.get('view')==='photos')cursor=galleryCursor(params.get('after'))}catch{return galleryError(400,'invalid_photo_cursor')}
+    const key=galleryPath+(params.get('view')==='photos'?':photos':'');
+    const seconds=Math.ceil(((retryAt.get(key)||0)-now())/1000);
+    if(seconds>0&&!request.headers.has('Authorization'))return galleryError(503,'gallery_unavailable',seconds);
+    const result=await verifiedGalleryResponse(await live.fetch(request,env,ctx),params,cursor);
+    if(result.status===503)retryAt.set(key,now()+15000);
+    else if(result.ok)retryAt.delete(key);
+    return result;
+   }
    if(!head&&catalogues.has(path)&&!new URL(request.url).search&&!request.headers.has('Authorization')){
     const seconds=Math.ceil(((retryAt.get(path)||0)-now())/1000);
     if(seconds>0)return Response.json(catalogues.get(path),{status:503,headers:{...expiry,'Retry-After':String(seconds)}});

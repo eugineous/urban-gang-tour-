@@ -5,6 +5,7 @@ const links=departments.flatMap(d=>d.tools),tabs=links.filter(x=>x.href.startsWi
 assert.deepEqual(new Set(tabs),new Set(expected));assert.equal(tabs.length,new Set(tabs).size);
 for(const href of ['/admin/mail','/admin/social','/admin/youtube','/admin/whatsapp','/admin/ai-ops','/admin/ticketing','/admin/gate','/admin/email-delivery'])assert(links.some(x=>x.href===href),href);
 assert(departments.find(d=>d.id==='finance').tools.some(x=>x.href==='/admin/finance-ledger'));
+assert(departments.find(d=>d.id==='finance').tools.some(x=>x.href==='/admin/paystack-report'));
 assert(departments.find(d=>d.id==='operations').tools.some(x=>x.href==='/admin/document-vault'));
 assert(workspaceBar('/admin/finance-ledger').includes('Finance'));
 assert(workspaceBar('/admin/document-vault').includes('Company Operations'));

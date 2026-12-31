@@ -17,7 +17,7 @@ export async function handleFinance(req,current,env){
  try{
   const raw=await readBody(req);let p;
   try{p=JSON.parse(raw)}catch{return json({error:'Invalid JSON.'},400)}
-  if(!['state','preview','import','correct','archive','history'].includes(p?.action))return json({error:'Unknown ledger action.'},400);
+  if(!['state','preview','import','correct','archive','history','enrich-preview','enrich','history-detail'].includes(p?.action))return json({error:'Unknown ledger action.'},400);
   const ns=env.UGT_RATE_LIMITER,stub=ns.get(ns.idFromName('control-finance-ledger-v1'));
   // The signature covers the exact body. No credentials are returned to the browser.
   return await stub.fetch('https://finance-ledger.internal/action',{method:'POST',headers:{'Content-Type':'application/json','X-UGT-Ledger-Internal':mac(env.SESSION_SECRET,'finance-ledger-request:'+raw)},body:raw});
