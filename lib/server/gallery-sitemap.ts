@@ -17,7 +17,7 @@ export async function readGallerySitemapImages(canonicalize:(url:unknown)=>strin
  const items:{imageUrl:string;title:string}[]=[],seen=new Set<string>();
  let cursor:Cursor|null=null;
  for(;;){
-  const rows=await q<Row>(SITEMAP_GALLERY_SQL,[cursor!==null,cursor?.sort??null,cursor?.id??null,SITEMAP_GALLERY_BATCH]);
+  const rows:Row[]=await q<Row>(SITEMAP_GALLERY_SQL,[cursor!==null,cursor?.sort??null,cursor?.id??null,SITEMAP_GALLERY_BATCH]);
   for(const row of rows){
    const imageUrl=canonicalize(row.url);
    if(imageUrl&&!seen.has(imageUrl)){
@@ -26,7 +26,7 @@ export async function readGallerySitemapImages(canonicalize:(url:unknown)=>strin
    }
   }
   if(rows.length<SITEMAP_GALLERY_BATCH)return items;
-  const last=rows[rows.length-1];
+  const last:Row=rows[rows.length-1];
   if(cursor!==null&&cursor.id===last.id&&cursor.sort===last.sort_order)throw Error('non-advancing gallery sitemap cursor');
   cursor={id:last.id,sort:last.sort_order};
  }
