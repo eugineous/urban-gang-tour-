@@ -17,15 +17,16 @@ const now=Date.now(),secret='fixture-facebook-secret-123456',env={SESSION_SECRET
 const s=new Store(),act=(action,args={},session='session1')=>socialAction(s,env,{action,...args,session});
 const scopes=['pages_show_list','pages_messaging','pages_manage_metadata','pages_read_engagement','pages_read_user_content','pages_manage_engagement','pages_manage_posts'],sent=[],rawFetch=globalThis.fetch;
 const page='123450',page2='555550',guest='678901',pageToken='page-secret-token',pageToken2='other-page-token',userToken='user-long-token';
-let latest='m_fixture',old=false,outbound=false,group=false,providerMode='accept',badIdentity=false,badPermissions=false,deniedScopes=false,changedComment=false,pageReplied=false,wrongPost=false;
+let redirectProbe=false,latest='m_fixture',old=false,outbound=false,group=false,providerMode='accept',badIdentity=false,badPermissions=false,deniedScopes=false,changedComment=false,pageReplied=false,wrongPost=false;
 const post=page+'_90123',comment='90123_78901',created=new Date(now).toISOString();
 const writeCalls=[];
 globalThis.fetch=async(url,opt={})=>{
  const u=new URL(url);
+ assert.equal(opt.redirect,'manual'); // Cloudflare 2024 compatibility mode does not support error.
  assert.equal(u.host,'graph.facebook.com');
  const path=u.pathname.replace('/v27.0/','');
  const bearer=opt.headers?.Authorization;
- if(path==='1234567'){assert.equal(bearer,'Bearer 1234567|'+secret);return Response.json({id:'1234567',name:'Fixture app'})}
+ if(path==='1234567'){assert.equal(bearer,'Bearer 1234567|'+secret);if(redirectProbe)return new Response('',{status:302,headers:{Location:'https://untrusted.example/secret-should-not-forward'}});return Response.json({id:'1234567',name:'Fixture app'})}
  if(path==='oauth/access_token'){
   assert.equal(u.searchParams.get('client_id'),'1234567');
   assert.equal(u.searchParams.get('client_secret'),secret);
@@ -75,6 +76,7 @@ try{
  await act('configure',{appId:'9876543',secret:'fixture-ig-app-secret-123',confirm:true});
  await act('configure',{provider:'facebook',appId:'1234567',secret,confirm:true});
  assert.equal((await act('state')).configured,true);assert.equal((await act('state')).facebookConfigured,true);assert.equal((await act('verify-facebook-app')).verified,true);
+ redirectProbe=true;await assert.rejects(act('verify-facebook-app'),e=>/unexpected redirect/.test(e.message)&&!e.message.includes('untrusted.example')&&!e.message.includes(secret));redirectProbe=false;
  let c=await act('connect',{provider:'facebook',profile:'ugt'}),url=new URL(c.url),state=url.searchParams.get('state');
  assert.equal(url.origin,'https://www.facebook.com');
  assert.equal(url.searchParams.get('redirect_uri'),'https://urbangangtour.co.ke/admin/social/callback/facebook');
