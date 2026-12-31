@@ -90,7 +90,7 @@ export function mailScreen(env,exp,google){
  <label>Show banner · optional replacement<input type="file" accept="image/jpeg,image/png" id="art"></label>
  <small>Use a 3:1 image up to 80 KB. Published banners are public. Earlier emails keep their original banner.</small>
  <div class="row"><button type="button" id="publishArt">Publish banner</button><button type="button" id="restoreArt">Use original</button></div>
- <label>Email layout<select name="layout"><option value="auto">Poster for new mail · compact replies</option><option value="poster">Always include hosts and videos</option><option value="compact">Compact · signature only</option></select></label>
+ <label>Email layout<select name="layout"><option value="auto">Brand showcase for new mail · compact replies</option><option value="poster">Always include brand showcase</option><option value="compact">Compact · signature only</option></select></label>
  <label>Theme<select name="theme"><option value="auto">Automatic · Nairobi time</option>${select}</select></label>
  <small>Automatic uses New Year, Madaraka, Mashujaa and Jamhuri Day on their calendar dates. An optional date range below overrides those days.</small>
  <div class="pair"><label>Accent<input type="color" name="accent"></label><label>Background<input type="color" name="paper"></label></div>

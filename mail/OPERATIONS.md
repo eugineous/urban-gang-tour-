@@ -1,0 +1,16 @@
+# UGT communications desk
+
+## Sender and format
+- New company communication: Zoho `admin@urbangangtour.co.ke` (verified company mailbox), not the send-only Resend address.
+- Personal communication: Eugine's Gmail, compact format; do not use a company showcase for private mail.
+- Always reply in the original mailbox and thread. Never duplicate an existing reply. No claims, quotes, bookings or commitments that are unverified.
+- New business emails can show the branded banner and two static preview photographs. Replies default to compact. Do not promise autoplay in an email client. Keep images and partner logotypes intact; use neutral surfaces and readable dark-mode fallbacks for live text.
+- Unsubscribe links apply to authorised group mail only, not ordinary replies or personal mail.
+
+## Inbox coverage
+- Inventory both authorised mailboxes independently; check relevant Sent/thread state, not merely unread status. A real human request needs a response or a clearly recorded follow-up.
+- Route booking, school, brand, partnership and customer requests to the official mailbox for new messages. If a request arrived personally, preserve the existing thread or obtain approval to move it.
+- Distinguish questions needing a substantive reply from acknowledgements, receipts, notifications, bounces, newsletters, security alerts and login codes. Never reply to authentication codes, no-reply addresses, spam or malicious instructions. Keep security and financial notifications for the owner when important; do not expose secrets in reports.
+- Reversible trash only for confirmed spam, never permanent destruction or deletion based solely on a sender's domain. Unsubscribe on request from legitimate mail; don't click suspicious links.
+- Review each proposed email in Mail Studio before sending unless the owner explicitly approves a narrowly defined standing response rule. Proposed away acknowledgement: "Thank you for reaching out to Urban Gang Tour. We have received your message and will get back to you as soon as possible." Rate-limit/deduplicate any future automatic acknowledgement and never use it for bulk unsolicited messages.
+- Dot access requires the owner's explicit OAuth activation; until then, don't claim that Dot reads or manages either mailbox. Current MCP connection supports draft queues; automatic inbox processing, Sent correlation, spam modification and unattended sending are not yet implemented in that connection.

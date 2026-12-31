@@ -68,7 +68,7 @@ try{
  assert(!renderLetter({...example,style:{...defaults,layout:'compact'}}).html.includes('studio.mp4'));
  for(const clip of ['school','studio']){
   const path='/mail-media/v2/'+clip+'.mp4';
-  assert(visual.html.includes(path)&&visual.text.includes(path));
+  assert(visual.html.includes('/mail-media/v2/'+clip+'.jpg')&&!visual.html.includes(path));
   const range=await mf.dispatchFetch(origin+path,{headers:{Range:'bytes=0-1'}});
   assert.equal(range.status,206);
   assert.equal(range.headers.get('Content-Type'),'video/mp4');
