@@ -20,3 +20,7 @@ The owner-only control at /admin/ai-ops uses the existing Control Room approval,
 ## Tests
 node --test scripts/check-ai-ops.mjs
 For the integration fixture, run `node scripts/check-ai-ops-worker.mjs` (Miniflare and esbuild; OAuth code exchange, audience and PKCE enforcement, replay protection, mock Gmail, no real sends). Existing full Control Room/Mail Studio production-compatible staging checks must pass before deployment. No test email to real recipients.
+
+## Reading website checks
+
+With scheduled checks enabled and Website operations active, the Executive desk displays the last check in Nairobi time. Expand Website checks to compare listing counts. Alerts open automatically. An empty list may be intentional. Compare it with approved stock and dates. HTTP failures or invalid responses require investigation before advertising availability. Counts only describe public listings and cannot confirm the ability to sell or settle payments.

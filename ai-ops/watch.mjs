@@ -1,3 +1,4 @@
+import {catalogueResult} from './catalogue.mjs';
 import {mac,seal,unseal} from '../control-approval.mjs';
 import {randomUUID} from 'node:crypto';
 const day=86400000;
@@ -59,11 +60,15 @@ export async function runWatch(storage,env,mail,read=fetch){
  const pages=before.paused.includes('Website operations')?[]:await Promise.all(['/','/events','/shop','/gallery','/api/site-data/events','/api/site-data/products'].map(async path=>{
   const start=Date.now();
   try{
-   const r=await read('https://urbangangtour.co.ke'+path,{redirect:'manual',signal:AbortSignal.timeout(8000)});
-   const api=path.startsWith('/api/');
-   const html=r.ok&&!api?await r.text():'';
+   const r=await read('https://urbangangtour.co.ke'+path,{redirect:'manual',credentials:'omit',cache:'no-store',signal:AbortSignal.timeout(8000)});
+   if(path.startsWith('/api/')){
+    const result=await catalogueResult(r,path.split('/').pop());
+    const warning={unavailable:'HTTP '+result.http,unexpected_response:'Invalid catalogue response',empty:'No public listings',readable:''}[result.state];
+    return {path,warning,count:result.count,ms:Date.now()-start};
+   }
+   const html=r.ok?await r.text():'';
    if(!r.bodyUsed)await r.body?.cancel();
-   const warning=!r.ok?'HTTP '+r.status:api?!r.headers.get('content-type')?.includes('json')?'Unexpected format':'':!/<title[^>]*>[^<]+/i.test(html)?'Missing title':!/<meta[^>]+name=["']description/i.test(html)?'Missing description':'';
+   const warning=!r.ok?'HTTP '+r.status:!/<title[^>]*>[^<]+/i.test(html)?'Missing title':!/<meta[^>]+name=["']description/i.test(html)?'Missing description':'';
    return {path,warning,ms:Date.now()-start};
   }catch{return {path,warning:'Check unavailable'}}
  }));

@@ -315,3 +315,9 @@ Reviewed 16 non-merge changes since 8afa7ee. Retained owner session approvals, M
 
 - **03, 04, 11, 18.** PostgreSQL 17.12 disposable encrypted restore passed with 200 synthetic orders, 100 tickets and 10,000 gallery rows. With identical customer rows, the comparison rejected a missing partial unique payment index, missing and unvalidated ticket relationships, nullable order totals, disabled gallery row security and a policy allowing unpublished photos. Restoring each protection returned the comparison to a match.
 - Production readiness still returned 200 for the runtime and 503 for both catalogues. No production database was changed. Real recovery still needs readable primary records or a verified backup, followed by an isolated comparison and reconciliation.
+
+### 31 December · catalogue alerts in AI Operations
+
+- **04, 15, 20.** Scheduled website checks now validate the public catalogue response and distinguish empty listings, invalid payloads and HTTP failures. Only counts and fixed status text enter the watch. Opt-in and department pauses still apply. Tested 320px rendering, Worker OAuth and mocked mail delivery, nine watch and readiness checks and the Facebook OAuth fixture. No real messages.
+- No recognisable database archive in the project files or names of 297 keys in the two tour KV namespaces. No key values read. R2 inventory unavailable. Both live catalogue reads returned HTTP 503.
+- Reviewed Dot PR 213 and rebuilt the candidate from its live version 7b3b64bc-25a5-4d22-aef2-62b88dd5cf0e. Only the AI Operations bundle changes in 4367c302-625f-468d-864e-8708858d0261.

@@ -23,7 +23,14 @@ export function opsScreen(){
  }
  if(w.pages.length){
   const info=document.createElement('details');line(info,'Website checks · '+w.pages.filter(x=>x.warning).length+' alerts','summary');
-  for(const x of w.pages)line(info,x.path+' · '+(x.warning||'OK')+(x.ms?' · '+x.ms+' ms':''));
+  const labels={'/api/site-data/products':'Shop catalogue','/api/site-data/events':'Event listings','/':'Home','/shop':'Shop','/gallery':'Gallery','/events':'Events'};
+  if(w.checked)line(info,'Last checked · '+time(w.checked),'small');
+  for(const x of w.pages){
+   const status=x.warning||(Number.isInteger(x.count)?x.count+' listed':x.path.startsWith('/api/')?'Awaiting validation':'OK');
+   const row=line(info,(labels[x.path]||x.path)+' · '+status+(x.ms?' · '+x.ms+' ms':''));
+   if(x.warning)row.className='flag';
+  }
+  info.open=w.pages.some(x=>x.warning);
   panel.append(info);
  }
  if(s.config){

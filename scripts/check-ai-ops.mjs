@@ -97,6 +97,13 @@ test('scheduled checks honour read opt-in, department pauses, revocation and dup
  const state=await s.owner('state');
  assert.equal(state.work.length,1);assert.equal(state.work[0].department,'Bookings');
  assert.equal(state.watch.pages.at(-1).warning,'HTTP 503');
+ assert.equal(state.watch.pages.at(-2).warning,'Invalid catalogue response');
+ await runWatch(s.storage,env,async()=>({messages:[]}),async url=>Response.json({ok:true,events:[],products:[{id:'private-fixture'}]}));
+ const pages=(await s.owner('state')).watch.pages;
+ assert.equal(pages.at(-2).warning,'No public listings');
+ assert.equal(pages.at(-1).count,1);
+ assert.equal(pages.at(-1).warning,'');
+ assert(!JSON.stringify(pages).includes('private-fixture'));
  await toggle('Bookings',false);
  assert.deepEqual((await s.call(token,'list_work')).work,[]);
  await assert.rejects(s.call(token,'create_work',{department:'Bookings',title:'test',details:'test'}),/paused/);

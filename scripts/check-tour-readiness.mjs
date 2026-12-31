@@ -1,4 +1,5 @@
 // Anonymous GETs only. Never log response bodies, redirects, credentials or customer data.
+import {catalogueResult} from '../ai-ops/catalogue.mjs';
 import {pathToFileURL} from 'node:url';
 const endpoints={
   runtime:'/api/health',
@@ -13,6 +14,7 @@ export async function checkReadiness(fetcher=fetch,timeout=12000){
         method:'GET',redirect:'manual',credentials:'omit',cache:'no-store',signal,
         headers:{Accept:'application/json'},
       });
+      if(key!=='runtime')return [key,await catalogueResult(response,key)];
       const http=response.status;
       if(http!==200||!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type')||'')){
         await response.body?.cancel();
@@ -20,10 +22,7 @@ export async function checkReadiness(fetcher=fetch,timeout=12000){
       }
       const body=await response.json().catch(()=>null);
       if(body?.ok!==true)return [key,{http,state:'unexpected_response'}];
-      if(key==='runtime')return [key,{http,state:'responding'}];
-      const rows=body[key];
-      if(!Array.isArray(rows)||rows.some(row=>!row||typeof row!=='object'||Array.isArray(row)))return [key,{http,state:'unexpected_response'}];
-      return [key,{http,state:rows.length?'readable':'empty',count:rows.length}];
+      return [key,{http,state:'responding'}];
     }catch{
       return [key,{state:signal.aborted?'timeout':'unreachable'}];
     }

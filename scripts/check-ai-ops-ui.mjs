@@ -13,7 +13,7 @@ await page.route('https://urbangangtour.co.ke/**',async route=>{
  if(url.pathname==='/admin/ai-ops/action'){
  const data=req.postDataJSON();
  let result={};
- if(data.action==='state')result={watch:{paused:[],briefs:[],pages:[{path:'/api/site-data/products',warning:'HTTP 503'}]},config:active?{mailboxes:selected,connected:false}:null,accounts,work:[{...item,status}],audit:[]};
+ if(data.action==='state')result={watch:{paused:[],briefs:[],checked:Date.now(),pages:[{path:'/api/site-data/events',count:3,warning:''},{path:'/api/site-data/products',warning:'HTTP 503'}]},config:active?{mailboxes:selected,connected:false}:null,accounts,work:[{...item,status}],audit:[]};
  if(data.action==='activate'){selected=data.mailboxes;active=true;result={active:true}}
  if(data.action==='revoke'){active=false;result={ok:true}}
  if(data.action==='review')result={item,html:'<p>Example</p>'};
@@ -25,6 +25,9 @@ await page.route('https://urbangangtour.co.ke/**',async route=>{
 });
 await page.route('https://chatgpt.com/plugins/**',route=>route.fulfill({contentType:'text/html',body:'<p>Plugin setup</p>'}));
 await page.goto('https://urbangangtour.co.ke/admin/ai-ops');await page.getByText('Hello school').waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),320);
+await page.getByText('Shop catalogue · HTTP 503').waitFor();
+await page.getByText('Event listings · 3 listed').waitFor();
+await page.getByText(/Last checked · /).waitFor();
 assert.equal(await page.getByRole('switch').getAttribute('aria-checked'),'false');
 assert.equal(await page.locator('.allow:checked,.read:checked').count(),0);
 await page.getByText('Department controls').click();
