@@ -131,3 +131,13 @@ test('triage ignores ticket acknowledgments and own mail, uses neutral internal 
  const cycle=()=>runWatch(s.storage,env,async()=>({messages}),async()=>Response.json({ok:true,events:[],products:[]}));
  await cycle();await cycle();const state=await s.owner('state');assert.equal(state.work.length,2);assert(state.work.some(w=>w.title.startsWith('Partner response')));assert(state.work.some(w=>w.title.startsWith('School enquiry')));assert(!JSON.stringify(state.work).includes('Thank you for contacting'));
 });
+
+
+test('triage migration dismisses only superseded automatic pending work; rechecks real replies and retains manual work',async()=>{
+ const s=setup();await s.activate();await s.owner('workflow',{department:'checks',enabled:true});await s.owner('workflow',{department:'inbox',mailbox:'a'});
+ const {mac,seal,unseal}=await import('../control-approval.mjs');const key=mac(env.SESSION_SECRET,'ugt-ai-ops:v1');
+ const w=unseal(key,await s.storage.get('watch'));w.seen=['old-triage'];await s.storage.put('watch',seal(key,w));
+ for(const [id,source] of [['old-auto','Inbox rules'],['manual','Owner']])await s.storage.put('work:'+id,seal(key,{id,type:'work',mailbox:'a',department:'Communications',source,status:'pending',created:1,title:'Partner enquiry · Request Received - sponsorship'}));
+ await runWatch(s.storage,env,async()=>({messages:[{from:'desk@example.test',subject:'Request Received - sponsorship',snippet:'Your ticket has been received',date:10},{from:'partner@example.test',subject:'Re: sponsorship',snippet:'We can offer venue support. Can you send dates?',date:11}]}),async()=>Response.json({ok:true,events:[],products:[]}));
+ const state=await s.owner('state');assert.equal(state.work.find(w=>w.id==='old-auto').status,'dismissed');assert.equal(state.work.find(w=>w.id==='manual').status,'pending');assert.equal(state.work.filter(w=>w.title.startsWith('Partner response')).length,1);
+});
