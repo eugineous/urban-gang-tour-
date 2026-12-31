@@ -8,6 +8,8 @@ const fb={id:'a'.repeat(64),provider:'facebook',profile:'ugt',username:'Urban Ga
 const ig={...fb,id:'b'.repeat(64),provider:'instagram',profile:'personal',username:'eugine_micah',userId:'23456',scopedId:'23456',token:'ig-token-fixture',connectionId:'connection2'};
 const put=async a=>s.put('account:'+a.id,{until:0,box:seal(key,a)});await put(fb);await put(ig);
 const calls=[],image='https://urbangangtour.co.ke/design-assets/hero.jpg',act=(action,args={},session='fixture')=>socialAction(s,env,{action,...args,session});
+await assert.rejects(act('inbox',{id:fb.id,allowedAccount:ig.id,allowedProfile:'personal',allowedProvider:'instagram'}),/Account not authorized/);
+await assert.rejects(act('inbox',{id:fb.id,allowedAccount:fb.id,allowedProfile:'personal',allowedProvider:'facebook'}),/Account permission changed/);
 globalThis.fetch=async(url,opt={})=>{
  const u=new URL(url);
  if(u.hostname==='urbangangtour.co.ke'){assert.equal(opt.redirect,'manual');return new Response(new Uint8Array([255,216,mediaChanged?9:1,7,255,217]),{headers:{'Content-Type':'image/jpeg'}})}
