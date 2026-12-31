@@ -3,6 +3,8 @@ import {handleOps,opsLink} from './ai-ops/gateway.mjs';
 import {opsStorage,opsAlarm} from './ai-ops/service.mjs';
 import {mailAsset} from './mail/assets.mjs';
 import {handleMail,mailLink,mailStorage} from './mail/gateway.mjs';
+import {handleSocial,socialStorage,socialLink} from './social/gateway.mjs';
+import {socialAlarm} from './social/service.mjs';
 import {mailAlarm} from './mail/service.mjs';
 import {photoBundle,photoPage,mediaLink} from './control-photos.mjs';
 import QR from 'qrcode/lib/core/qrcode.js';
@@ -174,6 +176,7 @@ export function protectControlRoom(live){
    return new HTMLRewriter().on('body',{element(el){el.prepend('<script defer src="/api/control-approval/activity.js"'+source+'></script>',{html:true})}}).transform(result);
   };
   if(path==='/admin/ai-ops'||path.startsWith('/admin/ai-ops/')||path.startsWith('/api/ai-ops/')||path==='/.well-known/oauth-protected-resource'||path==='/.well-known/oauth-protected-resource/api/ai-ops/mcp'||path==='/.well-known/oauth-authorization-server')return addActivity(await handleOps(req,current,live,env,ctx));
+  if(path==='/admin/social'||path.startsWith('/admin/social/'))return addActivity(await handleSocial(req,current,live,env,ctx));
   if(path==='/admin/mail'||path.startsWith('/admin/mail/')||path.startsWith('/mail/unsubscribe/'))return addActivity(await handleMail(req,current,live,env,ctx));
   if(photoBundle&&path==='/admin/photo-tools')return addActivity(await photoPage(req,current,live,env,ctx));
   if(path==='/tour-feedback-v2.css'||path==='/tour-feedback-v2.js'){
@@ -186,10 +189,12 @@ export function protectControlRoom(live){
   if(path==='/api/control-approval/refresh.js'&&req.method==='GET'){
    return new Response(`${mailLink}
     ${opsLink}
+    ${socialLink}
     ${photoBundle?mediaLink:''}
     const observer=new MutationObserver(()=>{
      mailShortcut();
      opsShortcut();
+     socialShortcut();
      ${photoBundle?'offerPhotoTools();':''}
      if(document.getElementById('control-room-password')){
        observer.disconnect();location.replace('/admin?signin=1');
@@ -247,6 +252,7 @@ export const withApprovals=Base=>class extends Base {
   const storage=this.approvalState.storage;
   if(await storage.get('owner-session-v2'))return ownerSessionAlarm(storage);
   if(await storage.get('ops-clock'))return opsAlarm(storage,this.mailEnv);
+  if(await storage.get('social-clock'))return socialAlarm(storage);
   if(await storage.get('mail-clock'))return mailAlarm(storage);
   if(!await storage.get('approval-clock'))return super.alarm();
   await storage.transaction(async tx=>{
@@ -263,6 +269,7 @@ export const withApprovals=Base=>class extends Base {
  async fetch(request){
   if(new URL(request.url).hostname==='owner-session.internal')return ownerSessionStorage(this.approvalState.storage,request);
   if(new URL(request.url).hostname==='ai-ops.internal')return opsStorage(this.approvalState.storage,request,this.mailEnv);
+  if(new URL(request.url).hostname==='social.internal')return socialStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='mail.internal')return mailStorage(this.approvalState.storage,request,this.mailEnv);
   if(new URL(request.url).hostname==='approval.internal')return approvalStorage(this.approvalState,request,this.approvalKey);
   return super.fetch(request);
