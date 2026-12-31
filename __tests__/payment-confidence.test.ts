@@ -18,7 +18,11 @@ describe('redacted read-only delivery confidence',()=>{
   expect(await orderDeliveryStatus(order)).toEqual({tickets:'preparing',email:'queued'});
  });
  it('does not trust completed job alone if ticket count is incomplete',async()=>{
-  records({count:1});expect((await orderDeliveryStatus(order)).tickets).toBe('preparing');
+  records({count:1});expect((await orderDeliveryStatus(order)).tickets).toBe('review');
+ });
+ it('reports surplus active tickets and blocked exact-count jobs as review, not ready',async()=>{
+  records({count:3});expect((await orderDeliveryStatus(order)).tickets).toBe('review');
+  records({count:2,effect:'blocked'});expect((await orderDeliveryStatus(order)).tickets).toBe('review');
  });
  it('reports review without leaking an operation error',async()=>{
   records({count:0,effect:'blocked',email:'failed'});
