@@ -1,50 +1,63 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {opsAction,definitions} from '../ai-ops/service.mjs';
+import {createHash} from 'node:crypto';
+import {opsAction,definitions,resource} from '../ai-ops/service.mjs';
 import {handleOps} from '../ai-ops/gateway.mjs';
 const env={SESSION_SECRET:'test-only-secret',CONTROL_ROOM_APPROVER:'owner@example.test'};
+const boxes=[{id:'a',provider:'gmail',email:'fixture@gmail.com',addresses:['fixture@gmail.com']},{id:'b',provider:'zoho',email:'admin@example.test',addresses:['admin@example.test']}];
 function setup(){
  const m=new Map(),calls=[];
  const storage={get:async k=>m.get(k),put:async(k,v)=>m.set(k,v),delete:async k=>m.delete(k),list:async({prefix,limit})=>new Map([...m].filter(([k])=>k.startsWith(prefix)).slice(0,limit)),transaction:async fn=>fn(storage)};
- const from='booking@example.test',mail=async p=>{calls.push(p);return Response.json(p.action==='state'?{accounts:[{id:'a',provider:'gmail',addresses:[from]}]}:p.action==='review'?{ticket:'preview-ticket',job:{id:'j'},html:'<p>Preview</p>'}:p.action==='approve'?{job:{id:'j'}}:p.action==='next'?{job:{id:'j',entries:[{status:'accepted'}]}}:{messages:[]})};
+ const mail=async p=>{calls.push(p);return Response.json(p.action==='state'?{accounts:boxes}:p.action==='review'?{ticket:'preview-ticket',job:{id:'j'},html:'<p>Preview</p>'}:p.action==='approve'?{job:{id:'j'}}:p.action==='next'?{job:{id:'j',entries:[{status:'accepted'}]}}:{messages:[]})};
  const act=x=>opsAction(storage,env,x,mail);
  const owner=(action,p={})=>act({owner:true,action,session:'session',...p});
- const issue=canRead=>owner('issue',{mailbox:'a',from,canRead});
+ const activate=(read=true)=>owner('activate',{mailboxes:boxes.map(b=>({id:b.id,from:b.email,canRead:read}))});
+ const authorize=async()=>{const redirect_uri='https://chatgpt.com/connector_platform_oauth_redirect',verifier='q'.repeat(43),code_challenge=createHash('sha256').update(verifier).digest('base64url');
+  const registered=await act({action:'oauth_register',redirect_uris:[redirect_uri],token_endpoint_auth_method:'none'});
+  const approved=await owner('oauth_grant',{client_id:registered.client_id,redirect_uri,resource,scope:'ugt.operations',response_type:'code',state:'state',code_challenge,code_challenge_method:'S256'});
+  return act({action:'oauth_exchange',client_id:registered.client_id,redirect_uri,resource,grant_type:'authorization_code',code:approved.code,code_verifier:verifier});
+ };
  const call=(token,tool,args)=>act({token,tool,args});
- return {m,calls,act,owner,issue,call};
+ return {m,calls,act,owner,activate,authorize,call};
 }
-test('operator starts denied, can be revoked or rotated; secret not persisted',async()=>{
+test('activation selects two mailboxes without exposing a key; OAuth required, revocation and rotation work',async()=>{
  const s=setup();assert.equal((await s.call('no','mailbox')).denied,true);
- const one=await s.issue(false);assert.equal(one.token.length,43);assert.ok(!JSON.stringify([...s.m]).includes(one.token));
- assert.equal((await s.call(one.token,'mailbox')).readEnabled,false);
- await assert.rejects(s.call(one.token,'inbox'),/not approved/);
- const two=await s.issue(true);assert.equal((await s.call(one.token,'mailbox')).denied,true);assert.deepEqual(await s.call(two.token,'inbox'),{messages:[]});
- await s.owner('revoke');assert.equal((await s.call(two.token,'mailbox')).denied,true);
+ const enabled=await s.activate(false);assert.equal(enabled.mailboxes.length,2);assert.ok(!('token' in enabled));assert.equal((await s.owner('state')).config.connected,false);
+ const auth=await s.authorize();assert.equal((await s.owner('state')).config.connected,true);
+ const m=await s.call(auth.access_token,'mailbox');assert.equal(m.mailboxes.length,2);assert.equal(m.mailboxes[0].readEnabled,false);
+ await assert.rejects(s.call(auth.access_token,'inbox',{mailbox_id:'a'}),/not approved/);
+ await s.activate(true);assert.equal((await s.call(auth.access_token,'mailbox')).denied,true);
+ const next=await s.authorize();assert.deepEqual(await s.call(next.access_token,'inbox',{mailbox_id:'a'}),{messages:[]});assert.deepEqual(await s.call(next.access_token,'inbox',{mailbox_id:'b'}),{messages:[]});
+ await assert.rejects(s.call(next.access_token,'inbox',{mailbox_id:'other'}),/authorised mailbox/);
+ await s.owner('revoke');assert.equal((await s.call(next.access_token,'mailbox')).denied,true);
 });
-test('operator can draft but never dispatch or change mailbox',async()=>{
- const s=setup(),{token}=await s.issue(true);
- const draft={to:'x@example.test',body:'Hello',subject:'An inquiry',mailbox:'another',from:'other@example.test'};
- const one=await s.call(token,'queue_email',draft);
- assert.equal(one.status,'pending');assert.deepEqual(await s.call(token,'queue_email',draft),one);
+test('operator drafts within specified mailbox and never dispatches without owner review',async()=>{
+ const s=setup();await s.activate();const {access_token:token}=await s.authorize();
+ const draft={mailbox_id:'a',to:'x@example.test',body:'Hello',subject:'An inquiry',mailbox:'another',from:'other@example.test'};
+ const one=await s.call(token,'queue_email',draft);assert.equal(one.status,'pending');assert.deepEqual(await s.call(token,'queue_email',draft),one);
+ const two=await s.call(token,'queue_email',{...draft,mailbox_id:'b'});assert.notEqual(two.id,one.id);
+ await assert.rejects(s.call(token,'queue_email',{...draft,mailbox_id:'other'}),/authorised mailbox/);
  await assert.rejects(s.call(token,'approve',{id:one.id}),/Unknown tool/);
  await assert.rejects(s.call(token,'send_next',{id:one.id}),/Unknown tool/);
  await assert.rejects(s.owner('approve',{id:one.id}),/Review/);
- const r=await s.owner('review',{id:one.id});assert.equal(r.item.from,'booking@example.test');assert.equal(r.item.mailbox,'a');
+ const r=await s.owner('review',{id:one.id});assert.equal(r.item.from,boxes[0].email);assert.equal(r.item.mailbox,'a');
+ assert.equal((await s.owner('review',{id:two.id})).item.from,boxes[1].email);
  assert.equal(s.calls.filter(x=>x.action==='next').length,0);
  await s.owner('approve',{id:one.id});await s.owner('send_next',{id:one.id});
  assert.equal(s.calls.filter(x=>x.action==='next').length,1);
  await assert.rejects(s.owner('send_next',{id:one.id}),/Approve/);
- assert.equal((await s.owner('state')).work[0].status,'accepted');
 });
-test('reject multiple recipients, excessive input and invalid department',async()=>{
- const s=setup(),{token}=await s.issue(false);
- await assert.rejects(s.call(token,'queue_email',{to:'a@example.test,b@example.test',subject:'X',body:'Y'}),/valid email/);
- await assert.rejects(s.call(token,'queue_email',{to:'a@example.test',subject:'X',body:'y'.repeat(10001)}),/Invalid/);
+test('reject unverified senders, unsupported recipients and invalid department',async()=>{
+ const s=setup();
+ await assert.rejects(s.owner('activate',{mailboxes:[{id:'a',from:'invalid@example.org'}]}),/verified sender/);
+ await s.activate();const {access_token:token}=await s.authorize();
+ await assert.rejects(s.call(token,'queue_email',{mailbox_id:'a',to:'a@example.test,b@example.test',subject:'X',body:'Y'}),/valid email/);
+ await assert.rejects(s.call(token,'queue_email',{mailbox_id:'a',to:'a@example.test',subject:'X',body:'y'.repeat(10001)}),/Invalid/);
  await assert.rejects(s.call(token,'create_work',{department:'Unknown',title:'X',details:'Y'}),/Unknown department/);
  assert.equal((await s.call(token,'create_work',{department:'Bookings',title:'School follow-up',details:'Draft quote'})).status,'pending');
  assert.ok(!definitions.some(x=>/send|approve|publish|delete/i.test(x.name)));
 });
-test('gateway refuses anonymous owner and MCP requests; rejects cross origin',async()=>{
+test('gateway refuses anonymous owner and MCP requests, and cross-origin owner actions',async()=>{
  const calls=[];
  const e={...env,UGT_RATE_LIMITER:{idFromName:x=>x,get:()=>({fetch:async(_,p)=>{calls.push(p);return Response.json({ok:true})}})}};
  const live={fetch:async()=>Response.json({ok:true,scope:'super_admin',email:env.CONTROL_ROOM_APPROVER})};

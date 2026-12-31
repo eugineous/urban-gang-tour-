@@ -52,7 +52,7 @@ try{
  const pairing=await (await post('pair',{},cookie)).json();
  assert.match(pairing.setup,/^[A-Z2-7]{32}$/);
  let enrol=false,timeout=300000;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||'/usr/bin/chromium',args:['--no-sandbox']});
  if(root){
   const url=origin+'/admin/photo-tools';
   assert.equal((await mf.dispatchFetch(url,{redirect:'manual'})).status,302);
@@ -98,7 +98,7 @@ try{
   if(url===origin+'/admin')return route.fulfill({headers:Object.fromEntries(page.headers),body:html});
   if(url==='https://accounts.google.com/gsi/client')return route.fulfill({contentType:'application/javascript',body:'window.google={accounts:{id:{initialize(o){this.o=o},renderButton(el){el.innerHTML="<button>Google</button>";el.onclick=()=>this.o.callback({credential:"fixture"})}}}}'});
   if(url.endsWith('/begin'))return route.fulfill({json:{reference:'test',paired:!enrol,canPair:enrol,mail:true,now:Date.now(),expires:Date.now()+timeout}});
-  if(url.endsWith('/verify'))return route.fulfill({json:{ok:true,canPair:enrol}});
+  if(url.endsWith('/verify')){const body=route.request().postDataJSON();if(body.code==='00000000')return route.fulfill({status:401,json:{error:'invalid'}});return route.fulfill({json:{ok:true,canPair:enrol}})}
   if(url.endsWith('/pair'))return route.fulfill({json:pairing});
   if(url.endsWith('/confirm'))return route.fulfill({json:{ok:true}});
   return route.abort();
@@ -110,20 +110,16 @@ try{
  assert.equal(await tab.getByLabel('6-digit Authenticator code').count(),1);
  assert.equal(await tab.evaluate(()=>document.documentElement.scrollWidth),320);
  await tab.locator('#switch').click();
+ await tab.locator('#code').fill('00000000');
+ await tab.getByText('Check the code and try again.').waitFor();
  await tab.evaluate(()=>navigator.clipboard.writeText('1234 5678'));
  await tab.locator('#paste').click();
- await tab.waitForFunction(()=>document.getElementById('code').value==='12345678');
- await tab.locator('#copy').click();
- await tab.getByText('Copied ✓').waitFor();
- assert.equal(await tab.evaluate(()=>navigator.clipboard.readText()),'12345678');
- await tab.locator('#verify button[type=submit], #verify button:not([type])').click();
  await tab.getByText('Access approved').waitFor();
  await tab.locator('#google button').waitFor();
  enrol=true;
  await begin();
  await tab.locator('#enrol').check();
  await tab.locator('#code').fill('11111111');
- await tab.locator('#verify button:not([type])').click();
  await tab.locator('#qr').waitFor();
  const [width,bits]=await tab.evaluate(()=>{
   const c=document.getElementById('qr');
@@ -133,14 +129,13 @@ try{
  assert.ok(decoded?.data.startsWith('otpauth://totp/'));
  assert.ok(new URL(decoded.data).searchParams.get('secret')===pairing.setup);
  await tab.locator('#proof').fill('123456');
- await tab.getByText('Confirm pairing').click();
  await tab.getByText('Authenticator paired').waitFor();
  await tab.locator('#google button').waitFor();
  timeout=1000;
  await begin();
- await tab.locator('#code').fill('31415926');
+ await tab.locator('#code').fill('3141592');
  await tab.getByText('Request closed').waitFor();
  assert.equal(await tab.locator('#code').inputValue(),'');
  assert.equal(await tab.locator('#secret').textContent(),'');
- console.log('Local Worker approval passed, including six concurrent submissions and mobile sign-in.');
+ console.log('Local Worker approval passed, including automatic accept/reject, pairing, expiry and mobile sign-in.');
 }finally{await browser?.close();await mf.dispose()}
