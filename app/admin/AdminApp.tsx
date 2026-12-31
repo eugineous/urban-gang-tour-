@@ -227,7 +227,7 @@ const OPS_TABS = [
   "Reviews",
 ] as const;
 export type Tab = (typeof TABS)[number] | (typeof OPS_TABS)[number];
-const RETIRED_TABS: readonly Tab[] = ["Content", "Urban News", "Newsroom"];
+const RETIRED_TABS: readonly Tab[] = ["Content", "Urban News", "Newsroom", "Inbox"];
 export const ALL_TABS: readonly Tab[] = [...TABS, ...OPS_TABS].filter(t => !RETIRED_TABS.includes(t));
 
 export type NavItem = { tab: Tab; icon: string; label: string };
@@ -277,7 +277,6 @@ export const NAV_GROUPS: NavGroup[] = [
       { tab: "Expenses", icon: "−", label: "Expenses" },
     ],
     more: [
-      { tab: "Inbox", icon: "✉", label: "Inbox" },
       { tab: "Pipeline", icon: "↗", label: "Leads pipeline" },
       { tab: "Checklists", icon: "✓", label: "Checklists" },
       { tab: "Invoices", icon: "▤", label: "Invoices" },
@@ -434,6 +433,7 @@ export default function AdminApp({
   const [openedTools,setOpenedTools]=useState<Tab[]>([]);
   const setTab = (next: Tab) => {
     if (!session) return;
+    if(next==="Inbox"&&session.scope==="super_admin"){window.location.assign("/admin/mail");return;}
     const target=resolveAdminTab(next,session);
     if(target==="Dashboard"&&session.scope==="super_admin"){window.location.assign("/admin");return;}
     setTabState(target);try{const url=new URL(window.location.href);if(url.searchParams.get("tab")!==target){url.searchParams.set("tab",target);history.pushState(null,"",url)}}catch{}
@@ -525,6 +525,7 @@ export default function AdminApp({
     const next: AdminSession = { scope: data.scope, perms: data.perms, ...(typeof data.email === "string" && data.email.length <= 320 ? { email: data.email } : {}) };
     setSession(next);
     const requested = new URLSearchParams(window.location.search || '').get("tab") as Tab | null;
+    if(requested==="Inbox"&&next.scope==="super_admin"){window.location.replace("/admin/mail");return;}
     const target=resolveAdminTab(requested,next);
     if(target==="Dashboard"&&next.scope==="super_admin"&&requested){window.location.replace("/admin");return;}
     setTabState(target);
@@ -536,11 +537,11 @@ export default function AdminApp({
   }, [probeSession]);
   useEffect(()=>{
     if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setSettings({});setTix({})}return}
-    if(['Events','Products','Gallery','Contacts','Inbox','Bookings','Pipeline','Website','Site & SEO'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
+    if(['Events','Products','Gallery','Contacts','Bookings','Pipeline','Website','Site & SEO'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
   },[authed,tab]);
   useEffect(()=>{
     if(!session)return;
-    const restore=()=>{const requested=new URLSearchParams(location.search).get('tab');const target=resolveAdminTab(requested,session);if(target==='Dashboard'&&session.scope==='super_admin'){window.location.replace('/admin');return;}setTabState(target);if(requested!==target){const url=new URL(window.location.href);url.searchParams.set('tab',target);history.replaceState(null,'',url);}};
+    const restore=()=>{const requested=new URLSearchParams(location.search).get('tab');if(requested==='Inbox'&&session.scope==='super_admin'){window.location.replace('/admin/mail');return;}const target=resolveAdminTab(requested,session);if(target==='Dashboard'&&session.scope==='super_admin'){window.location.replace('/admin');return;}setTabState(target);if(requested!==target){const url=new URL(window.location.href);url.searchParams.set('tab',target);history.replaceState(null,'',url);}};
     window.addEventListener('popstate',restore);return()=>window.removeEventListener('popstate',restore);
   },[session,canSee]);
   useEffect(()=>{
@@ -826,7 +827,6 @@ export default function AdminApp({
       {tab === "Dashboard" && (
         <section className="cr-panel"><h1>Control Room</h1>{session?.scope==="super_admin"?<a href="/admin">Open Control Room</a>:session?.perms.includes("gate_scanner")?<a href="/admin/ticketing">Open ticketing desk</a>:<p>No operational modules are assigned to this account. If you need access, contact an administrator.</p>}</section>
       )}
-      {canSee('Inbox')&&(tab==='Inbox'||openedTools.includes('Inbox'))&&<div hidden={tab!=='Inbox'}><GmailInbox googleClientId={googleClientId} say={say}/></div>}
       {canSee('Events')&&(tab==='Events'||openedTools.includes('Events'))&&<div hidden={tab!=='Events'}><Events/></div>}
       {tab === "Event Operations" && (
         <EventOperations openChecklist={() => setTab("Checklists")} />
