@@ -31,11 +31,11 @@ try{
  for(const [v,code] of [[{...dep,reference:''},'verified_payment_reference_required'],[{...dep,amount:true},'bad_amount'],[{...dep,eventId:'1.5'},'invalid_payment_target'],[{...dep,paidOn:'2027-02-30'},'invalid_payment_date']])await rejected(()=>Promise.resolve().then(()=>parseManualPayment(v,now)),code);
  equal(parseManualPayment(dep,now).paidOn,'2027-01-01');
  let first=await rec(dep);
- check(first.ok&&!first.replayed);equal(first.row.reference,'FIXTURE-A');equal(first.row.paid_on,'2027-01-01');
+ check(first.ok&&!first.replayed);equal(first.paymentRecordVersion,1);equal(first.row.reference,'FIXTURE-A');equal(first.row.paid_on,'2027-01-01');
  const lock=calls.findIndex(s=>s.includes('pg_advisory_xact_lock')),lookup=calls.findIndex(s=>s.includes('regexp_replace(reference'));
  check(lock>=0&&lookup>lock,'reference read follows separate advisory lock statement');
  equal(await payCount(),1);equal(await auditCount(),1);
- let replay=await rec({...dep,reference:' fixture-a '});check(replay.replayed);equal(replay.row.id,first.row.id);equal(await payCount(),1);equal(await auditCount(),1);
+ let replay=await rec({...dep,reference:' fixture-a '});check(replay.replayed);equal(replay.paymentRecordVersion,1);equal(replay.row.id,first.row.id);equal(await payCount(),1);equal(await auditCount(),1);
  await rejected(()=>rec({...dep,amount:101}),'payment_reference_requires_reconciliation');
  await rejected(()=>rec({...dep,eventId:2}),'payment_reference_requires_reconciliation');
  await rejected(()=>rec({...dep,paidOn:'2027-01-02'}),'payment_reference_requires_reconciliation');
@@ -73,6 +73,15 @@ try{
  equal(Number((await all("SELECT counter FROM ops_doc_counters WHERE doc_type='receipt' AND year=2027"))[0].counter),1);
  const recovered=await rec({...dep,invoiceId:rollbackInv,reference:'FIXTURE-ROLLBACK'});equal(recovered.receipt.doc_number,'UGT-RCT-2027-002');
  equal(await receiptCount(rollbackInv),1);
+ // Simulate the network losing a real successful COMMIT acknowledgement.
+ // Retry uses the same genuine reference; it must return the stored entry.
+ const lostInput={...dep,reference:'FIXTURE-LOST-COMMIT'};
+ let loseCommit=true;
+ const lossy={query:async(sql,args)=>{const result=await q(sql,args);if(sql==='COMMIT'&&loseCommit){loseCommit=false;throw Error('fixture lost COMMIT acknowledgement')}return result}};
+ const preLossPayments=await payCount(),preLossAudit=await auditCount();
+ await assert.rejects(()=>recordManualPayment(lossy,parseManualPayment(lostInput,now),'fixture@example.invalid',now),/lost COMMIT/);checks++;
+ equal(await payCount(),preLossPayments+1);equal(await auditCount(),preLossAudit+1);
+ const lostReplay=await rec(lostInput);check(lostReplay.replayed);equal(await payCount(),preLossPayments+1);equal(await auditCount(),preLossAudit+1);
  // An acknowledgement failure on an existing receipt must not create another.
  await q("UPDATE ops_documents SET status='draft' WHERE id=$1",[recovered.receipt.id]);
  await rejected(()=>rec({...dep,invoiceId:rollbackInv,reference:'FIXTURE-ROLLBACK'}),'invoice_receipt_requires_reconciliation');
