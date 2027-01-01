@@ -8,6 +8,9 @@ export const RATE_POLICIES = Object.freeze({
   'buyer-network':120,'buyer-identity':8,'buyer-recovery-identity':5,
   'editor-tools':30,'editor-tools-key':12,
   purchase: 3000, 'public-read': 60000, 'public-write': 5000,
+  // Restricted school photos reuse this existing DO; no extra binding.
+  'school-photo-availability':120,'school-photo-attempt':120,
+  'school-photo-anonymous-read':120,'school-photo-read-network':1200,'school-photo-read-session':120,'school-photo-daily':4000,
 });
 
 export class SharedRateLimiter {
@@ -19,15 +22,17 @@ export class SharedRateLimiter {
     const limit = body && typeof body.scope === 'string' && Object.hasOwn(RATE_POLICIES, body.scope) ? RATE_POLICIES[body.scope] : undefined;
     if (!limit || Object.keys(body).some(key => key !== 'scope')) return new Response('Invalid scope', { status: 400 });
     const now = Date.now();
+    const daily=body.scope==='school-photo-daily';
+    const resetAt=daily?(Math.floor(now/86400000)+1)*86400000:now+60000;
     const result = await this.state.storage.transaction(async tx => {
       const previous = await tx.get(body.scope);
       const bucket = previous && previous.reset > now
         ? { count: Math.min(previous.count + 1, limit + 1), reset: previous.reset }
-        : { count: 1, reset: now + 60000 };
+        : { count: 1, reset: resetAt };
       await tx.put(body.scope, bucket);
       return { allowed: bucket.count <= limit, retryAfter: Math.max(1, Math.ceil((bucket.reset - now) / 1000)) };
     });
-    await this.state.storage.setAlarm(now + 120000);
+    await this.state.storage.setAlarm(daily?resetAt+1000:now+120000);
     return Response.json(result, { headers: { 'Cache-Control': 'no-store' } });
   }
   async alarm() {
