@@ -432,7 +432,7 @@ export async function GET(req: Request) {
                       o.created_at AS order_created_at, COALESCE(f.status,'new') AS status,
                       COALESCE(f.assignee,'') AS assignee, COALESCE(f.handoff_method,'') AS handoff_method,
                       COALESCE(f.reference,'') AS reference, COALESCE(f.note,'') AS note,
-                      f.updated_at, d.method AS requested_handoff, d.fee AS delivery_fee, d.address AS delivery_address
+                      f.updated_at, f.updated_at::text AS fulfillment_revision, d.method AS requested_handoff, d.fee AS delivery_fee, d.address AS delivery_address
                FROM orders o LEFT JOIN merch_fulfillments f ON f.order_id=o.id
                LEFT JOIN order_delivery_preferences d ON d.order_id=o.id
                WHERE o.status IN ('paid','fulfilled')
