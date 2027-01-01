@@ -12,7 +12,7 @@ npm run dev:doctor
 npm run dev:app
 ```
 
-Open the loopback address printed after **Urban Gang Tour app ready**. The first address belongs to the underlying Next.js server. The app address includes the installed app, trivia and public routing rules. Plain `npm run dev` bypasses those Worker rules.
+Open the loopback address printed after **Urban Gang Tour app ready**. The first address belongs to the underlying Next.js server. The app address includes the installed app, retired-route protection and public routing rules. Plain `npm run dev` bypasses those Worker rules.
 
 ## Check changes
 

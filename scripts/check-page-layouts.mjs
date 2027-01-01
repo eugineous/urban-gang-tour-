@@ -8,7 +8,7 @@ const pages = readdirSync('app', { recursive: true })
   .filter(file => /[/\\]page\.tsx$/.test(file) && !file.includes('['))
   .map(file => '/' + file.replaceAll('\\', '/').replace(/\/page\.tsx$/, ''));
 const routes = new Set([
-  '/', '/play', '/trivia', '/admin/trivia', ...pages, '/welcome/en',
+  '/', '/play', '/trivia', ...pages, '/welcome/en',
   '/shop/ugt-hoodie', '/shop/category/apparel', '/app?source=pwa', '/news?country=KE',
 ]);
 const browser = await chromium.launch({ executablePath: process.env.CHROMIUM_PATH || undefined });
@@ -39,7 +39,7 @@ try {
       page.on('response', onResponse);
       try {
         const response = await page.goto(new URL(route, base).href, { waitUntil: 'domcontentloaded', timeout: 20000 });
-        if (response?.status() !== (route === '/admin/trivia' ? 401 : 200)) errors.add('HTTP ' + response?.status());
+        if (response?.status() !== (['/play','/trivia'].includes(route) ? 410 : 200)) errors.add('HTTP ' + response?.status());
         await page.waitForFunction(() => document.body.innerText.trim().length > 0, null, { timeout: 4000 });
         await page.evaluate(async () => {
           await document.fonts.ready;

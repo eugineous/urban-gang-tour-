@@ -1,5 +1,5 @@
-// Run the installed-app and trivia Workers in front of the Next development
-// server. Both listeners stay on loopback. Game data lasts for this process.
+// Run the installed-app and public routing Workers in front of the Next
+// development server. Both listeners stay on loopback.
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createServer } from 'node:net';
@@ -61,7 +61,7 @@ try {
   for (let i = 0; !stopping; i++) {
     if (i >= 200) throw Error('Next.js did not start');
     try {
-      const response = await fetch(origin + '/fan-trivia.js', {signal:AbortSignal.timeout(2000)});
+      const response = await fetch(origin + '/assets/ugt-logo.png', {signal:AbortSignal.timeout(2000)});
       await response.body?.cancel();
       if (response.ok) break;
     } catch { /* Next is still compiling. */ }

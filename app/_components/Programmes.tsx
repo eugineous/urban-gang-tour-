@@ -128,7 +128,6 @@ export function TourQuestions(){
     ['Can we book both hosts?','Tell us your date, venue and audience. The team will confirm availability and agree on a fee with you.','Book the hosts','/apply'],
     ['How do we arrange a school tour?','Choose a format and share your school’s location, audience size and preferred dates.','Explore school tours','/experiences/schools'],
     ['Can I sell tickets here?','Register as an organiser to get started with your event listing.','Register an event','/organizer/signup'],
-    ['How do I play along with the show?','Open TV trivia during the show and choose your answer. Participation is free.','Play TV trivia','/play'],
   ];
   return <div className={studio.end}>
     <section className={studio.team}>

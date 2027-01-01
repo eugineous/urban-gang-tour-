@@ -6,7 +6,9 @@ import {mailScreen} from './screen.mjs';
 export const mailLink=`
 function mailShortcut(){
  const nav=document.querySelector('#control-room-nav nav, .cr-sidebar nav');
- const owner=nav?.querySelector('a[href="/admin/trivia"]');
+ // Old mounted admin builds still carry a hidden owner-only marker. New
+ // builds use the explicit Social Operator marker instead of Trivia.
+ const owner=nav?.querySelector('a[data-ugt-owner-shortcut="true"],a[href="/admin/trivia"]');
  if(!owner||nav.querySelector('a[href="/admin/mail"]'))return;
  const link=document.createElement('a');link.href='/admin/mail';link.className='cr-nav-item';
  link.textContent='✉  Mail Studio';link.setAttribute('aria-label','Mail Studio');owner.after(link);

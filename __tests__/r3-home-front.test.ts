@@ -168,10 +168,10 @@ describe('page order',()=>{
     expect([...order].sort((a,b)=>a-b)).toEqual(order);
     expect(html).not.toContain('data-home-story=');expect(readNewsDesk).not.toHaveBeenCalled();
     expect(html).not.toContain('name="tour-services"');
-    expect(html.match(/name="tour-questions"/g)).toHaveLength(5);
+    expect(html.match(/name="tour-questions"/g)).toHaveLength(4);
     expect(html).not.toContain('Featured projects');
     expect(html).toContain('href="/my-tickets"');
-    expect(html).toContain('href="/play"');
+    expect(html).not.toContain('href="/play"');
     expect(html).toMatch(/<video[^>]*muted[^>]*playsInline[^>]*preload="none"/i);
     expect(html).not.toMatch(/<video[^>]*autoPlay/i);
     expect(html).toContain('aria-label="Play highlights"');

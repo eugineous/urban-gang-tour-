@@ -23,9 +23,9 @@ try{
  let ready=false;while(Date.now()<deadline){if(child.exitCode!==null||child.signalCode!==null)throw Error('Development server exited early');try{const r=await fetch(base+'/_ugt/app-release',{signal:AbortSignal.timeout(1500)});if(r.status===200){ready=true;break}}catch{}await new Promise(resolve=>setTimeout(resolve,350))}
  if(!ready)throw Error('Development server did not become ready');
  const routes=[
-  ['/play',200,'Fan Trivia'],['/api/trivia',200,'questions'],
-  ['/admin/trivia',401,'Trivia schedule'],['/api/admin/trivia',401,'sign_in_required'],
-  ['/_ugt/trivia/fan-trivia.js',200,'trivia-progress'],
+  ['/play',410,'Page retired'],['/api/trivia',410,'retired'],
+  ['/admin/trivia',302,''],['/api/admin/trivia',410,'retired'],
+  ['/_ugt/trivia/fan-trivia.js',410,''],['/_ugt/trivia-retirement.css',200,'display:none!important'],
   ['/',200,'Urban Gang Tour'],['/events',200,'Events'],['/shop',200,'Shop'],
   ['/book',200,'Contact'],['/my-tickets',200,'My tickets'],['/orders/track',200,'Track your order'],
   ['/watch',200,'Gallery'],['/search?q=Lucy',200,'Lucy Ogunde'],
@@ -35,9 +35,10 @@ try{
   ['/api/site-data/news-wire',410,'retired']
  ];
  for(const [path,expected,text] of routes){
-  const response=await fetch(base+path,{headers:{accept:'text/html'},signal:AbortSignal.timeout(180000)}),body=await response.text();
+  const response=await fetch(base+path,{headers:{accept:'text/html'},signal:AbortSignal.timeout(180000),...(path==='/admin/trivia'?{redirect:'manual'}:{})}),body=await response.text();
   if(path==='/watch' && response.url!==base+'/gallery?type=videos')throw Error('Video gallery redirect failed: '+response.url);
-  if(path==='/' && (!body.includes('ugt-app-release')||!body.includes('fan-trivia-invite.js')))throw Error('Home did not receive both Worker bridges');
+  if(path==='/admin/trivia'&&response.headers.get('location')!=='/admin?workspace=social')throw Error('Retired staff route did not redirect to Social Media');
+  if(path==='/' && (!body.includes('ugt-app-release')||body.includes('fan-trivia-invite.js')||!body.includes('trivia-retirement.css')))throw Error('Home did not retain installed app and retire legacy Trivia');
   if(response.status!==expected||!body.toLowerCase().includes(text.toLowerCase()))throw Error(`Development smoke failed: ${path} returned ${response.status}`);
   console.log(`PASS ${path}: ${response.status}`);
  }

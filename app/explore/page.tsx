@@ -3,10 +3,9 @@ import {Cards} from '../_components/Programmes';
 
 export const metadata={title:'Explore Urban Gang Tour',alternates:{canonical:'/explore'}};
 const groups=[
-  ['Read, watch and play',[
+  ['Read and watch',[
     ['Read Urban News','Catch up on music, culture and entertainment.','/news'],
-    ['Watch highlights','See photos and films from the tour.','/gallery'],
-    ['Play TV trivia','Answer the question on air and earn points.','/play']]],
+    ['Watch highlights','See photos and films from the tour.','/gallery']]],
   ['Come to a show',[
     ['Events','See upcoming dates and recent shows together.','/events'],
     ['My tickets','Open a ticket with its link or order reference.','/my-tickets'],

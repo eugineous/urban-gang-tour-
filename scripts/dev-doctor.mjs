@@ -10,5 +10,5 @@ console.log(`Dependencies: ${dependencies?'ready':'run npm ci'}`);
 console.log(`Database: ${state(process.env.DATABASE_PROVIDER==='supabase'?'SUPABASE_DB_URL':'DATABASE_URL')} (required to save content)`);
 console.log(`Session signing: ${state('SESSION_SECRET')} (required for authenticated admin)`);
 console.log(`Cron authorization: ${state('UGT_CRON_SECRET')} (required for scheduled work)`);
-console.log('Run npm run dev:app for public routing, mobile and trivia, or npm run dev for Next.js only. No credentials are printed or created.');
+console.log('Run npm run dev:app for public routing and mobile, or npm run dev for Next.js only. No credentials are printed or created.');
 if(!supported||!dependencies)process.exitCode=1;

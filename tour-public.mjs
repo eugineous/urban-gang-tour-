@@ -5,6 +5,7 @@ import {withBookingRenderer} from './booking-renderer-routing.mjs';
 import {runScheduledTick} from './scheduler.mjs';
 import {withHomeRenderer} from './home-renderer-routing.mjs';
 import {withProgrammeRenderer} from './programme-renderer-routing.mjs';
+import {withTriviaRetirement,isRetiredTriviaPath} from './fan-trivia-bridge.mjs';
 
 const archives=/^\/(?:news|urban-news|newsroom|gallery\/urban-news|jobs|careers|blog|for-you|news-preferences|editorial-policy|ownership)(?:\/|$)|^\/(?:feed|news-sitemap)\.xml\/?$/;
 // Retired jobs can also arrive via direct POST from older schedulers.
@@ -90,7 +91,7 @@ export function tourPublic(live,manifest,now=Date.now) {
  // Default-disabled release-specific service; retained paths and consent headers stay outermost.
  live=withBookingRenderer(withHomeRenderer(withProgrammeRenderer(live)));
  const retryAt=new Map();
- return {
+ return withTriviaRetirement({
   ...live,
   async fetch(request,env,ctx){
    const {pathname:path}=new URL(request.url);
@@ -169,7 +170,7 @@ export function tourPublic(live,manifest,now=Date.now) {
       if(!loc)return entry;
       try{
        const p=new URL(loc).pathname.replace(/\/$/,'')||'/';
-       return archives.test(p)||redirectAliases.has(p)||['/advertise','/explore','/corrections','/gallery/urban-news'].includes(p)?'':entry;
+       return archives.test(p)||isRetiredTriviaPath(p)||redirectAliases.has(p)||['/advertise','/explore','/corrections','/gallery/urban-news'].includes(p)?'':entry;
       }catch{return entry;}
      });
     for(const key of ['Content-Length','Content-Encoding','ETag','Last-Modified'])headers.delete(key);
@@ -180,5 +181,5 @@ export function tourPublic(live,manifest,now=Date.now) {
   scheduled(controller,env,ctx){
    return runScheduledTick(controller,env,ctx,{runJobs:env.UGT_JOB_RUNNER!=='local-node'});
   }
- };
+ });
 }
