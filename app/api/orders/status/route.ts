@@ -31,7 +31,7 @@ export async function GET(req: Request) {
   // ~6s while their M-Pesa prompt is open is ~10,000 requests a minute off one
   // venue IP. The default backstop (40x the device budget) would have rejected
   // most of them, so this uses the large public-read allowance instead. The
-  // lookup itself is a single primary-key SELECT.
+  // modern status projection is a single primary-key-led SELECT.
   if (!rateLimit('status:' + clientIp(req), 30, 60_000, req, PUBLIC_READ_NETWORK_LIMIT)) {
     return NextResponse.json({ error: 'too_many_requests' }, { status: 429,headers:privateHeaders });
   }
@@ -45,7 +45,7 @@ export async function GET(req: Request) {
 
   let o: any;
   try {
-    o = await accessibleReceiptOrder(req, id);
+    o = await accessibleReceiptOrder(req, id, true);
   } catch (e: any) {
     console.error('[order-status] lookup failed');
     return NextResponse.json({ error: 'lookup_failed' }, { status: 500,headers:privateHeaders });
@@ -53,7 +53,10 @@ export async function GET(req: Request) {
   if (!o) return NextResponse.json({ error: 'not_found' }, { status: 404,headers:privateHeaders });
 
   let attemptState:string|undefined;
-  try{const attempts=await q<{state:string}>('SELECT state FROM mpesa_checkout_attempts WHERE order_id=$1',[id]);if(['prepared','initiating','reference_recorded','unknown','closed'].includes(attempts[0]?.state))attemptState=attempts[0].state}catch{/* Historical orders may predate durable attempt storage. */}
+  const snapshot=o.__ugt_status_snapshot===true;
+  if(snapshot){
+    if(['prepared','initiating','reference_recorded','unknown','closed'].includes(o.__ugt_attempt))attemptState=o.__ugt_attempt;
+  }else try{const attempts=await q<{state:string}>('SELECT state FROM mpesa_checkout_attempts WHERE order_id=$1',[id]);if(['prepared','initiating','reference_recorded','unknown','closed'].includes(attempts[0]?.state))attemptState=attempts[0].state}catch{/* Historical orders may predate durable attempt storage. */}
   const paid = o.status === 'paid' || o.status === 'fulfilled';
   // pay_method / paystack_ref / stripe_payment_intent are added lazily by the
   // card routes' ensureColumns; SELECT * keeps this endpoint tolerant of both
@@ -71,7 +74,7 @@ export async function GET(req: Request) {
       receipt,
       method: o.pay_method==='comp'?'comp':o.paystack_ref?'paystack':String(o.pay_method || 'mpesa'),
       created_at: o.created_at,
-      ...(paid?{delivery:await orderDeliveryStatus(o)}:{}),
+      ...(paid?{delivery:await orderDeliveryStatus(o,snapshot?{effects:Array.isArray(o.__ugt_effects)?o.__ugt_effects:null,tickets:typeof o.__ugt_tickets==='number'||typeof o.__ugt_tickets==='string'?[{count:o.__ugt_tickets}]:null,email:Array.isArray(o.__ugt_email)?o.__ugt_email:null}:undefined)}:{}),
     },
     { headers: { 'Cache-Control': 'no-store' } }
   );
