@@ -32,14 +32,15 @@ export async function conversationDesk(d,h){
   }else{
    check(r.kind==='desk-thread','Instagram older message details are not available through this API.');
    const result=await accountGraph(a,encodeURIComponent(conversation),{fields:'messages'});
-   const refs=(result.messages?.data||[]).filter(x=>x?.id&&Number.isFinite(dateMs(x.created_time))).sort((x,y)=>dateMs(y.created_time)-dateMs(x.created_time)).slice(0,20);
+   check(Array.isArray(result.messages?.data),'Instagram did not return this history.');
+   const refs=result.messages.data.filter(x=>x?.id&&Number.isFinite(dateMs(x.created_time))).sort((x,y)=>dateMs(y.created_time)-dateMs(x.created_time)).slice(0,20);
    for(const m of refs)raw.push(await messageDetails(a,String(m.id)));
    providerLimit=20;
   }
   // Never display a provider response which is not explicitly associated with this account.
   const messages=raw.filter(m=>owns(a,m.fromId)||inbound(a,m)).sort((x,y)=>y.at-x.at).map(m=>view(a,m));
   const unique=[...new Map(messages.map(m=>[m.key,m])).values()],latest=unique[0]||null,latestReply=unique.find(m=>m.own)||null;
-  const attempts=(await list('dispatch:')).filter(x=>x.account===a.id&&x.conversationKey===opaque(a,conversation)&&x.kind==='message'&&typeof x.replyText==='string').sort((x,y)=>y.at-x.at).slice(0,30).map(x=>({at:x.at,status:x.status,actor:x.actor==='Dot connector'?'Dot connector':'Control Room',recipient:plain(x.recipientName,120),text:plain(x.replyText,1000)}));
+  const attempts=(await list('dispatch:')).filter(x=>x.account===a.id&&x.conversationKey===opaque(a,conversation)&&x.kind==='message'&&typeof x.replyText==='string').sort((x,y)=>y.at-x.at).slice(0,30).map(x=>({at:x.at,status:x.status,actor:x.actor==='Dot connector'?'Dot connector':'Control Room',recipient:plain(x.recipientName,120),text:plain(x.replyText,1000),...(typeof x.providerReplyId==='string'?{providerReplyId:x.providerReplyId}:{})}));
   return {account:accountView(a),key:opaque(a,conversation),attempts,messages:unique,next,providerLimit,latest,latestReply,counts:{loaded:unique.length,incoming:unique.filter(m=>!m.own).length,outgoing:unique.filter(m=>m.own).length},scope:'loaded-page'};
  }
  throw Error('Unknown desk action');

@@ -70,7 +70,7 @@ export async function handleSocial(req,current,live,env,ctx){
    return json(state);
   }
   // The owner browser may not impersonate the separately authorised Dot connector.
-  const {allowedAccount,allowedProfile,allowedProvider,...ownerPayload}=payload;
+  const {allowedAccount,allowedProfile,allowedProvider,allowedUsername,...ownerPayload}=payload;
   return call(ownerPayload);
  }catch{return json({error:'Social Operator unavailable.'},503)}
 }

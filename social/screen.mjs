@@ -73,7 +73,7 @@ function socialClient(exp,deskClient){
   const messages=el('div',null,'messages');
   for(const m of [...x.messages].reverse()){const card=el('article',null,m.own?'bubble own':'bubble');card.append(el('small',m.name+' · '+(m.at?new Date(m.at).toLocaleString():'')),el('p',m.text));messages.append(card)}
   reader.append(messages);
-  if(!x.reply){reader.append(el('p','No eligible unanswered inbound message in the standard 24-hour reply window. Use the native provider for other permitted replies.','muted'));return}
+  if(x.attempt){const a=x.attempt;reader.append(el('p','Recorded reply attempt · '+(a.actor||'Control Room')+' · '+(a.status==='accepted'?'Provider accepted; delivery not confirmed':a.status==='unknown'||a.status==='pending'?'Outcome uncertain; check native inbox before any further action':a.status)),el('p',a.text||''));return}if(!x.reply){reader.append(el('p','No eligible unanswered inbound message in the standard 24-hour reply window. Use the native provider for other permitted replies.','muted'));return}
   ref=x.reply;
   const field=el('textarea');field.placeholder='Write your reply';field.rows=4;field.maxLength=1000;
   const review=el('section',null,'review');
