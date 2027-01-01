@@ -4,7 +4,6 @@ import Uploads from "./ops/Gallery";
 import { fetchWithTimeout } from "@/lib/client/fetch-with-timeout";
 import { useUnsavedWarning } from "@/lib/client/use-unsaved-warning";
 import { isDraftId } from "@/lib/story-draft";
-import {chronological,type Chronology} from '@/lib/chronology';
 import InstagramImport from './InstagramImport';
 import MediaAdditions from './MediaAdditions';
 import ImageCleaner from './ImageCleaner';
@@ -17,10 +16,12 @@ type Photo = {
   published: boolean;
   folder_id: string | null;
   version: number;
+  sort_order:number|null;
   removed_at: string | null;
   created_at?:string;
   media_type?:string;
 };
+const compareMedia=(a:Pick<Photo,'id'|'sort_order'>,b:Pick<Photo,'id'|'sort_order'>)=>a.sort_order===null?(b.sort_order===null?a.id-b.id:1):b.sort_order===null?-1:a.sort_order-b.sort_order||a.id-b.id;
 type Folder = { id: string; name: string; version: number };
 const validFolder = (row: Folder) =>
   row &&
@@ -32,17 +33,20 @@ const validFolder = (row: Folder) =>
 type Draft = { caption: string; category: string; altText: string };
 const valid = (row: Photo) =>
   row &&
-  Number.isSafeInteger(row.id) &&
+  Number.isSafeInteger(row.id) && row.id>0 &&
   typeof row.url === "string" &&
   Number.isSafeInteger(row.version) &&
   row.version > 0 &&
+  (row.sort_order===null||Number.isSafeInteger(row.sort_order)) &&
   typeof row.caption === "string" &&
   typeof row.category === "string" &&
   typeof row.alt_text === "string" &&
-  typeof row.published === "boolean";
-async function request(body?: unknown) {
+  typeof row.published === "boolean" &&
+  (row.removed_at===null || typeof row.removed_at==="string") &&
+  (row.folder_id===null || isDraftId(row.folder_id));
+async function request(body?: unknown,params?:URLSearchParams) {
   const response = await fetchWithTimeout(
-    "/api/admin/media-library",
+    "/api/admin/media-library"+(body?"":"?"+String(params)),
     body
       ? {
           method: "POST",
@@ -60,12 +64,14 @@ export default function MediaDesk() {
   const [rows, setRows] = useState<Photo[]>([]),
     [folders, setFolders] = useState<Folder[]>([]),
     [loading, setLoading] = useState(true),
+    [verified, setVerified] = useState(false),
     [busy, setBusy] = useState(false),
     [owner, setOwner] = useState(false),
     [uploads, setUploads] = useState(false);
   const [error, setError] = useState(""),
     [notice, setNotice] = useState(""),
     [query, setQuery] = useState(""),
+    [searchDraft,setSearchDraft]=useState(""),
     [view, setView] = useState("all"),
     [folder, setFolder] = useState("all"),
     [name, setName] = useState(""),
@@ -78,40 +84,58 @@ export default function MediaDesk() {
       category: "",
       altText: "",
     });
-  const pending = useRef(false);
-  const [sort,setSort]=useState<Chronology>('newest');
+  const pending = useRef(false),readGeneration=useRef(0),cursorRef=useRef<string|null>(null);
+  const [after,setAfter]=useState<string|null>(null),[next,setNext]=useState<string|null>(null);
   const dirty =
     !!edit &&
     (edit.caption !== draft.caption ||
       edit.category !== draft.category ||
       edit.alt_text !== draft.altText);
   useUnsavedWarning(dirty || busy);
-  const reload = useCallback(async () => {
+  const reload = useCallback(async (cursor:string|null=cursorRef.current) => {
+    if(pending.current)return;
+    const generation=++readGeneration.current;
+    cursorRef.current=cursor;
     setLoading(true);
+    setVerified(false);
+    setNext(null);
     try {
-      const data = await request();
+      const params=new URLSearchParams({window:'1',view,folder,q:query});
+      if(cursor!==null)params.set('after',cursor);
+      const data = await request(undefined,params);
+      if(generation!==readGeneration.current)return;
       if (
         !Array.isArray(data.rows) ||
         !data.rows.every(valid) ||
         !Array.isArray(data.folders) ||
-        !data.folders.every(validFolder)
+        !data.folders.every(validFolder) || typeof data.canPublish !== 'boolean' || data.window!==1 || data.rows.length>40 || !(data.next===null||typeof data.next==='string'&&/^(n|-?\d{1,10}):[1-9]\d{0,9}$/.test(data.next)&&data.next!==cursor)
       )
         throw Error();
+      if(data.rows.some((row:Photo,i:number)=>i>0&&compareMedia(data.rows[i-1],row)>=0))throw Error('invalid_media_order');
+      if(cursor!==null&&data.rows.length){const [sort,id]=cursor.split(':');if(compareMedia({sort_order:sort==='n'?null:Number(sort),id:Number(id)},data.rows[0])>=0)throw Error('invalid_media_order');}
+      if(new Set(data.rows.map((row:Photo)=>row.id)).size!==data.rows.length || (data.next!==null&&(data.rows.length!==40||data.next!==((data.rows[39].sort_order===null?'n':data.rows[39].sort_order)+':'+data.rows[39].id))))throw Error('invalid_media_window');
       setRows(data.rows);
       setFolders(data.folders);
       setOwner(data.canPublish === true);
+      setAfter(cursor);setNext(data.next);
+      setSelected(current=>current.filter(id=>data.rows.some((row:Photo)=>row.id===id)));
+      setVerified(true);
       setError("");
     } catch {
+      if(generation!==readGeneration.current)return;
+      setOwner(false);
       setError(
         "The library could not be loaded. Existing photos and your entries are kept. Try again.",
       );
     } finally {
-      setLoading(false);
+      if(generation===readGeneration.current)setLoading(false);
     }
-  }, []);
+  }, [query,view,folder]);
   useEffect(() => {
-    void reload();
+    cursorRef.current=null;setAfter(null);setNext(null);setSelected([]);void reload(null);
+    return ()=>{readGeneration.current++};
   }, [reload]);
+  function changeWindow(){if(busy||loading||dirty){setError('Save or close your photo edits before changing the media view.');return false;}setEdit(null);setSelected([]);return true;}
   async function mutate(input: Record<string, unknown>) {
     const data = await request(input),
       row = data.row;
@@ -155,7 +179,13 @@ export default function MediaDesk() {
           : "The change could not be confirmed. Your entries are kept. Check the current record before retrying.";
   }
   async function change(input: Record<string, unknown>) {
-    if (pending.current) return;
+    if (pending.current || !verified || loading) return;
+    const action=String(input.action);
+    if(['photo.publish','photo.unpublish','photo.trash','photo.restore'].includes(action)&&!owner)return;
+    if(action.startsWith('photo.')&&!rows.some(row=>row.id===input.id&&row.version===input.version&& (owner||!row.published))) {
+      setError('This photo changed or is unavailable. Close the editor and review the current record. Your entries are kept.');return;
+    }
+    if(action==='photo.publish'&&!confirm('Publish only if documented permission covers this media and public use. Confirm that approval is already in place?'))return;
     if(dirty && !String(input.action).startsWith('folder.') && input.action!=='photo.save'){
       setError('Save or close your photo edits first. Your draft is kept.');return;
     }
@@ -163,8 +193,10 @@ export default function MediaDesk() {
     setBusy(true);
     setError("");
     setNotice("");
+    let confirmed=false;
     try {
       const row = await mutate(input);
+      confirmed=true;
       if (String(input.action).startsWith("folder.")) {
         setFolders((current) => [
           row,
@@ -194,14 +226,19 @@ export default function MediaDesk() {
         );
       }
     } catch (error) {
+      setVerified(false);
+      setOwner(false);
       setError(failure(error instanceof Error ? error.message : ""));
     } finally {
       pending.current = false;
       setBusy(false);
+      if(confirmed)void reload();
     }
   }
   async function bulk(action: string) {
-    if (pending.current || !selected.length) return;
+    if (pending.current || !selected.length || !verified || loading) return;
+    if(action!=='photo.move'&&!owner)return;
+    if(action==='photo.publish'&&!confirm('Confirm documented permission covers every selected photo and public use?'))return;
     if(dirty&&edit&&selected.includes(edit.id)){setError('Save or close your current photo edits before changing selected photos. Your draft is kept.');return}
     if (
       action === "photo.trash" &&
@@ -217,7 +254,7 @@ export default function MediaDesk() {
     let completed = 0;
     for (const id of selected) {
       const photo = rows.find((item) => item.id === id);
-      if (!photo) continue;
+      if (!photo || (!owner && photo.published)) {failed.push(id);continue;}
       try {
         const row = await mutate({
           action,
@@ -238,31 +275,22 @@ export default function MediaDesk() {
     setNotice(
       `${completed} photos updated.${failed.length ? " Unfinished photos remain selected." : ""}`,
     );
-    if (failed.length)
+    if (failed.length){
+      setVerified(false);setOwner(false);
       setError(
         "Some changes were not confirmed. Saved photos are kept. Refresh and review the selected records before retrying.",
-      );
+      );}
     pending.current = false;
     setBusy(false);
+    if(!failed.length)void reload();
   }
-  const filtered = rows.filter(
-    (row) =>
-      (view === "removed"
-        ? !!row.removed_at
-        : !row.removed_at &&
-          (view === "all" || (view === "published") === row.published)) &&
-      (folder === "all" ||
-        (folder === "none" ? !row.folder_id : row.folder_id === folder)) &&
-      [row.caption, row.category, row.alt_text]
-        .join(" ")
-        .toLowerCase()
-        .includes(query.trim().toLowerCase()),
-  );
-  const shown=chronological(filtered,sort,row=>row.created_at,row=>row.caption,row=>String(row.id));
+  // The server applies filters across the whole library in persistent
+  // collection order. Never sort/filter only one page as if it were all media.
+  const shown=rows;
   return (
     <div className="cr-media-desk">
-      <details className="cr-panel"><summary>Image metadata cleaner · up to 50 photos</summary><ImageCleaner/></details>
-      <details className="cr-panel"><summary>Import from Instagram</summary><InstagramImport/></details>
+      <div hidden={!verified} inert={!verified}><details className="cr-panel"><summary>Image metadata cleaner · up to 50 photos</summary><ImageCleaner/></details>
+      <details className="cr-panel"><summary>Import from Instagram</summary><InstagramImport/></details></div>
       <section className="cr-panel">
         <div className="cr-toolbar">
           <div>
@@ -275,6 +303,7 @@ export default function MediaDesk() {
             className="cr-primary"
             onClick={() => setUploads((value) => !value)}
             aria-expanded={uploads}
+            disabled={!verified||loading}
           >
             Upload photos or video
           </button>
@@ -289,24 +318,25 @@ export default function MediaDesk() {
             {notice}
           </p>
         )}
-        <div className="cr-filter-row">
-          <label className="cr-field">Order<select value={sort} onChange={event=>setSort(event.target.value as Chronology)}><option value="newest">Newest added</option><option value="oldest">Oldest added</option><option value="title">Caption A–Z</option></select></label>
+        {!verified&&<div className="cr-notice" role="status">{loading?'Loading saved media…':'Media records unavailable. Counts and actions are paused until a verified read succeeds.'}<button className="cr-secondary" disabled={busy||loading} onClick={()=>void reload()}>Retry media library</button></div>}
+        <div hidden={!verified}><div className="cr-filter-row">
+          <p className="cr-muted">Collection order · up to 40 records per page</p>
           <label className="cr-field">
             Find media
             <input
               type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
+              value={searchDraft} maxLength={100}
+              onChange={(event) => setSearchDraft(event.target.value)}
               placeholder="Caption, school or description"
             />
           </label>
+          <button className="cr-secondary" disabled={busy||loading||dirty} onClick={()=>{if(changeWindow()){setQuery(searchDraft.trim());if(searchDraft.trim()===query)void reload(null)}}}>Search media</button>
           <label className="cr-field">
             Show
             <select
               value={view}
               onChange={(event) => {
-                setView(event.target.value);
-                setSelected([]);
+                if(changeWindow())setView(event.target.value);
               }}
             >
               <option value="all">All media</option>
@@ -320,8 +350,7 @@ export default function MediaDesk() {
             <select
               value={folder}
               onChange={(event) => {
-                setFolder(event.target.value);
-                setSelected([]);
+                if(changeWindow())setFolder(event.target.value);
               }}
             >
               <option value="all">All folders</option>
@@ -399,14 +428,14 @@ export default function MediaDesk() {
             Refresh photos
           </button>
           <span className="cr-muted" role="status">
-            {loading ? "Loading photos…" : `${shown.length} photos`}
+            {loading ? "Loading photos…" : verified?`${shown.length} photos on this page`:'Media records unavailable'}
           </span>
-        </div>
+        </div></div>
       </section>
-      <div hidden={!uploads}>
-        <Uploads uploadsOnly onComplete={reload} />
+      <div hidden={!uploads||!verified} inert={!uploads||!verified}>
+        <Uploads uploadsOnly onComplete={()=>void reload()} />
       </div>
-      {edit && (
+      {verified&&edit && (
         <section className="cr-panel cr-photo-editor" aria-label="Photo editor">
           {edit.media_type==='video'?<video src={edit.url} controls preload="metadata" aria-label={draft.altText||edit.caption||'Video preview'}/>:edit.media_type==='youtube'?<p><a href={edit.url} target="_blank" rel="noopener noreferrer">Preview video on YouTube</a></p>:<img src={edit.url} alt={draft.altText || "Photo being edited"} />}
           <div>
@@ -425,7 +454,7 @@ export default function MediaDesk() {
             </div>
             <fieldset
               className="cr-fieldset"
-              disabled={busy || !!edit.removed_at || (!owner && edit.published)}
+              disabled={busy || !!edit.removed_at || (!owner && edit.published) || !rows.some(row=>row.id===edit.id&&row.version===edit.version)}
             >
               <label className="cr-field">
                 Caption
@@ -529,7 +558,7 @@ export default function MediaDesk() {
           </div>
         </section>
       )}
-      {!!selected.length && (
+      {verified&&!!selected.length && (
         <section className="cr-panel cr-selection" aria-label="Selected photos">
           <strong>{selected.length} selected</strong>
           <div className="cr-actions">
@@ -591,8 +620,8 @@ export default function MediaDesk() {
           </div>
         </section>
       )}
-      <div className="cr-record-grid cr-photo-grid">
-        {shown.map((photo) => (
+      <div hidden={!verified} inert={!verified} className="cr-record-grid cr-photo-grid">
+        {verified&&shown.map((photo) => (
           <article key={photo.id} className="cr-photo-card">
             {photo.media_type==='video'?<video src={photo.url} controls preload="none" aria-label={photo.caption||'Video preview'} style={{width:'100%',aspectRatio:'16/9',objectFit:'contain'}}/>:photo.media_type==='youtube'?<p className="cr-card-body"><a href={photo.url} target="_blank" rel="noopener noreferrer">Preview on YouTube ↗</a></p>:<img src={photo.url} alt={photo.alt_text || ""} loading="lazy" />}
             <div className="cr-card-body">
@@ -642,13 +671,14 @@ export default function MediaDesk() {
           </article>
         ))}
       </div>
-      {!loading && !shown.length && (
+      {verified&&<section className="cr-panel" aria-label="Media pages"><p className="cr-muted">Select only from this page. Matching records may continue on the next page.</p><div className="cr-actions"><button className="cr-secondary" disabled={busy||loading||dirty||after===null} onClick={()=>{if(changeWindow())void reload(null)}}>First page</button><button className="cr-secondary" disabled={busy||loading||dirty||next===null} onClick={()=>{if(next&&changeWindow())void reload(next)}}>Next page</button></div></section>}
+      {verified && !loading && !shown.length && (
         <div className="cr-panel cr-empty">
           <h3>No media in this view</h3>
           <p>Upload a file, add a video link or try another filter.</p>
         </div>
       )}
-      <MediaAdditions onComplete={()=>void reload()}/>
+      <div hidden={!verified} inert={!verified}><MediaAdditions onComplete={()=>void reload()}/></div>
     </div>
   );
 }
