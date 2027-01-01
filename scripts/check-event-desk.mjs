@@ -17,6 +17,8 @@ assert(ticketingSnapshotRequest(snapshot));
 assert(!ticketingSnapshotRequest(page));
 
 const mock=new Map([
+ ['/api/admin/data?view=orders',Response.json({ok:true,rows:[{id:'example',items:[{id:'ticket:event-one:0',qty:4}],status:'paid',pay_method:'paystack',total:5000,last_reconciled_at:'2027-01-01T10:00:00Z',name:'PRIVATE_ORDER'},{id:'pending',items:[{id:'ticket:event-one:0',qty:1}],status:'pending',pay_method:'paystack',total:100,last_reconciled_at:null},{id:'held',items:[{id:'ticket:event-one:0',qty:1}],status:'paid',pay_method:'paystack',total:150,last_reconciled_at:null,ticket_fulfillment_status:'refund_review'}]})],
+ ['/api/admin/data?view=today',Response.json({ok:true,today:{day:'2027-01-01',paidOrders:2,revenue:5150,pendingOrders:1,ticketsIssued:4,complimentaryTickets:1}})],
  ['/api/admin/ops?view=tourEvents',Response.json({ok:true,rows:[
    {id:'event-one',name:'<script>test event</script>',kind:'ticketed',status:'published',event_date:'2027-01-12',venue:'Hall',city:'Nairobi',image:'/assets/poster.png',description:'PRIVATE_DESCRIPTION',tiers:'[{"name":"Standard","price":"1250.50","capacity":100}]'},
    {id:'partner-two',name:'Partner event',kind:'partner',status:'announced',image:'https://external.example/restricted.jpg?secret=PRIVATE_URL',tiers:[]},
@@ -44,7 +46,7 @@ assert.equal(calls.length,0);
 const res=await ticketingSnapshot(snapshot,session,owner,live,{},{});
 assert.equal(res.status,200);assert.equal(res.headers.get('Cache-Control'),'private, no-store');
 const data=await res.json();
-assert.equal(calls.length,4);
+assert.equal(calls.length,6);assert.equal(new Set(calls).size,6);assert.equal(data.sales.orders.groups.tickets.paidOrderValueKes,5150);assert.equal(data.sales.orders.groups.tickets.refundReviewOrders,1);assert.equal(data.sales.orders.groups.tickets.reconciliationCheckedOrders,1);assert.equal(data.sales.orders.groups.tickets.reconciliationFieldRows,3);assert.equal(data.sales.today.ticketRecordsIssued,4);
 assert.equal(data.catalogue.state,'ready');
 const [event,partner,broken,badPoster]=data.catalogue.rows;
 assert.deepEqual(event.tiers.rows[0],{name:'Standard',priceCents:125050,capacity:100});
@@ -67,7 +69,7 @@ const partial=await(await ticketingSnapshot(snapshot,session,owner,outage,{},{})
 assert.deepEqual(partial.catalogue,{state:'quota'});
 assert.deepEqual(partial.production,{state:'unavailable'});
 assert.deepEqual(partial.bookings,{state:'ready',count:0});
-assert.deepEqual(partial.tickets,{state:'unavailable'});
+assert.deepEqual(partial.tickets,{state:'unavailable'});assert.deepEqual(partial.sales.orders,{state:'unavailable'});assert.deepEqual(partial.sales.today,{state:'unavailable'});
 assert(!JSON.stringify(partial).includes('PRIVATE'));
 const invalid={fetch:async request=>{
  const view=new URL(request.url).searchParams.get('view');
@@ -86,7 +88,7 @@ assert(html.headers.get('Content-Security-Policy').includes("img-src 'self' blob
 assert(html.headers.get('Content-Security-Policy').includes("frame-ancestors 'none'"));
 const markup=await html.text();
 for(const title of ['Event &amp; Ticket Operations','Event catalogue','Production readiness','Recent ticket records','Poster &amp; ticket references','Paystack remains','Local image previews are not uploaded or saved','no real ticket is generated','/admin?tab=Bookings','/admin?tab=Events','/admin?tab=Event%20Operations','/admin?tab=Orders','/admin/gate','/admin/email-delivery','/admin?tab=Payments','/admin?tab=Payouts','/admin/affiliates'])assert(markup.includes(title),title);
-assert(!markup.includes('HTTP 500'));assert(!markup.includes('HTTP 402'));
+assert(markup.includes('Issuance held · refund review'));assert(markup.includes('Active stock reservation totals are not exposed'));assert(markup.includes('role="tablist"'));assert(markup.includes('data-desk-panel="catalogue" hidden'));assert(!markup.includes('HTTP 500'));assert(!markup.includes('HTTP 402'));
 const script=markup.match(/<script nonce="[^"]+">([\s\S]+)<\/script>/)?.[1];assert(script);new Function(script);
 assert(script.includes('textContent'));assert(!script.includes('innerHTML'));assert(script.includes('URL.createObjectURL'));assert(script.includes("fetch('/admin/ticketing/snapshot'"));assert(!script.includes('window.open'));
 console.log('Pass: owner-only routing, same-origin snapshot read, existing module URLs, sanitised real event/tier/readiness data, partial/quota states, no fake figures, local-only design references, and client script syntax.');
