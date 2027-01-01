@@ -3,9 +3,12 @@ import {withBookingRenderer} from './booking-renderer-routing.mjs';
 // This boundary is shared by the source Worker and the retained commerce build.
 // Private records, customer documents, storefront inventory and staff APIs pass through.
 import {runScheduledTick} from './scheduler.mjs';
+import {withPublicDynamicRenderer} from './public-dynamic-renderer-routing.mjs';
+import {withAboutRenderer} from './about-renderer-routing.mjs';
 import {withHomeRenderer} from './home-renderer-routing.mjs';
 import {withGalleryRenderer} from './gallery-renderer-routing.mjs';
 import {withEventsRenderer} from './events-renderer-routing.mjs';
+import {withServicesRenderer} from './services-renderer-routing.mjs';
 import {withProgrammeRenderer} from './programme-renderer-routing.mjs';
 import {withTriviaRetirement,isRetiredTriviaPath} from './fan-trivia-bridge.mjs';
 
@@ -89,9 +92,9 @@ function gateShell(path,head){
  </head><body><div id="gate"><p>Opening the scanner… <a href="/admin">Return to staff sign-in</a></p></div><script src="/admin/gate/scanner.js" defer></script></body></html>`;
  return new Response(head?null:script?legacyGateClient:html,{headers});
 }
-export function tourPublic(live,manifest,now=Date.now) {
+export function tourPublic(live,manifest,now=Date.now,aboutQueryForEnv,dynamicQueryForEnv) {
  // Default-disabled release-specific service; retained paths and consent headers stay outermost.
- live=withGalleryRenderer(withEventsRenderer(withBookingRenderer(withHomeRenderer(withProgrammeRenderer(live)))));
+ live=withPublicDynamicRenderer(withAboutRenderer(withGalleryRenderer(withEventsRenderer(withBookingRenderer(withHomeRenderer(withServicesRenderer(withProgrammeRenderer(live)))))),aboutQueryForEnv),dynamicQueryForEnv);
  const retryAt=new Map();
  return withTriviaRetirement({
   ...live,

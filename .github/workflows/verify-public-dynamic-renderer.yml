@@ -1,0 +1,88 @@
+name: Verify isolated dynamic public integration
+on:
+  push:
+    branches: [dot/public-dynamic-renderer-20270102]
+permissions:
+  contents: read
+concurrency:
+  group: ugt-public-dynamic-integration
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: ugt_public_dynamic_fixture
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ugt_public_dynamic_fixture"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Isolated Node projection and router fixtures
+        run: node --test scripts/check-public-dynamic-projection.mjs
+      - run: npm ci --no-audit --no-fund
+      - name: Published-only local SQL with synthetic magazine fixtures
+        run: node scripts/check-public-dynamic-postgres.mjs
+      - name: Type and retained About source regression
+        run: |
+          npx tsc --noEmit
+          npm test -- __tests__/public-about-reconstruction.test.ts __tests__/public-copy-clarity.test.ts __tests__/review-pages-routes.test.ts
+      - name: Build exact private Next renderer with content-derived release
+        run: |
+          REV=$(git rev-parse HEAD)
+          RELEASE=$(git rev-parse HEAD^{tree} | cut -c1-20)
+          test "${#RELEASE}" = 20
+          echo "Source=$REV Release=$RELEASE"
+          sed -i "s/PUBLIC_DYNAMIC_RELEASE='pending-package'/PUBLIC_DYNAMIC_RELEASE='$RELEASE'/" public-dynamic-renderer-routing.mjs
+          export NEXT_PUBLIC_UGT_PUBLIC_DYNAMIC_RENDERER_RELEASE="$RELEASE"
+          npm run cf:build
+          mkdir -p .open-next/public-dynamic-assets/_next
+          cp -a .open-next/assets/_next/static .open-next/public-dynamic-assets/_next/
+          npx wrangler deploy --config wrangler.public-dynamic-renderer.toml --dry-run --outdir .open-next/public-dynamic-output
+          node scripts/check-public-dynamic-real-worker.mjs
+          mkdir -p public-dynamic-release
+          cp .open-next/public-dynamic-output/public-dynamic-renderer.js public-dynamic-release/
+          gzip -n -c public-dynamic-release/public-dynamic-renderer.js > public-dynamic-release/public-dynamic-renderer.js.gz
+          cp public-dynamic-renderer-routing.mjs public-dynamic-projection.mjs about-projection.mjs public-dynamic-release/
+          sed 's/PUBLIC_DYNAMIC_ENABLED=false/PUBLIC_DYNAMIC_ENABLED=true/' public-dynamic-renderer-routing.mjs > public-dynamic-release/public-dynamic-renderer-routing-active.mjs
+          export REV RELEASE
+          node <<'NODE'
+          const fs=require('node:fs'),p=require('node:path'),{hash}=require('blake3-wasm');
+          const root='.open-next/public-dynamic-assets',manifest={};
+          function visit(dir){for(const e of fs.readdirSync(dir,{withFileTypes:true}).sort((a,b)=>a.name.localeCompare(b.name))){const abs=p.join(dir,e.name);if(e.isSymbolicLink())throw Error('unexpected link');if(e.isDirectory()){visit(abs);continue}if(!e.isFile()||abs.endsWith('.map'))throw Error('unexpected asset');const name='/'+p.relative(root,abs).split(p.sep).join('/');if(!name.startsWith('/_next/static/'))throw Error('outside static prefix');const b=fs.readFileSync(abs),ext=p.extname(abs).slice(1);manifest[name]={hash:Buffer.from(hash(Buffer.from(b.toString('base64')+ext))).toString('hex').slice(0,32),size:b.length}}}
+          visit(root);fs.writeFileSync('public-dynamic-release/public-dynamic-manifest.json',JSON.stringify(manifest,null,2));
+          const count=Object.keys(manifest).length,bytes=Object.values(manifest).reduce((n,x)=>n+x.size,0);if(count<300||count>800||bytes>20000000)throw Error('unexpected asset inventory');
+          fs.writeFileSync('public-dynamic-release/asset-inventory.json',JSON.stringify({source:process.env.REV,release:process.env.RELEASE,count,bytes},null,2));
+          NODE
+          (cd .open-next/public-dynamic-assets && zip -qr ../../public-dynamic-release/public-dynamic-assets.zip _next/static)
+          (cd public-dynamic-release && sha256sum public-dynamic-renderer.js public-dynamic-renderer.js.gz public-dynamic-manifest.json public-dynamic-assets.zip public-dynamic-renderer-routing.mjs public-dynamic-renderer-routing-active.mjs public-dynamic-projection.mjs about-projection.mjs asset-inventory.json > SHA256SUMS && wc -c *.js *.gz *.zip *.json *.mjs > sizes.txt)
+          cat public-dynamic-release/asset-inventory.json public-dynamic-release/SHA256SUMS public-dynamic-release/sizes.txt
+      - name: Upload exact private renderer package
+        uses: actions/upload-artifact@v4
+        with:
+          name: public-dynamic-exact-private-package
+          path: |
+            public-dynamic-release/*.gz
+            public-dynamic-release/*.zip
+            public-dynamic-release/*.json
+            public-dynamic-release/*.mjs
+            public-dynamic-release/SHA256SUMS
+            public-dynamic-release/sizes.txt
+          retention-days: 2
+          if-no-files-found: error
+          compression-level: 0

@@ -123,7 +123,8 @@ export function installAppBridge(worker, assets) {
       // Older public renderers still emit links to retired pages. Keep the
       // React tree intact while removing link targets before first paint.
       const cleanShell=read&&!head&&!request.headers.has('RSC')&&!url.searchParams.has('_rsc')&&
-        /^\/(?:events|gallery|shop|cart|checkout|my-tickets|about|book|faq|search|partnerships|experiences|vendors|international|accessibility|author|partners|privacy-policy|terms|refund-policy|ticket-terms|corrections|affiliates|cookie-policy|membership|ticketing|app|welcome)(?:\/|$)/.test(path);
+        (/^\/(?:events|gallery|shop|cart|checkout|my-tickets|about|book|faq|search|partnerships|experiences|vendors|international|accessibility|author|partners|privacy-policy|terms|refund-policy|ticket-terms|corrections|affiliates|cookie-policy|membership|ticketing|app|welcome)(?:\/|$)/.test(path) ||
+         /^\/(?:orders\/track|account|organizer\/(?:signup|login)|magazine(?:\/library)?)\/?$/.test(path));
       if((!documentRequest&&!cleanShell)||![200,500].includes(response.status)||!(response.headers.get('Content-Type')||'').includes('text/html'))return response;
       const launch=/^\/(?:app\/?)?$/.test(path);
       const rewrite=new HTMLRewriter();

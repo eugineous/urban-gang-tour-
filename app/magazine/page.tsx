@@ -4,6 +4,7 @@ import {JsonLd} from '@/app/_components/JsonLd';
 import {publishedIssueList} from '@/lib/server/magazine/public';
 import {MAGAZINE_NAME,formatKes,type MagazinePublicIssue} from '@/lib/shared/magazine';
 import styles from './magazine.module.css';
+import {publicDynamicRelease,privateIssueProjection,type MagazineIndexIssue} from '@/lib/server/public-dynamic-renderer-projection';
 
 export const dynamic='force-dynamic';
 const TITLE='Urban News Magazine | Monthly issues from Urban Gang Tour';
@@ -14,16 +15,16 @@ export async function generateMetadata():Promise<Metadata>{
   openGraph:{type:'website',siteName:SITE.name,locale:'en_KE',title:TITLE,description:DESCRIPTION,url,images:[{url:SITE.defaultOg,alt:'Urban Gang Tour'}]},
   twitter:{card:'summary_large_image',title:TITLE,description:DESCRIPTION,images:[SITE.defaultOg]}};
 }
-function coverSrc(issue:MagazinePublicIssue):string|null{return issue.cover.slide??issue.cover.image?.src??null}
+function coverSrc(issue:MagazineIndexIssue):string|null{return issue.cover.slide??issue.cover.image??null}
 
 export default async function MagazinePage(){
- const issues=await publishedIssueList().catch(()=>[] as MagazinePublicIssue[]);
+ const issues:MagazineIndexIssue[]=publicDynamicRelease?privateIssueProjection().issues:(await publishedIssueList().catch(()=>[] as MagazinePublicIssue[])).map(i=>({id:i.id,title:i.title,monthLabel:i.monthLabel,priceKes:i.priceKes,pageCount:i.pageCount,cover:{headline:i.cover.headline,image:i.cover.image?.src??null,slide:i.cover.slide}}));
  const list={'@context':'https://schema.org','@type':'CollectionPage',name:MAGAZINE_NAME,url:SITE.domain+'/magazine',description:DESCRIPTION,
   mainEntity:{'@type':'ItemList',itemListElement:issues.map((issue,i)=>({'@type':'ListItem',position:i+1,url:SITE.domain+'/magazine/'+issue.id,name:issue.title}))}};
  const crumbs={'@context':'https://schema.org','@type':'BreadcrumbList',itemListElement:[{'@type':'ListItem',position:1,name:'Home',item:SITE.domain+'/'},{'@type':'ListItem',position:2,name:'Magazine',item:SITE.domain+'/magazine'}]};
  return <>
   <JsonLd data={[list,crumbs]}/>
-  <div className={'public-page '+styles.page}>
+  <div className={'public-page '+styles.page} data-public-dynamic-release={publicDynamicRelease||undefined} data-public-dynamic-path={publicDynamicRelease?'/magazine':undefined}>
    <header className={styles.hero}>
     <p className={styles.eyebrow}>Urban News Magazine</p>
     <h1 className={styles.title}>The month, in one issue</h1>
@@ -41,7 +42,7 @@ export default async function MagazinePage(){
       <p className={styles.price}>{formatKes(issue.priceKes)}</p>
      </div>
     </li>})}
-   </ul>:<div className={styles.empty}><p>The first issue lands on the 1st of the month. Until then, catch up on <a href="/news">Urban News</a>.</p></div>}
+   </ul>:<div className={styles.empty}><p>No issue is available here right now. Check back soon, or explore our <a href="/gallery?type=videos">tour films</a>.</p></div>}
    <p className={styles.credit} style={{marginTop:24}}>Already bought an issue? <a href="/magazine/library">Open your magazine library</a>.</p>
   </div>
  </>;
