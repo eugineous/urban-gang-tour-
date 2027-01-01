@@ -34,7 +34,7 @@ jobs:
       - run: node scripts/check-gallery-asset-brackets.mjs
       - name: Build credential-free renderer
         env:
-          NEXT_PUBLIC_UGT_GALLERY_RENDERER_RELEASE: 0094b0337e6392097082
+          NEXT_PUBLIC_UGT_GALLERY_RENDERER_RELEASE: 1ecd4e33884a512fb0b3
         run: |
           npm run cf:build
           mkdir -p .open-next/gallery-assets/_next
