@@ -1,0 +1,62 @@
+name: Verify bounded Gallery website engagement
+on:
+  push:
+    branches:
+      - dot/gallery-engagement-20270101
+permissions:
+  contents: read
+concurrency:
+  group: ugt-gallery-engagement-candidate
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: fixture-only
+          POSTGRES_DB: ugt_engagement_fixture
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d ugt_engagement_fixture"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Exact isolated Postgres and access regressions
+        env:
+          UGT_ENGAGEMENT_LOCAL_PG: '1'
+        run: npx vitest run --no-cache --maxWorkers=2 --minWorkers=1 __tests__/gallery-engagement.test.ts __tests__/gallery-engagement-postgres.integration.test.ts __tests__/media-delivery.test.ts __tests__/instagram-archive-serving.test.ts __tests__/school-photo-download.test.ts __tests__/gallery-school-albums.test.ts
+      - name: Offline Chromium owner and viewer responsive fixtures
+        run: |
+          npx playwright install --with-deps chromium
+          mkdir -p /tmp/gallery-engagement-previews
+          UGT_PREVIEW_DIR=/tmp/gallery-engagement-previews node scripts/check-gallery-engagement-screen.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gallery-engagement-previews
+          path: /tmp/gallery-engagement-previews/*.png
+          retention-days: 5
+      - name: Offline direct Worker bundle and Workerd gates
+        run: |
+          node scripts/build-gallery-engagement-runtime.mjs /tmp/ugt-gallery-engagement-runtime
+          node scripts/check-gallery-engagement-runtime.mjs /tmp/ugt-gallery-engagement-runtime/ugt-gallery-engagement-runtime.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gallery-engagement-runtime
+          path: /tmp/ugt-gallery-engagement-runtime/ugt-gallery-engagement-runtime.mjs
+          retention-days: 5
+      - run: npx tsc --noEmit -p gallery-engagement/tsconfig.json
+      - run: npx tsc --noEmit
+      - run: echo "Candidate only; synthetic database; no real provider actions or production migration."

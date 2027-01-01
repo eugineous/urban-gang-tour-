@@ -1,3 +1,5 @@
+import {schoolDownloadResponse} from '@/lib/server/school-photo-download';
+import {downloadEligibleByUrl} from '@/lib/server/gallery-engagement';
 import {publicGalleryAccess} from '@/lib/server/gallery-access';
 import { mediaGet, mediaKey } from '@/lib/server/media';
 import { hasPerm, verifyAdminSession } from '@/lib/server/session';
@@ -29,10 +31,18 @@ async function serve(req: Request, context: Context, head = false): Promise<Resp
       privateAsset = true;
       const admin = await verifyAdminSession(req);
       if (!(admin && hasPerm(req, 'gallery'))) {
+        if(new URL(req.url).searchParams.get('download')==='1'){
+          const approval=hasDb()?await downloadEligibleByUrl(url):null;if(!approval)return new Response('Download not approved',{status:404,headers:{'Cache-Control':'private, no-store'}});
+          if(!rateLimit('school-photo-download:'+clientIp(req),12,60000))return new Response('Too many requests',{status:429,headers:{'Cache-Control':'private, no-store'}});
+          const photo=await mediaGet(url);if(!photo)return new Response('Not found',{status:404});
+          const stamped=schoolDownloadResponse(approval,new Uint8Array(photo.value),photo.metadata.contentType);
+          return head?new Response(null,{status:stamped.status,headers:stamped.headers}):stamped;
+        }else{
         const rows = hasDb() && await q(publicGalleryAccess, [url]).catch(() => []);
         if (!rows || !rows.length) return new Response('Not found', {
           status: 404, headers: {'Cache-Control': 'private, no-store'}
         });
+        }
       }
     } else if (scope === 'admin-stories') {
       // Both story and website editors use this upload scope. Knowing a draft

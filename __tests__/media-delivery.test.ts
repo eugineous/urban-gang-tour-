@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ admin: false, perm: true, rows: [] as any[], organizer: null as any, queryFailure: false }));
+const mocks = vi.hoisted(() => ({ admin: false, perm: true, rows: [] as any[], organizer: null as any, queryFailure: false, downloadAllowed:false }));
 vi.mock('../lib/server/session', () => ({ verifyAdminSession: async () => mocks.admin, hasPerm: () => mocks.perm }));
 vi.mock('../lib/server/organizer-session', () => ({ currentApprovedOrganizer: async () => ({ organizer: mocks.organizer }) }));
-vi.mock('../lib/server/db', () => ({ hasDb: () => true, q: async () => { if (mocks.queryFailure) throw new Error('unavailable'); return mocks.rows; } }));
+vi.mock('../lib/server/db', () => ({ hasDb: () => true, db:()=>null,qSchema:async()=>{}, q: async (sql:string) => { if (mocks.queryFailure) throw new Error('unavailable'); return sql.includes('gallery_engagement_policy')?(mocks.downloadAllowed?[{id:5,url:'/media/gallery/'+ 'a'.repeat(64)+'/image.png',downloadable:true,albumSlug:'school-lari',downloadTitle:'School event',creatorCredit:'Photographer',copyrightHolder:'Rights Holder'}]:[]):mocks.rows; } }));
 vi.mock('../lib/server/microcache', () => ({ cached: (_key: string, _ttl: number, fn: () => unknown) => fn() }));
 vi.mock('../lib/server/ratelimit', () => ({ rateLimit: () => true, clientIp: () => 'local' }));
 vi.mock('../lib/server/media', async original => ({ ...await original<any>(), mediaGet: async () => ({ value: new Uint8Array([1, 2, 3]).buffer, metadata: { contentType: 'image/png', size: 3 } }) }));
@@ -12,7 +12,7 @@ const request = (scope: string, headers: Record<string, string> = {}) => {
   const path = `${scope}/${hash}/image.png`;
   return [new Request('https://urbangangtour.co.ke/media/' + path, { headers }), { params: Promise.resolve({ path: path.split('/') }) }] as const;
 };
-beforeEach(() => { mocks.admin = false; mocks.perm = true; mocks.rows = []; mocks.organizer = null; mocks.queryFailure = false; });
+beforeEach(() => { mocks.admin = false; mocks.perm = true; mocks.rows = []; mocks.organizer = null; mocks.queryFailure = false; mocks.downloadAllowed=false; });
 it.each(['admin-events','admin-products','admin-campaigns'])('keeps unpublished %s assets private for GET and HEAD',async scope=>{
  expect((await GET(...request(scope))).status).toBe(404);expect((await HEAD(...request(scope))).status).toBe(404);
  mocks.admin=true;const response=await GET(...request(scope));expect(response.status).toBe(200);expect(response.headers.get('cache-control')).toContain('private');
@@ -95,4 +95,18 @@ it('rechecks withdrawn gallery assets before GET, HEAD, ETag and video ranges', 
   expect((await GET(...request('gallery'))).status).toBe(404);
   mocks.perm = true;
   expect((await HEAD(...request('gallery'))).status).toBe(200);
+});
+
+it('requires separate public attachment rights, preserves staff downloads and public inline previews',async()=>{
+ mocks.rows=[{}];
+ const [req,context]=request('gallery');
+ const attachment=()=>new Request(req.url+'?download=1');
+ expect((await GET(req,context)).status).toBe(200);
+ expect((await GET(attachment(),context)).status).toBe(404);
+ mocks.downloadAllowed=true;
+ const allowed=await GET(attachment(),context);expect(allowed.status).toBe(422);expect(allowed.headers.get('Content-Disposition')).toBeNull();
+ mocks.downloadAllowed=false;mocks.admin=true;
+ expect((await GET(attachment(),context)).status).toBe(200);
+ mocks.admin=false;mocks.queryFailure=true;
+ expect((await GET(attachment(),context)).status).toBe(503);
 });
