@@ -7,7 +7,8 @@ import {useMessages} from '@/ui/i18n/LanguageProvider';
 import {appMessages} from '@/ui/i18n/catalogues/app';
 import {automaticPopupWasShown, markAutomaticPopupShown} from '@/lib/client/automatic-popup';
 import {dismissInstallBanner, installBannerDismissed} from '@/lib/client/pwa-update-dismissal';
-import {installBannerAllowedOn, installBannerVisible, pushUiServerSnapshot, pushUiSnapshot, storiesRead, subscribePushUi} from '@/lib/client/push-prompt';
+import {pushUiServerSnapshot, pushUiSnapshot, subscribePushUi} from '@/lib/client/push-prompt';
+import {currentInstallSection, currentInstallOffer, recordInstallSection} from '@/lib/client/install-offer';
 import styles from '@/app/app/App.module.css';
 import banner from './InstallableApp.module.css';
 
@@ -143,45 +144,47 @@ export function InstallableApp() {
 
 /**
  * Install banner for browsers that fire beforeinstallprompt. It appears only
- * after two stories have been read on this device, never on checkout, pay,
+ * after two distinct current public landing destinations this visit, never on checkout, pay,
  * ticket, organizer or admin routes, never while the alerts panel is open, and
  * shares the visit's single automatic pop-up budget. "Not now" lasts 14 days.
  * It never takes focus; Escape inside it means "Not now".
  */
 const INSTALL_SETTLE_MS = 1200;
 export function InstallBanner({path}:{path:string}) {
-  const app = useInstallableApp();
+  const app = useInstallableApp(),t=useMessages(appMessages);
   const {panel} = useSyncExternalStore(subscribePushUi, pushUiSnapshot, pushUiServerSnapshot);
-  const [eligible, setEligible] = useState(false);
+  const [eligiblePath, setEligiblePath] = useState('');
+  const [publicSections,setPublicSections]=useState(0);
   const [closed, setClosed] = useState(false);
   const titleId = useId();
+  useEffect(()=>{let storage:Storage|null=null;try{storage=sessionStorage}catch{}setPublicSections(recordInstallSection(storage,path))},[path]);
   useEffect(() => {
-    if (eligible || !app.prompt || app.installed) return;
+    if (eligiblePath || !app.prompt || app.installed || !app.online || app.dirty || !currentInstallSection(path)) return;
     // Decide after the page has settled, never during the first paint.
     const timer = setTimeout(() => {
-      const visible = installBannerVisible({path, hasPrompt:true, installed:false, storiesRead:storiesRead(), dismissed:installBannerDismissed(), panelOpen:pushUiSnapshot().panel.open, popupShown:automaticPopupWasShown()});
+      const visible = currentInstallOffer({path,publicSections,hasPrompt:!!state.prompt,online:state.online,installed:state.installed,dirty:state.dirty,dismissed:installBannerDismissed(),panelOpen:pushUiSnapshot().panel.open,popupShown:automaticPopupWasShown()});
       if (!visible) return;
       markAutomaticPopupShown();
-      setEligible(true);
+      setEligiblePath(path);
     }, INSTALL_SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [eligible, app.prompt, app.installed, path]);
-  if (!eligible || closed || !app.prompt || app.installed || panel.open || !installBannerAllowedOn(path)) return null;
+  }, [eligiblePath, app.prompt, app.installed, app.online, app.dirty, path, publicSections]);
+  if (eligiblePath!==path || closed || !app.prompt || app.installed || !app.online || app.dirty || panel.open || !currentInstallSection(path)) return null;
   const notNow = () => {dismissInstallBanner(); setClosed(true);};
   return <section className={banner.banner} aria-labelledby={titleId} data-install-banner="" onKeyDown={event => {if (event.key === 'Escape') notNow();}}>
     {/* Inline phone glyph: this component is in the root layout on every route, so no icon library. */}
     <span className={banner.icon} aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5" /><path d="M11 18.5h2" /></svg></span>
     <div className={banner.copy}>
-      <h2 id={titleId} className={banner.title}>Install Urban News</h2>
-      <p className={banner.body}>Open Breaking News and your tickets from your home screen.</p>
+      <h2 id={titleId} className={banner.title}>{t('page.title')}</h2>
+      <p className={banner.body}>{t('page.description')}</p>
     </div>
     <div className={banner.actions}>
       <button type="button" className={banner.primary} disabled={app.installing} onClick={() => {
         // A declined install is not offered again for 14 days either.
         dismissInstallBanner();
         void installApp();
-      }}>{app.installing ? 'Installing…' : 'Install'}</button>
-      <button type="button" className={banner.ghost} onClick={notNow}>Not now</button>
+      }}>{t(app.installing?'install.pending':'install.action')}</button>
+      <button type="button" className={banner.ghost} onClick={notNow}>{t('install.notNow')}</button>
     </div>
   </section>;
 }

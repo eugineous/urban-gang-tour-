@@ -4,7 +4,7 @@ export const appMessages = defineCatalogue({
   en:{
     'page.label':'UGT on your device', 'page.title':'Take Urban Gang Tour with you',
     'page.description':'Keep the shop, your order progress and your tickets within reach. Use the website or add it to your home screen.',
-    'install.title':'Get the app', 'install.action':'Install app', 'install.pending':'Opening installation…',
+    'install.title':'Get the app', 'install.action':'Install app', 'install.notNow':'Not now', 'install.pending':'Opening installation…',
     'install.installed':'The app is installed on this device.', 'install.accepted':'Finish installation in your browser to add the app.',
     'install.dismissed':'Installation cancelled. You can try again from your browser menu.',
     'install.failed':'Installation could not open. Use your browser menu or keep browsing.',
@@ -25,7 +25,7 @@ export const appMessages = defineCatalogue({
   sw:{
     'page.label':'UGT kwenye kifaa chako', 'page.title':'Enda na Urban Gang Tour',
     'page.description':'Fikia duka, maendeleo ya agizo na tiketi zako kwa urahisi. Tumia tovuti au iongeze kwenye skrini ya mwanzo.',
-    'install.title':'Pata programu', 'install.action':'Sakinisha programu', 'install.pending':'Inafungua usakinishaji…',
+    'install.title':'Pata programu', 'install.action':'Sakinisha programu', 'install.notNow':'Si sasa', 'install.pending':'Inafungua usakinishaji…',
     'install.installed':'Programu imesakinishwa kwenye kifaa hiki.', 'install.accepted':'Kamilisha usakinishaji kwenye kivinjari chako ili kuongeza programu.',
     'install.dismissed':'Usakinishaji umeghairiwa. Unaweza kujaribu tena kupitia menyu ya kivinjari.',
     'install.failed':'Usakinishaji haukufunguka. Tumia menyu ya kivinjari au endelea kuvinjari.',
@@ -45,7 +45,7 @@ export const appMessages = defineCatalogue({
   fr:{
     'page.label':'UGT sur votre appareil', 'page.title':'Emportez Urban Gang Tour',
     'page.description':'Retrouvez la boutique, le suivi de vos commandes et vos billets. Utilisez le site ou ajoutez-le à votre écran d’accueil.',
-    'install.title':'Obtenir l’application', 'install.action':'Installer l’application', 'install.pending':'Ouverture de l’installation…',
+    'install.title':'Obtenir l’application', 'install.action':'Installer l’application', 'install.notNow':'Pas maintenant', 'install.pending':'Ouverture de l’installation…',
     'install.installed':'L’application est installée sur cet appareil.', 'install.accepted':'Terminez l’installation dans votre navigateur pour ajouter l’application.',
     'install.dismissed':'Installation annulée. Vous pouvez réessayer dans le menu du navigateur.',
     'install.failed':'L’installation n’a pas pu s’ouvrir. Utilisez le menu du navigateur ou continuez votre visite.',
@@ -65,7 +65,7 @@ export const appMessages = defineCatalogue({
   'zh-Hans':{
     'page.label':'设备上的 UGT', 'page.title':'随身体验 Urban Gang Tour',
     'page.description':'便捷访问商店、订单进度和门票。使用网站，或将其添加到主屏幕。',
-    'install.title':'获取应用', 'install.action':'安装应用', 'install.pending':'正在打开安装…',
+    'install.title':'获取应用', 'install.action':'安装应用', 'install.notNow':'暂不', 'install.pending':'正在打开安装…',
     'install.installed':'此设备已安装应用。', 'install.accepted':'请在浏览器中完成安装以添加应用。',
     'install.dismissed':'已取消安装。您可以通过浏览器菜单重试。', 'install.failed':'无法打开安装。请使用浏览器菜单或继续浏览。',
     'install.ios':'在 Safari 中打开“分享”，然后选择“添加到主屏幕”。打开新的 Urban Gang Tour 图标。',
@@ -84,7 +84,7 @@ export const appMessages = defineCatalogue({
   ru:{
     'page.label':'UGT на вашем устройстве', 'page.title':'Urban Gang Tour всегда рядом',
     'page.description':'Магазин, отслеживание заказов и билеты под рукой. Пользуйтесь сайтом или добавьте его на главный экран.',
-    'install.title':'Получить приложение', 'install.action':'Установить приложение', 'install.pending':'Открываем установку…',
+    'install.title':'Получить приложение', 'install.action':'Установить приложение', 'install.notNow':'Не сейчас', 'install.pending':'Открываем установку…',
     'install.installed':'Приложение установлено на этом устройстве.', 'install.accepted':'Завершите установку в браузере, чтобы добавить приложение.',
     'install.dismissed':'Установка отменена. Вы можете повторить попытку через меню браузера.',
     'install.failed':'Не удалось открыть установку. Используйте меню браузера или продолжайте просмотр.',
@@ -104,7 +104,7 @@ export const appMessages = defineCatalogue({
   es:{
     'page.label':'UGT en tu dispositivo', 'page.title':'Lleva Urban Gang Tour contigo',
     'page.description':'Ten a mano la tienda, el seguimiento de pedidos y tus entradas. Usa el sitio o añádelo a la pantalla de inicio.',
-    'install.title':'Obtener la aplicación', 'install.action':'Instalar aplicación', 'install.pending':'Abriendo la instalación…',
+    'install.title':'Obtener la aplicación', 'install.action':'Instalar aplicación', 'install.notNow':'Ahora no', 'install.pending':'Abriendo la instalación…',
     'install.installed':'La aplicación está instalada en este dispositivo.', 'install.accepted':'Completa la instalación en tu navegador para añadir la aplicación.',
     'install.dismissed':'Instalación cancelada. Puedes volver a intentarlo desde el menú del navegador.',
     'install.failed':'No se pudo abrir la instalación. Usa el menú del navegador o sigue navegando.',
