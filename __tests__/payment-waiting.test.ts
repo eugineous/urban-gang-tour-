@@ -19,7 +19,7 @@ function harness(options:{status?:Reply;recovery?:Reply;key?:string|null;online?
   if(path==='/api/checkout/recovery')return (options.recovery??(()=>json({error:'attempt_not_found'},404)))(path,init);
   throw Error('unexpected '+path);
  });
- const waiting=createPaymentWaiting({orderId:ORDER,fetch,navigate,attemptKey:()=>options.key===undefined?'k'.repeat(32):options.key,online:()=>online,storage:{get:k=>store.get(k)??null,set:(k,v)=>void store.set(k,v)}},next=>{snap=next});
+ const waiting=createPaymentWaiting({orderId:ORDER,fetch,navigate,attemptKey:()=>options.key===undefined?'k'.repeat(32):options.key,online:()=>online,random:()=>0,storage:{get:k=>store.get(k)??null,set:(k,v)=>void store.set(k,v)}},next=>{snap=next});
  return {waiting,navigate,calls,store,statusCalls:()=>calls.filter(call=>call.path.startsWith('/api/orders/status')).length,snap:()=>snap??waiting.snapshot(),goOffline(){online=false;waiting.setOnline(false)},goOnline(){online=true;waiting.setOnline(true)}};
 }
 const flush=()=>vi.advanceTimersByTimeAsync(0);
@@ -28,33 +28,30 @@ beforeEach(()=>{vi.useFakeTimers();vi.setSystemTime(new Date('2026-12-03T10:00:0
 afterEach(()=>{vi.useRealTimers();vi.unstubAllGlobals()});
 
 describe('payment waiting controller',()=>{
- it('polls the order every 3 seconds and moves to the success page within 3s of the webhook settling it',async()=>{
+ it('backs off progressively and moves to the success page on fresh confirmation',async()=>{
   let status='pending';
   const h=harness({status:()=>json({status,total:1500})});
   h.waiting.start();await flush();
   expect(h.statusCalls()).toBe(1);expect(h.calls[0].path).toBe('/api/orders/status?id=ORD-WAIT123');
   expect(h.snap().total).toBe(1500);
   await vi.advanceTimersByTimeAsync(3000);expect(h.statusCalls()).toBe(2);
-  await vi.advanceTimersByTimeAsync(3000);expect(h.statusCalls()).toBe(3);
+  await vi.advanceTimersByTimeAsync(6000);expect(h.statusCalls()).toBe(3);
   status='paid'; // webhook marks the order paid
-  await vi.advanceTimersByTimeAsync(3000);
+  await vi.advanceTimersByTimeAsync(12000);
   expect(h.navigate).toHaveBeenCalledWith('/pay/success?ref=ORD-WAIT123');
   expect(h.snap()).toMatchObject({paid:true,done:true});
   await vi.advanceTimersByTimeAsync(30000);expect(h.statusCalls()).toBe(4);
  });
 
- it('polls fast for 3 minutes, then reads the webhook-confirmed state slowly, then stops',async()=>{
+ it('bounds automatic polling, then allows one manual confirmation read',async()=>{
   const h=harness();h.waiting.start();await flush();
-  await vi.advanceTimersByTimeAsync(WAITING.liveWindowMs-1);
-  expect(h.statusCalls()).toBe(60);expect(h.snap().mode).toBe('live');
-  await vi.advanceTimersByTimeAsync(3000);
-  expect(h.snap().mode).toBe('webhook');
-  const before=h.statusCalls();
-  await vi.advanceTimersByTimeAsync(15000);expect(h.statusCalls()).toBe(before+1);
+  await vi.advanceTimersByTimeAsync(45000);
+  expect(h.statusCalls()).toBe(5);expect(h.snap().mode).toBe('webhook');
   await vi.advanceTimersByTimeAsync(WAITING.giveUpMs);
-  expect(h.snap().mode).toBe('stopped');
+  expect(h.statusCalls()).toBe(WAITING.maxAutomatic);expect(h.snap().mode).toBe('stopped');
   const stopped=h.statusCalls();await vi.advanceTimersByTimeAsync(120000);expect(h.statusCalls()).toBe(stopped);
-  h.waiting.checkNow();await flush();expect(h.statusCalls()).toBe(stopped+1);expect(h.snap().mode).toBe('webhook');
+  h.waiting.checkNow();await flush();expect(h.statusCalls()).toBe(stopped+1);expect(h.snap().mode).toBe('stopped');
+  await vi.advanceTimersByTimeAsync(120000);expect(h.statusCalls()).toBe(stopped+1);
  });
 
  it('shows the "No payment prompt?" panel at 25 seconds, not before',async()=>{
@@ -77,7 +74,7 @@ describe('payment waiting controller',()=>{
   h.goOnline();await flush();
   expect(h.statusCalls()).toBe(before+1);expect(h.snap().offline).toBe(false);
   expect(statusLine(h.snap(),0)).toBe('Waiting for your approval');
-  await vi.advanceTimersByTimeAsync(3000);expect(h.statusCalls()).toBe(before+2);
+  await vi.advanceTimersByTimeAsync(6000);expect(h.statusCalls()).toBe(before+2);
  });
 
  it('starts offline without polling when the device has no connection',async()=>{
