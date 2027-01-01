@@ -229,6 +229,9 @@ export default function MerchDesk() {
   const readSequence = useRef(0);
   const mutation = useRef(false);
   const readReady = useRef(false);
+  const [stockPending,setStockPending]=useState<string|null>(null);
+  const stockLockKey='ugt.merch.stock.pending.v1';
+  useEffect(()=>{try{setStockPending(localStorage.getItem(stockLockKey));}catch{setStockPending('storage-unavailable');}},[]);
 
 
   const reload = useCallback(async () => {
@@ -304,6 +307,7 @@ export default function MerchDesk() {
       {readState === "ready" ? "Merchandise records verified." : hasSnapshot ? "Last verified merchandise data is stale. Saving is disabled until refreshed." : "Merchandise records are not verified yet."}
       {readState === "loading" ? " Loading…" : readState === "error" ? " " + readError : ""}
       <button style={btnSmall} disabled={busy || readState === "loading"} onClick={reload}>Refresh merchandise</button>
+      {stockPending&&<div role="alert">Stock operation not confirmed. Review movement history before recording again. Operation: {stockPending}. <button style={btnSmall} disabled={busy||readState!=="ready"} onClick={()=>{if(window.confirm("I reviewed the existing records and confirmed whether the previous stock movement was recorded. Clear this hold?")){try{localStorage.removeItem(stockLockKey);setStockPending(null);setStockEdit(null);}catch{say("Unable to clear records hold");}}}}>Clear hold after review</button></div>}
     </div>
   );
   const mutate = async (kind: string, payload: object, success: () => void) => {
@@ -592,7 +596,27 @@ export default function MerchDesk() {
       say("Choose a product and enter the verified quantity");
       return;
     }
-    await mutate("merchInventory.record", stockEdit, () => { say("Stock movement recorded"); setStockEdit(null); });
+    if(stockPending)return say("Review the previous stock movement before continuing.");
+    const p=products.find(p=>p.id===stockEdit.productId),v=stockEdit.variantId===null?null:variants.find(v=>Number(v.id)===stockEdit.variantId&&v.product_id===stockEdit.productId);
+    if(!p||stockEdit.variantId!==null&&!v)return say("Refresh the stock record and choose the product again.");
+    const expected={tracked:p.inventory_tracked,madeToOrder:p.made_to_order,active:p.active,reorderPoint:p.reorder_point,count:Number(p.inventory_move_count),balance:Number(p.inventory_on_hand),variant:v?{active:v.active,count:Number(v.inventory_move_count),balance:Number(v.inventory_on_hand)}:null};
+    if(!window.confirm("Record this verified physical movement? Current product stock: "+expected.balance+". Quantity: "+stockEdit.quantity+"."))return;
+    let requestId:string;
+    try{
+      if(localStorage.getItem(stockLockKey)){setStockPending(localStorage.getItem(stockLockKey));return;}
+      requestId=crypto.randomUUID();localStorage.setItem(stockLockKey,requestId);
+    }catch{return say("Stock recording requires available recovery storage.");}
+    setStockPending(requestId); mutation.current=true;setBusy(true);
+    try{
+      const {status,data}=await opsPost("merchInventory.record",{...stockEdit,expected,requestId});
+      if(status===200&&data?.ok===true&&data.stockOperationVersion===1&&data.requestId===requestId&&data.row?.id!=null){
+        try{localStorage.removeItem(stockLockKey);setStockPending(null);}catch{/* leave hold */}say("Stock movement recorded and confirmed");setStockEdit(null);
+      }else if(status>=400&&status<500&&typeof data?.error==="string"&&["stock_changed_review_required","invalid_stock_number","invalid_stock_field","unknown_product","variant_product_mismatch","made_to_order_has_no_ready_stock","stock_not_tracked_record_opening_or_receipt_first","insufficient_inventory","variant_out_of_stock","stock_operation_conflict","invalid_stock_snapshot","invalid_stock_movement","forbidden","unauthorized","bad_origin"].includes(data.error)){
+        try{localStorage.removeItem(stockLockKey);setStockPending(null);}catch{/* leave hold */}say("Stock not recorded: "+data.error+". Review current records.");
+      }else say("Stock outcome unconfirmed. Review movement history before retrying.");
+      await reload();
+    }catch{say("Stock outcome unconfirmed. Review movement history before retrying.");}
+    finally{mutation.current=false;setBusy(false);}
   };
 
   const saveFulfillment = async () => {
@@ -810,7 +834,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy || readState !== "ready"}
+          busy={busy || readState !== "ready" || !!stockPending}
           save={saveStock}
           cancel={() => setStockEdit(null)}
         />
