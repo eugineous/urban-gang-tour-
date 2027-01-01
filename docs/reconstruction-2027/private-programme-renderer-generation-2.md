@@ -27,7 +27,7 @@ No live deployment, binding change, asset replacement, credentials or customer o
 | Booking safety | PR307, main `d6690c2258272ab62eea4357687d9fb6684be7e9`. 50 source checks, 17 actual Chromium form checks, five viewport widths and TypeScript 0 errors. Source/test only; this does **not** prove the live booking frontend was changed. |
 | Generation 2 programme routing | PR308, main `c18105dcee99d49350783102253c606dee428b7d`. Exact candidate build source `5bc7bec386670e537783ad9514e3a6b38279daf7`; immutable namespace `/__ugt_r_5bc7bec386670e537783/_next/static/`. Existing release `0c7a33ff732acb677f6c` preserved. |
 | Retained boundary integration | PR309, main `a117397a599a6d456296b1febdd961e3404a5af7`. Exact fixture uses both independently compiled private Workerd modules, verifies stage, promote, rollback and both HTML flags disabled, exact CSS/JS bytes, credentials/Flight stripping, bad marker and transport fallback, asset failure and collision guard; the underlying prior-main fetch is a sentinel, not actual main SSR. |
-| Regression fixture repairs | PR310, file-only test corrections, main `3c1af05eecec3c4050f0d92841afc87593acb538`. Eight test-only fixture fixes; 21 original targeted failure cases now pass on reruns. The full regression suite was still running (session 14241) at this checkpoint; no new overall pass/fail count or blanket assertion is made. |
+| Regression fixture repairs | PR310, file-only test corrections, main `3c1af05eecec3c4050f0d92841afc87593acb538`. Eight test-only fixture fixes; 21 original targeted failure cases now pass on reruns. The full regression suite was still running at this checkpoint; no new overall pass/fail count or blanket assertion is made. |
 
 ### Exact immutable private candidate
 
