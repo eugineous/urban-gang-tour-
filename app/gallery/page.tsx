@@ -9,7 +9,7 @@ import ManagedFilms from '@/app/_components/ManagedFilms';
 import { photoCursor,publishedMediaWindow } from '@/lib/server/gallery-window';
 import { GALLERY_COLLECTIONS, galleryCollectionsByCategory, type GalleryCollection } from '@/data/gallery-collections';
 import type { ExtraCollection } from '@/ui/components/GalleryCollections';
-import { GalleryThumb } from '@/ui/components/GalleryLightbox';
+import GalleryArtwork from './GalleryArtwork';
 import {
   byNewest, featuredVideo, galleryType, isReel, libraryVideos,
   VIDEO_CATEGORIES, type GalleryType, type LibraryVideo,
@@ -69,18 +69,16 @@ function SectionHead({ id, title, note, more }: { id: string; title: string; not
 
 function VideoGrid({ videos, reels = false }: { videos: readonly LibraryVideo[]; reels?: boolean }) {
   return <ul className={`${styles.grid} ${reels ? styles.reels : ''}`}>
-    {videos.map(video => <li key={video.id}><VideoCard video={video} preview="neutral"/></li>)}
+    {videos.map(video => <li key={video.id}><VideoCard video={video}/></li>)}
   </ul>;
 }
 
-/** Legacy album links are retained, but unverified people/student thumbnails are
- * not newly surfaced. The approved real host cover is the only archive photography
- * on this entry page; all newly published photographs come from the verified feed. */
+/** Keep the exact already-published album cover, sourced from the same public
+ * collection record. No new archive photograph is promoted into a cover. */
 function CollectionGrid({ collections, extra = [] }: { collections: readonly GalleryCollection[]; extra?: readonly ExtraCollection[] }) {
   const card=(collection:GalleryCollection|ExtraCollection)=>{
-    const approvedHost=collection.slug==='hosts-commercial' && collection.category==='Hosts';
     return <Link key={collection.slug} className={styles.archiveCard} href={`/gallery/${collection.slug}`} data-archive-link={collection.slug}>
-      {approvedHost&&<span className={styles.archivePhoto}><GalleryThumb image={collection.cover} eager/></span>}
+      <span className={styles.archivePhoto}><GalleryArtwork title={collection.title} category={collection.category} src={collection.cover.display} srcSet={collection.cover.srcSet} width={collection.cover.width} height={collection.cover.height} alt={collection.cover.alt} position={collection.cover.objectPosition}/></span>
       <span className={styles.archiveText}><small lang="en-KE">Archive · {collection.category}</small><strong lang="en-KE">{collection.title}</strong>
         <span className={styles.archiveAction}>Open album <span aria-hidden="true">↗</span></span></span>
     </Link>;
@@ -161,7 +159,7 @@ export default async function Page({ searchParams }: Props) {
           ...(type === 'all' || type === 'photos' || type === 'events' ? {
             hasPart: (type === 'events' ? eventCollections : GALLERY_COLLECTIONS).map(collection => ({
               '@type': 'ImageGallery', name: collection.title, url: `${SITE.domain}/gallery/${collection.slug}`,
-              ...(collection.slug==='hosts-commercial'?{image:`${SITE.domain}${collection.cover.src}`}:{}),
+              image:`${SITE.domain}${collection.cover.src}`,
             })),
           } : {}),
         },
@@ -188,7 +186,7 @@ export default async function Page({ searchParams }: Props) {
 
         {(type==='all'||type==='photos') && (validCursor?photoFeed:<p className={styles.empty} role="status">Invalid page link. <a href="/gallery?type=photos">Back to photos</a></p>)}
 
-        {(type === 'all' || type === 'videos') && featured && <section className="wrap" aria-label="Featured film"><VideoCard video={featured} featured preview="neutral" episode={featured === episode ? undefined : episode}/></section>}
+        {(type === 'all' || type === 'videos') && featured && <section className="wrap" aria-label="Featured film"><VideoCard video={featured} featured episode={featured === episode ? undefined : episode}/></section>}
 
         {type === 'all' && <>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-films">
@@ -206,11 +204,11 @@ export default async function Page({ searchParams }: Props) {
           </section>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-events-preview">
             <SectionHead id="gallery-events-preview" title="Event archive" more={{ href: `${PATH}?type=events`, label: 'All event galleries' }}/>
-            <CollectionGrid collections={albumTerm?eventCollections:eventCollections.slice(0,4)}/>
+            <CollectionGrid collections={eventCollections}/>
           </section>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-photos-preview">
             <SectionHead id="gallery-photos-preview" title="Other archive albums" more={{ href: `${PATH}?type=photos`, label: 'All photos' }}/>
-            <CollectionGrid collections={GALLERY_COLLECTIONS.filter(c => !EVENT_CATEGORIES.has(c.category)&&matchesAlbum(c)).slice(0,albumTerm?undefined:4)} extra={albumTerm?instagramAlbums:instagramAlbums.slice(0,3)}/>
+            <CollectionGrid collections={GALLERY_COLLECTIONS.filter(c => !EVENT_CATEGORIES.has(c.category)&&matchesAlbum(c))} extra={instagramAlbums}/>
           </section>
         </>}
 

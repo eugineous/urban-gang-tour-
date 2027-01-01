@@ -7,6 +7,7 @@ import {useEffect, useState, type MouseEvent} from 'react';
 import {durationLabel, formatVideoDate, isReel, videoHref, youtubeEmbed, youtubeThumbnail, type LibraryVideo} from '@/lib/shared/video-library';
 import {useMediaCaptions, VideoCaptionTrack, VideoTranscript} from '@/ui/components/MediaCaptions';
 import styles from './gallery.module.css';
+import GalleryArtwork from './GalleryArtwork';
 
 const PLAY_EVENT = 'ugt-media-play';
 
@@ -52,7 +53,7 @@ export function VideoCard({video, featured = false, eager = false, episode, prev
           // A tap is the visitor's own play request, so the file may start with sound.
           : <video src={s.src} poster={preview==="image"?video.poster:undefined} controls autoPlay playsInline preload="none" aria-label={video.title} onError={() => setFailed(true)}><VideoCaptionTrack captions={captions}/></video>
         : <a className={styles.frameLink} href={videoHref(video)} onClick={start} aria-label={`Play ${video.title}${duration ? ` (${duration})` : ''}`} {...(s.type === 'youtube' ? {rel: 'noopener noreferrer'} : {})}>
-            {preview==="neutral"?<span className={styles.neutralFilm} aria-hidden="true">UGT <span>Film archive</span></span>:<img src={poster} alt="" width={w} height={h} loading={eager ? 'eager' : 'lazy'} decoding="async" {...(eager ? {fetchPriority: 'high' as const} : {})}/>}
+            <GalleryArtwork title={video.title} category={label} src={preview==="image"?poster:undefined} width={w} height={h} eager={eager}/>
             <span className={styles.source} aria-hidden="true">{label}</span>
             <span className={styles.play} aria-hidden="true"><PlayIcon/></span>
             {duration && <span className={styles.badge} aria-hidden="true">{duration}</span>}

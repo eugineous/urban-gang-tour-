@@ -119,3 +119,22 @@
 @media(max-width:640px){.page .reels{grid-template-columns:repeat(2,minmax(0,1fr))}.page .card .frame:not(.reel) .play{right:8px;width:36px;height:36px}.page .card .frame:not(.reel) .neutralFilm{padding-bottom:8px}.page .card .frame:not(.reel) .badge{display:none}}
 
 .page .neutralFilm{background:#1b191a;color:#f39dca}
+
+/* The exact already-published cover remains the visual. Title-specific
+   artwork is a disclosed fallback, never an imitation event photograph. */
+.artwork{position:absolute;inset:0;display:block;overflow:hidden;background:#251822;isolation:isolate}
+.artwork img{position:absolute;inset:0;height:100%;width:100%;object-fit:cover;display:block;z-index:1}
+.titleArtwork{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:space-between;gap:5px;padding:12px;background:#1b191a;color:#fff;overflow:hidden}
+.titleArtwork:before{content:'';position:absolute;inset:auto 0 0;height:5px;background:#d40078}
+.titleArtwork small{font-size:10px;color:#f19ecb;font-weight:650;letter-spacing:.08em;text-transform:uppercase}
+.titleArtwork strong{font-size:clamp(14px,2vw,24px);font-weight:600;letter-spacing:-.04em;line-height:1.05;overflow:hidden;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical}
+.titleArtwork>span{font-size:10px;color:#ddd}
+.archivePhoto{position:relative;aspect-ratio:4/3}
+.page .archivePhoto img{object-fit:cover}
+.card .artwork[data-artwork-state=fallback] .titleArtwork strong{max-width:72%}
+.card .frame:not(.reel) .artwork[data-artwork-state=fallback] .titleArtwork{padding:8px}
+.card .frame:not(.reel) .artwork[data-artwork-state=fallback] .titleArtwork small{visibility:hidden}
+.card .frame:not(.reel) .artwork[data-artwork-state=fallback] .titleArtwork>span{display:none}
+.page .card .frame:not(.reel) .play{left:50%;right:auto;margin:-22px 0 0 -22px;transform:none;width:44px;height:44px}
+.page .card .frame:not(.reel):has([data-artwork-state=fallback]) .play{left:auto;right:8px;margin:0;transform:translateY(-50%);width:36px;height:36px}
+@media(max-width:640px){.titleArtwork{padding:9px}.titleArtwork small{font-size:9px}.titleArtwork strong{font-size:15px}.titleArtwork>span{font-size:9px}}
