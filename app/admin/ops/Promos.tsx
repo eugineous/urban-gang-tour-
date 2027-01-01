@@ -5,10 +5,11 @@
 // (M-Pesa/STK, Paystack, Stripe) via lib/server/catalog.ts serverTotalWithPromos()
 // - see lib/server/promos.ts for the discount rules.
 
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
+import {useVerifiedOpsRows,sameRecord,sameId,validId} from './verified-ops-rows';
 import {
   OC, card, btn, btnDark, btnMagenta, btnSmall, inp, label, h3, td, th,
-  Chip, fmtDate, opsGet, opsPost, Toast, useToast, NumInput,
+  Chip, fmtDate, Toast, useToast, NumInput,
   SearchBox, useSearch,
 } from './ui';
 
@@ -18,39 +19,39 @@ interface Promo {
   banner_text: string; code: string; max_uses: number | null; uses: number; active: boolean;
 }
 
+const parsePromo=(r:any):Promo|null=>{
+  if(!r||!validId(r.id)||r.discount==null||r.uses==null||typeof r.banner_text!=='string'||typeof r.code!=='string'||typeof r.name!=='string'||!['percent','fixed'].includes(r.promo_type)||!Number.isFinite(Number(r.discount))||typeof r.active!=='boolean'||!Number.isFinite(Number(r.uses)))return null;
+  const product_ids=typeof r.product_ids==='string'?JSON.parse(r.product_ids):r.product_ids;
+  if(!Array.isArray(product_ids)||!product_ids.every(x=>typeof x==='string'))return null;
+  return {...r,product_ids};
+};
 const EMPTY = {
   id: null as number | null, name: '', promoType: 'percent' as 'percent' | 'fixed', discount: 10,
   productIdsText: '', startsOn: '', endsOn: '', bannerText: '', code: '', maxUses: null as number | null, active: true,
 };
 
 export default function Promos() {
-  const [rows, setRows] = useState<Promo[]>([]);
+  const {rows,phase,busy,warning,uncertain,reload,mutate,acknowledge}=useVerifiedOpsRows('promos',parsePromo);
+  const [baseline,setBaseline]=useState<Promo|null>(null);
   const [edit, setEdit] = useState<typeof EMPTY | null>(null);
   const [qy, setQy] = useState('');
-  const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
 
-  const reload = useCallback(async () => {
-    const { data } = await opsGet('promos');
-    if (data.error) say('Load failed: ' + data.error);
-    else setRows((data.rows || []).map((r: any) => ({ ...r, product_ids: typeof r.product_ids === 'string' ? JSON.parse(r.product_ids) : r.product_ids || [] })));
-  }, [say]);
-  useEffect(() => { reload(); }, [reload]);
-
+  const ready=phase==='ready'&&!busy&&!uncertain;
+  const status=<div role="status" style={{...card,marginBottom:8}}>
+    {phase==='loading'?'Checking promo records…':phase==='unavailable'?'Promo records unavailable. No totals or empty claims are verified.':'Verified promo records (latest 200).'} {warning}
+    <button style={btnSmall} disabled={busy} onClick={reload}>Retry promos</button>
+    {uncertain&&<button style={btnSmall} disabled={busy||phase!=='ready'} onClick={()=>{if(confirm('Have you checked the saved records? Discard this draft and review the list before any new action.')){setEdit(null);acknowledge();}}}>Review outcome</button>}
+  </div>;
   const save = async () => {
-    if (!edit || !edit.name.trim()) { say('Name is required'); return; }
-    setBusy(true);
-    const { data } = await opsPost('promo.save', {
-      id: edit.id, name: edit.name, promoType: edit.promoType, discount: edit.discount,
-      productIds: edit.productIdsText.split(',').map((s) => s.trim()).filter(Boolean),
-      startsOn: edit.startsOn || null, endsOn: edit.endsOn || null,
-      bannerText: edit.bannerText, code: edit.code, maxUses: edit.maxUses, active: edit.active,
-    });
-    setBusy(false);
-    if (data.error) { say('Failed: ' + data.error); return; }
-    say('Saved');
-    setEdit(null);
-    reload();
+    if(!ready||!edit||!edit.name.trim())return;
+    const ids=edit.productIdsText.split(',').map(s=>s.trim()).filter(Boolean);
+    if(edit.name.length>200||edit.bannerText.length>300||edit.code.length>60||ids.length>100||ids.some(s=>s.length>100)||!Number.isFinite(edit.discount)||edit.discount<=0||(edit.promoType==='percent'&&edit.discount>100)||(edit.maxUses!==null&&(!Number.isSafeInteger(edit.maxUses)||edit.maxUses<1))||(edit.startsOn&&edit.endsOn&&edit.startsOn>edit.endsOn)){say('Check discount, dates, usage limit and field lengths.');return;}
+    if(!confirm(edit.active?'Save this promotion? Active offers may affect customer checkout prices.':'Save this inactive promotion?'))return;
+    const payload={id:edit.id,name:edit.name,promoType:edit.promoType,discount:edit.discount,productIds:ids,startsOn:edit.startsOn||null,endsOn:edit.endsOn||null,bannerText:edit.bannerText,code:edit.code,maxUses:edit.maxUses,active:edit.active};
+    const snapshot=rows;
+    const exact=(r:Promo)=>r.name===payload.name&&r.promo_type===payload.promoType&&Number(r.discount)===payload.discount&&sameRecord(r.product_ids,payload.productIds)&&fmtDate(r.starts_on)===(payload.startsOn||'')&&fmtDate(r.ends_on)===(payload.endsOn||'')&&r.banner_text===payload.bannerText&&r.code===payload.code&&sameRecord(r.max_uses===null?null:Number(r.max_uses),payload.maxUses)&&r.active===payload.active;
+    if(await mutate('promo.save',payload,fresh=>edit.id?!!baseline&&fresh.some(r=>sameId(r.id,edit.id)&&sameRecord(r,baseline)):sameRecord(snapshot,fresh),(ack,fresh)=>validId(ack.row?.id)&&(!edit.id?!snapshot.some(r=>sameId(r.id,ack.row.id)):sameId(ack.row.id,edit.id))&&fresh.some(r=>sameId(r.id,ack.row.id)&&exact(r))))setEdit(null);
   };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -61,6 +62,7 @@ export default function Promos() {
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {status}
         <h3 style={h3}>{edit.id ? 'EDIT PROMO' : 'NEW PROMO'}</h3>
         <div style={{ display: 'grid', gap: 10, gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 200px), 1fr))' }}>
           <div><span style={label}>Name *</span><input style={inp} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="e.g. Back to school" /></div>
@@ -90,8 +92,8 @@ export default function Promos() {
           <input type="checkbox" checked={edit.active} onChange={(e) => setEdit({ ...edit, active: e.target.checked })} /> Active
         </label>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button style={btnMagenta} disabled={busy} onClick={save}>Save promo</button>
-          <button style={btnDark} onClick={() => setEdit(null)}>Cancel</button>
+          <button style={btnMagenta} disabled={!ready} onClick={save}>Save promo</button>
+          <button style={btnDark} disabled={busy} onClick={() => setEdit(null)}>Cancel</button>
         </div>
       </div>
     );
@@ -100,12 +102,13 @@ export default function Promos() {
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <Toast msg={toast} />
+      {status}
       <div style={card}>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginBottom: 6 }}>
           <h3 style={{ ...h3, marginBottom: 0 }}>SHOP PROMOS</h3>
           <div style={{ flex: 1 }} />
           <SearchBox value={qy} onChange={setQy} placeholder="Search promos..." />
-          <button style={btn} onClick={() => setEdit({ ...EMPTY })}>+ New promo</button>
+          <button style={btn} disabled={!ready} onClick={() => {setBaseline(null);setEdit({ ...EMPTY, active:false });}}>+ New promo</button>
         </div>
         <div style={{ fontSize: 12, color: '#666', marginBottom: 10 }}>
           Live: promos here are enforced on every shop checkout (M-Pesa, Paystack, card). A promo with no code applies automatically to its eligible products; a promo with a code only applies when the buyer enters that code at checkout, and never stacks with an automatic promo (best discount per item wins).
@@ -114,7 +117,7 @@ export default function Promos() {
           <table style={{ borderCollapse: 'collapse', width: '100%' }}>
             <thead><tr>{['name', 'discount', 'code', 'products', 'window', 'uses', 'status', ''].map((c) => <th key={c} style={th}>{c}</th>)}</tr></thead>
             <tbody>
-              {shown.map((p) => (
+              {phase==='ready'&&shown.map((p) => (
                 <tr key={p.id}>
                   <td style={td}><b>{p.name}</b>{p.banner_text ? <div style={{ fontSize: 11, color: '#888' }}>{p.banner_text}</div> : null}</td>
                   <td style={td}><b>{p.promo_type === 'percent' ? `${Number(p.discount)}%` : `KES ${Number(p.discount).toLocaleString()}`}</b></td>
@@ -122,24 +125,23 @@ export default function Promos() {
                   <td style={td}>{p.product_ids.length ? p.product_ids.join(', ').slice(0, 60) : 'whole shop'}</td>
                   <td style={td}>{fmtDate(p.starts_on) || 'now'} to {fmtDate(p.ends_on) || 'no end'}</td>
                   <td style={td}>{p.uses}{p.max_uses != null ? ` / ${p.max_uses}` : ''}</td>
-                  <td style={td}>{isLive(p) ? <Chip text="live" bg="#E7F5EE" color={OC.green} /> : p.active ? <Chip text="scheduled" bg="#FDF2D9" color={OC.orange} /> : <Chip text="off" />}</td>
+                  <td style={td}>{isLive(p) && (p.max_uses==null||Number(p.uses)<Number(p.max_uses)) ? <Chip text="within window" bg="#E7F5EE" color={OC.green} /> : p.active ? <Chip text="outside window / exhausted" bg="#FDF2D9" color={OC.orange} /> : <Chip text="off" />}</td>
                   <td style={td}>
                     <div style={{ display: 'flex', gap: 5 }}>
-                      <button style={btnSmall} onClick={() => setEdit({
+                      <button style={btnSmall} disabled={!ready} onClick={() => {setBaseline(p);setEdit({
                         id: p.id, name: p.name, promoType: p.promo_type, discount: Number(p.discount),
                         productIdsText: p.product_ids.join(', '), startsOn: fmtDate(p.starts_on), endsOn: fmtDate(p.ends_on),
-                        bannerText: p.banner_text, code: p.code, maxUses: p.max_uses, active: p.active,
-                      })}>Edit</button>
-                      <button style={{ ...btnSmall, background: '#111', color: '#fff' }} onClick={async () => {
-                        if (!confirm(`Delete promo "${p.name}"?`)) return;
-                        const { data } = await opsPost('promo.delete', { id: p.id });
-                        if (data.error) say('Failed: ' + data.error); else reload();
+                        bannerText: p.banner_text, code: p.code, maxUses: p.max_uses===null?null:Number(p.max_uses), active: p.active,
+                      });}}>Edit</button>
+                      <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={!ready} onClick={async () => {
+                        if (!confirm(`Permanently delete promo "${p.name}"? This may change checkout prices and cannot be undone.`)) return;
+                        await mutate('promo.delete',{id:p.id},fresh=>fresh.some(r=>sameId(r.id,p.id)&&sameRecord(r,p)),(_ack,fresh)=>fresh.length<200&&!fresh.some(r=>sameId(r.id,p.id)));
                       }}>Del</button>
                     </div>
                   </td>
                 </tr>
               ))}
-              {!shown.length && <tr><td style={td} colSpan={8}>{rows.length ? 'No promos match your search.' : 'No promos yet.'}</td></tr>}
+              {phase==='ready'&&!shown.length && <tr><td style={td} colSpan={8}>{rows.length ? 'No promos match your search.' : 'No promos yet.'}</td></tr>}
             </tbody>
           </table>
         </div>
