@@ -5,7 +5,7 @@ const js=await readFile(process.argv[2]||'.admin-client-build/admin.js','utf8');
 const paths={Events:'tourEvents',Products:'products'};
 const example={
  Events:{id:'fixture-event',kind:'school',status:'draft',name:'Synthetic school stop',priority:0,updated_at:'2026-12-31T10:00:00Z',event_date:null,tiers:[],image:'',date_label:'To confirm',venue:'',city:'',logo:'',description:''},
- Products:{id:'fixture-product',name:'Synthetic T-shirt',price:1200,cost_price:500,active:true,category:'Apparel',description:'',image:'',photos:[]}
+ Products:{id:'fixture-product',revision:'2026-12-31 10:00:00.123456+00',name:'Synthetic T-shirt',price:1200,cost_price:500,active:true,category:'Apparel',description:'',image:'',photos:[]}
 };
 const readText=w=>w.document.body.textContent||'';
 const button=(w,text)=>[...w.document.querySelectorAll('button')].find(b=>b.textContent===text&&!b.closest('[hidden]'));
@@ -44,15 +44,20 @@ function harness(tab,scope='super_admin',perms=[],mutate=false){
    }
    if(kind==='product.save'){
     const old=rows.products.find(r=>r.id===d.id),id=d.id||'fixture-created-product';
-    const row={...old,id,name:d.name,price:d.price,cost_price:d.costPrice,active:d.active,category:d.category,description:d.description,image:d.image,photos:d.photos,size_guide:d.sizeGuide,name_on_back_enabled:d.nameOnBackEnabled,made_to_order:d.madeToOrder};
+    const row={...old,id,revision:'2026-12-31 11:00:00.123456+00',name:d.name,price:d.price,cost_price:d.costPrice,active:d.active,category:d.category,description:d.description,image:d.image,photos:d.photos,size_guide:d.sizeGuide,name_on_back_enabled:d.nameOnBackEnabled,made_to_order:d.madeToOrder};
     if(ack==='wrong')return Response.json({ok:true,row:{...row,price:d.price+1,active:false}});
     rows.products=[row,...rows.products.filter(r=>r.id!==row.id)];return Response.json({ok:true,row});
    }
    if(kind==='product.delete'){
     const old=rows.products.find(r=>r.id===d.id);assert(old);
     if(ack==='wrong')return Response.json({ok:false});
-    rows.products=rows.products.map(r=>r.id===d.id?{...r,active:false}:r);
+    rows.products=rows.products.map(r=>r.id===d.id?{...r,active:false,revision:'2026-12-31 12:00:00.123456+00'}:r);
     return Response.json({ok:true});
+   }
+   if(kind==='product.restore'){
+    const old=rows.products.find(r=>r.id===d.id);assert(old&&!old.active);assert.deepEqual(Object.keys(d).sort(),['expectedRevision','id']);assert.equal(d.expectedRevision,old.revision);
+    if(ack==='wrong')return Response.json({ok:true,row:{id:d.id,active:false,revision:old.revision}});
+    const next={...old,active:true,revision:'2026-12-31 13:00:00.123456+00'};rows.products=rows.products.map(r=>r.id===d.id?next:r);return Response.json({ok:true,row:{id:d.id,active:true,revision:next.revision}});
    }
    throw Error('Unexpected mutation kind '+kind);
   }
