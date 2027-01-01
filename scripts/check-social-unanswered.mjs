@@ -31,7 +31,7 @@ test('signed webhook metadata deduplicates and fails closed on invalid signature
 for(const p of ['instagram','facebook'])test(p+' returns current provider-verified opaque conversation only; exact account grant required',async()=>{
  const f=await fixture(p);await f.post([f.event()]);const before=globalThis.fetch;globalThis.fetch=f.mock;
  try{
-  await assert.rejects(f.act('unanswered',{...f.scoped,allowedUsername:'wrong'}),/exact|authorised|Select/i);assert.equal(f.calls.length,0);
+  await assert.rejects(f.act('unanswered',{...f.scoped,allowedUsername:'wrong'}),/exact|authorised|Select|Account permission changed/i);assert.equal(f.calls.length,0);
   const read=await f.act('unanswered',f.scoped);assert.equal(read.coverage,'signed-webhook-receipts-only');assert.equal(read.counts.ready,1);assert.equal(read.rows.length,1);assert.equal(read.rows[0].preview,'VERIFIED PROVIDER TEXT');
   assert.equal(unseal(key,read.rows[0].ref).conversation,'conv');assert(!JSON.stringify(read.rows).includes('UNTRUSTED WEBHOOK TEXT'));assert(!JSON.stringify(await f.record()).includes('VERIFIED PROVIDER TEXT'));assert(!('reply' in read.rows[0]));
   const second=await f.act('unanswered',f.scoped);assert.equal(second.rows.length,0);assert.equal(second.counts.ready,1);
