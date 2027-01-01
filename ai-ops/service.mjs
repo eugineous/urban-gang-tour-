@@ -51,11 +51,16 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
  const audit=async(action,id)=>{await put(storage,'audit:'+Date.now()+':'+randomUUID(),{action,id,at:Date.now(),actor:data.owner?'Owner':'Dot',status:'Recorded'})};
  const list=async(prefix)=>Promise.all([...await storage.list({prefix,limit:50,reverse:true}).then(m=>m.values())].map(x=>unseal(key,x)));
  const config=await get(storage,'config');
+ const accessRevision=async(tx,c)=>mac(key,JSON.stringify(['operator-access:v2',c?.hash||null,await get(tx,'access-revision')||null]));
+ const revision=await accessRevision(storage,config);
  const watch=await get(storage,'watch')||emptyWatch();
+ const workflowRevision=w=>mac(key,JSON.stringify(['operator-workflows:v2',w?.revision||null]));
+ const watchRevision=workflowRevision(watch);
  const active=!!config&&(config.expires==null||config.expires>Date.now());
  const mailboxes=active?(Array.isArray(config.mailboxes)?config.mailboxes:[{id:config.mailbox,from:config.from,canRead:config.canRead}]):[];
  const socialAccounts=active&&Array.isArray(config.socialAccounts)?config.socialAccounts:[];
  const financeLedger=active&&config.financeLedger===true;
+ const mailCatalogue=async()=>{const r=await mail({action:'state'});if(!Array.isArray(r.accounts))fail('Mail Studio account status unavailable.');return r.accounts.filter(x=>['gmail','zoho'].includes(x.provider)&&typeof x.id==='string'&&typeof x.email==='string'&&Array.isArray(x.addresses)&&x.addresses.every(a=>typeof a==='string'));};
  const socialSelection=id=>{const selected=socialAccounts.find(x=>x.id===id);if(!selected)fail('Select an authorised social account using account_id from social_accounts.');return selected};
  const supportedSocial=a=>a&&/^[a-f0-9]{64}$/.test(a.id)&&['instagram','facebook'].includes(a.provider)&&['personal','ugt'].includes(a.profile);
  const socialCatalogue=async session=>{const result=await social({action:'state',session});if(!Array.isArray(result.accounts))fail('Social Operator account status unavailable.');return result.accounts.filter(supportedSocial).map(a=>({id:a.id,provider:a.provider,profile:a.profile,username:String(a.username||'').slice(0,150),expires:a.expires,capabilities:a.capabilities,webhookSubscribedAt:a.webhookSubscribedAt||null}))};
@@ -122,11 +127,81 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
    await audit('OAuth connection approved',mailboxes.map(x=>x.id).join(','));return {code,redirect:data.redirect_uri,state:data.state};
   }
   if(data.action==='state'){
-   const m=await mail({action:'state'}).catch(()=>({accounts:[]}));
+   const m=await mailCatalogue().then(accounts=>({accounts,available:true})).catch(()=>({accounts:[],available:false}));
    const result=await socialCatalogue(data.session).then(accounts=>({accounts,available:true})).catch(()=>({accounts:[],available:false}));const socials=result.accounts;
    const connection=await get(storage,'connection');
    const connected=active&&connection?.epoch===config.hash&&connection.expires>Date.now();
-   return {watch,config:active?{mailboxes,socialAccounts,financeLedger,expires:config.expires??null,connected:!!connected,lastConnected:connected?connection.lastConnected:null}:null,socialAccounts:socials,socialAvailable:result.available,accounts:(m.accounts||[]).filter(x=>['gmail','zoho'].includes(x.provider)),work:await list('work:'),audit:await list('audit:')};
+   return {watch,accessRevision:revision,workflowRevision:watchRevision,config:active?{mailboxes,socialAccounts,financeLedger,expires:config.expires??null,connected:!!connected,lastConnected:connected?connection.lastConnected:null}:null,socialAccounts:socials,socialAvailable:result.available,mailAvailable:m.available,accounts:m.accounts,work:await list('work:'),audit:await list('audit:')};
+  }
+  if(data.action==='configure_access'){
+   if(typeof data.enabled!=='boolean'||typeof data.expectedRevision!=='string'||data.expectedRevision!==revision)fail('Access changed. Refresh and review your choices.');
+   const revoke=async tx=>{
+    const w=await get(tx,'watch')||emptyWatch();
+    await tx.delete('config');await tx.delete('connection');
+    await put(tx,'watch',{...w,checks:false,share:false,mailbox:null,mailStatus:'',socialTriage:false,socialStatus:[],revision:randomUUID()});
+    await put(tx,'access-revision',randomUUID());
+   };
+   if(!data.enabled){
+    const result=await storage.transaction(async tx=>{const latest=await get(tx,'config');if(await accessRevision(tx,latest)!==data.expectedRevision)fail('Access changed. Refresh and review your choices.');
+     if(!latest)return {active:false,changed:false,connected:false};await revoke(tx);return {active:false,changed:true,connected:false};
+    });
+    if(result.changed)await audit('operator revoked','');return result;
+   }
+   const wantedMail=data.mailboxes,wantedSocial=data.socialAccounts;
+   if(!Array.isArray(wantedMail)||wantedMail.length>12||!Array.isArray(wantedSocial)||wantedSocial.length>12||typeof data.financeLedger!=='boolean'||!wantedMail.length&&!wantedSocial.length&&!data.financeLedger)fail('Select at least one connected function and choose finance access explicitly.');
+   if(wantedMail.some(x=>!x||typeof x.id!=='string'||!x.id||typeof x.from!=='string'||typeof x.canRead!=='boolean')||new Set(wantedMail.map(x=>x.id)).size!==wantedMail.length||wantedSocial.some(x=>!x||typeof x.id!=='string'||!x.id||typeof x.canReply!=='boolean')||new Set(wantedSocial.map(x=>x.id)).size!==wantedSocial.length)fail('Choose each exact account and permission once.');
+   const canonical=(rows,map)=>JSON.stringify(rows.map(map).sort((a,b)=>a[0].localeCompare(b[0])));
+   const mailChoice=x=>[x.id,x.from,!!x.canRead],socialChoice=x=>[x.id,!!x.canReply];
+   const sameMail=canonical(wantedMail,mailChoice)===canonical(mailboxes,mailChoice),sameSocial=canonical(wantedSocial,socialChoice)===canonical(socialAccounts,socialChoice);
+   // When a source is unavailable, keep exactly its previous grant; don't silently
+   // drop a scope or extend it using stale UI data. A full revoke never needs a provider read.
+   const boxes=await (wantedMail.length||mailboxes.length?mailCatalogue():Promise.resolve([])).catch(()=>null);
+   const socials=await (wantedSocial.length||socialAccounts.length?socialCatalogue(data.session):Promise.resolve([])).catch(()=>null);
+   if(!boxes&&!sameMail)fail('Mail account status unavailable. Existing grants are unchanged.');
+   if(!socials&&!sameSocial)fail('Social account status unavailable. Existing grants are unchanged.');
+   const chosenMail=wantedMail.map(x=>{
+    const old=mailboxes.find(y=>y.id===x.id),box=boxes?.find(y=>y.id===x.id&&y.addresses.includes(x.from));
+    if(!box){if(old&&JSON.stringify(mailChoice(old))===JSON.stringify(mailChoice(x))&&(!x.provider||x.provider===old.provider)&&(!x.email||x.email===old.email))return old;fail('Choose a connected mailbox and verified sender.');}
+    if(x.provider!==undefined&&x.provider!==box.provider||x.email!==undefined&&x.email!==box.email||old&&(old.provider!==box.provider||old.email!==box.email)&&(x.provider!==box.provider||x.email!==box.email))fail('Mailbox identity changed. Refresh and select the verified account.');
+    return {id:box.id,from:x.from,provider:box.provider,email:box.email,canRead:x.canRead};
+   });
+   const chosenSocial=wantedSocial.map(x=>{
+    const old=socialAccounts.find(y=>y.id===x.id),account=socials?.find(y=>y.id===x.id&&y.expires>Date.now());
+    if(!account){if(old&&JSON.stringify(socialChoice(old))===JSON.stringify(socialChoice(x))&&(!x.provider||x.provider===old.provider)&&(!x.profile||x.profile===old.profile)&&(!x.username||x.username===old.username))return old;fail('Select a connected social account.');}
+    if(x.provider!==undefined&&x.provider!==account.provider||x.profile!==undefined&&x.profile!==account.profile||x.username!==undefined&&x.username!==account.username||old&&(old.provider!==account.provider||old.profile!==account.profile||old.username!==account.username)&&(x.provider!==account.provider||x.profile!==account.profile||x.username!==account.username))fail('Social account identity changed. Refresh and select the verified account.');
+    // Reconnection to a different profile or username must be explicitly reviewed
+    // via new saved scope; never silently reuse an old grant for a new identity.
+    return {id:account.id,provider:account.provider,profile:account.profile,username:account.username,canReply:x.canReply};
+   });
+   const fullMail=x=>[x.id,x.from,!!x.canRead,x.provider,x.email],fullSocial=x=>[x.id,!!x.canReply,x.provider,x.profile,x.username];
+   const permissionsChanged=!active||!Array.isArray(config.mailboxes)||canonical(chosenMail,fullMail)!==canonical(mailboxes,fullMail)||canonical(chosenSocial,fullSocial)!==canonical(socialAccounts,fullSocial)||financeLedger!==data.financeLedger;
+   const workflowOptions=data.workflows;
+   if(workflowOptions!==undefined){
+    if(!workflowOptions||typeof workflowOptions!=='object'||Array.isArray(workflowOptions)||Object.keys(workflowOptions).some(k=>!['checks','share','socialTriage','mailbox'].includes(k))||typeof workflowOptions.checks!=='boolean'||typeof workflowOptions.share!=='boolean'||typeof workflowOptions.socialTriage!=='boolean'||workflowOptions.mailbox!==null&&typeof workflowOptions.mailbox!=='string'||data.expectedWorkflowRevision!==watchRevision)fail('Monitoring settings changed. Refresh and review your choices.');
+    if(workflowOptions.mailbox&&!chosenMail.some(x=>x.id===workflowOptions.mailbox&&x.canRead))fail('Select an authorised readable inbox for triage.');
+    if(workflowOptions.socialTriage&&!chosenSocial.some(x=>x.canReply))fail('Select a reply-enabled social account for triage.');
+   }
+   const result=await storage.transaction(async tx=>{
+    const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(await accessRevision(tx,latest)!==data.expectedRevision||workflowOptions!==undefined&&workflowRevision(w)!==data.expectedWorkflowRevision)fail('Access or monitoring settings changed. Refresh and review your choices.');
+    const c=await get(tx,'connection'),next={...w};
+    if(workflowOptions!==undefined){next.checks=workflowOptions.checks;next.share=workflowOptions.share;next.socialTriage=workflowOptions.socialTriage;next.mailbox=workflowOptions.mailbox||null;}
+    if(next.mailbox&&!chosenMail.some(x=>x.id===next.mailbox&&x.canRead))next.mailbox=null;
+    if(next.mailbox!==w.mailbox)next.mailStatus='';
+    if(!chosenSocial.some(x=>x.canReply))next.socialTriage=false;
+    next.socialStatus=(w.socialStatus||[]).filter(x=>chosenSocial.some(a=>a.id===x.id&&a.provider===x.provider&&a.profile===x.profile&&a.canReply));
+    const workflowChanged=!!w.checks!==!!next.checks||!!w.share!==!!next.share||(w.socialTriage!==false)!==(next.socialTriage!==false)||(w.mailbox||null)!==(next.mailbox||null)||JSON.stringify(w.socialStatus||[])!==JSON.stringify(next.socialStatus);
+    if(workflowChanged||permissionsChanged){next.revision=randomUUID();await put(tx,'watch',next);}
+    if(permissionsChanged){
+     // One permission epoch, one transaction, no change to provider credentials.
+     await put(tx,'config',{hash:mac(key,tokenValue()),mailboxes:chosenMail,socialAccounts:chosenSocial,financeLedger:data.financeLedger,expires:null});
+     await tx.delete('connection');await put(tx,'access-revision',randomUUID());
+    }
+    return {active:true,changed:permissionsChanged||workflowChanged,permissionsChanged,workflowChanged,checks:!!next.checks,connected:!permissionsChanged&&!!(c?.epoch===latest.hash&&c.expires>Date.now())};
+   });
+   if(result.permissionsChanged)await audit('Operator access saved; OAuth consent required',chosenMail.map(x=>x.id).join(','));
+   else if(result.workflowChanged)await audit('Operator monitoring preferences saved','');
+   if(result.checks&&(result.changed||!await storage.getAlarm()))await storage.setAlarm(Date.now()+3000);
+   return result;
   }
   if(data.action==='workflow'){
    await storage.transaction(async tx=>{
@@ -184,7 +259,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
    await audit(data.enabled?'Finance ledger grant enabled':'Finance ledger grant revoked','');
    return {ok:true,changed:true,financeLedger:data.enabled,connected:false};
   }
-  if(data.action==='revoke'){await storage.delete('config');await put(storage,'watch',{...watch,share:false,mailbox:null,mailStatus:'',socialTriage:false,socialStatus:[],revision:randomUUID()});await storage.delete('connection');await audit('operator revoked','');return {ok:true}}
+  if(data.action==='revoke'){await storage.transaction(async tx=>{const w=await get(tx,'watch')||emptyWatch();await tx.delete('config');await put(tx,'watch',{...w,share:false,mailbox:null,mailStatus:'',socialTriage:false,socialStatus:[],revision:randomUUID()});await tx.delete('connection');await put(tx,'access-revision',randomUUID())});await audit('operator revoked','');return {ok:true}}
   if(data.action==='review'){
    const item=await get(storage,'work:'+clean(data.id,100));
    if(!item||item.type!=='email'||item.status!=='pending')fail('Draft not pending');
