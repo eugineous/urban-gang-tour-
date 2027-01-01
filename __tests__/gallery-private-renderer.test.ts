@@ -3,6 +3,7 @@ import {createGalleryRenderer,withGalleryRenderer,GALLERY_PREFIX,GALLERY_RELEASE
 const origin='https://urbangangtour.co.ke';
 const document=()=>new Response('<html><head></head><body><div data-gallery-release="'+GALLERY_RELEASE+'"></div><script src="'+GALLERY_PREFIX+'/_next/static/a.js"></script></body></html>',{headers:{'Content-Type':'text/html'}});
 it('uses public, bounded cookie-free live projection, no fake emptiness',async()=>{
+ expect(GALLERY_RELEASE).toMatch(/^[a-f0-9]{20}$/);
  const source={fetch:vi.fn(async(req:Request)=>{expect(req.method).toBe('GET');expect(req.headers.has('cookie')).toBe(false);expect(req.headers.has('authorization')).toBe(false);return req.url.includes('/api/instagram-library')?new Response(null,{status:503}):Response.json({ok:true,verified:true,photos:[{id:'7',url:'/media/gallery/fixture.webp',caption:'Fixture',category:'School',altText:'Fixture',private_notes:'not public'}],next:null});})};
  const app={fetch:vi.fn(async (_r:Request,env:any)=>{expect(env.GALLERY_PROJECTION.photos.photos[0]).toEqual({id:'7',url:'/media/gallery/fixture.webp',caption:'Fixture',category:'School',altText:'Fixture'});return document();})};
  const worker=createGalleryRenderer(app);const r=await worker.fetch(new Request(origin+'/gallery?type=photos'),{LIVE_CATALOGUE:source},{});expect(r.status).toBe(200);expect(r.headers.get('x-ugt-gallery-renderer')).toBe(GALLERY_RELEASE);

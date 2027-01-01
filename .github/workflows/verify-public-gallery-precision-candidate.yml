@@ -28,7 +28,7 @@ jobs:
       - run: npx tsc --noEmit
       - name: Build credential-free renderer
         env:
-          NEXT_PUBLIC_UGT_GALLERY_RENDERER_RELEASE: 1da1fbb84b2ca7f884e50
+          NEXT_PUBLIC_UGT_GALLERY_RENDERER_RELEASE: 1da1fbb84b2ca7f884e5
         run: |
           npm run cf:build
           mkdir -p .open-next/gallery-assets/_next

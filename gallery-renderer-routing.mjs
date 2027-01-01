@@ -2,7 +2,7 @@ import {eligible,asset,html,unavailable,flight} from './home-renderer-routing.mj
 import {boundedText} from './home-projection.mjs';
 import {galleryProjection} from './gallery-projection.mjs';
 // Immutable private release; one service binding, no credentials or new environment variables.
-export const GALLERY_RELEASE='1da1fbb84b2ca7f884e50';
+export const GALLERY_RELEASE='1da1fbb84b2ca7f884e5';
 export const GALLERY_ENABLED=false;
 export const GALLERY_PREFIX='/_ugt_gallery_r'+GALLERY_RELEASE;
 // The retained main sitemap also lists dynamic events/products; only add verified
