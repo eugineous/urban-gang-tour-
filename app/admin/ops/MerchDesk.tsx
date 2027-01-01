@@ -739,6 +739,22 @@ export default function MerchDesk() {
     finally{mutation.current=false;setBusy(false);}
   };
 
+  const openFulfillment = async (f:Fulfillment) => {
+    if(readState!=="ready"||!readReady.current||mutation.current)return;
+    mutation.current=true;setBusy(true);
+    const legacySequence=readSequence.current;
+    try{
+      const result=await opsGet("merchFulfillmentSnapshot",{orderId:f.order_id});
+      const d=result.data,observed=d?.snapshot;
+      if(result.status!==200||d?.ok!==true||d.fulfillmentSnapshotVersion!==1||d.orderId!==f.order_id||!observed||await digestFulfillment(observed)!==d.fingerprint||!fulfillmentMounted.current||legacySequence!==readSequence.current||!readReady.current)return say("Fulfilment revision unavailable. Refresh merchandise records before editing.");
+      const legacyTime=f.updated_at===null?null:new Date(f.updated_at).toISOString();
+      const freshTime=observed.updatedAt===null?null:new Date(observed.updatedAt).toISOString();
+      const expected={orderStatus:f.order_status,status:f.status,assignee:f.assignee,handoffMethod:f.handoff_method,reference:f.reference,note:f.note,updatedAt:observed.updatedAt};
+      if(freshTime!==legacyTime||await digestFulfillment(expected)!==d.fingerprint)return say("Fulfilment changed since the list was loaded. Refresh merchandise records before editing.");
+      setFulfillmentEdit({orderId:f.order_id,reportedOn:"",expected,status:f.status,assignee:f.assignee,handoffMethod:f.handoff_method,reference:f.reference,note:f.note});
+    }catch{say("Fulfilment revision unavailable. Refresh merchandise records before editing.")}
+    finally{mutation.current=false;setBusy(false)}
+  };
   const saveFulfillment = async () => {
     if (readState !== "ready" || !readReady.current || mutation.current) return;
     if (!fulfillmentEdit?.orderId) return;
@@ -1646,18 +1662,8 @@ export default function MerchDesk() {
                       <td style={td}>
                         <button
                           style={btnSmall}
-                          onClick={() =>
-                            setFulfillmentEdit({
-                              orderId: f.order_id,
-                              reportedOn:"",
-                              expected:{orderStatus:f.order_status,status:f.status,assignee:f.assignee,handoffMethod:f.handoff_method,reference:f.reference,note:f.note,updatedAt:f.fulfillment_revision},
-                              status: f.status,
-                              assignee: f.assignee,
-                              handoffMethod: f.handoff_method,
-                              reference: f.reference,
-                              note: f.note,
-                            })
-                          }
+                          disabled={busy||readState!=="ready"}
+                          onClick={()=>openFulfillment(f)}
                         >
                           Open
                         </button>
