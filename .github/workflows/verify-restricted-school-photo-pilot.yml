@@ -24,7 +24,7 @@ jobs:
       - run: node --test scripts/check-school-photo-delivery.mjs scripts/check-school-photo-owner-desk.mjs scripts/check-school-photo-rate.mjs
       - name: Install isolated synthetic test dependencies
         run: |
-          npm install --prefix "$RUNNER_TEMP/school-photo" playwright@1.61.1 @electric-sql/pglite@0.3.14 qrcode@1.5.4 react@19.3.1 react-dom@19.3.1 esbuild@0.28.2
+          npm install --prefix "$RUNNER_TEMP/school-photo" playwright@1.61.1 @electric-sql/pglite@0.3.14 qrcode@1.5.4 react@19.3.1 react-dom@19.3.1 esbuild@0.28.2 miniflare@5.20260804.1-alpha
           "$RUNNER_TEMP/school-photo/node_modules/.bin/playwright" install --with-deps chromium
       - name: Disposable PostgreSQL authorization proof
         run: PGLITE_MODULE="$RUNNER_TEMP/school-photo/node_modules/@electric-sql/pglite" node scripts/check-school-photo-postgres.mjs
@@ -36,3 +36,17 @@ jobs:
         run: |
           export PLAYWRIGHT_MODULE="$RUNNER_TEMP/school-photo/node_modules/playwright" PGLITE_MODULE="$RUNNER_TEMP/school-photo/node_modules/@electric-sql/pglite" QRCODE_MODULE="$RUNNER_TEMP/school-photo/node_modules/qrcode" ESBUILD_MODULE="$RUNNER_TEMP/school-photo/node_modules/esbuild" FIXTURE_NODE_MODULES="$RUNNER_TEMP/school-photo/node_modules"
           node scripts/check-school-photo-owner-browser.mjs
+
+      - name: Verify retained MAIN runtime in Workerd (no real provider)
+        run: |
+          git fetch --depth=1 origin af355e19877b95bcf933c95cfb5a183e21b4f63c
+          mkdir -p lib/shared
+          git show af355e19877b95bcf933c95cfb5a183e21b4f63c:lib/shared/school-albums.ts > lib/shared/school-albums.ts
+          export ESBUILD_MODULE="$RUNNER_TEMP/school-photo/node_modules/esbuild/lib/main.js" FIXTURE_NODE_MODULES="$RUNNER_TEMP/school-photo/node_modules" MINIFLARE_MODULE="$RUNNER_TEMP/school-photo/node_modules/miniflare"
+          node scripts/build-restricted-school-runtime.mjs "$RUNNER_TEMP/ugt-restricted-school-runtime.mjs"
+          node scripts/check-restricted-school-runtime.mjs "$RUNNER_TEMP/ugt-restricted-school-runtime.mjs"
+      - name: Retain disabled runtime artifact for review
+        uses: actions/upload-artifact@v4
+        with:
+          name: disabled-restricted-school-runtime
+          path: ${{ runner.temp }}/ugt-restricted-school-runtime.mjs
