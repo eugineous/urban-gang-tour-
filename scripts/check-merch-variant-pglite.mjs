@@ -19,6 +19,14 @@ try{
  `);
  const create=d(1),a=await apply('merchVariant.save',create);assert.equal(a.result,'recorded');assert.equal(a.row.productId,'shirt');assert.equal(await count(),1);
  assert.equal((await apply('merchVariant.save',create)).replayed,true);
+ const operationKey=await key('merchVariant.save',create);
+ const reverseKeys=o=>Array.isArray(o)?o.map(reverseKeys):o&&typeof o==='object'?Object.fromEntries(Object.entries(o).reverse().map(([k,v])=>[k,reverseKeys(v)])):o;
+ // Simulate a different JSONB driver property order; both nested witnesses
+ // must reconcile identically, while typed-value tampering still fails.
+ const reordered={query:async(sql,args=[])=>{const result=await pg.query(sql,args);if(sql.startsWith('SELECT actor,detail FROM audit_log'))return {...result,rows:result.rows.map(r=>({...r,detail:reverseKeys(typeof r.detail==='string'?JSON.parse(r.detail):r.detail)}))};return result}};
+ const permuted=await reconcileVariant(reordered,operationKey,actor);assert.deepEqual(permuted.row,a.row);assert.equal(permuted.rowFingerprint,a.rowFingerprint);
+ const tampered={query:async(sql,args=[])=>{const result=await pg.query(sql,args);if(sql.startsWith('SELECT actor,detail FROM audit_log'))return {...result,rows:result.rows.map(r=>{const detail=typeof r.detail==='string'?JSON.parse(r.detail):r.detail;return {...r,detail:{...detail,row:{...detail.row,priceAdjustment:String(detail.row.priceAdjustment)}}}})};return result}};
+ await assert.rejects(()=>reconcileVariant(tampered,operationKey,actor),/variant_audit_unverified/);
  await assert.rejects(()=>apply('merchVariant.save',{...create,sku:'different'}),/variant_operation_conflict/);
  await assert.rejects(()=>apply('merchVariant.save',create,pg,'other@fixture.invalid'),/variant_operation_conflict/);
  const observed=await readVariantSnapshot(pg,a.row.id);assert.match(observed.row.revision,/\.\d{6}Z$/);
