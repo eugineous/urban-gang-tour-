@@ -4,6 +4,7 @@ import {withBookingRenderer} from './booking-renderer-routing.mjs';
 // Private records, customer documents, storefront inventory and staff APIs pass through.
 import {runScheduledTick} from './scheduler.mjs';
 import {withHomeRenderer} from './home-renderer-routing.mjs';
+import {withEventsRenderer} from './events-renderer-routing.mjs';
 import {withProgrammeRenderer} from './programme-renderer-routing.mjs';
 import {withTriviaRetirement,isRetiredTriviaPath} from './fan-trivia-bridge.mjs';
 
@@ -89,7 +90,7 @@ function gateShell(path,head){
 }
 export function tourPublic(live,manifest,now=Date.now) {
  // Default-disabled release-specific service; retained paths and consent headers stay outermost.
- live=withBookingRenderer(withHomeRenderer(withProgrammeRenderer(live)));
+ live=withEventsRenderer(withBookingRenderer(withHomeRenderer(withProgrammeRenderer(live))));
  const retryAt=new Map();
  return withTriviaRetirement({
   ...live,

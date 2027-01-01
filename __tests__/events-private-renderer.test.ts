@@ -1,4 +1,5 @@
 import {expect,it,vi} from 'vitest';
+import {readFileSync} from 'node:fs';
 import {createEventsRenderer,withEventsRenderer,EVENTS_PREFIX,EVENTS_RELEASE} from '../events-renderer-routing.mjs';
 import {eventsProjection} from '../events-projection.mjs';
 const origin='https://urbangangtour.co.ke';
@@ -40,4 +41,13 @@ it('main wrapper routes only a public document and its immutable assets, strips 
   expect(await (await main.fetch(new Request(origin+url),env,{})).text()).toBe('retained');
  }
  expect(await (await main.fetch(new Request(origin+'/events'),{EVENTS_RENDERER:{fetch:async()=>new Response('unavailable',{status:503})}},{})).text()).toBe('retained');
+});
+
+it('keeps source routing integration inside the existing outer Trivia and security boundary',()=>{
+ const source=readFileSync('tour-public.mjs','utf8');
+ expect(source.match(/import \{withEventsRenderer\} from '\.\/events-renderer-routing\.mjs';/g)).toHaveLength(1);
+ const chain='live=withEventsRenderer(withBookingRenderer(withHomeRenderer(withProgrammeRenderer(live))));';
+ expect(source.split(chain)).toHaveLength(2);
+ expect(source.indexOf(chain)).toBeLessThan(source.indexOf('return withTriviaRetirement({'));
+ expect(source).toContain("if(!head&&request.method!=='GET')return live.fetch(request,env,ctx);");
 });
