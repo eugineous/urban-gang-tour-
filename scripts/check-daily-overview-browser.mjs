@@ -11,7 +11,7 @@ const sample={
  activity:{workspace:'overview',checkedAt:now,notes:[],daily:{day,mailAccepted:{state:'partial',count:2},socialRepliesAccepted:{state:'partial',count:3},pendingReview:{state:'partial',count:4},connections:{mail:{state:'ready',count:2},social:{state:'ready',count:4},youtube:{state:'ready',count:1},ops:{state:'ready',active:true,connected:false}}},events:[{at:now,title:'Comment reply attempt',account:'Facebook · Urban Gang Tour',status:'Provider accepted',tone:'success',href:'/admin/social'},{at:now-500,title:'Email dispatch',account:'Mail Studio',status:'Provider accepted',tone:'success',href:'/admin/mail?tab=activity'},{at:now-800,title:'Internal work item',account:'Dot work queue',status:'Pending review',tone:'waiting',href:'/admin/ai-ops'}]},
  commerce:{workspace:'overview',merch:{state:'ready',activeFulfillments:2,activeProducts:23}}
 };
-const logo=await readFile(new URL('../public/assets/ugt-logo.png',import.meta.url));
+const logo=await readFile(new URL('../assets/ugt-logo.png',import.meta.url));
 const browser=await chromium.launch({headless:true,args:['--no-sandbox']});
 try {
  for(const width of [320,390,768,1280]){
