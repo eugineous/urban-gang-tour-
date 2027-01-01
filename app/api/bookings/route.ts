@@ -5,6 +5,8 @@ import { readJsonObject } from '@/lib/server/json-body';
 import { notifyNewBooking } from '@/lib/server/notify';
 import {signToken,sessionSecretConfigured} from '@/lib/server/session';
 import { ensureBookingsSchema } from '@/lib/server/bookings-schema';
+import {isBookingRequestUuid} from '@/lib/shared/booking-contract';
+import {LEGACY_BOOKING_TYPES,legacyBookingDetails} from '@/lib/shared/legacy-booking-intake';
 
 const TYPES = ['School Booking', 'Campus Rave', 'Sponsorship', 'Partnership', 'Mega Event', 'Media', 'Join the Crew'];
 
@@ -60,6 +62,8 @@ export async function POST(req: Request) {
 
 async function submitBooking(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: 'bad_origin' }, { status: 403 });
+  const privateReceipt=req.headers.get('X-Booking-Receipt')==='private';
+  if(privateReceipt&&!sessionSecretConfigured())return NextResponse.json({error:'booking_unavailable'},{status:503});
   // Per device, not per IP — see lib/server/ratelimit.ts.
   if (!rateLimit('bookings:' + clientIp(req), 5, 60_000, req)) {
     return NextResponse.json({ error: 'too_many_requests' }, { status: 429 });
@@ -70,7 +74,8 @@ async function submitBooking(req: Request) {
   if (!parsed.ok) return NextResponse.json({ error: parsed.status === 400 ? 'invalid_json' : parsed.error }, { status: parsed.status });
   body = parsed.value;
   if(!body||typeof body!=='object'||Array.isArray(body))return NextResponse.json({error:'invalid_body'},{status:400});
-  for(const [field,limit]of [['name',100],['org',200],['email',254],['phone',20],['message',3000],['eventBrief',1000]] as const){if(body[field]!==undefined&&(typeof body[field]!=='string'||body[field].length>limit))return NextResponse.json({error:'invalid_'+field},{status:400});}
+  if(privateReceipt&&!isBookingRequestUuid(body.requestId))return NextResponse.json({error:'invalid_request_id'},{status:400});
+  for(const [field,limit]of [['name',100],['org',200],['email',254],['phone',20],['message',3000],['eventBrief',1000],['venue',200],['county',40],['budget',20]] as const){if(body[field]!==undefined&&(typeof body[field]!=='string'||body[field].length>limit))return NextResponse.json({error:'invalid_'+field},{status:400});}
 
   // strict schema: reject unexpected fields
   const allowed = new Set([
@@ -86,6 +91,7 @@ async function submitBooking(req: Request) {
     'schoolContactConfirmed',
     'privacyAccepted',
     'requestId',
+    ...(!privateReceipt?['venue','county','budget']:[]),
   ]);
   for (const k of Object.keys(body)) {
     if (!allowed.has(k)) return NextResponse.json({ error: `unexpected_field:${k}` }, { status: 400 });
@@ -98,10 +104,13 @@ async function submitBooking(req: Request) {
   const message = clean(body.message, 3000);
   const preferredDate = cleanDate(body.preferredDate);
   const expectedAttendance = cleanAttendance(body.expectedAttendance);
-  const eventBrief = clean(body.eventBrief, 1000);
+  const rawBrief = clean(body.eventBrief, 1000);
+  const extended=legacyBookingDetails(body,rawBrief);
+  if(!extended.ok)return NextResponse.json({error:extended.error},{status:400});
+  const eventBrief=extended.brief;
   if (name.length < 2) return NextResponse.json({ error: 'invalid_name' }, { status: 400 });
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return NextResponse.json({ error: 'invalid_email' }, { status: 400 });
-  if (!TYPES.includes(type)) return NextResponse.json({ error: 'invalid_type' }, { status: 400 });
+  if (!(privateReceipt?TYPES:LEGACY_BOOKING_TYPES as readonly string[]).includes(type)) return NextResponse.json({ error: 'invalid_type' }, { status: 400 });
   if (phone && !/^[+()\d\s-]{7,20}$/.test(phone)) return NextResponse.json({ error: 'invalid_phone' }, { status: 400 });
   if (preferredDate === 'invalid') return NextResponse.json({ error: 'invalid_preferred_date' }, { status: 400 });
   if (Number.isNaN(expectedAttendance)) return NextResponse.json({ error: 'invalid_expected_attendance' }, { status: 400 });
@@ -114,7 +123,10 @@ async function submitBooking(req: Request) {
     if (body.schoolContactConfirmed !== true) return NextResponse.json({ error: 'school_contact_confirmation_required' }, { status: 400 });
   }
 
-  if (body.privacyAccepted !== true) return NextResponse.json({ error: 'privacy_confirmation_required' }, { status: 400 });
+  // Old already-open clients have no consent field; preserve their verified
+  // retained contract. Every new private client must attest consent, and an
+  // explicit non-true value is never treated as acceptance.
+  if ((privateReceipt||body.privacyAccepted!==undefined)&&body.privacyAccepted!==true)return NextResponse.json({ error: 'privacy_confirmation_required' }, { status: 400 });
 
   const booking = {
     id: bookingId(body.requestId),
@@ -137,11 +149,11 @@ async function submitBooking(req: Request) {
     if (!hasDb()) return NextResponse.json({ error: 'booking_unavailable' }, { status: 503 });
     await ensureBookingsSchema();
     const inserted = await q<{ id: string }>(
-      `INSERT INTO bookings (id, name, org, email, phone, type, message, preferred_date, expected_attendance, event_brief, source)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,'site')
+      `INSERT INTO bookings (id, name, org, email, phone, type, message, preferred_date, expected_attendance, event_brief, venue, county, budget_range, source)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'site')
        ON CONFLICT (id) DO NOTHING
        RETURNING id`,
-      [booking.id, name, org, email, phone, type, message, preferredDate, expectedAttendance, eventBrief]
+      [booking.id, name, org, email, phone, type, message, preferredDate, expectedAttendance, eventBrief,extended.venue,extended.county,extended.budget]
     );
     // A browser retry with the same random request id is already in the desk.
     // Return the same acknowledgement and do not notify or create another lead.

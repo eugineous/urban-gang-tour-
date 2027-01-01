@@ -62,12 +62,14 @@ it.skipIf(!browserAvailable)('retains filled booking and login forms, consent, a
    if(url.pathname==='/fixture')return route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta charset="utf-8"><div id="app"></div>'});
    if(url.pathname==='/api/auth/google')return route.fulfill({json:{}});
    if(url.pathname==='/api/auth')return route.fulfill({json:{ok:true,user:null}});
+   if(url.pathname==='/api/bookings/capabilities')return route.fulfill({json:{ok:true,contract:'booking-privacy-v2',privateReceipt:true}});
    if(url.pathname==='/api/bookings'){posts.push(request.postDataJSON());return route.fulfill({status:409,json:{error:'request_details_changed'}})}return route.abort();
   });
   await page.goto('http://127.0.0.1/fixture');await page.addScriptTag({content:bundle.outputFiles[0].text});
   await page.locator('#account input[type="password"]').waitFor();
   for(const [name,value]of Object.entries({name:'Original Buyer',org:'Original School',email:'buyer@example.test',message:'Original event brief retained.'}))await page.locator('#booking-enquiry [name="'+name+'"]').fill(value);
-  await page.locator("#booking details:has(nav) summary").click();
+  const offerDetails=page.locator("#booking details:has(nav)");
+  if(await offerDetails.getAttribute("open")===null)await offerDetails.locator("summary").click();
   for (const [offer,service,slug] of [['Book the hosts','Event hosts','tibs-campus'],['Brand activations','Brand activations','tecno-uon'],['Book the tour','','school-loreto']]) {
    await page.locator('#booking nav').getByText(offer,{exact:true}).click();
    expect(await page.locator('#booking-enquiry form select').first().inputValue()).toBe(service?'Media':'School Booking');
@@ -80,12 +82,13 @@ it.skipIf(!browserAvailable)('retains filled booking and login forms, consent, a
   await page.locator('#account input[type="password"]').fill('OriginalPassword8');
   await page.locator('#booking-enquiry button[type="submit"]').click();await page.locator('#booking-enquiry [role="alert"]').waitFor();
   const baseline=[...requests];expect(posts).toHaveLength(1);expect(posts[0]).toMatchObject({name:'Original Buyer',org:'Original School',message:'Original event brief retained.',schoolContactConfirmed:true,privacyAccepted:true,type:'School Booking'});
-  await page.evaluate(()=>{const nodes=[...document.querySelectorAll('#booking-enquiry form,#booking-enquiry input,#booking-enquiry textarea,#account input')];(window as any).preservedForm={nodes,values:nodes.map((node:any)=>[node.value,node.checked]),draft:sessionStorage.getItem('ugt-booking-draft'),id:sessionStorage.getItem('ugt-booking-request-id')};});
+  await page.evaluate(()=>{const nodes=[...document.querySelectorAll('#booking-enquiry form,#booking-enquiry input,#booking-enquiry textarea,#account input')];(window as any).preservedForm={nodes,values:nodes.map((node:any)=>[node.value,node.checked]),draft:sessionStorage.getItem('ugt-booking-draft-v2'),id:sessionStorage.getItem('ugt-booking-attempt-v2')};});
+  expect(await page.evaluate(()=>Boolean(sessionStorage.getItem('ugt-booking-draft-v2')&&sessionStorage.getItem('ugt-booking-attempt-v2')))).toBe(true);
   for(const locale of INTERFACE_LOCALES){
    await page.evaluate(locale=>{(document.querySelector('#booking-enquiry input[name="name"]') as HTMLInputElement).focus();const chooser=document.querySelector('[data-language-control] select') as HTMLSelectElement;chooser.value=locale;chooser.dispatchEvent(new Event('change',{bubbles:true}));},locale);
    const issue=factoryIssue('A request with this saved reference has different details. Contact us to update it; we have kept your current text.');
    await page.locator('#booking-enquiry [role="alert"]').filter({hasText:formatMessage(formsMessages,locale,issue.key).text}).waitFor();
-   expect(await page.evaluate(()=>{const b=(window as any).preservedForm,nodes=[...document.querySelectorAll('#booking-enquiry form,#booking-enquiry input,#booking-enquiry textarea,#account input')];return nodes.length===b.nodes.length&&nodes.every((node:any,index)=>node===b.nodes[index]&&node.isConnected&&node.value===b.values[index][0]&&node.checked===b.values[index][1])&&sessionStorage.getItem('ugt-booking-draft')===b.draft&&sessionStorage.getItem('ugt-booking-request-id')===b.id&&document.activeElement===document.querySelector('#booking-enquiry input[name="name"]');})).toBe(true);
+   expect(await page.evaluate(()=>{const b=(window as any).preservedForm,nodes=[...document.querySelectorAll('#booking-enquiry form,#booking-enquiry input,#booking-enquiry textarea,#account input')];return nodes.length===b.nodes.length&&nodes.every((node:any,index)=>node===b.nodes[index]&&node.isConnected&&node.value===b.values[index][0]&&node.checked===b.values[index][1])&&sessionStorage.getItem('ugt-booking-draft-v2')===b.draft&&sessionStorage.getItem('ugt-booking-attempt-v2')===b.id&&document.activeElement===document.querySelector('#booking-enquiry input[name="name"]');})).toBe(true);
    expect(requests).toEqual(baseline);expect(posts).toHaveLength(1);
   }
  }finally{await browser.close()}
@@ -152,12 +155,13 @@ it.skipIf(!browserAvailable)('recovers an interrupted mobile booking and restore
  try{
   const page=await browser.newPage({viewport:{width:320,height:700},serviceWorkers:'block'});
   page.setDefaultTimeout(5000);
-  const posts:string[]=[];
+  const posts:string[]=[];let privateBackend=false;
   const id='B-ABCD1234ABCD1234';
   await page.route('**/*',route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.origin!=='http://127.0.0.1')return route.abort();
    if(url.pathname==='/fixture')return route.fulfill({contentType:'text/html',body:'<div id="app"></div>'});
+   if(url.pathname==='/api/bookings/capabilities')return privateBackend?route.fulfill({json:{ok:true,contract:'booking-privacy-v2',privateReceipt:true}}):route.fulfill({status:404,json:{error:'unavailable'}});
    if(url.pathname==='/api/bookings'){
     expect(request.headers()['x-booking-receipt']).toBe('private');
     posts.push(request.postDataJSON().requestId);
@@ -173,6 +177,13 @@ it.skipIf(!browserAvailable)('recovers an interrupted mobile booking and restore
    for(const box of await form.locator('input[type=checkbox]').all())await box.check();
    await form.locator('button[type=submit]').click();
   };
+  // A retained old backend has no private capability. No enquiry or attempt
+  // identifier must leave the browser, and the draft remains editable.
+  await send();await form.locator('[role=alert]').waitFor();
+  expect(posts).toHaveLength(0);
+  expect(await form.locator('input[name=name]').inputValue()).toBe('Test Teacher');
+  expect(await page.evaluate(()=>sessionStorage.getItem('ugt-booking-attempt-v2'))).toBeNull();
+  privateBackend=true;
   await send();await form.locator('[role=alert]').waitFor();
   await page.reload();await load();
   await form.locator('input[name=name]').waitFor();
