@@ -207,13 +207,10 @@ export default async function Page({ searchParams }: Props) {
         </section>}
         {type === 'all' && <>
           <section id="gallery-archive" className={`wrap ${styles.section}`} aria-labelledby="gallery-archive-title">
-            <SectionHead id="gallery-archive-title" title={albumOnly?'Search results':'Explore event albums'}/>
+            <SectionHead id="gallery-archive-title" title={albumOnly?'Search results':'Explore event albums'} more={!albumOnly&&eventCollections.length>0?{href:`${PATH}?type=events`,label:'All event galleries'}:undefined}/>
             {albumTerm&&eventCollections.length===0&&GALLERY_COLLECTIONS.filter(c=>!EVENT_CATEGORIES.has(c.category)&&matchesAlbum(c)).length===0&&instagramAlbums.length===0&&<p role="status" className={styles.empty}>No archive albums match this filter.</p>}
+            {!!eventCollections.length&&<CollectionGrid collections={eventCollections}/>}
           </section>
-          {!!eventCollections.length&&<section className={`wrap ${styles.section}`} aria-labelledby="gallery-events-preview">
-            <SectionHead id="gallery-events-preview" title="Event archive" more={{ href: `${PATH}?type=events`, label: 'All event galleries' }}/>
-            <CollectionGrid collections={eventCollections}/>
-          </section>}
           {(GALLERY_COLLECTIONS.some(c=>!EVENT_CATEGORIES.has(c.category)&&matchesAlbum(c))||instagramAlbums.length>0)&&<section className={`wrap ${styles.section}`} aria-labelledby="gallery-photos-preview">
             <SectionHead id="gallery-photos-preview" title="Other albums" more={{ href: `${PATH}?type=photos`, label: 'All photos' }}/>
             <CollectionGrid collections={GALLERY_COLLECTIONS.filter(c => !EVENT_CATEGORIES.has(c.category)&&matchesAlbum(c))} extra={instagramAlbums}/>
@@ -275,8 +272,7 @@ export default async function Page({ searchParams }: Props) {
         </>}
 
         {type === 'events' && <>
-          <section id="gallery-archive" className={`wrap ${styles.section}`} aria-label="Event archives"><SectionHead id="gallery-archive-title" title={filter?.label||'Event albums'}/>{albumOnly&&eventGroups.length===0&&<p className={styles.empty} role="status">No archive albums match this filter.</p>}</section>
-          <section className={`wrap ${styles.section}`} aria-labelledby="gallery-event-records"><SectionHead id="gallery-event-records" title="Browse albums"/><CollectionGrid collections={eventCollections}/></section>
+          <section id="gallery-archive" className={`wrap ${styles.section}`} aria-labelledby="gallery-archive-title"><SectionHead id="gallery-archive-title" title={filter?filter.label+' albums':'Explore event albums'}/>{albumOnly&&eventGroups.length===0&&<p className={styles.empty} role="status">No archive albums match this filter.</p>}<CollectionGrid collections={eventCollections}/></section>
           <p className={`wrap ${styles.section}`}><Link className={styles.more} href="/events">Upcoming events and tickets →</Link></p>
         </>}
         <aside className={`wrap ${styles.bottomCallout}`}><div><p>Urban Gang Tour</p><h2>See what’s next.</h2><p>Explore upcoming events and ticket availability.</p></div><Link href="/events">Browse events ↗</Link></aside>

@@ -9,6 +9,8 @@ it('places the school and event finder before the compact chronological album ra
  expect(html).toContain('/gallery?type=events&amp;category=schools');
  expect(html.indexOf('id="gallery-archive"')).toBeLessThan(html.indexOf('aria-label="Featured film"'));
  expect(html).toContain('View school photos');
+ expect(html.match(/id="gallery-archive-title"/g)).toHaveLength(1);
+ expect(html).not.toContain('id="gallery-events-preview"');
 });
 it('filters category and keyword across the actual archive; does not mix unrelated films into search',async()=>{
  const html=renderToStaticMarkup(await Gallery({searchParams:Promise.resolve({type:'events',category:'schools',album:'lari'})}));
