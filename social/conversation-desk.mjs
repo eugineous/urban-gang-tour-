@@ -1,8 +1,8 @@
-// Read-only private conversation desk. The existing Social Operator provides
+// Owner-only conversation desk. The existing Social Operator provides
 // owner authorization, account access, encrypted refs and provider transport.
 export const deskActions=['desk-list','desk-thread'];
 export async function conversationDesk(d,h){
- const {account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,mac,key,dateMs=Date.parse,list=async()=>[]}=h;
+ const {account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,eligible,recordedDm,mac,key,dateMs=Date.parse,list=async()=>[]}=h;
  const opaque=(a,c)=>mac(key,'desk:'+a.id+':'+c);
  const view=(a,m)=>({key:mac(key,'desk-message:'+a.id+':'+m.id),name:owns(a,m.fromId)?'You':m.name,text:m.text,at:Number.isFinite(m.at)?m.at:null,own:owns(a,m.fromId)});
  if(d.action==='desk-list'){
@@ -41,7 +41,12 @@ export async function conversationDesk(d,h){
   const messages=raw.filter(m=>owns(a,m.fromId)||inbound(a,m)).sort((x,y)=>y.at-x.at).map(m=>view(a,m));
   const unique=[...new Map(messages.map(m=>[m.key,m])).values()],latest=unique[0]||null,latestReply=unique.find(m=>m.own)||null;
   const attempts=(await list('dispatch:')).filter(x=>x.account===a.id&&x.conversationKey===opaque(a,conversation)&&x.kind==='message'&&typeof x.replyText==='string').sort((x,y)=>y.at-x.at).slice(0,30).map(x=>({at:x.at,status:x.status,actor:x.actor==='Dot connector'?'Dot connector':'Control Room',recipient:plain(x.recipientName,120),text:plain(x.replyText,1000),...(typeof x.providerReplyId==='string'?{providerReplyId:x.providerReplyId}:{})}));
-  return {account:accountView(a),key:opaque(a,conversation),attempts,messages:unique,next,providerLimit,latest,latestReply,counts:{loaded:unique.length,incoming:unique.filter(m=>!m.own).length,outgoing:unique.filter(m=>m.own).length},scope:'loaded-page'};
+  // Only the latest first-page message is eligible; never substitute an older
+  // visible message for an unrelated/newer provider response. The same review/approve
+  // endpoints still revalidate the exact inbound message before any send.
+  const newest=[...raw].sort((x,y)=>(y.at||0)-(x.at||0))[0];
+  const reply=r.kind==='desk-thread'&&eligible(a,newest)&&!await recordedDm(a,newest)?reference({kind:'reply',account:a.id,conversation,message:newest.id,recipient:newest.fromId,recipientName:newest.name}):null;
+  return {account:accountView(a),key:opaque(a,conversation),attempts,messages:unique,next,providerLimit,latest,latestReply,reply,counts:{loaded:unique.length,incoming:unique.filter(m=>!m.own).length,outgoing:unique.filter(m=>m.own).length},scope:'loaded-page'};
  }
  throw Error('Unknown desk action');
 }

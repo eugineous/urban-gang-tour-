@@ -193,6 +193,7 @@ export async function mailAction(storage,env,data){
   return {style,accounts:[...boxes,...(official?[official]:[])].map(accountView),jobs:jobs.map(summary),
    providers:['gmail','zoho'].map(name=>{const s=config(env,name);return {name,ready:!!(s.id&&s.secret),editable:!!configured[name]||!s.id}})};
  }
+ if(action==='job_detail'){const job=await get(storage,'job:'+line(data.id,80));check(job,'Stored send record expired or unavailable.');return {job:summary(job),body:typeof job.body==='string'?job.body:null,reply:!!job.reply};}
  if(action==='style'){
   const updated=cleanStyle(data.style);await put(storage,'style',updated);return {style:updated};
  }
