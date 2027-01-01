@@ -31,6 +31,7 @@ export function BookingForm(){
  const m=useMessages(marketingMessages);
  const shell=useMessages(shellMessages),draftCopy=useMessages(bookingDraftMessages);
   const [form,setForm]=useState<BookingDraft>(emptyBooking);
+  const [general,setGeneral]=useState(false);
   const [ready,setReady]=useState(false);
   const [busy,setBusy]=useState(false),[error,setError]=useState<CustomerIssue|null>(null),[id,setId]=useState(''),[statusToken,setStatusToken]=useState('');const request=useRef<BookingAttempt|null>(null),pending=useRef(false),consent=useRef<HTMLInputElement|null>(null);
   const [expires,setExpires]=useState(0),[unconfirmed,setUnconfirmed]=useState(false),[expired,setExpired]=useState(false),[storageBlocked,setStorageBlocked]=useState(false);
@@ -38,6 +39,7 @@ export function BookingForm(){
   useEffect(()=>{if(id)confirmation.current?.focus()},[id]);
   useEffect(()=>{
    try{
+    if(new URLSearchParams(location.search).get('type')==='general'){setGeneral(true);return}
     const saved=history.state?.tourBooking;
     if(saved&&typeof saved.id==='string'&&/^B-[A-Z0-9]{16,48}$/.test(saved.id)&&
        saved.path===location.pathname+location.search&&Date.now()>=saved.at&&Date.now()-saved.at<1800000){
@@ -113,7 +115,7 @@ export function BookingForm(){
      body:JSON.stringify({...payload,requestId:attempt.requestId})
     });
     const d=await r.json();
-    if(r.ok&&d.ok===true&&typeof d.id==='string'&&/^B-[A-Z0-9]{16,48}$/.test(d.id)){
+    if(r.status===200&&d.ok===true&&d.id==='B-'+attempt.requestId.replaceAll('-','').toUpperCase()){
      setId(d.id);setStatusToken(confirmedPrivateBookingReceipt(d)?'private':'');
      // History belongs to this entry. Never persist a token or the submitted brief here.
      try{history.replaceState({...history.state,tourBooking:{id:d.id,privateStatus:d.privateStatus===true,at:Date.now(),path:location.pathname+location.search}},'')}catch{}
@@ -133,7 +135,15 @@ export function BookingForm(){
     : school
     ? {programme:'The hosts welcome the school, introduce the student talent showcase and close with a group finale. Agree permissions and safeguarding with the school first.',title:'Loreto Kiambu Girls',slug:'school-loreto'}
     : {programme:'The hosts open the show, introduce the artists and hand over to the DJ between sets.',title:'Campus Rave 2 at TIBS',slug:'tibs-campus'};
-  return <section className={`booking2 wrap ${styles.booking}`}><div className="booking2-pitch"><h1>{shell('nav.contact')}</h1>
+  if(general)return <section className={`booking2 wrap ${styles.booking}`}>
+   <div className="booking2-pitch"><h1>{shell('nav.contact')}</h1>
+    <address className={'tour-direct-contact '+styles.channels}>
+     <a href="tel:+254799886247">+254 799 886 247</a>
+     <a href="mailto:admin@urbangangtour.co.ke">{shell('contact.email')}</a>
+    </address>
+   </div><ContactForm id="direct-enquiry"/>
+  </section>;
+  return <section data-booking-release={process.env.NEXT_PUBLIC_UGT_BOOKING_RENDERER_RELEASE} className={`booking2 wrap ${styles.booking}`}><div className="booking2-pitch"><h1>{shell('nav.contact')}</h1>
   <address className={'tour-direct-contact '+styles.channels} aria-label={shell('contact.label')}>
     <a href="tel:+254799886247">+254 799 886 247</a>
     <a href="https://wa.me/254799886247">WhatsApp</a>

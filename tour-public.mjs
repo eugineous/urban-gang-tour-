@@ -1,3 +1,5 @@
+import {mainBooking} from './booking-private.mjs';
+import {withBookingRenderer} from './booking-renderer-routing.mjs';
 // This boundary is shared by the source Worker and the retained commerce build.
 // Private records, customer documents, storefront inventory and staff APIs pass through.
 import {runScheduledTick} from './scheduler.mjs';
@@ -86,12 +88,16 @@ function gateShell(path,head){
 }
 export function tourPublic(live,manifest,now=Date.now) {
  // Default-disabled release-specific service; retained paths and consent headers stay outermost.
- live=withHomeRenderer(withProgrammeRenderer(live));
+ live=withBookingRenderer(withHomeRenderer(withProgrammeRenderer(live)));
  const retryAt=new Map();
  return {
   ...live,
   async fetch(request,env,ctx){
    const {pathname:path}=new URL(request.url);
+   if(path.startsWith("/api/bookings")||path.startsWith("/book/status")){
+    const result=await mainBooking(request,live,env,ctx);
+    if(result)return result;
+   }
    const head=request.method==='HEAD';
    if(retiredJobs.test(path)||((head||request.method==='GET')&&feeds.test(path)))return new Response(head?null:'{"error":"retired"}',{status:410,headers:{...expiry,'Content-Type':'application/json'}});
    if(!head&&request.method!=='GET')return live.fetch(request,env,ctx);

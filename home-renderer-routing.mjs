@@ -74,3 +74,6 @@ export function createHomeRenderer(app){
   }catch{return unavailable()}
  }};
 }
+
+// Shared transport checks for immutable, credential-free document renderers.
+export {eligible,asset,html,unavailable,flight};

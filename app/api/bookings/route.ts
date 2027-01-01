@@ -62,6 +62,7 @@ export async function POST(req: Request) {
 
 async function submitBooking(req: Request) {
   if (!sameOrigin(req)) return NextResponse.json({ error: 'bad_origin' }, { status: 403 });
+  if(req.headers.has('X-Booking-Receipt')&&req.headers.get('X-Booking-Receipt')!=='private')return NextResponse.json({error:'invalid_receipt_mode'},{status:400});
   const privateReceipt=req.headers.get('X-Booking-Receipt')==='private';
   if(privateReceipt&&!sessionSecretConfigured())return NextResponse.json({error:'booking_unavailable'},{status:503});
   // Per device, not per IP — see lib/server/ratelimit.ts.
@@ -158,7 +159,7 @@ async function submitBooking(req: Request) {
     // A browser retry with the same random request id is already in the desk.
     // Return the same acknowledgement and do not notify or create another lead.
     if (!inserted.length){
-     const existing=await q<{id:string}>(`SELECT id FROM bookings WHERE id=$1 AND name=$2 AND org=$3 AND email=$4 AND phone=$5 AND type=$6 AND message=$7 AND preferred_date IS NOT DISTINCT FROM $8::date AND expected_attendance IS NOT DISTINCT FROM $9::integer AND event_brief=$10`,[booking.id,name,org,email,phone,type,message,preferredDate,expectedAttendance,eventBrief]);
+     const existing=await q<{id:string}>(`SELECT id FROM bookings WHERE id=$1 AND name=$2 AND org=$3 AND email=$4 AND phone=$5 AND type=$6 AND message=$7 AND preferred_date IS NOT DISTINCT FROM $8::date AND expected_attendance IS NOT DISTINCT FROM $9::integer AND event_brief=$10 AND COALESCE(venue,'')=$11 AND COALESCE(county,'')=$12 AND COALESCE(budget_range,'')=$13`,[booking.id,name,org,email,phone,type,message,preferredDate,expectedAttendance,eventBrief,extended.venue,extended.county,extended.budget]);
      if(!existing.length)return NextResponse.json({error:'request_details_changed'},{status:409});
      return receipt(req,booking.id,true);
     }
@@ -177,6 +178,5 @@ async function submitBooking(req: Request) {
   ].filter(Boolean).join('\n\n');
   after(() => notifyNewBooking({ id: booking.id, name, org, email, phone, type, message: notificationMessage }));
 
-  console.log('[booking] accepted', booking.id, booking.type);
   return receipt(req,booking.id);
 }

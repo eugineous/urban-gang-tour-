@@ -1,0 +1,42 @@
+import assert from 'node:assert/strict';
+import {withBookingRenderer,bookingPrefix} from '../booking-renderer-routing.mjs';
+import {mainBooking,bookingClaim} from '../booking-private.mjs';
+const id='01234567890123456789',origin='https://urbangangtour.co.ke';
+const live={fetch:()=>new Response('retained')};
+const boundary=withBookingRenderer(live);
+const request=(path,method='GET')=>new Request(origin+path,{method,headers:{cookie:'private=test',authorization:'Bearer test',rsc:'1'}});
+let calls=0,failed=false;
+const env={SESSION_SECRET:'fixture',UGT_BOOKING_RENDERER_RELEASE:id,BOOKING_RENDERER:{fetch(req){
+ calls++;
+ for(const h of ['cookie','authorization','rsc'])assert(!req.headers.has(h));
+ assert.equal(new URL(req.url).search,'');
+ if(req.url.includes('_next/static'))return new Response('asset', {headers:{'content-type':'text/javascript'}});
+ if(failed)return new Response(null,{status:503});
+ return new Response('document',{headers:{'content-type':'text/html','x-ugt-booking-renderer':id}});
+}}};
+const fetchBody=async(path,method)=>(await boundary.fetch(request(path,method),env)).text();
+const caps=()=>mainBooking(request('/api/bookings/capabilities'),live,env);
+assert.equal((await caps()).status,503);
+assert.equal(await fetchBody('/book'),'retained');
+env.UGT_PRIVATE_BOOKING_V2='true';
+assert.equal((await caps()).status,200);
+assert.equal(await fetchBody('/book'),'retained');
+env.UGT_BOOKING_RENDERER_ENABLED='true';
+for(const path of ['/book/status','/book/extra','/api/bookings','/api/bookings/status','/api/bookings/capabilities','/'])assert.equal(await fetchBody(path),'retained');
+assert.equal(await fetchBody('/book','POST'),'retained');
+assert.equal(calls,0);
+assert.equal(await fetchBody('/book?type=general&_rsc=test'),'document');
+assert.equal(await fetchBody('/book','HEAD'),'');
+failed=true;
+assert.equal(await fetchBody('/book'),'retained');
+env.UGT_BOOKING_RENDERER_ENABLED='false';
+failed=false;
+assert.equal(await fetchBody('/book'),'retained');
+assert.equal(await fetchBody(bookingPrefix(id)+'/_next/static/test.js'),'asset');
+assert.equal(calls,4);
+const ref='B-AAAAAAAAAAAA4AAA8AAAAAAAAAAAAAAA';
+for(const claim of [null,{scope:'wrong',bookingId:ref},{scope:'booking_status',bookingId:ref+'A'}]){
+ const req=new Request(origin+'/api/bookings/status?ref='+ref,{headers:{cookie:'tour_booking_'+ref+'=fixture'}});
+ assert.equal(bookingClaim(req,()=>claim),null);
+}
+console.log('PASS activation, rollback, fallback, route isolation, reference claims');
