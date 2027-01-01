@@ -37,10 +37,15 @@ jobs:
       - name: Exact isolated Postgres and access regressions
         env:
           UGT_ENGAGEMENT_LOCAL_PG: '1'
-        run: npx vitest run --no-cache --maxWorkers=2 --minWorkers=1 __tests__/gallery-engagement.test.ts __tests__/gallery-engagement-postgres.integration.test.ts __tests__/media-delivery.test.ts __tests__/instagram-archive-serving.test.ts
-      - name: Offline Chromium owner and viewer responsive fixtures
+        run: npx vitest run --no-cache --maxWorkers=2 --minWorkers=1 __tests__/gallery-engagement.test.ts __tests__/gallery-engagement-postgres.integration.test.ts __tests__/media-delivery.test.ts __tests__/instagram-archive-serving.test.ts __tests__/school-photo-download.test.ts
+      - name: Offline direct Worker bundle and Workerd gates
         run: |
-          npx playwright install --with-deps chromium
-          node scripts/check-gallery-engagement-screen.mjs
+          node scripts/build-gallery-engagement-runtime.mjs /tmp/ugt-gallery-engagement-runtime
+          node scripts/check-gallery-engagement-runtime.mjs /tmp/ugt-gallery-engagement-runtime/ugt-gallery-engagement-runtime.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gallery-engagement-runtime
+          path: /tmp/ugt-gallery-engagement-runtime/ugt-gallery-engagement-runtime.mjs
+          retention-days: 5
       - run: npx tsc --noEmit
       - run: echo "Candidate only; synthetic database; no real provider actions or production migration."

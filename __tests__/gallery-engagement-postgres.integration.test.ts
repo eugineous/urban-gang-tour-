@@ -20,14 +20,21 @@ beforeAll(async()=>{
 afterAll(async()=>{if(enabled)await fixture.pool?.end()});
 it.skipIf(!enabled)('default deny, ownership/no-minors/release evidence and separate download rights are mandatory',async()=>{
  expect(await state(1,a)).toEqual({ok:true,eligible:false,downloadable:false});
- for(const id of [2,3,4,6])expect(await policy(id)).toBeNull();
- await expect(reviewPolicy(1,1,true,true,'fixture evidence',true,false,true,true)).rejects.toThrow('review_evidence_required');
- await expect(reviewPolicy(1,1,true,true,'fixture evidence',true,true,true,false)).rejects.toThrow('review_evidence_required');
+ for(const id of [2,3,4])expect(await policy(id)).toBeNull();
+ await expect(reviewPolicy(1,1,true,false,'fixture evidence',true,false,true,true)).rejects.toThrow('review_evidence_required');
+ await expect(reviewPolicy(1,1,true,true,'fixture evidence',true,true,true,false)).rejects.toThrow('school_release_evidence_required');
  await reviewPolicy(1,1,true,false,'fixture evidence',true,true,true,false);
- expect(await downloadEligibleByUrl('/media/gallery/a/hash/photo.webp')).toBe(false);
- await reviewPolicy(1,1,true,true,'fixture evidence',true,true,true,true);
- expect(await state(1,a)).toMatchObject({eligible:true,downloadable:true,likes:0,liked:false,comments:[]});
- expect(await downloadEligibleByUrl('/media/gallery/a/hash/photo.webp')).toBe(true);
+ expect(await downloadEligibleByUrl('/media/gallery/a/hash/photo.webp')).toBeNull();
+ expect(await state(1,a)).toMatchObject({eligible:true,downloadable:false,likes:0,liked:false,comments:[]});
+ const expires='2099-12-31';
+ await expect(reviewPolicy(6,1,true,false,'fixture evidence',true,true,true,false)).rejects.toThrow('youth_engagement_disabled');
+ await expect(reviewPolicy(6,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,false)).rejects.toThrow('school_release_evidence_required');
+ await expect(reviewPolicy(1,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,true)).rejects.toThrow('download_school_photo_only');
+ await reviewPolicy(6,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,true);
+ expect(await state(6,a)).toMatchObject({eligible:false,downloadable:true});
+ expect(await downloadEligibleByUrl('/media/gallery/e/hash/photo.webp')).toMatchObject({creatorCredit:'Verified Photographer',copyrightHolder:'Verified Holder'});
+ await expect(setLike(6,a,true)).rejects.toThrow('engagement_disabled');
+ await fixture.pool.query("UPDATE gallery_engagement_policy SET release_expires_at=now()-interval '1 day' WHERE asset_id=6");expect(await downloadEligibleByUrl('/media/gallery/e/hash/photo.webp')).toBeNull();
 });
 it.skipIf(!enabled)('concurrent like dedup, unlike idempotence and real aggregate',async()=>{
  await Promise.all([setLike(1,a,true),setLike(1,a,true),setLike(1,b,true)]);
@@ -56,11 +63,11 @@ it.skipIf(!enabled)('global budget and per-asset capacity are enforced atomicall
 it.skipIf(!enabled)('changed version or withdrawal hides previously approved data and direct download',async()=>{
  await fixture.pool.query('UPDATE gallery_photos SET version=2 WHERE id=1');
  expect(await state(1,a)).toEqual({ok:true,eligible:false,downloadable:false});
- expect(await downloadEligibleByUrl('/media/gallery/a/hash/photo.webp')).toBe(false);
- await expect(reviewPolicy(1,1,true,true,'fixture evidence',true,true,true,true)).rejects.toThrow('asset_changed_refresh');
- await reviewPolicy(1,2,true,true,'fixture evidence',true,true,true,true);
+ expect(await downloadEligibleByUrl('/media/gallery/a/hash/photo.webp')).toBeNull();
+ await expect(reviewPolicy(1,1,true,false,'fixture evidence',true,true,true,true)).rejects.toThrow('asset_changed_refresh');
+ await reviewPolicy(1,2,true,false,'fixture evidence',true,true,true,true);
  expect(await state(1,a)).toMatchObject({eligible:true,likes:0,comments:[]});
  await fixture.pool.query('UPDATE gallery_photos SET removed_at=now() WHERE id=1');
  expect(await state(1,a)).toEqual({ok:true,eligible:false,downloadable:false});
- expect(await downloadEligibleByUrl('/media/gallery/a/hash/photo.webp')).toBe(false);
+ expect(await downloadEligibleByUrl('/media/gallery/a/hash/photo.webp')).toBeNull();
 });

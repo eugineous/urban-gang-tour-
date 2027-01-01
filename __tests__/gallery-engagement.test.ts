@@ -1,6 +1,7 @@
 import {beforeEach,afterEach,expect,it,vi} from 'vitest';
-const f=vi.hoisted(()=>({state:vi.fn(),setLike:vi.fn(),submit:vi.fn(),policy:vi.fn(),init:vi.fn(),review:vi.fn(),pending:vi.fn(),moderate:vi.fn(),owner:false,session:false,db:true,rate:true}));
-vi.mock('@/lib/server/db',()=>({hasDb:()=>f.db}));
+const f=vi.hoisted(()=>({media:vi.fn(),state:vi.fn(),setLike:vi.fn(),submit:vi.fn(),policy:vi.fn(),init:vi.fn(),review:vi.fn(),pending:vi.fn(),moderate:vi.fn(),owner:false,session:false,db:true,rate:true}));
+vi.mock('@/lib/server/media',()=>({mediaGet:f.media}));
+vi.mock('@/lib/server/db',()=>({hasDb:()=>f.db,db:()=>null,q:async()=>[],qSchema:async()=>{}}));
 vi.mock('@/lib/server/session',()=>({verifyAdminSession:async()=>f.session,isSuperAdmin:()=>f.owner,adminActor:()=>f.owner?'owner@example.test':'crew@example.test'}));
 vi.mock('@/lib/server/ratelimit',()=>({clientIp:()=> 'fixture',rateLimit:()=>f.rate}));
 vi.mock('@/lib/server/gallery-engagement',async original=>({...await original<typeof import('@/lib/server/gallery-engagement')>(),state:f.state,setLike:f.setLike,submitComment:f.submit,policy:f.policy,initEngagement:f.init,reviewPolicy:f.review,pendingComments:f.pending,moderateComment:f.moderate}));
@@ -38,10 +39,11 @@ it('exact approved API actions only, comments acknowledged as pending not public
  const c=cookie();expect((await POST(request(publicPath,{id:'5',action:'like',liked:true},c))).status).toBe(200);expect(f.setLike).toHaveBeenCalledWith(5,visitorCookie(c,secret),true);
  const res=await POST(request(publicPath,{id:5,action:'comment',body:'Great show!',confirmNoPersonalInfo:true},c));expect(res.status).toBe(202);expect(await res.json()).toEqual({ok:true,status:'pending'});
 });
-it('download redirect only exact approved local asset and never arbitrary provider source',async()=>{
+it('download copy fails closed for unapproved, provider source or unsupported local file',async()=>{
  const path=publicPath+'?id=5&download=1';expect((await GET(request(path))).status).toBe(404);
  f.policy.mockResolvedValueOnce({downloadable:true,url:'https://youtube.com/watch?v=fixture'});expect((await GET(request(path))).status).toBe(404);
- f.policy.mockResolvedValueOnce({downloadable:true,url:'/media/gallery/a/b.webp'});const r=await GET(request(path));expect(r.status).toBe(303);expect(r.headers.get('Location')).toBe('/media/gallery/a/b.webp?download=1');
+ f.media.mockResolvedValueOnce({value:new Uint8Array([1,2,3]).buffer,metadata:{contentType:'image/webp'}});
+ f.policy.mockResolvedValueOnce({id:5,downloadable:true,url:'/media/gallery/a/b.webp',downloadTitle:'School event',creatorCredit:'Photographer',copyrightHolder:'Rights Holder'});const r=await GET(request(path));expect(r.status).toBe(422);expect(r.headers.get('Content-Disposition')).toBeNull();
 });
 it('owner only schema and moderation; explicit initialize consent, no GET migrations',async()=>{
  expect((await OWNER_POST(request(ownerPath,{action:'initialize',confirm:true}))).status).toBe(401);
