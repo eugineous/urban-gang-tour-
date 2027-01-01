@@ -1,0 +1,39 @@
+name: Verify public Media and Magazine links
+on:
+  push:
+    branches: [dot/public-media-cta-20270101]
+permissions:
+  contents: read
+concurrency:
+  group: ugt-public-media-cta
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-public-media-links.mjs && npx tsc --noEmit
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Verify isolated routes and save screenshots
+        run: |
+          node scripts/sync-assets.mjs
+          node node_modules/next/dist/bin/next dev --webpack -H 127.0.0.1 -p 3116 > /tmp/ugt-media-next.log 2>&1 &
+          PID=$!
+          trap 'kill "$PID" || true' EXIT
+          for i in $(seq 1 30); do curl --silent --fail --max-time 40 http://127.0.0.1:3116/media >/dev/null && break || sleep 2; done
+          node scripts/check-public-media-browser.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: media-responsive-previews
+          path: media-preview/*.png
+          retention-days: 2
