@@ -75,7 +75,8 @@ export async function retainedSupplier(req,current,live,env,ctx,dependencies={})
  let pool,client;
  try{
   pool=(dependencies.openPool??openPool)(env);client=await pool.connect();
-  return reply(reading?await readSuppliers(client):input?await recordSupplier(client,input,current.email):await reconcileSupplier(client,key,current.email));
+  const result=reading?await readSuppliers(client):input?await recordSupplier(client,input,current.email):await reconcileSupplier(client,key,current.email);
+  return reply(result,result.ok?200:409);
  }catch(error){
   if(error instanceof SupplierRecordError)return reply({error:error.code},error.status);
   return reply({error:reading?'supplier_records_unavailable':'supplier_outcome_unconfirmed_review_same_operation'},503);
