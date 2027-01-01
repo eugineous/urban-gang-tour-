@@ -93,7 +93,7 @@ export default function TourPhotoStream({first,initialAfter=null,initialTerm=''}
   }}>
     <input type="hidden" name="type" value="photos"/>
     <input type="search" name="q" defaultValue={initialTerm} maxLength={100} aria-label={t('searchArchive')} placeholder={t('searchArchive')}/>
-    <button>{t('findPhotos')}</button>
+    <button type="submit">{t('findPhotos')}</button>
   </form>
   {initialAfter&&starts.length===1&&<a href={"/gallery?type=photos"+(query?"&q="+encodeURIComponent(query):"")+"#latest-published-photos"}>{t('previousPhotos')}</a>}
   {starts.length>1&&<button type="button" disabled={busy} onClick={()=>void load({term:query,after:starts[starts.length-2],move:'back'})}>{t('previousPhotos')}</button>}

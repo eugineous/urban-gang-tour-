@@ -211,7 +211,7 @@ export default async function Page({ searchParams }: Props) {
             <form role="search" method="get" action="/gallery#latest-published-films">
               <input type="hidden" name="type" value="videos"/>
               <input type="search" name="q" defaultValue={term} maxLength={100} aria-label="Search published films"/>
-              <button>Search</button>
+              <button type="submit">Search</button>
             </form>
             {!validCursor?<p role="status">Invalid page link.</p>:filmPage===null?<p role="status">Published films could not be checked right now.</p>:!managed.length?<p role="status">No published films on this page.</p>:<ManagedFilms films={managed}/>}
             <nav aria-label="Published films pages">

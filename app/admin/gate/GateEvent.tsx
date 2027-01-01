@@ -47,6 +47,6 @@ export default function GateEvent({start}:{start:(selection:GateSelection)=>void
     onChange={e=>setId(e.target.value.trim())} aria-describedby="gate-instructions"/>
   </label>
   <p id="gate-instructions" style={{fontSize:14}}>For private and organiser events, enter the exact ID from the event team. Never use a ticket code here.</p>
-  <button style={{...control,background:'#b00061',border:0,color:'white',fontWeight:700,opacity:validId(id)?1:.6}} disabled={!validId(id)}>Start checking tickets</button>
+  <button type="submit" style={{...control,background:'#b00061',border:0,color:'white',fontWeight:700,opacity:validId(id)?1:.6}} disabled={!validId(id)}>Start checking tickets</button>
  </form>
 }
