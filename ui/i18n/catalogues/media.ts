@@ -58,6 +58,7 @@ const rows = [
  ['backGallery','Back to gallery','Rudi kwenye picha','Retour à la galerie','返回图库','Назад в галерею','Volver a la galería'],
  ['allCollections','All collections','Mikusanyiko yote','Toutes les collections','全部合集','Все коллекции','Todas las colecciones'],
  ['findCollection','Find a collection','Tafuta mkusanyiko','Trouver une collection','查找合集','Найти коллекцию','Buscar una colección'],
+ ['searchPublishedPhotos','Search photos','Tafuta picha','Rechercher des photos','搜索照片','Поиск фотографий','Buscar fotos'],
  ['searchArchive','Search the archive','Tafuta kwenye kumbukumbu','Rechercher dans les archives','搜索档案','Поиск в архиве','Buscar en el archivo'],
  ['filterCollections','Filter collections','Chuja mikusanyiko','Filtrer les collections','筛选合集','Фильтровать коллекции','Filtrar colecciones'],
  ['collectionMedia','Collection media','Maudhui ya mkusanyiko','Médias de la collection','合集媒体','Медиа коллекции','Contenido de la colección'],

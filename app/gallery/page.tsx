@@ -80,7 +80,7 @@ function CollectionGrid({ collections, extra = [] }: { collections: readonly Gal
   const card=(collection:GalleryCollection|ExtraCollection)=>{
     const approvedHost=collection.slug==='hosts-commercial' && collection.category==='Hosts';
     return <Link key={collection.slug} className={styles.archiveCard} href={`/gallery/${collection.slug}`} data-archive-link={collection.slug}>
-      {approvedHost&&<span className={styles.archivePhoto}><GalleryThumb image={collection.cover}/></span>}
+      {approvedHost&&<span className={styles.archivePhoto}><GalleryThumb image={collection.cover} eager/></span>}
       <span className={styles.archiveText}><small lang="en-KE">Archive · {collection.category}</small><strong lang="en-KE">{collection.title}</strong>
         <span className={styles.archiveAction}>Open album <span aria-hidden="true">↗</span></span></span>
     </Link>;

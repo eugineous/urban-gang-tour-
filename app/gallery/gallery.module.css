@@ -102,3 +102,20 @@
 .bottomCallout a{border-radius:999px;background:#c60073;color:white;font-weight:650;padding:15px 22px;min-height:48px;white-space:nowrap}
 @media(max-width:1000px){.collectionGrid,.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:640px){.page :global(.wrap){width:calc(100% - 28px)}.intro{padding-block:24px 14px}.collectionGrid,.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.archiveText{padding:13px}.archiveCard{min-height:140px}.chip{padding:9px 13px}.section{margin-top:30px}.bottomCallout{align-items:flex-start;flex-direction:column;padding:22px}.albumSearch button{padding-inline:10px;font-size:13px}}
+
+/* Keep the Gallery introduction below the fixed desktop shell, and override
+   the shared narrow Android heading selector only in this page. */
+:global(#main-content) .page .intro h1{font-family:var(--font-display);font-size:clamp(52px,9vw,112px);line-height:.98;font-weight:500;letter-spacing:-.06em}
+.page .intro .eyebrow{font-size:12px;color:#8a245c;font-weight:650;letter-spacing:.07em;text-transform:uppercase}
+.page .archivePhoto{background:#e8e1e5;flex:none}
+.page .archivePhoto img{display:block;inline-size:100%;block-size:100%;object-fit:contain}
+.page .reels{grid-template-columns:repeat(4,minmax(0,1fr));max-width:980px}
+.page .card .neutralFilm{font-size:clamp(18px,2.4vw,32px);padding:12px}
+.page .card .neutralFilm>span{display:none}
+.page .card .frame:not(.reel) .neutralFilm{justify-content:flex-end}
+.page .card .frame:not(.reel) .play{left:auto;top:50%;right:12px;margin:0;transform:translateY(-50%);width:40px;height:40px}
+.page .card .frame:not(.reel) .play svg{width:17px;height:17px}
+@media(min-width:1001px){.page{padding-top:104px}.page .intro{padding-block-start:20px}}
+@media(max-width:640px){.page .reels{grid-template-columns:repeat(2,minmax(0,1fr))}.page .card .frame:not(.reel) .play{right:8px;width:36px;height:36px}.page .card .frame:not(.reel) .neutralFilm{padding-bottom:8px}.page .card .frame:not(.reel) .badge{display:none}}
+
+.page .neutralFilm{background:#1b191a;color:#f39dca}
