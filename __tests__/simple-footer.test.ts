@@ -19,28 +19,26 @@ describe('premium public footer',()=>{
  it('offers one booking invitation before the genuine discovery and help destinations',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,{...props(),path:"/about"}));
   expect(FOOTER_NAVIGATION).toHaveLength(3);
-  // Release 7: Explore, Urban News (the trust pages together) and Help.
-  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([13,7,7]);
+  // Active destinations: tour, organiser tools and buyer help.
+  expect(FOOTER_NAVIGATION.map(group=>group.items.length)).toEqual([5,2,5]);
   // Phones: one accordion per group, each a real <h2> holding a disclosure
   // button; the links stay in the server HTML while collapsed.
   expect(html.match(/<div[^>]*data-footer-group/g)).toHaveLength(3);
   expect(html).not.toContain('<details');
-  expect(html.match(/<h2><button type="button" aria-expanded="false" aria-controls="[^"]+-footer-group-\d"><span>(Explore|Urban News|Help)<\/span>/g)).toHaveLength(3);
-  expect(html.match(/<nav id="[^"]+-footer-group-\d" aria-label="(Explore|Urban News|Help)" hidden="">/g)).toHaveLength(3);
-  for(const href of ['/about','/contact-us','/editorial-policy','/corrections','/ownership'])expect(html).toContain('href="'+href+'"');
+  expect(html.match(/<h2><button type="button" aria-expanded="false" aria-controls="[^"]+-footer-group-\d"><span>(Urban Gang Tour|Organisers|Help)<\/span>/g)).toHaveLength(3);
+  expect(html.match(/<nav id="[^"]+-footer-group-\d" aria-label="(Urban Gang Tour|Organisers|Help)" hidden="">/g)).toHaveLength(3);
+  for(const href of ['/about','/events','/gallery','/shop','/book','/my-tickets','/orders/track','/account','/faq'])expect(html).toContain('href="'+href+'"');
   expect(html).toContain('<h2>Work with Urban Gang Tour</h2>');
   expect(html).toContain('Events, hosting &amp; production');
-  expect(html.indexOf('<h2>Work with Urban Gang Tour</h2>')).toBeLessThan(html.indexOf('aria-label="Explore"'));
+  expect(html.indexOf('<h2>Work with Urban Gang Tour</h2>')).toBeLessThan(html.indexOf('aria-label="Urban Gang Tour"'));
   expect(html).not.toContain('<form');expect(html).not.toContain('<video');
   expect(html).toContain('data-site-footer');
-  expect(html.match(/<a(?:\s|>)/g)).toHaveLength(40);
-  expect(html).toContain('href="/app"');
-  expect(html.match(/href="\/apply"/g)).toHaveLength(1);
+  expect(html.match(/>Book the tour /g)).toHaveLength(1);
   expect(html).toContain('Follow Urban News Gang');
   expect(html).toContain('Display settings');
-  expect(html).toContain('href="/support">Ticket and order support');
+  expect(html).not.toMatch(/href="\/(?:news|corrections|editorial-policy|ownership)(?:[\/#?"])/);
   expect(html).toContain('href="/organizer/signup">Sell tickets');
-  expect(html).toContain('href="/organizer/login">Organizer sign-in');
+  expect(html).toContain('href="/organizer/login">Organiser sign-in');
  });
  it('honours the existing invitation visibility choice on focused customer pages',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,{...props(),form:false,path:'/contact-us'}));
@@ -105,7 +103,7 @@ describe('premium public footer',()=>{
    const footer=page.locator('[data-site-footer]');
    await footer.getByRole('heading',{name:'Work with Urban Gang Tour',exact:true}).waitFor();
    const contact=footer.getByRole('link',{name:'Book the tour',exact:true});
-   expect(await contact.getAttribute('href')).toBe('/apply');
+   expect(await contact.getAttribute('href')).toBe('/book');
    expect(await footer.getByRole('combobox').locator('option').count()).toBe(6);
    for(const width of [320,768,1440]){
     await page.setViewportSize({width,height:1000});

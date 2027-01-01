@@ -172,7 +172,10 @@ describe('page order',()=>{
     expect(html).not.toContain('Featured projects');
     expect(html).toContain('href="/my-tickets"');
     expect(html).toContain('href="/play"');
-    expect(html).toMatch(/<video[^>]*autoPlay[^>]*muted[^>]*playsInline/i);
+    expect(html).toMatch(/<video[^>]*muted[^>]*playsInline[^>]*preload="none"/i);
+    expect(html).not.toMatch(/<video[^>]*autoPlay/i);
+    expect(html).toContain('aria-label="Play highlights"');
+    expect(html).toContain('href="/book">Book the tour');
     expect((html.match(/loading="eager"/g)||[]).length).toBe(0);
   });
 });

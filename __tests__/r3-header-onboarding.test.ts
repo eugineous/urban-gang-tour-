@@ -18,7 +18,7 @@ const onboardingCss=readFileSync('app/_components/Onboarding.module.css','utf8')
 const onboardingSource=readFileSync('app/_components/Onboarding.tsx','utf8');
 
 describe('desktop header',()=>{
- it('renders the Get Tickets pill, cart and My tickets as real links with the breaking slot after the header content',()=>{
+ it('renders the Get Tickets pill, cart and My tickets as real links without rendering the retired breaking slot',()=>{
   vi.mocked(usePathname).mockReturnValue('/');
   const props = {breaking:createElement('div',{'data-breaking-id':'x'}),children:createElement('h1',null,'Home')};
   const html=renderToStaticMarkup(createElement(AppShell,props));
@@ -30,7 +30,7 @@ describe('desktop header',()=>{
   expect(header).toContain('<span>Get Tickets</span><span aria-hidden="true">Get Tickets</span>');
   expect(header).toContain('class="cart-link" href="/cart"');
   expect(header).toContain('class="tickets-link" href="/my-tickets"');
-  expect(header.indexOf('data-breaking-id')).toBeGreaterThan(header.indexOf('class="header-content"'));
+  expect(html).not.toContain('data-breaking-id');
   // Elevation is a client-only attribute; the server header starts transparent.
   expect(header).not.toContain('data-elevated');
   expect(header).not.toContain('--nav-compact-width');

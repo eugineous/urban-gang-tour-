@@ -30,20 +30,20 @@ describe('plain-language public copy',()=>{
  it('keeps contact consent and browser drafts with direct submission',()=>{
   const html=render(ContactPage);
   expect(html).toContain('Contact the team.');expect(html).toContain('Send an enquiry');
-  expect(html).toContain('href="/privacy-policy"');expect(html).toContain('type="submit">Send message');
-  expect(html).toContain('Your draft stays in this browser until your enquiry is saved.');expect(html).toContain('https://wa.me/254799886247');expect(html).toContain('mailto:admin@urbangangtour.co.ke');
+  expect(html).toContain('href="/privacy-policy"');expect(html).toMatch(/<button[^>]*type="submit"[^>]*>Send message/);
+  expect(html).toContain('Drafts expire after 30 minutes of inactivity in this tab.');expect(html).toContain('https://wa.me/254799886247');expect(html).toContain('mailto:admin@urbangangtour.co.ke');
   expect(html).not.toContain('Nothing is sent until you send it in');
   expect(html).toContain('We agree the programme, date and quote with you first.');
  });
  it('keeps direct contact access without a repeated footer invitation',()=>{
   const html=renderToStaticMarkup(createElement(ContactFooter,{onCookies:()=>{},onFocus:()=>{},focusView:false}));
-  expect(html).toContain('href="/contact-us"');expect(html).toContain('Email us');
+  expect(html).toContain('href="/book">Contact');expect(html).toContain('Email us');
   expect(html).not.toContain('Plan an event with us.');
   expect(html).toContain('Cookie settings');expect(html).toContain('Focus view:');
  });
  it('keeps booking safeguards and does not describe an enquiry as a reserved date',()=>{
   const html=render(BookingForm);
-  expect(html).toContain('Book Urban<br/>Gang Tour.');expect(html).toContain('No payment is needed to send an enquiry.');
+  expect(html).toContain('<h1>Contact</h1>');expect(html).toContain('No payment is needed to send an enquiry.');
   expect(html).toContain('Sending this form does not reserve a date.');expect(html).toContain('I am an adult authorized to arrange this school event.');
   expect(html).toContain('privacy policy');expect(html).toContain('Request my event quote');expect(html).not.toContain('An event to remember');
  });
