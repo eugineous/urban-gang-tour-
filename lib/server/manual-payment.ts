@@ -109,7 +109,7 @@ export async function recordManualPayment(client:QueryClient,input:PaymentInput,
       if(prior.length!==1||!samePayment(prior[0],input,eventId,input.hasDate))fail('payment_reference_requires_reconciliation');
       const evidence=await verifiedAudit(client,prior[0]); // legacy references must be reviewed, never silently adopted
       if(evidence.receipt!=null&&evidence.receipt!==snapshot?.receipt?.doc_number)fail('payment_reference_requires_reconciliation');
-      const result={ok:true,row:prior[0],invoiceStatus:snapshot?.status??null,receipt:snapshot?.receipt??null,replayed:true};
+      const result={ok:true,paymentRecordVersion:1,row:prior[0],invoiceStatus:snapshot?.status??null,receipt:snapshot?.receipt??null,replayed:true};
       await client.query('COMMIT');
       return result;
     }
@@ -136,7 +136,7 @@ export async function recordManualPayment(client:QueryClient,input:PaymentInput,
       if(check.status!==newStatus||check.paid!==snapshot!.paid+input.amount||check.receipt?.id!==receipt?.id||check.receipt?.doc_number!==receipt?.doc_number)fail('invoice_readback_unverified');
     }
     await client.query('COMMIT');
-    return {ok:true,row:readback[0],invoiceStatus:newStatus,receipt,replayed:false};
+    return {ok:true,paymentRecordVersion:1,row:readback[0],invoiceStatus:newStatus,receipt,replayed:false};
   }catch(error){
     await client.query('ROLLBACK').catch(()=>{});
     throw error;
