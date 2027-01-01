@@ -118,9 +118,9 @@ export function useVerifiedEventFinance(section:Section){
    if(!match)setUncertain(true);
    await read(id);
    if(pending.current)setUncertain(true);
-  }catch{
+  }catch(error){
    if(expense){pending.current={match:null,onVerified};setUncertain(true);setWarning('Expense outcome unconfirmed. Retain this operation and reconcile before changes.');await read(id);}
-   else throw Error('Finance write outcome unconfirmed');
+   else throw error;
   }finally{
    flight.current=false;if(mounted.current)setBusy(false);
   }
