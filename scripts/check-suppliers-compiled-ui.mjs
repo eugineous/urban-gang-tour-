@@ -95,6 +95,21 @@ function harness(tab,scope='super_admin',perms=[]){
   assert.equal(name.value,'Rejected draft');assert.equal(f.state.suppliers[0].name,supplier.name);assert.equal(f.writes.length,1);assert.equal(w.sessionStorage.getItem('ugt:supplier:pending-v1'),null);button(w,'Cancel').click();await until(()=>contains(w,'Fixture Sound'),'original row');
  }finally{await w.happyDOM.close();}
 }
+{
+ const f=harness('Suppliers'),{w}=f;f.mode.suppliers='ready';
+ try{
+  await until(()=>button(w,'Edit'),'ready');button(w,'Edit').click();
+  await until(()=>w.document.querySelector('input[placeholder="e.g. Sauti Sound Systems"]'),'edit');
+  change(w,w.document.querySelector('input[placeholder="e.g. Sauti Sound Systems"]'),'Storage refusal fixture');
+  // Override this window's storage API only; a marker that cannot be
+  // persisted must prevent the mutation before network dispatch.
+  const storage=w.sessionStorage;
+  Object.defineProperty(storage,'setItem',{value:()=>{throw Error('synthetic storage denial');},configurable:true});
+  button(w,'Save supplier').click();
+  await until(()=>contains(w,'Cannot safely persist this operation'),'storage refusal not shown');
+  assert.equal(f.writes.length,0);assert.equal(f.state.suppliers[0].name,supplier.name);
+ }finally{await w.happyDOM.close();}
+}
 for(const tab of ['Suppliers']){
  const f=harness(tab,'crew_admin',['bookings']);
  try{await until(()=>contains(f.w,'Control Room')||contains(f.w,'Bookings'),'crew navigation');assert(!f.calls.some(x=>x[0]==='/api/admin/ops'&&/view=(events|event|suppliers)/.test(x[1])));assert(!f.writes.length);}
