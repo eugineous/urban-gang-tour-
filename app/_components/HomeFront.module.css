@@ -437,7 +437,7 @@
 .premiumRail .railMeta{margin-top:auto;color:#eee;font-weight:500}
 .premiumRail .railBody:not(:has(.railMeta)) .railStatus{margin-top:auto}
 .premiumRail .railStatus{color:white;font-weight:700;font-size:14px}
-.premiumRail .railPoster .countdown{top:auto;bottom:74px;left:16px;z-index:auto}
+.premiumRail .railBody .countdown{align-self:flex-start;font-size:11px;min-height:22px;padding:4px 8px}
 .premiumRail .railLink:hover:after{background:linear-gradient(180deg,#090909ed,#09090924 40%,#0909091c 55%,#090909f4)}
 .premiumRail .railLink:focus-visible{outline-offset:-4px}
 .premiumRail .progress{padding:0 4px}
