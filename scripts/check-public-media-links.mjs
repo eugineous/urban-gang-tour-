@@ -21,3 +21,14 @@ test('Magazine empty state avoids retired links and false availability promises'
  assert.ok(s.includes('publishedIssueList()'));
  assert.ok(s.includes('formatKes(issue.priceKes)'));
 });
+test('Both presenter profiles retain approved programme facts and real photographs without withdrawn links',()=>{
+ const s=read('ui/components/PresenterProfiles.tsx');
+ assert.doesNotMatch(s,/\/gallery\/urban-news|presenterRelatedStories|id="related-stories"/);
+ assert.ok(s.includes('Urban News · PPP TV Kenya'));
+ assert.ok(s.includes('Urban News on PPP TV Kenya'));
+ assert.ok(s.includes('id="M204"'));
+ assert.ok(s.includes("['M205','M207',profile.portrait]"));
+ assert.ok(s.includes('href="/gallery/hosts-commercial"'));
+ assert.ok(s.includes('content?.body??WEBSITE_DEFAULTS[profile.path].body'));
+ assert.ok(s.includes('presenterEventCredits(events,lucy,initialNow)'));
+});
