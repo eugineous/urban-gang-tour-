@@ -5,6 +5,7 @@ export function mailClient(expiry){
  $('feedback').append(notice);
  const frames=document.querySelector('#send iframe');
  let state,ref='',ticket='',version=0,messages=[],pages={},loading=0,reading=0,selectedMessage=null,running='',reviewing=false;
+ let inboxScope=null,inboxFailures=new Map(),inboxVerified=new Set(),inboxVerifiedAt=new Map();
  let newsletterDraft=false,bulkDraft=false,subscribers=[],newsletterNext=null,selectedSchools=new Set();
  let prospects=[],prospectNext=null,prospectLoaded=false;
  const names={gmail:'Gmail',zoho:'Zoho Mail',outlook:'Outlook',resend:'Official sender'};
@@ -75,11 +76,11 @@ export function mailClient(expiry){
   for(const a of state.accounts.filter(a=>['gmail','zoho'].includes(a.provider)))select.append(new Option(a.email,a.id));
   if([...select.options].some(o=>o.value===old))select.value=old;
  }
- function historyReset(){historyBodies.clear();historyThreads.clear();$('history-last').hidden=true;historyEpoch++;historyRead++;historyContact='';historyRecords=new Map();historyPages=new Map();historyErrors=new Map();$('history-list').replaceChildren();$('history-count').textContent='Choose a correspondent.';$('history-reader').replaceChildren(element('h2','Conversation'),element('p','Select a message.','meta'));$('history-more').hidden=true;}
+ function historyReset(){$('history').dataset.view='list';historyBodies.clear();historyThreads.clear();$('history-last').hidden=true;historyEpoch++;historyRead++;historyContact='';historyRecords=new Map();historyPages=new Map();historyErrors=new Map();$('history-list').replaceChildren();$('history-count').textContent='Choose a correspondent.';$('history-reader').replaceChildren(element('h2','Conversation'),element('p','Select a message.','meta'));$('history-more').hidden=true;}
  function historyOpen(message){
   tab('history');$('history-contact').value=message.from.match(/<([^<>]+)>\s*$/)?.[1]||message.from;$('history-account').value='';return historyLoad(false);
  }
- async function historyReadMessage(m){
+ async function historyReadMessage(m){$('history').dataset.view='detail';
   const epoch=historyEpoch,selection=++historyRead;
   let body=historyBodies.get(m.stableId);if(!body){body=await api('read',{id:m.box.id,ref:m.ref});if(epoch===historyEpoch)historyBodies.set(m.stableId,body);}
   if(epoch!==historyEpoch||selection!==historyRead)return;
@@ -118,16 +119,16 @@ export function mailClient(expiry){
  }
  function historyRows(){
   const groups=new Map();for(const m of historyRecords.values()){if(!groups.has(m.duplicateKey))groups.set(m.duplicateKey,[]);groups.get(m.duplicateKey).push(m)}
-  const sorted=[...groups.values()].sort((a,b)=>Math.max(...a.map(m=>m.date))-Math.max(...b.map(m=>m.date)));
-  const sent=sorted.filter(c=>c[0].direction==='sent').length,last=sorted.at(-1)?.[0];
-  const complete=[...historyPages.values()].every(v=>v===null)&&historyErrors.size===0;const latestSent=sorted.filter(c=>c[0].direction==='sent').at(-1)?.[0];const lastButton=$('history-last');lastButton.hidden=!latestSent;if(latestSent){lastButton.textContent='Read latest sent '+(complete?'message':'message loaded')+' · '+new Date(latestSent.date).toLocaleString();lastButton.onclick=()=>busy(lastButton,()=>historyReadMessage(latestSent));}
+  const sorted=[...groups.values()].sort((a,b)=>Math.max(...b.map(m=>m.date))-Math.max(...a.map(m=>m.date)));
+  const sent=sorted.filter(c=>c[0].direction==='sent').length,last=sorted[0]?.[0];
+  const complete=[...historyPages.values()].every(v=>v===null)&&historyErrors.size===0;const latestSent=sorted.find(c=>c[0].direction==='sent')?.[0];const lastButton=$('history-last');lastButton.hidden=!latestSent;if(latestSent){lastButton.textContent='Read latest sent '+(complete?'message':'message loaded')+' · '+new Date(latestSent.date).toLocaleString();lastButton.onclick=()=>busy(lastButton,()=>historyReadMessage(latestSent));}
   $('history-count').textContent=sorted.length+' unique messages loaded · '+(sorted.length-sent)+' received · '+sent+' sent'+(last?' · Latest '+last.direction+' '+new Date(last.date).toLocaleDateString():'')+(complete?' · Search complete':' · Partial search');
   const list=$('history-list');list.replaceChildren();
   for(const copies of sorted){
    const m=copies[0],item=element('div',null,'panel stack');item.append(element('small',new Date(m.date).toLocaleString()+' · '+(m.direction==='sent'?'Sent':'Received'),'meta'),element('b',m.subject||'No subject'),element('p','From: '+(m.from||'Not returned')+' · To: '+(m.to||'Not returned'),'meta'),element('p',m.snippet||'No preview','meta'));
    const actions=element('div',null,'row');for(const copy of copies)actions.append(button('Open '+names[copy.box.provider]+' · '+copy.box.email,()=>historyReadMessage(copy)));item.append(actions);list.append(item);
   }
-  if(!sorted.length)list.append(element('p','No matches loaded. Try another address or load more.','meta'));
+  if(!sorted.length)list.append(element('p',historyErrors.size?'History unavailable from one or more sources. No verified match count.':'No matches loaded. Try another address or load more.','meta'));
   $('history-more').hidden=complete;if(historyErrors.size)notify([...historyErrors.values()].join(' / '),true);
  }
  async function historyLoad(more=false){
@@ -143,20 +144,14 @@ export function mailClient(expiry){
    try{const result=await api('history',{id:box.id,contact:historyContact,cursor:historyPages.get(box.id)||undefined});if(epoch!==historyEpoch)return;historyPages.set(box.id,result.next||null);historyErrors.delete(box.id);for(const row of result.messages)historyRecords.set(row.stableId,{...row,box});}
    catch(e){if(epoch!==historyEpoch)return;historyErrors.set(box.id,box.email+' · '+e.message)}
   }
-  if(epoch===historyEpoch)historyRows();
+  if(epoch===historyEpoch){historyRows();if(!more&&historyRecords.size){const latest=[...historyRecords.values()].sort((a,b)=>b.date-a.date)[0];await historyReadMessage(latest);}}
  }
 
- function rows(preserve=false){
-  const list=$('list'),query=$('search').value.trim().toLowerCase(),oldScroll=preserve?list.scrollTop:0;
-  historyRecent();
-  list.replaceChildren();
-  const shown=messages.filter(m=>[m.subject,m.from,m.snippet,m.box.email].join(' ').toLowerCase().includes(query));
-  $('mail-count').textContent=query?shown.length+' matching · '+messages.length+' loaded':messages.length+' loaded'+(Object.values(pages).some(Boolean)?' · More available':'');
-  for(const m of shown){
-   const row=button('',async()=>{
+ async function readInboxMessage(m){
     const reader=$('reader'),selection=++reading;
     selectedMessage=m;
-    for(const btn of list.querySelectorAll('.message'))btn.setAttribute('aria-pressed',String(btn===row));
+    $('inbox').dataset.view='detail';for(const btn of $('list').querySelectorAll('.message'))btn.setAttribute('aria-pressed',String(btn.dataset.message===m.ref));
+    reader.replaceChildren(element('h2',m.subject||'No subject'),element('p','Loading message…','meta'));
     const result=await api('read',{id:m.box.id,ref:m.ref});
     if(selection!==reading||!messages.includes(m))return;
     const metadata=element('div',null,'reader-meta stack');
@@ -169,39 +164,50 @@ export function mailClient(expiry){
     }));
     reader.replaceChildren(metadata,element('p',result.body||'No readable text. Open the original in your mail provider.','body'),actions);
     reader.focus({preventScroll:true});
-    if(matchMedia('(max-width:740px)').matches)reader.scrollIntoView({block:'start'});
-   },'message');
+    if(matchMedia('(max-width:740px)').matches)reader.scrollIntoView({block:'nearest'});
+
+ }
+ function rows(preserve=false){
+  const list=$('list'),query=$('search').value.trim().toLowerCase(),oldScroll=preserve?list.scrollTop:0;
+  historyRecent();
+  list.replaceChildren();
+  const shown=messages.filter(m=>[m.subject,m.from,m.snippet,m.box.email].join(' ').toLowerCase().includes(query));
+  $('mail-count').textContent=inboxFailures.size?((messages.length?messages.length+' previously/partially loaded':'No verified messages loaded')+' · '+inboxFailures.size+' mailbox source(s) unavailable') : query?shown.length+' matching · '+messages.length+' loaded':messages.length+' loaded'+(Object.values(pages).some(Boolean)?' · More available':'');
+  if(inboxVerifiedAt.size)$('mail-count').textContent+=' · Last verified '+new Date(Math.min(...[...inboxVerifiedAt.values()])).toLocaleTimeString()+' (oldest loaded source)';
+  for(const m of shown){
+   const row=button('',()=>readInboxMessage(m),'message');row.dataset.message=m.ref;
+
    row.setAttribute('aria-pressed',String(m===selectedMessage));
    row.append(element('small',m.box.email+' · '+new Date(m.date).toLocaleDateString()),element('b',m.subject||'No subject'),element('span',m.from),element('span',m.snippet,'meta'));list.append(row);
   }
-  if(!list.children.length)list.append(element('p',query?'No matches in loaded messages.':'No messages to show.','reader-placeholder'));
+  if(!list.children.length)list.append(element('p',inboxFailures.size?'Inbox source unavailable; no verified empty-inbox claim.':query?'No matches in loaded messages.':'No messages to show.','reader-placeholder'));
   list.scrollTop=oldScroll;
  }
  async function load(more=false){
-  const id=++loading;
-  if(!more){
-   messages=[];pages={};selectedMessage=null;reading++;$('mail-count').textContent='Loading messages…';$('reader').replaceChildren(element('h2','Read a conversation'),element('p','Select a message to open it here. Images and attachments stay at the provider.'));
+  const id=++loading,scope=$('account').value,priorSelection=selectedMessage,priorView=$('inbox').dataset.view;
+  const boxes=state.accounts.filter(a=>a.provider!=='resend'&&(!scope||a.id===scope)&&(!more||pages[a.id]));
+  const scoped=state.accounts.filter(a=>a.provider!=='resend'&&(!scope||a.id===scope));
+  const allowed=new Set(scoped.map(a=>a.id));
+  if(scope!==inboxScope){inboxScope=scope;messages=[];pages={};inboxFailures.clear();inboxVerified.clear();inboxVerifiedAt.clear();selectedMessage=null;reading++;$('inbox').dataset.view='list';$('reader').replaceChildren(element('h2','Read a conversation'),element('p','Select a message to open it here.'));}
+  messages=messages.filter(m=>allowed.has(m.box.id));if(selectedMessage&&!allowed.has(selectedMessage.box.id)){selectedMessage=null;reading++;$('reader').replaceChildren(element('h2','Read a conversation'));}
+  for(const k of inboxFailures.keys())if(!allowed.has(k))inboxFailures.delete(k);for(const k of inboxVerifiedAt.keys())if(!allowed.has(k))inboxVerifiedAt.delete(k);
+  if(!scoped.length){
+   const card=element('div',null,'empty stack');card.append(element('h3','Bring your inboxes together'),element('p','Connect a mailbox to read and send.'),button('Link a mailbox',()=>tab('settings'),'primary'));$('list').replaceChildren(card);$('mail-count').textContent='No inbox linked';$('more').hidden=true;return;
   }
-  const boxes=state.accounts.filter(a=>a.provider!=='resend'&&(!$('account').value||a.id===$('account').value)&&(!more||pages[a.id]));
-  if(!boxes.length&&!more){
-   const card=element('div',null,'empty stack');
-   card.append(element('h3','Bring your inboxes together'),element('p','Connect a business mailbox to read messages and send branded replies.'),button('Link a mailbox',()=>tab('settings'),'primary'));
-   $('list').replaceChildren(card);$('mail-count').textContent='No inbox linked';$('more').hidden=true;return;
-  }
-  if(!more)$('list').textContent='Checking mail…';
+  $('mail-count').textContent='Checking mail…';
   const errors=[];
   await Promise.all(boxes.map(async box=>{
-   try{
-    const result=await api('inbox',{id:box.id,cursor:pages[box.id]});
-    if(id!==loading)return;
-    pages[box.id]=result.next;
-    for(const m of result.messages)messages.push({...m,box});
-   }catch(e){errors.push(box.email+' · '+e.message)}
+   try{const result=await api('inbox',{id:box.id,cursor:more?pages[box.id]:undefined});
+    if(id!==loading)return;if(!Array.isArray(result.messages))throw Error('Invalid mailbox response.');
+    inboxVerified.add(box.id);inboxVerifiedAt.set(box.id,Date.now());inboxFailures.delete(box.id);pages[box.id]=result.next||null;
+    if(!more)messages=messages.filter(m=>m.box.id!==box.id);
+    const unique=new Set(messages.map(m=>m.box.id+':'+m.ref));for(const m of result.messages)if(!unique.has(box.id+':'+m.ref)){messages.push({...m,box});unique.add(box.id+':'+m.ref);}
+   }catch(e){if(id!==loading)return;inboxFailures.set(box.id,e.message);errors.push(box.email+' · '+e.message);}
   }));
-  if(id!==loading)return;
-  messages.sort((a,b)=>b.date-a.date);rows(more);
+  if(id!==loading)return;messages.sort((a,b)=>b.date-a.date);rows(more);
   $('more').hidden=!Object.values(pages).some(Boolean);
-  if(errors.length)notify(errors.join(' / '),true);
+  if(errors.length){notify(errors.join(' / '),true);if(selectedMessage&&inboxFailures.has(selectedMessage.box.id)){for(const btn of $('reader').querySelectorAll('button'))btn.disabled=true;}}
+  if(!more&&$('inbox').hidden===false&&messages.length&&(!selectedMessage||!messages.includes(selectedMessage))){const latest=messages.find(m=>!inboxFailures.has(m.box.id));if(latest){await readInboxMessage(latest);if(priorSelection&&priorView==='list')$('inbox').dataset.view='list';}}
  }
  function fill(){
   const old=field.sender.value,oldInbox=$('account').value;
@@ -358,6 +364,10 @@ export function mailClient(expiry){
   reset();newsletterDraft=true;field.sender.value=company.id+'|admin@urbangangtour.co.ke';field.sender.disabled=true;field.to.value=r.emails.join('\n');field.to.readOnly=true;letter.querySelector('h2').textContent='School newsletter';invalidate();field.consent.checked=true;tab('send');field.subject.focus();
  });
  function showJobs(){
+  const top=$('mail-activity-top');top.replaceChildren();const jobs=state.jobs||[],needs=jobs.reduce((n,j)=>n+j.entries.filter(e=>['unknown','failed','ready','sending'].includes(e.status)).length,0);
+  top.append(element('p',jobs.length+' retained send jobs · '+needs+' recipient actions need attention · provider acceptance is not delivery.','meta'));
+  for(const job of jobs.slice(0,3)){const first=job.entries[0],row=element('div',null,'mail-activity-row');row.append(element('b',job.subject),element('small',job.from+' · '+(first?.email||'Recipient not retained')+' · '+(first?.status||'Unknown')+(job.entries.length>1?' · '+job.entries.length+' recipients':'')));top.append(row);}
+  top.append(button('Open sending activity',()=>tab('activity')));
   const list=$('jobs');list.replaceChildren();
   if(!state.jobs.length)list.append(element('p','No recent mail sent here.','reader-placeholder'));
   for(const job of state.jobs){
@@ -379,6 +389,7 @@ export function mailClient(expiry){
    const stats=element('div',null,'job-stats');
    for(const key of ['ready','sending','accepted','failed','unknown','unsubscribed','cancelled'])if(counts[key])stats.append(element('span',counts[key]+' '+key));
    panel.append(head,progressBox,stats);
+   const bodyBox=element('section',null,'stack');panel.append(button('View stored message',async()=>{const result=await api('job_detail',{id:job.id});bodyBox.replaceChildren(element('p','Stored approved message · exact text; recipients listed below.','meta'),element('p',result.body===null?'Exact text not retained.':result.body,'body'));}),bodyBox);
    if(waiting){
     const buttons=element('div',null,'row job-controls');
     if(!running)buttons.append(button('Continue send',()=>run(job),'primary'));
@@ -479,6 +490,7 @@ export function mailClient(expiry){
  $('compose').onclick=()=>{if(discard()){reset();tab('send');field.to.focus()}};
  $('reload').onclick=()=>busy($('reload'),async()=>{state.jobs=(await api('state')).jobs;showJobs()});
  $('history-load-prospects').onclick=()=>busy($('history-load-prospects'),async()=>{if(!prospectLoaded)await prospectLoad();else historyProspects()}); $('history-form').onsubmit=e=>{e.preventDefault();return busy($('history-search'),()=>historyLoad(false));}; $('history-more').onclick=()=>busy($('history-more'),()=>historyLoad(true)); $('history-contact').oninput=historyReset; $('history-account').onchange=historyReset;
+ $('mail-back').onclick=()=>{$('inbox').dataset.view='list';};$('history-back').onclick=()=>{$('history').dataset.view='list';};
  $('search').oninput=()=>rows();$('account').onchange=()=>load();
  $('refresh').onclick=()=>busy($('refresh'),()=>load());$('more').onclick=()=>busy($('more'),()=>load(true));
  for(const b of document.querySelectorAll('[data-tab]'))b.onclick=()=>tab(b.dataset.tab);

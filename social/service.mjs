@@ -287,10 +287,10 @@ export async function socialAction(storage,env,d){
   if(!row||row.account!==a.id||!['comment','instagram-comment'].includes(row.kind))return null;
   return {status:row.status,at:row.at,actor:row.actor==='Dot connector'?'Dot connector':row.actor==='Control Room'?'Control Room':'Not recorded',text:typeof row.replyText==='string'?row.replyText:null,...(typeof row.providerReplyId==='string'?{providerReplyId:row.providerReplyId}:{})};
  };
- const commentAudit=(a,r)=>({replyText:r.text,actor:d.allowedAccount===a.id?'Dot connector':'Control Room'});
+ const commentAudit=(a,r)=>({replyText:r.text,recipientName:plain(r.name,120),actor:d.allowedAccount===a.id?'Dot connector':'Control Room'});
  const openRef=value=>{check(typeof value==='string'&&value.length<=5000);let r;try{r=unseal(key,value)}catch{throw new SocialError('Review this item again.')}
   check(r.session===d.session&&r.expires>Date.now(),'Review this item again.');return r};
- if(deskActions.includes(d.action))return conversationDesk(d,{account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,mac,key,dateMs,list});
+ if(deskActions.includes(d.action))return conversationDesk(d,{account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,eligible,recordedDm:(a,m)=>get(storage,'dispatch:'+mac(key,a.id+':'+m.id)),mac,key,dateMs,list});
  if(d.action==='triage'){
   // Internal scheduler only: owner-selected grant must remain exact. Never send,
   // renew tokens, reveal provider IDs or copy incoming message bodies here.
@@ -350,7 +350,7 @@ export async function socialAction(storage,env,d){
   const pending=await get(storage,selectionKey),accounts=await list('account:'),webhooks={},notifications=[];
   for(const p of ['instagram','facebook']){const cfg=await get(storage,'webhook-config:'+p);webhooks[p]={configured:!!cfg,verifiedAt:cfg?.verifiedAt||null};}
   for(const a of accounts)for(const r of await get(storage,'webhook-inbox:'+a.id)||[])if(r.at>Date.now()-7*day)notifications.push({account:a.id,provider:providerOf(a),kind:r.kind,at:r.at});
-  return {webhooks,notifications:notifications.sort((a,b)=>b.at-a.at).slice(0,60),configured:!!config,facebookConfigured:!!fbConfig,facebookConfigId:fbConfig?.configId||'',facebookPending:pending&&fbConfig&&pending.configProof===appConfigProof(fbConfig)?{profile:pending.profile,pages:pending.pages.map(x=>({id:x.page,name:x.name}))}:null,accounts:(await list('account:')).map(accountView),recent:(await list('dispatch:')).map(x=>({status:x.status,at:x.at,account:x.account,kind:x.kind||'message',actor:x.actor==='Dot connector'?'Dot connector':x.actor==='Control Room'?'Control Room':null})).sort((a,b)=>b.at-a.at).slice(0,30)};
+  return {webhooks,notifications:notifications.sort((a,b)=>b.at-a.at).slice(0,60),configured:!!config,facebookConfigured:!!fbConfig,facebookConfigId:fbConfig?.configId||'',facebookPending:pending&&fbConfig&&pending.configProof===appConfigProof(fbConfig)?{profile:pending.profile,pages:pending.pages.map(x=>({id:x.page,name:x.name}))}:null,accounts:(await list('account:')).map(accountView),recent:(await list('dispatch:')).map(x=>({status:x.status,at:x.at,account:x.account,kind:x.kind||'message',actor:x.actor==='Dot connector'?'Dot connector':x.actor==='Control Room'?'Control Room':null,recipient:typeof x.recipientName==='string'&&x.recipientName?plain(x.recipientName,120):null,text:typeof x.replyText==='string'?plain(x.replyText,1000):null,...(typeof x.providerReplyId==='string'?{providerReplyId:x.providerReplyId}:{})})).sort((a,b)=>b.at-a.at).slice(0,30)};
  }
  if(d.action==='configure'){
   const p=provider(d.provider);

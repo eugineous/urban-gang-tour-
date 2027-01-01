@@ -1,6 +1,6 @@
 // In-browser UI regression, with all API traffic intercepted by fixtures.
 import assert from 'node:assert/strict';
-import {chromium} from 'playwright';
+const {chromium}=await import(process.env.UGT_PLAYWRIGHT_MODULE||'playwright');
 import {readFileSync} from 'node:fs';
 import {mailScreen} from '../mail/screen.mjs';
 import {defaults} from '../mail/letter.mjs';
@@ -14,7 +14,7 @@ const job={id:'test-campaign',subject:'2027 school update',created:date,from:box
 try{
  for(const width of [320,390,768,1280]){
   const page=await browser.newPage({viewport:{width,height:850}}),errors=[],calls=[];
-  let current=structuredClone(job);
+  let current=structuredClone(job),unavailable=false;
   page.on('pageerror',e=>errors.push(e.message));
   page.on('dialog',d=>d.accept());
   await page.route('**/*',async route=>{
@@ -27,8 +27,9 @@ try{
    let body;
    switch(data.action){
     case 'state':body={style:defaults,accounts:[box],providers:[{name:'zoho',ready:true,editable:true}],jobs:[current]};break;
-    case 'inbox':body={messages:Array.from({length:25},(_,i)=>msg(i+(data.cursor?25:0))),next:data.cursor?null:'next-page'};break;
+    case 'inbox':if(unavailable)return route.fulfill({status:503,contentType:'application/json',body:'{"error":"Mailbox unavailable"}'});body={messages:Array.from({length:25},(_,i)=>msg(i+(data.cursor?25:0))),next:data.cursor?null:'next-page'};break;
     case 'history':body={messages:[{...msg(44),stableId:'historic1',duplicateKey:'one',direction:'inbound'},{...msg(45),stableId:'historic2',duplicateKey:'two',direction:'sent'}],next:null};break;
+    case 'job_detail':body={job:current,body:'Exact retained fixture text',reply:false};break;
     case 'read':body={body:'Hello. A genuine booking enquiry.\n'.repeat(50)};break;
     case 'newsletter_list':body={rows:subscribers,next:null};break;
     case 'newsletter_prepare':body={emails:data.emails};break;
@@ -40,7 +41,11 @@ try{
    return route.fulfill({status:200,contentType:'application/json',body:JSON.stringify(body)});
   });
   await page.goto(base+'/admin/mail');
+  await page.locator('#reader .body').waitFor();assert.equal(calls.filter(c=>c.action==='read').length,1);
+  if(process.env.MAIL_PREVIEW_DIR)await page.screenshot({path:process.env.MAIL_PREVIEW_DIR+'/mail-detail-'+width+'.png',fullPage:true});
+  if(width<=740)await page.locator('#mail-back').click();
   await page.locator('#list .message').first().waitFor();
+  unavailable=true;await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#mail-count').textContent.includes('unavailable'));assert.equal(await page.locator('#list .message').count(),25);unavailable=false;await page.locator('#refresh').click();await page.waitForFunction(()=>document.querySelector('#mail-count').textContent.includes('25 loaded'));if(width<=740&&await page.locator('#mail-back').isVisible())await page.locator('#mail-back').click();
   assert.equal(await page.locator('#list .message').count(),25);
   const bounded=await page.locator('#list').evaluate(e=>({h:e.clientHeight,scroll:e.scrollHeight}));
   assert(bounded.scroll>bounded.h&&bounded.h<650);
@@ -55,9 +60,10 @@ try{
   await page.locator('#reader').getByRole('button',{name:'History',exact:true}).click();
   await page.waitForFunction(()=>document.querySelector('#history-count').textContent.includes('2 unique messages'));
   assert.match(await page.locator('#history-count').innerText(),/1 received · 1 sent/);
-  await page.locator('#history-list button').first().click();await page.locator('#history-reader .body').waitFor();
-  assert.equal(await page.locator('#history-reader').getByRole('button',{name:'Reply',exact:true}).count(),0);
-  await page.locator('#history-list button').last().click();await page.waitForFunction(()=>document.querySelector('#history-reader h2').textContent.includes('44'));
+  await page.locator('#history-reader .body').waitFor();
+  if(width<=740)await page.locator('#history-back').click();
+  await page.locator('#history-list button').last().click();await page.waitForFunction(()=>document.querySelector('#history-reader h2').textContent.includes('45'));assert.equal(await page.locator('#history-reader').getByRole('button',{name:'Reply',exact:true}).count(),0);
+  if(width<=740)await page.locator('#history-back').click();await page.locator('#history-list button').first().click();await page.waitForFunction(()=>document.querySelector('#history-reader h2').textContent.includes('44'));
   assert.equal(await page.locator('#history-reader').getByRole('button',{name:'Reply',exact:true}).count(),1);
   assert.equal(await page.locator('body').evaluate(e=>e.scrollWidth<=innerWidth),true);
   await page.locator('#history-reader').getByRole('button',{name:'Reply',exact:true}).click();
@@ -88,7 +94,7 @@ try{
   assert.equal((await page.locator('[name=to]').inputValue()).split('\n').length,29);
   await page.locator('#discard').click();
   await page.locator('[data-tab=activity]').click();
-  await page.locator('#jobs details summary').click();
+  await page.getByRole('button',{name:'View stored message'}).click();await page.getByText('Exact retained fixture text').waitFor();await page.locator('#jobs details summary').click();
   assert.equal(await page.locator('.results-table tbody tr').count(),100);
   if(process.env.MAIL_PREVIEW_DIR&&width===1280)await page.screenshot({path:process.env.MAIL_PREVIEW_DIR+'/activity-'+width+'.png',fullPage:true});
   assert(await page.getByRole('button',{name:'Continue send'}).isVisible());
