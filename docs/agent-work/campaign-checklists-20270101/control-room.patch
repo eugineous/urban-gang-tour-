@@ -1,0 +1,19 @@
+--- a/control-room.mjs
++++ b/control-room.mjs
+@@ -15,6 +15,7 @@
+ import {socialAlarm} from './social/service.mjs';
+ import {handleYouTube,youtubeStorage,youtubeAlarm,youtubeLink} from './youtube/gateway.mjs';
+ import {workspaceRequest,workspaceScreen,workspaceStatus,decorateWorkspace,workspaceNavigationScript,normalizeAdminResponse} from './control-workspaces/console.mjs';
++import {retainedChecklist} from './checklist-ops/retained.mjs';
+ import {normalizeTodaySalesResponse} from './control-workspaces/today-sales-compat.mjs';
+ import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
+ import {mailAlarm} from './mail/service.mjs';
+@@ -317,6 +318,8 @@
+   }
+   if(path==='/admin'&&req.method==='GET'&&(!current||url.searchParams.get('signin')==='1'))return loginPage(env);
+   if(['/api/admin/google','/api/admin/login'].includes(path)&&req.method!=='DELETE')return reply({error:'approval_required'},403);
++  const checklistResult=await retainedChecklist(req,current,live,env,ctx);
++  if(checklistResult)return checklistResult;
+   // Raw admin cookies from legacy clients must never reach the application.
+   const raw=req.headers.get('cookie')||'';
+   if(current||/(?:^|;)\s*(?:ugt_admin|__Host-tour-staff|__Host-tour-pending)\s*=/i.test(raw)){
