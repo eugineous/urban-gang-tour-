@@ -21,7 +21,7 @@ jobs:
       - name: Install locked dependencies
         run: npm ci --no-audit --no-fund
       - name: Verify Worker routes and OAuth with simulated providers
-        run: node scripts/check-ai-ops-worker.mjs && node scripts/check-social-integrated.mjs
+        run: node scripts/check-social-ops-worker.mjs
       - name: Install Chromium
         run: npx playwright install --with-deps chromium
       - name: Verify responsive owner review with network fixtures
