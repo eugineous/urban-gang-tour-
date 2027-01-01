@@ -19,10 +19,16 @@ function openPool(env:Env):Pool{
  if((!env.DATABASE_PROVIDER||env.DATABASE_PROVIDER==='neon')&&env.DATABASE_URL&&!/(?:^|\.)supabase\.(?:com|co)$/.test(new URL(env.DATABASE_URL).hostname))return new NeonPool({connectionString:env.DATABASE_URL,max:1}) as unknown as Pool;
  throw Error('db_not_configured');
 }
+async function withClient<T>(env:Env,fn:(c:Awaited<ReturnType<Pool['connect']>>)=>Promise<T>):Promise<T>{const pool=openPool(env);let client:Awaited<ReturnType<Pool['connect']>>|undefined;try{client=await pool.connect();return await fn(client)}finally{client?.release();await pool.end().catch(()=>{})}}
+/** Retained main-module internal adapter for trusted server-authored queries only.
+ * Never exposed as a URL, RPC, or caller-supplied SQL. Consumer owns its auth,
+ * scope and statement/parameter restrictions. No schema bootstrap or fallback. */
+export function runtimeQuery(env:Env){
+ return async<T=any>(sql:string,args?:any[]):Promise<T[]> => (await withClient(env,c=>c.query<T>(sql,args))).rows;
+}
 export function runtimeStore(env:Env):GalleryStore{
- const withClient=async<T>(fn:(c:Awaited<ReturnType<Pool['connect']>>)=>Promise<T>)=>{const pool=openPool(env);let client:Awaited<ReturnType<Pool['connect']>>|undefined;try{client=await pool.connect();return await fn(client)}finally{client?.release();await pool.end().catch(()=>{})}};
- return createGalleryStore({db:()=>openPool(env),q:async<T>(sql:string,args?:any[])=>(await withClient(c=>c.query<T>(sql,args))).rows,
- qSchema:statements=>withClient(async c=>{try{await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('ugt:schema-bootstrap'))");for(const s of statements)await c.query(s);await c.query('COMMIT')}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}})});
+ return createGalleryStore({db:()=>openPool(env),q:runtimeQuery(env),
+ qSchema:statements=>withClient(env,async c=>{try{await c.query('BEGIN');await c.query("SELECT pg_advisory_xact_lock(hashtext('ugt:schema-bootstrap'))");for(const s of statements)await c.query(s);await c.query('COMMIT')}catch(e){await c.query('ROLLBACK').catch(()=>{});throw e}})});
 }
 const privateHeaders={'Cache-Control':'private, no-store','Cloudflare-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff','X-Robots-Tag':'noindex, nofollow','Referrer-Policy':'no-referrer'};
 const err=(error:string,status:number)=>Response.json({ok:false,error},{status,headers:privateHeaders});

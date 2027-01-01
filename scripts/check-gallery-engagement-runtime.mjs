@@ -6,7 +6,7 @@ import sharp from 'sharp';
 const sample=(await sharp({create:{width:32,height:32,channels:3,background:'#ad0061'}}).png().toBuffer()).toString('base64');
 const runtime=await readFile(path.resolve(process.argv[2]||'/tmp/ugt-gallery-engagement-runtime/ugt-gallery-engagement-runtime.mjs'),'utf8');
 const entry=`
-import {handleGalleryEngagement} from './runtime.mjs';
+import {handleGalleryEngagement,runtimeQuery} from './runtime.mjs';
 let calls=[];
 const store={
  state:async(id)=>id===99?(()=>{throw Error('synthetic quota')})():id===42?{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'}:{ok:true,eligible:false,downloadable:false},
@@ -29,6 +29,7 @@ const live={fetch:async(req)=>{
  return new Response('not found',{status:404});
 }};
 export default {async fetch(req){
+ if(new URL(req.url).pathname==='/__fixture-adapter'){const failures=[];for(const env of [{},{DATABASE_PROVIDER:'invalid',DATABASE_URL:'postgres://fixture.invalid/db'},{DATABASE_PROVIDER:'neon',DATABASE_URL:'postgres://fixture.supabase.com/db'},{DATABASE_PROVIDER:'supabase'}]){try{await runtimeQuery(env)('SELECT 1',[]);failures.push('unexpected')}catch(e){failures.push(e.message)}}return Response.json({failures})}
  const c=req.headers.get('X-Fixture-Owner')==='yes'?{token:'fixture-owner',email:'owner@example.test',version:2}:null;
  const r=await handleGalleryEngagement(req,c,live,{CONTROL_ROOM_APPROVER:'owner@example.test',SESSION_SECRET:'synthetic-secret'},null,{store});
  return r||new Response('FORWARDED',{headers:{'X-Forwarded-Fixture':'yes'}});
@@ -37,7 +38,9 @@ export default {async fetch(req){
 const mf=new Miniflare(convertV4MiniflareOptions({name:'gallery-engagement-check',modules:[{type:'ESModule',path:'entry.mjs',contents:entry},{type:'ESModule',path:'runtime.mjs',contents:runtime}],compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled'],outboundService:async()=>{throw Error('No external network allowed')}}));
 const host='https://urbangangtour.co.ke';const request=(p,opts)=>mf.dispatchFetch(host+p,{...opts,redirect:'manual'});
 try{
- let r=await request('/api/site-data/gallery-engagement?id=42');assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'});
+ let r=await request('/__fixture-adapter');assert.deepEqual(await r.json(),{failures:['db_not_configured','db_not_configured','db_not_configured','db_not_configured']});
+ r=await request('/runtimeQuery',{method:'POST',body:'SELECT 1'});assert.equal(r.headers.get('X-Forwarded-Fixture'),'yes');
+ r=await request('/api/site-data/gallery-engagement?id=42');assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'});
  r=await request('/api/site-data/gallery-engagement?album=school-lari');assert.equal(r.status,200);assert.deepEqual((await r.json()).photos.map(x=>x.id),['42']);
  r=await request('/api/site-data/gallery-engagement?album=school-loreto');assert.deepEqual((await r.json()).photos,[]);
  r=await request('/api/site-data/gallery-engagement?album=school-fake');assert.equal(r.status,404);
