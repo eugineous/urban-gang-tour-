@@ -5,9 +5,14 @@ import {mac,seal,unseal} from '../control-approval.mjs';
 const origin='https://urbangangtour.co.ke';
 export const departments=['Communications','Editorial','Bookings','Events','Finance','Commerce','Website operations'];
 const DAY=86400000;
+// A single owner-private temporary ChatGPT Sites OAuth client. Never generalize the callback.
+export const cloudCallback='https://ugt-cloud-operations.euginemicah.chatgpt.site/connect/ugt/callback';
+export const cloudCutoff=Date.parse('2027-01-29T21:00:00Z');
+export const cloudRelayTools=new Set(['list_work','social_accounts','social_inbox','social_thread','social_posts','social_comments','social_review_reply','social_send_reply','social_queue_publication','mailbox','inbox','read_email','mail_history','queue_email','mail_review_routine_reply','mail_send_routine_reply','list_prospects','save_prospect']);
 export const resource=origin+'/api/ai-ops/mcp', oauthScope='ugt.operations';
 // ChatGPT's exact callbacks and native OAuth loopback clients only.
 const redirectAllowed=v=>{
+ if(v===cloudCallback)return Date.now()<cloudCutoff;
  if(typeof v!=='string'||/[\r\n\t]/.test(v))return false;
  if(/^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,120}$/.test(v)||v==='https://chatgpt.com/connector_platform_oauth_redirect')return true;
  const m=/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):([1-9][0-9]{0,4})\/callback(?:\/[A-Za-z0-9_-]{1,120})?$/.exec(v);
@@ -112,9 +117,11 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
     await tx.delete(k);return g;
    });
   }else fail('unsupported_grant_type');
-  const access=tokenValue(),refresh=tokenValue(),expires=Math.min(config.expires??Infinity,Date.now()+30*DAY);
+  const relay=equal(grant.client,clientId(cloudCallback));
+  const access=tokenValue(),refresh=tokenValue(),expires=Math.min(config.expires??Infinity,Date.now()+30*DAY,relay?cloudCutoff:Infinity);
+  if(expires<=Date.now())fail('invalid_grant');
   await storage.transaction(async tx=>{
-   await put(tx,'oauth-access:'+mac(key,access),{epoch:config.hash,expires:Math.min(Date.now()+3600000,expires),resource});
+   await put(tx,'oauth-access:'+mac(key,access),{epoch:config.hash,expires:Math.min(Date.now()+3600000,expires),resource,...(relay?{cloudRelay:true}:{})});
    await put(tx,'oauth-refresh:'+mac(key,refresh),{epoch:config.hash,client:grant.client,expires,grantExpires:expires,resource});
    await put(tx,'connection',{epoch:config.hash,lastConnected:Date.now(),expires});
   });
@@ -334,8 +341,11 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   grant=await get(storage,'oauth-access:'+hash);
   if(!grant||grant.expires<=Date.now()||grant.epoch!==config.hash||grant.resource!==resource)return {denied:true};
  }
- if(data.action==='authenticate')return {ok:true,financeLedger:financeLedger&&!!grant};
+ const cloudRelay=grant?.cloudRelay===true;
+ if(cloudRelay&&Date.now()>=cloudCutoff)return {denied:true};
+ if(data.action==='authenticate')return {ok:true,financeLedger:financeLedger&&!!grant&&!cloudRelay,...(cloudRelay?{cloudRelay:true}:{})};
  const a=data.args||{}, tool=data.tool;
+ if(cloudRelay&&!cloudRelayTools.has(tool))fail('Cloud relay tool is not authorised.');
  if(!definitions.some(t=>t.name===tool))fail('Unknown tool');
  if(isFinanceTool(tool)){
   if(!financeLedger||!grant)fail('Owner has not authorised finance ledger access.');
@@ -452,7 +462,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   const result=await mail(tool==='list_prospects'?{action:'prospect_list',id:selected.id,cursor:a.cursor}:{action:'prospect_save',id:selected.id,ref:clean(a.ref,6000),school:clean(a.school,140)});
   await audit(tool,selected.id);return result;
  }
- if(tool==='list_work')return {work:(await list('work:')).filter(x=>!watch.paused.includes(x.department)&&(!x.mailbox||mailboxes.some(b=>b.id===x.mailbox&&(x.source!=='Inbox rules'||b.canRead)))&&(!x.socialAccount||socialAccounts.some(a=>a.id===x.socialAccount&&a.provider===x.socialProvider&&a.profile===x.socialProfile&&a.canReply===true)))};
+ if(tool==='list_work')return {work:(await list('work:')).filter(x=>(!cloudRelay||['Communications','Editorial','Bookings'].includes(x.department))&&!watch.paused.includes(x.department)&&(!x.mailbox||mailboxes.some(b=>b.id===x.mailbox&&(x.source!=='Inbox rules'||b.canRead)))&&(!x.socialAccount||socialAccounts.some(a=>a.id===x.socialAccount&&a.provider===x.socialProvider&&a.profile===x.socialProfile&&a.canReply===true)))};
  if(tool==='create_work'||tool==='queue_email'){
   const id=Date.now()+'-'+randomUUID(),created=Date.now(),selected=tool==='queue_email'?mailbox(a.mailbox_id):null;
   const item=tool==='queue_email'?{id,created,department:'Communications',type:'email',status:'pending',mailbox:selected.id,from:selected.from,to:email(a.to),subject:clean(a.subject,170),body:clean(a.body,10000),ref:a.ref?clean(a.ref,6000):undefined}
