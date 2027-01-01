@@ -1,4 +1,5 @@
 import {parsePlan} from '@/lib/shared/partnership';
+import {OPS_LEAD_LIMIT,OPS_PROMO_LIMIT,leadListSql,promoListSql,leadInsertSql,leadUpdateSql,leadMoveSql,leadConvertSql,leadDeleteSql,promoInsertSql,promoUpdateSql,promoDeleteSql} from '@/lib/server/pipeline-promo-sql';
 import {isRetiredColorBlastProduct} from '@/data/official-merch';
 import {ensureProductPresentationSchema,productPresentation,isProductImageUrl} from '@/lib/server/product-presentation';
 import {ensureCheckoutFulfillmentSchema} from '@/lib/server/checkout-fulfillment';
@@ -82,6 +83,17 @@ function dateOrNull(v: unknown): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null;
 }
 
+function opsRecordId(v: unknown): number | null {
+  return typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=2147483647?v:null;
+}
+function validOpsRevision(v: unknown): v is string { return typeof v==="string"&&/^[a-f0-9]{32}$/.test(v); }
+function validOpsText(v: unknown,max:number): v is string {return typeof v==="string"&&v.length<=max;}
+function validOpsDate(v: unknown): v is string|null {
+  if(v===null)return true;
+  if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
+  const time=Date.parse(v+'T00:00:00Z');
+  return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===v;
+}
 function positiveAmount(v: unknown): number | null {
   const n = Number(v);
   return Number.isSafeInteger(n) && n > 0 ? n : null;
@@ -360,16 +372,14 @@ export async function GET(req: Request) {
         return NextResponse.json({ ok: true, rows, allowedTypes });
       }
       case "leads": {
-        const rows = await q(
-          `SELECT * FROM ops_leads ORDER BY updated_at DESC LIMIT 500`,
-        );
-        return NextResponse.json({ ok: true, rows });
+        const rows=await q(leadListSql);
+        if(rows.length>OPS_LEAD_LIMIT)return bad("lead_records_exceed_safe_list_limit",409);
+        return NextResponse.json({ok:true,rows,complete:true});
       }
       case "promos": {
-        const rows = await q(
-          `SELECT * FROM ops_promos ORDER BY id DESC LIMIT 200`,
-        );
-        return NextResponse.json({ ok: true, rows });
+        const rows=await q(promoListSql);
+        if(rows.length>OPS_PROMO_LIMIT)return bad("promo_records_exceed_safe_list_limit",409);
+        return NextResponse.json({ok:true,rows,complete:true});
       }
       case "tourEvents": {
         // event_date::text — plain 'YYYY-MM-DD' for the admin form's <input
@@ -1378,150 +1388,65 @@ export async function POST(req: Request) {
 
       // ---- Leads (booking pipeline) ----
       case "lead.save": {
-        const plan = parsePlan(d.partnership);
-        if (d.partnership != null && !plan) return bad("invalid_partnership");
-        const payload = plan ? JSON.stringify(plan) : null;
-        const id = intOrNull(d.id);
-        const name = s(d.name, 200);
-        if (!name) return bad("missing_name");
-        const fields = [
-          name,
-          s(d.org, 200),
-          s(d.phone, 40),
-          s(d.email, 200),
-          s(d.note, 2000),
-        ];
-        let row;
-        if (id)
-          row = await q(
-            // Stage changes must use lead.move below. Keeping ordinary edits
-            // out of that path prevents a forged form request from skipping
-            // the qualification and contracting workflow.
-            `UPDATE ops_leads SET name=$1, org=$2, phone=$3, email=$4, note=$5, partnership=COALESCE($7::jsonb,partnership), updated_at=now() WHERE id=$6 RETURNING *`,
-            [...fields, id, payload],
-          );
-        else
-          row = await q(
-            `INSERT INTO ops_leads (name, org, phone, email, note, stage, lost_reason, partnership) VALUES ($1,$2,$3,$4,$5,'new','',$6::jsonb) RETURNING *`,
-            [...fields, payload],
-          );
-        if (!row.length && id) return bad("not_found", 404);
-        await opsAudit("ops.lead.save", {
-          id: row[0]?.id,
-          name,
-          stage: row[0]?.stage,
-        });
-        return NextResponse.json({ ok: true, row: row[0] });
+        const plan=parsePlan(d.partnership);
+        if(d.partnership!=null&&!plan)return bad("invalid_partnership");
+        const id=opsRecordId(d.id);
+        if(d.id!=null&&!id)return bad("invalid_id");
+        if(!validOpsText(d.name,200)||!d.name.trim()||!validOpsText(d.org,200)||!validOpsText(d.phone,40)||!validOpsText(d.email,200)||!validOpsText(d.note,2000))return bad("invalid_lead_fields");
+        if(id&&!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
+        const fields=[d.name,d.org,d.phone,d.email,d.note];
+        const payload=plan?JSON.stringify(plan):null,actor=adminActor(req);
+        const row=id?await q(leadUpdateSql,[...fields,id,payload,d.expectedRevision,actor]):await q(leadInsertSql,[...fields,payload,actor]);
+        if(!row.length)return bad("lead_changed_or_missing",409);
+        return NextResponse.json({ok:true,row:row[0]});
       }
       case "lead.move": {
-        const id = intOrNull(d.id);
-        const stage = s(d.stage, 20);
-        if (!id) return bad("missing_id");
-        if (!(LEAD_STAGES as readonly string[]).includes(stage))
-          return bad("bad_stage");
-        const existing = await q<{ stage: string }>(
-          `SELECT stage FROM ops_leads WHERE id=$1`,
-          [id],
-        );
-        if (!existing.length) return bad("not_found", 404);
-        const current = existing[0].stage;
-        const currentIndex = LEAD_STAGES.indexOf(current as any);
-        const targetIndex = LEAD_STAGES.indexOf(stage as any);
-        const canMoveToLost = stage === "lost" && current !== "lost" && current !== "completed";
-        const canStep =
-          currentIndex >= 0 &&
-          targetIndex >= 0 &&
-          stage !== "lost" &&
-          current !== "lost" &&
-          Math.abs(targetIndex - currentIndex) === 1;
-        if (!canMoveToLost && !canStep) return bad("invalid_lead_transition");
-        const lostReason = stage === "lost" ? s(d.lostReason, 300) : "";
-        if (stage === "lost" && !lostReason) return bad("missing_lost_reason");
-        const row = await q(
-          `UPDATE ops_leads SET stage=$1, lost_reason=$2, updated_at=now() WHERE id=$3 RETURNING *`,
-          [stage, lostReason, id],
-        );
-        await opsAudit("ops.lead.move", { id, stage });
-        return NextResponse.json({ ok: true, row: row[0] });
+        const id=opsRecordId(d.id),stage=d.stage;
+        if(!id)return bad("invalid_id");
+        if(!(LEAD_STAGES as readonly string[]).includes(stage))return bad("bad_stage");
+        if(!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
+        const lostReason=stage==="lost"?d.lostReason:"";
+        if(!validOpsText(lostReason,300)||(stage==="lost"&&!lostReason.trim()))return bad("invalid_lost_reason");
+        const row=await q(leadMoveSql,[stage,lostReason,id,d.expectedRevision,adminActor(req)]);
+        if(!row.length)return bad("lead_changed_missing_or_invalid_transition",409);
+        return NextResponse.json({ok:true,row:row[0]});
       }
       case "lead.convert": {
-        // Confirmed lead becomes a real ops event, linked back to the lead.
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        const lead = await q<any>(`SELECT * FROM ops_leads WHERE id=$1`, [id]);
-        if (!lead.length) return bad("not_found", 404);
-        if (lead[0].event_id)
-          return NextResponse.json({
-            ok: true,
-            eventId: lead[0].event_id,
-            already: true,
-          });
-        if (!["confirmed", "contracted"].includes(lead[0].stage))
-          return bad("lead_not_ready_for_event");
-        const ev = await q(
-          `INSERT INTO ops_events (name, school, status) VALUES ($1,$2,'planned') RETURNING id`,
-          [
-            lead[0].org ? `${lead[0].org} event` : `${lead[0].name} event`,
-            lead[0].org || "",
-          ],
-        );
-        await q(
-          `UPDATE ops_leads SET event_id=$1, updated_at=now() WHERE id=$2`,
-          [ev[0].id, id],
-        );
-        await opsAudit("ops.lead.convert", { id, eventId: ev[0].id });
-        return NextResponse.json({ ok: true, eventId: ev[0].id });
+        const id=opsRecordId(d.id);
+        if(!id)return bad("invalid_id");
+        if(!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
+        const row=await q(leadConvertSql,[id,d.expectedRevision,adminActor(req)]);
+        if(!row.length)return bad("lead_changed_missing_or_not_ready",409);
+        return NextResponse.json({ok:true,row:row[0],eventId:row[0].event_id});
       }
       case "lead.delete": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        await q(`DELETE FROM ops_leads WHERE id=$1`, [id]);
-        await opsAudit("ops.lead.delete", { id });
-        return NextResponse.json({ ok: true });
+        const id=opsRecordId(d.id);
+        if(!id)return bad("invalid_id");
+        if(!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
+        const row=await q(leadDeleteSql,[id,d.expectedRevision,adminActor(req)]);
+        if(!row.length)return bad("lead_changed_missing_or_linked",409);
+        return NextResponse.json({ok:true,id:row[0].id,revision:row[0].revision});
       }
 
       // ---- Promos ----
       case "promo.save": {
-        const id = intOrNull(d.id);
-        const name = s(d.name, 200);
-        if (!name) return bad("missing_name");
-        const promoType = d.promoType === "fixed" ? "fixed" : "percent";
-        const discount = Math.max(0, Number(d.discount) || 0);
-        const productIds = Array.isArray(d.productIds)
-          ? d.productIds.slice(0, 100).map((x: any) => s(x, 100))
-          : [];
-        const fields = [
-          name,
-          promoType,
-          discount,
-          JSON.stringify(productIds),
-          dateOrNull(d.startsOn),
-          dateOrNull(d.endsOn),
-          s(d.bannerText, 300),
-          s(d.code, 60),
-          intOrNull(d.maxUses),
-          d.active !== false,
-        ];
-        let row;
-        if (id)
-          row = await q(
-            `UPDATE ops_promos SET name=$1, promo_type=$2, discount=$3, product_ids=$4, starts_on=$5, ends_on=$6, banner_text=$7, code=$8, max_uses=$9, active=$10 WHERE id=$11 RETURNING *`,
-            [...fields, id],
-          );
-        else
-          row = await q(
-            `INSERT INTO ops_promos (name, promo_type, discount, product_ids, starts_on, ends_on, banner_text, code, max_uses, active) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
-            fields,
-          );
-        await opsAudit("ops.promo.save", { id: row[0]?.id, name });
-        return NextResponse.json({ ok: true, row: row[0] });
+        const id=opsRecordId(d.id),promoType=d.promoType,discount=d.discount;
+        if(d.id!=null&&!id)return bad("invalid_id");
+        if(id&&!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
+        if(!validOpsText(d.name,200)||!d.name.trim()||!["percent","fixed"].includes(promoType)||typeof discount!=="number"||!Number.isFinite(discount)||discount<=0||(promoType==="percent"&&discount>100)||!Array.isArray(d.productIds)||d.productIds.length>100||d.productIds.some((p:unknown)=>!validOpsText(p,100)||!p.trim())||!validOpsDate(d.startsOn)||!validOpsDate(d.endsOn)||(d.startsOn&&d.endsOn&&d.startsOn>d.endsOn)||!validOpsText(d.bannerText,300)||!validOpsText(d.code,60)||(d.maxUses!==null&&!opsRecordId(d.maxUses))||typeof d.active!=="boolean")return bad("invalid_promo_fields");
+        const fields=[d.name,promoType,discount,JSON.stringify(d.productIds),d.startsOn,d.endsOn,d.bannerText,d.code,d.maxUses,d.active];
+        const actor=adminActor(req);
+        const row=id?await q(promoUpdateSql,[...fields,id,d.expectedRevision,actor]):await q(promoInsertSql,[...fields,actor]);
+        if(!row.length)return bad("promo_changed_or_missing",409);
+        return NextResponse.json({ok:true,row:row[0]});
       }
       case "promo.delete": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        await q(`DELETE FROM ops_promos WHERE id=$1`, [id]);
-        await opsAudit("ops.promo.delete", { id });
-        return NextResponse.json({ ok: true });
+        const id=opsRecordId(d.id);
+        if(!id)return bad("invalid_id");
+        if(!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
+        const row=await q(promoDeleteSql,[id,d.expectedRevision,adminActor(req)]);
+        if(!row.length)return bad("promo_changed_missing_or_used",409);
+        return NextResponse.json({ok:true,id:row[0].id,revision:row[0].revision});
       }
 
       // ---- Tour events (ticketed concerts / school tour stops / past clients) ----
