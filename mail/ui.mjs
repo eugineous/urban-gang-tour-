@@ -377,7 +377,7 @@ export function mailClient(expiry){
    const processed=job.entries.filter(x=>!['ready','sending'].includes(x.status)).length;
    const head=element('div',null,'job-head'),title=element('div',null,'stack'),meta=element('div',null,'job-meta');
    title.append(element('h3',job.subject));
-   meta.append(element('span',job.group?'Group campaign':'Individual email','tag'),element('small',job.from+' · '+new Date(job.created).toLocaleString()));
+   meta.append(element('span',job.routine?'Dot routine reply':job.group?'Group campaign':'Individual email','tag'),element('small',job.from+' · '+new Date(job.created).toLocaleString()));
    title.append(meta);
    const jobStatus=running===job.id?'Sending':waiting?'Ready / paused':counts.unknown||counts.failed?'Needs attention':counts.cancelled?'Cancelled':'Processed';
    head.append(title,element('span',jobStatus,'status-pill '+(running===job.id?'sending':waiting?'ready':counts.unknown||counts.failed?'unknown':counts.cancelled?'cancelled':'accepted')));
@@ -409,7 +409,7 @@ export function mailClient(expiry){
    for(const entry of job.entries){
     const row=element('tr'),status=element('td');
     status.append(element('span',entry.status,'status-pill '+entry.status));
-    row.append(element('td',entry.email),status,element('td',entry.error||'—'));tbody.append(row);
+    row.append(element('td',entry.email),status,element('td',entry.error||(entry.providerId?'Provider accepted ID '+entry.providerId+' · delivery not confirmed':'—')));tbody.append(row);
    }
    table.append(tbody);wrap.append(table);details.append(wrap);panel.append(details);list.append(panel);
   }
