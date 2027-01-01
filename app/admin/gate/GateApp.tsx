@@ -183,7 +183,7 @@ export default function GateApp() {
     );
   }
 
-  if(!selection)return <main style={{...wrap,overflowY:'auto'}}><GateEvent start={setSelection}/></main>;
+  if(!selection)return <div style={{...wrap,overflowY:'auto'}}><GateEvent start={setSelection}/></div>;
 
   const verdictBg = verdict?.result === 'valid' ? C.green : verdict?.result==='unverified'?'#28344a':C.red;
 
