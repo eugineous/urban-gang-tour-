@@ -1,4 +1,5 @@
 import {paymentPresentation} from '@/lib/client/payment-presentation';
+import {PAYMENT_POLL,paymentPollDelay,paymentRetryAt} from '@/lib/client/payment-poll-policy';
 
 // Live payment-waiting screen (Release 4, screen 3). Framework-free so the
 // timing contract is testable with fake timers; PaymentWaiting.tsx renders it.
@@ -10,11 +11,12 @@ export const WAITING={
  /** Poll cadence while the buyer is approving the prompt. */
  pollMs:3000,
  /** Fast polling lasts this long, then the page reads the webhook-confirmed state. */
- liveWindowMs:180_000,
+ liveWindowMs:30_000,
  /** Slower reads of the webhook-settled ledger after the live window. */
- webhookPollMs:15_000,
+ webhookPollMs:45_000,
  /** Stop automatic reads entirely; "Check again" stays available. */
- giveUpMs:15*60_000,
+ giveUpMs:PAYMENT_POLL.giveUpMs,
+ maxAutomatic:PAYMENT_POLL.maxAutomatic,
  /** "No payment prompt?" appears after this long without confirmation. */
  fallbackAfterMs:25_000,
  /** Visible status line alternates this often while online. */
@@ -30,7 +32,7 @@ export type WaitingSnapshot={
  status:string;
  total?:number;
  offline:boolean;
- /** live = 3s polling; webhook = past 3 min, slow reads of the webhook-confirmed ledger; stopped = manual only. */
+ /** live = initial adaptive reads; webhook = slow reads of the webhook-confirmed ledger; stopped = manual only. */
  mode:'live'|'webhook'|'stopped';
  showFallback:boolean;
  resendsRemaining:number;
@@ -50,6 +52,8 @@ export type WaitingDeps={
  /** The Paystack attempt key this browser saved for THIS order, or null. */
  attemptKey:()=>string|null;
  online:()=>boolean;
+ visible?:()=>boolean;
+ random?:()=>number;
  now?:()=>number;
  storage?:{get(key:string):string|null;set(key:string,value:string):void};
 };
@@ -121,8 +125,10 @@ export function supportMessage(orderId:string){
 export function createPaymentWaiting(deps:WaitingDeps,onChange:(snapshot:WaitingSnapshot)=>void){
  const now=deps.now??(()=>Date.now());
  const enc=encodeURIComponent(deps.orderId);
+ const visible=deps.visible??(()=>true),random=deps.random??Math.random;
  let started=0,pollTimer:ReturnType<typeof setTimeout>|undefined,fallbackTimer:ReturnType<typeof setTimeout>|undefined;
- let inFlight=false,disposed=false,running=false;
+ let inFlight=false,disposed=false,running=false,automatic=0,retryAt=0,lastPoll=-Infinity,resumePending=false;
+ let active:AbortController|undefined;
  const savedResends=(()=>{try{const value=JSON.parse(deps.storage?.get(RESENDS_KEY)||'null');return value?.orderId===deps.orderId&&Number.isInteger(value.remaining)?Math.max(0,Math.min(WAITING.maxResends,value.remaining)):WAITING.maxResends}catch{return WAITING.maxResends}})();
  let state:WaitingSnapshot={status:'pending',offline:false,mode:'live',showFallback:false,resendsRemaining:savedResends,resending:false,switching:false,notice:null,error:false,missing:false,paid:false,done:false};
  const set=(patch:Partial<WaitingSnapshot>)=>{if(disposed)return;state={...state,...patch};onChange(state)};
@@ -131,7 +137,21 @@ export function createPaymentWaiting(deps:WaitingDeps,onChange:(snapshot:Waiting
   try{deps.storage?.set(RESENDS_KEY,JSON.stringify({orderId:deps.orderId,remaining:value}))}catch{}
   return value;
  };
- function schedule(delay:number){clearTimeout(pollTimer);if(!disposed&&!state.done&&state.mode!=='stopped')pollTimer=setTimeout(poll,delay)}
+ function stopAutomatic(){clearTimeout(pollTimer);set({mode:'stopped'})}
+ function schedule(delay:number){
+  clearTimeout(pollTimer);
+  if(disposed||state.done||state.mode==='stopped'||!visible()||!deps.online())return;
+  const wait=Math.max(delay,retryAt-now(),0);
+  if(automatic>=WAITING.maxAutomatic||now()-started+wait>=WAITING.giveUpMs){stopAutomatic();return}
+  pollTimer=setTimeout(()=>void poll(),wait);
+ }
+ function pause(){clearTimeout(pollTimer);resumePending=false;active?.abort()}
+ function resume(){
+  if(disposed||state.done||state.mode==='stopped'||!visible()||!deps.online())return;
+  if(inFlight){if(active?.signal.aborted)resumePending=true;return}
+  if(now()<retryAt){schedule(retryAt-now());return}
+  void poll();
+ }
  function armFallback(){
   clearTimeout(fallbackTimer);
   fallbackTimer=setTimeout(()=>{if(!state.done&&!state.paid)set({showFallback:true})},WAITING.fallbackAfterMs);
@@ -142,34 +162,43 @@ export function createPaymentWaiting(deps:WaitingDeps,onChange:(snapshot:Waiting
   set({status,paid,done:true,showFallback:false});
   deps.navigate(successHref(deps.orderId));
  }
- async function poll(){
-  if(disposed||state.done||inFlight)return;
+ async function poll(manual=false,confirmedRecovery=false){
+  if(disposed||state.done||inFlight||!visible())return;
   if(!deps.online()){clearTimeout(pollTimer);set({offline:true});return}
-  inFlight=true;let delay:number=WAITING.pollMs;
+  if(!manual&&(automatic>=WAITING.maxAutomatic||now()-started>=WAITING.giveUpMs)){stopAutomatic();return}
+  if(now()<retryAt){if(!manual)schedule(retryAt-now());return}
+  if(manual&&!confirmedRecovery&&now()-lastPoll<PAYMENT_POLL.minManualMs)return;
+  inFlight=true;lastPoll=now();if(!manual)automatic++;
+  const request=new AbortController();active=request;
+  let minimum=0;
   try{
-   const response=await deps.fetch('/api/orders/status?id='+enc,{cache:'no-store'});
-   if(disposed)return;
-   if(response.status===429)delay=WAITING.rateLimitedMs;
-   else if(response.status===404){delay=WAITING.webhookPollMs;set({missing:true,error:false,offline:false})}
+   const response=await deps.fetch('/api/orders/status?id='+enc,{cache:'no-store',signal:request.signal});
+   if(disposed||request.signal.aborted||!visible()||!deps.online())return;
+   if(response.status===429||response.status===503){
+    retryAt=Math.max(retryAt,paymentRetryAt(response,now()));minimum=PAYMENT_POLL.errorMinMs;
+    set({error:true,offline:false});
+   }else if(response.status===404){minimum=WAITING.webhookPollMs;set({missing:true,error:false,offline:false})}
    else{
     const data=await response.json().catch(()=>null);
+    if(disposed||request.signal.aborted||!visible()||!deps.online())return;
     if(!response.ok||!data||typeof data.status!=='string')throw Error('status_unavailable');
     const total=typeof data.total==='number'&&Number.isFinite(data.total)&&data.total>0?data.total:state.total;
     set({status:data.status,total,error:false,missing:false,offline:false});
-    // Paid or any other final state: the existing result screen owns it.
     if(paymentPresentation(data.status).terminal){finish(data.status);return}
    }
   }catch{
-   if(disposed)return;
+   if(disposed||request.signal.aborted)return;
    if(!deps.online()){set({offline:true});return}
-   set({error:true});
-  }finally{inFlight=false}
-  if(disposed||state.done)return;
+   minimum=PAYMENT_POLL.errorMinMs;set({error:true});
+  }finally{
+   inFlight=false;if(active===request)active=undefined;
+   if(resumePending){resumePending=false;resume()}
+  }
+  if(disposed||state.done||manual&&state.mode==='stopped'||!visible()||!deps.online())return;
   const elapsed=now()-started;
-  if(elapsed>=WAITING.giveUpMs){set({mode:'stopped'});return}
   const mode=elapsed>=WAITING.liveWindowMs?'webhook':'live';
   if(mode!==state.mode)set({mode});
-  schedule(Math.max(delay,mode==='webhook'?WAITING.webhookPollMs:WAITING.pollMs));
+  schedule(paymentPollDelay(automatic,random,minimum));
  }
  async function recovery(action?:'resend'){
   const key=deps.attemptKey();
@@ -183,20 +212,21 @@ export function createPaymentWaiting(deps:WaitingDeps,onChange:(snapshot:Waiting
    if(running||disposed)return;running=true;started=now();
    armFallback();
    set({offline:!deps.online()});
-   if(deps.online())schedule(0);
+   if(deps.online()&&visible())schedule(0);
   },
-  stop(){disposed=true;clearTimeout(pollTimer);clearTimeout(fallbackTimer)},
+  stop(){disposed=true;pause();clearTimeout(fallbackTimer)},
   setOnline(online:boolean){
    if(disposed||state.done)return;
-   if(!online){clearTimeout(pollTimer);set({offline:true});return}
-   set({offline:false});
-   if(state.mode!=='stopped'){clearTimeout(pollTimer);void poll()}
+   if(!online){pause();set({offline:true});return}
+   set({offline:false});clearTimeout(pollTimer);resume()
   },
-  /** Manual "Check again": also restarts slow reads after the give-up point. */
+  setVisible(shown:boolean){if(!shown){pause();return}clearTimeout(pollTimer);resume()},
+  /** One deliberate read after the automatic budget. Never restarts it. */
   checkNow(){
    if(disposed||state.done)return;
-   if(state.mode==='stopped'){started=now()-WAITING.liveWindowMs;set({mode:'webhook'})}
-   clearTimeout(pollTimer);void poll();
+   if(state.mode==='stopped'){void poll(true);return}
+   // Do not disrupt a scheduled retry or an active automatic read.
+   resume();
   },
   async resend(){
    if(disposed||state.done||state.resending||state.switching||state.resendsRemaining<=0)return;
@@ -210,7 +240,7 @@ export function createPaymentWaiting(deps:WaitingDeps,onChange:(snapshot:Waiting
      if(trustedPaystackUrl(data.authorizationUrl)){set({resendsRemaining:remaining,resending:false});deps.navigate(data.authorizationUrl);return}
      set({resendsRemaining:remaining,notice:'resent',showFallback:false});armFallback();
     }else if(data?.error==='resend_limit_reached'){set({resendsRemaining:setRemaining(0),notice:'limit'})}
-    else if(data?.error==='already_paid'){set({notice:'already_paid'});clearTimeout(pollTimer);void poll()}
+    else if(data?.error==='already_paid'){set({notice:'already_paid'});clearTimeout(pollTimer);void poll(true,true)}
     else if(data?.error==='payment_processing'){set({notice:'processing'})}
     else if(response&&[404,409,428].includes(response.status)){set({notice:'unavailable'})}
     else set({notice:'error'});
