@@ -1,10 +1,9 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser,type Page} from 'playwright';
 import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
-import {existsSync} from 'node:fs';
-
-const enabled=existsSync('/usr/bin/chromium');
+const enabled=browserAvailable;
 let browser:Browser,script:string,css:string;
 beforeAll(async()=>{
  if(!enabled)return;
@@ -25,7 +24,7 @@ beforeAll(async()=>{
  }}]});
  script=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text;
  css=bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
 },30000);
 afterAll(async()=>{await browser?.close()});
 

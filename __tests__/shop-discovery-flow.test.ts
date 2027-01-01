@@ -1,8 +1,9 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
 import {existsSync,readFileSync} from 'node:fs';
-const enabled=existsSync('/usr/bin/chromium');
+const enabled=browserAvailable;
 let browser:Browser,script:string,css:string;
 const products=[{id:'alpha',name:'Alpha Tee',price:1000,category:'Apparel',image:'/assets/ugt-logo.png',stock:3,variants:[{label:'Black / M',priceAdjustment:0,stock:3},{label:'White / L',priceAdjustment:200,stock:2}]},{id:'beta',name:'Beta Cap',price:500,category:'Headwear',image:'/assets/ugt-logo.png',stock:3,variants:[]}];
 beforeAll(async()=>{
@@ -10,7 +11,7 @@ beforeAll(async()=>{
  const output=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from 'react';import{createRoot}from'react-dom/client';import{LanguageProvider}from'./ui/i18n/LanguageProvider';import{AppShell}from'./app/_components/AppShell';import{LiveCommerce}from'./app/_components/LiveCommerce';const categoryName=location.pathname.startsWith('/shop/category/')?({apparel:'Apparel',headwear:'Headwear'})[location.pathname.split('/').at(-1)]:undefined;createRoot(document.getElementById('app')).render(<LanguageProvider><AppShell><LiveCommerce view="shop" categoryName={categoryName}/></AppShell></LanguageProvider>);`},bundle:true,write:false,outdir:'shop-flow-fixture',jsx:'automatic',define:{'process.env':'{}','process.env.NODE_ENV':'"production"'},external:['/assets/*','/fonts/*'],plugins:[{name:'fixture-navigation',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>location.pathname;'}));}}]});
  const shellCss=[...readFileSync('app/layout.tsx','utf8').matchAll(/import '\.\/([^']+\.css)'/g)].map(([,file])=>readFileSync('app/'+file,'utf8')).join('\n');
  script=output.outputFiles.find(file=>file.path.endsWith('.js'))!.text;css=shellCss+'\n'+output.outputFiles.find(file=>file.path.endsWith('.css'))!.text;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
+ browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox','--disable-dev-shm-usage']});
 },30000);
 afterAll(async()=>{await browser?.close()});
 it.skipIf(!enabled)('navigates category cards and pills to category-only pages and keeps resets within that category',async()=>{

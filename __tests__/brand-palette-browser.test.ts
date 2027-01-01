@@ -1,8 +1,9 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {it,expect} from 'vitest';
 import {chromium} from 'playwright';
-import {readFileSync,existsSync} from 'node:fs';
-it.skipIf(!existsSync('/usr/bin/chromium'))('keeps primary hero actions magenta and secondary accent violet with readable white text',async()=>{
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+import {readFileSync} from 'node:fs';
+it.skipIf(!browserAvailable)('keeps primary hero actions magenta and secondary accent violet with readable white text',async()=>{
+ const browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
  try{
   const page=await browser.newPage();
   await page.setContent('<nav class="heroActions"><a class="heroAction" href="/events">Events</a><a class="heroAction" href="/shop">Shop</a><a class="heroAction" href="/book">Book</a></nav>');

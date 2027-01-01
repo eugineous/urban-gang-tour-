@@ -1,12 +1,13 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
 import {existsSync,mkdirSync,readFileSync} from 'node:fs';
 import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
 
-// CI images ship /usr/bin/chromium; UGT_CHROMIUM points at a local Chrome/Chromium elsewhere.
-const executablePath=process.env.UGT_CHROMIUM||'/usr/bin/chromium';
-const enabled=existsSync(executablePath);
+// Explicit PLAYWRIGHT_CHROMIUM_PATH takes precedence over the system fallback.
+const executablePath=browserExecutable;
+const enabled=browserAvailable;
 it.skipIf(!enabled)('keeps the payment radio compact and its label inside the payment tile',async()=>{
  const fixture=await open(false,390),{page}=fixture;
  try{

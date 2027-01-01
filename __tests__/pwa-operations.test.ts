@@ -1,3 +1,4 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {existsSync, readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {chromium} from 'playwright';
@@ -125,9 +126,9 @@ describe('standalone offline document', () => {
     return readFileSync('public/offline.html', 'utf8');
   }
 
-  it.skipIf(!existsSync('/usr/bin/chromium'))('keeps English native links usable with JavaScript enabled or disabled and every external asset unavailable', async () => {
+  it.skipIf(!browserAvailable)('keeps English native links usable with JavaScript enabled or disabled and every external asset unavailable', async () => {
     const source = html();
-    const browser = await chromium.launch({executablePath:'/usr/bin/chromium', headless:true, args:['--no-sandbox', '--disable-dev-shm-usage']});
+    const browser = await chromium.launch({executablePath:browserExecutable, headless:true, args:['--no-sandbox', '--disable-dev-shm-usage']});
     try {
       for (const javaScriptEnabled of [true, false]) {
         const context = await browser.newContext({javaScriptEnabled, locale:'fr-FR'});
@@ -160,9 +161,9 @@ describe('standalone offline document', () => {
     } finally {await browser.close();}
   }, 20000);
 
-  it.skipIf(!existsSync('/usr/bin/chromium'))('uses only an explicit supported saved language and survives denied preference storage', async () => {
+  it.skipIf(!browserAvailable)('uses only an explicit supported saved language and survives denied preference storage', async () => {
     const source = html();
-    const browser = await chromium.launch({executablePath:'/usr/bin/chromium', headless:true, args:['--no-sandbox', '--disable-dev-shm-usage']});
+    const browser = await chromium.launch({executablePath:browserExecutable, headless:true, args:['--no-sandbox', '--disable-dev-shm-usage']});
     try {
       for (const [saved, lang, retry] of [
         ['en', 'en-KE', 'Try again'], ['sw', 'sw', 'Jaribu tena'], ['fr', 'fr', 'Réessayer'],

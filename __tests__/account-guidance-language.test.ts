@@ -1,8 +1,7 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
-import {existsSync} from 'node:fs';
-
 const guidance=[
  {locale:'en',login:'Use your email or Kenyan phone number.',forgot:'Enter the email used for your account.',reset:'Use at least 8 characters. All other devices will be signed out.'},
  {locale:'sw',login:'Tumia barua pepe au simu ya Kenya.',forgot:'Weka barua pepe ya akaunti yako.',reset:'Tumia angalau herufi 8. Vifaa vingine vyote vitaondolewa.'},
@@ -11,7 +10,7 @@ const guidance=[
  {locale:'ru',login:'Используйте почту или кенийский телефон.',forgot:'Введите почту вашего аккаунта.',reset:'Не менее 8 символов. Остальные устройства будут отключены.'},
  {locale:'es',login:'Usa tu correo o teléfono keniano.',forgot:'Introduce el correo de tu cuenta.',reset:'Usa al menos 8 caracteres. Se cerrará la sesión en otros dispositivos.'},
 ];
-const enabled=existsSync('/usr/bin/chromium');
+const enabled=browserAvailable;
 let browser:Browser;
 let script:string;
 
@@ -27,7 +26,7 @@ beforeAll(async()=>{
   builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));
  }}]});
  script=bundle.outputFiles[0].text;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 },30000);
 afterAll(async()=>{await browser?.close()});
 

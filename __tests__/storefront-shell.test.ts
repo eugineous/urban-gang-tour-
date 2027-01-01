@@ -1,3 +1,4 @@
+import {browserExecutable} from './helpers/browser-executable';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {readFileSync} from 'node:fs';
@@ -14,7 +15,7 @@ const css=[...readFileSync('app/layout.tsx','utf8').matchAll(/import '\.\/([^']+
 import {menuGroupsFor} from '@/lib/site-navigation';
 const hrefs=['/news','/events','/shop','/gallery','/apply'];
 
-beforeAll(async()=>{browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})});
+beforeAll(async()=>{browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})});
 afterAll(async()=>{await browser?.close()});
 
 async function shellPage(path:string,width:number){

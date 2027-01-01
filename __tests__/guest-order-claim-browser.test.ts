@@ -1,9 +1,10 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
 import {existsSync,readFileSync} from 'node:fs';
 
-const enabled=existsSync('/usr/bin/chromium');
+const enabled=browserAvailable;
 let browser:Browser,script:string,css:string;
 const reference='ORD-A1B2C3D4E5F60718293A4B5C6D7E8F90';
 const globalCss=['globals','design','modern','refinements','interaction-foundations','premium-implementation','navigation'].map(name=>readFileSync('app/'+name+'.css','utf8')).join('\n');
@@ -21,7 +22,7 @@ beforeAll(async()=>{
  }}]});
  script=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text;
  css=bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox','--disable-dev-shm-usage']});
+ browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox','--disable-dev-shm-usage']});
 },30000);
 afterAll(async()=>{await browser?.close()});
 

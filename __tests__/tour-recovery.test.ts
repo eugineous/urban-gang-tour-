@@ -1,4 +1,4 @@
-import {existsSync} from 'node:fs';
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {chromium} from 'playwright';
 import {expect,it} from 'vitest';
 import {publishedNewsImage,realNewsImage} from '@/lib/shared/urban-news-editing';
@@ -13,8 +13,8 @@ it('displays published covers without expanding draft image permissions',()=>{
   }
 });
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('recovers the correct public photo, fixes fan links and restores the cart after an addition',async()=>{
-  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+it.skipIf(!browserAvailable)('recovers the correct public photo, fixes fan links and restores the cart after an addition',async()=>{
+  const browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
   try{
     const page=await browser.newPage({viewport:{width:360,height:720}});
     page.setDefaultTimeout(4000);

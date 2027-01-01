@@ -1,3 +1,4 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {expect,it,vi} from 'vitest';
@@ -9,7 +10,6 @@ import {LegalPage} from '@/app/_components/LegalPage';
 import NotificationPreferences from '@/ui/components/NotificationPreferences';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
-import {existsSync} from 'node:fs';
 import {accountMessages,statusIssue} from '@/ui/i18n/catalogues/account';
 const choice=vi.hoisted(()=>({locale:'en' as InterfaceLocale}));
 vi.mock('@/ui/i18n/LanguageProvider',async original=>({...await original<typeof import('@/ui/i18n/LanguageProvider')>(),useInterfaceLanguage:()=>({locale:choice.locale}),useMessages:(catalogue:Catalogue<string>)=>(key:string,values?:MessageValues)=>formatMessage(catalogue,choice.locale,key,values).text}));
@@ -51,10 +51,10 @@ it.each(INTERFACE_LOCALES)('translates first-party fields without changing booki
  const preferences=renderToStaticMarkup(createElement(NotificationPreferences));
  if(locale!=='en'){expect(booking).not.toContain('>Your name<');expect(account).not.toContain('Checking your account…');expect(preferences).not.toContain('Loading your preferences…');}
 });
-it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled booking and login forms, consent, active errors and request identity through all native choices without resubmission',async()=>{
+it.skipIf(!browserAvailable)('retains filled booking and login forms, consent, active errors and request identity through all native choices without resubmission',async()=>{
  const {formsMessages,factoryIssue}=await import('@/ui/i18n/catalogues/forms');
  const bundle=await bookingFixture();
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(5000);const requests:string[]=[],posts:unknown[]=[];
   await context.route('**/*',route=>{const request=route.request(),url=new URL(request.url());requests.push(request.method()+' '+url.pathname);
@@ -91,7 +91,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled booking and login fo
  }finally{await browser.close()}
 },30000);
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('renders a fictional signed-in ticket wallet and actual tracking codes through six languages without crashes, data changes or extra requests',async()=>{
+it.skipIf(!browserAvailable)('renders a fictional signed-in ticket wallet and actual tracking codes through six languages without crashes, data changes or extra requests',async()=>{
  const orderId='ORD-FICTIONAL-0001';
  const wallet={orders:[{id:orderId,status:'paid',total:1250.5,created_at:'2026-10-26T21:30:00Z'}],tickets:[
   {order_id:orderId,code:'TKT-FICTIONAL-0001',tier_name:'Original VIP / M',event_id:'event-original-1',holder:'Fictional Holder One',used_at:null},
@@ -103,7 +103,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('renders a fictional signed-in ticke
  const json=Response.prototype.json;Response.prototype.json=async function(){const data=await json.call(this);if(new URL(this.url).pathname==='/api/account')window.receivedWallet=data;return data};
  createRoot(document.getElementById('app')).render(<LanguageProvider><LanguageChooser path="/account"/><div id="wallet"><AccountApp/></div>{['collection','delivery','courier','other','unrecognized'].map(method=><div id={'tracking-'+method} key={method}><CustomerFulfillment orderId={method}/></div>)}</LanguageProvider>);
  `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'fictional-wallet',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/account";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(5000);const requests:{path:string;method:string;body:unknown}[]=[],unexpected:string[]=[];
   await context.route('**/*',route=>{const request=route.request(),url=new URL(request.url());requests.push({path:url.pathname+url.search,method:request.method(),body:request.postDataJSON()});
@@ -146,9 +146,9 @@ async function bookingFixture(){
  `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'native-form-fixture',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/book";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
 }
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('recovers an interrupted mobile booking and restores the confirmation without reposting or storing the brief',async()=>{
+it.skipIf(!browserAvailable)('recovers an interrupted mobile booking and restores the confirmation without reposting or storing the brief',async()=>{
  const bundle=await bookingFixture();
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const page=await browser.newPage({viewport:{width:320,height:700},serviceWorkers:'block'});
   page.setDefaultTimeout(5000);
@@ -192,9 +192,9 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('recovers an interrupted mobile book
  }finally{await browser.close()}
 },30000);
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('isolates contact drafts by tab and clears personal details on confirmation or expiry',async()=>{
+it.skipIf(!browserAvailable)('isolates contact drafts by tab and clears personal details on confirmation or expiry',async()=>{
  const bundle=await bookingFixture();
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({viewport:{width:320,height:700},serviceWorkers:'block'});
   const posts:{requestId:string;privacyAccepted:boolean}[]=[];

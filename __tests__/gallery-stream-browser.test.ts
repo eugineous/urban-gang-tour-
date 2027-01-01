@@ -1,16 +1,16 @@
-import {existsSync} from 'node:fs';
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {it,expect} from 'vitest';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('bounds the phone photo grid, retries outages and rechecks earlier photos',async()=>{
+it.skipIf(!browserAvailable)('bounds the phone photo grid, retries outages and rechecks earlier photos',async()=>{
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
   import {createRoot} from 'react-dom/client';
   import {LanguageProvider} from './ui/i18n/LanguageProvider';
   import TourPhotoStream from './app/_components/TourPhotoStream';
   createRoot(document.getElementById('app')).render(<LanguageProvider><TourPhotoStream first={null}/></LanguageProvider>);
  `},bundle:true,write:false,outfile:'gallery.js',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'}});
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ const browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:320,height:740},hasTouch:true});
   page.setDefaultTimeout(3500);

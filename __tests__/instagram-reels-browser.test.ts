@@ -1,11 +1,12 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
-import {existsSync,readFileSync} from 'node:fs';
-const enabled=existsSync('/usr/bin/chromium');let browser:Browser,js:string;
+import {readFileSync} from 'node:fs';
+const enabled=browserAvailable;let browser:Browser,js:string;
 const hash='a'.repeat(64),id='ig-17800000000000001-'+hash.slice(0,16);
 const archive={version:1,account:'urban_newsgang',posts:[{id:'17800000000000001',code:'PUBLIC123',caption:'Original imported caption #own',permalink:'https://www.instagram.com/p/PUBLIC123/',timestamp:null,published:true,audience:'general',assets:[{id,kind:'video',width:720,height:1280,bytes:100,sha256:hash,file:id+'.mp4',release:'instagram-media',duration:35}]}]};
-beforeAll(async()=>{if(!enabled)return;const result=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from'react';import{createRoot}from'react-dom/client';import{MediaCatalogProvider}from'./ui/components/MediaLibrary';import{ReelsFeed}from'./ui/components/ReelsFeed';createRoot(document.getElementById('app')).render(<MediaCatalogProvider><ReelsFeed/></MediaCatalogProvider>);`},bundle:true,write:false,outfile:'/tmp/ugt-instagram-reels.js',jsx:'automatic',define:{'process.env':'{}','process.env.NODE_ENV':'"production"'}});js=result.outputFiles.find(file=>file.path.endsWith('.js'))!.text;browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})},30000);
+beforeAll(async()=>{if(!enabled)return;const result=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from'react';import{createRoot}from'react-dom/client';import{MediaCatalogProvider}from'./ui/components/MediaLibrary';import{ReelsFeed}from'./ui/components/ReelsFeed';createRoot(document.getElementById('app')).render(<MediaCatalogProvider><ReelsFeed/></MediaCatalogProvider>);`},bundle:true,write:false,outfile:'/tmp/ugt-instagram-reels.js',jsx:'automatic',define:{'process.env':'{}','process.env.NODE_ENV':'"production"'}});js=result.outputFiles.find(file=>file.path.endsWith('.js'))!.text;browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']})},30000);
 afterAll(async()=>{await browser?.close()});
 it.skipIf(!enabled)('preserves an imported film deep link while the catalogue loads and selects that exact film',async()=>{
  const page=await browser.newPage({viewport:{width:390,height:844},reducedMotion:'reduce'});let release!:()=>void;const gate=new Promise<void>(resolve=>{release=resolve});

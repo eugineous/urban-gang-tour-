@@ -1,10 +1,10 @@
-import {existsSync} from 'node:fs';
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {it,expect} from 'vitest';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
 import {parsePlan} from '@/lib/shared/partnership';
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('routes public briefs to a reviewed, private opportunity without an automatic lead write',async()=>{
+it.skipIf(!browserAvailable)('routes public briefs to a reviewed, private opportunity without an automatic lead write',async()=>{
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
   import {createRoot} from 'react-dom/client';
   import {LanguageProvider} from './ui/i18n/LanguageProvider';
@@ -27,7 +27,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('routes public briefs to a reviewed,
   b.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/book";'}));
   b.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));
  }}]});
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ const browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
  try{
   const page=await browser.newPage({viewport:{width:375,height:780}});
   page.setDefaultTimeout(5500);

@@ -1,14 +1,15 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
-import {existsSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import {createServer} from 'node:http';
 import type {AddressInfo} from 'node:net';
 import {commerceMessages} from '@/ui/i18n/catalogues/commerce';
 import {formatMessage} from '@/lib/i18n/messages';
 import {INTERFACE_LOCALES,type InterfaceLocale} from '@/lib/i18n/locale';
 
-const enabled=existsSync('/usr/bin/chromium');
+const enabled=browserAvailable;
 const labels={en:'Buy now',sw:'Nunua sasa',fr:'Acheter maintenant','zh-Hans':'立即购买',ru:'Купить сейчас',es:'Comprar ahora'};
 const product={id:'direct-buy-fixture',price:3500,stock:10,nameOnBackEnabled:true,variants:[{label:'Black / M',priceAdjustment:0,stock:5},{label:'Blue / L',priceAdjustment:250,stock:5}]};
 declare global{
@@ -30,7 +31,7 @@ beforeAll(async()=>{
  }}]});
  script=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text;
  css=readFileSync('app/design.css','utf8')+'\n'+bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,ignoreDefaultArgs:['--disable-back-forward-cache'],args:['--no-sandbox','--disable-dev-shm-usage']});
+ browser=await chromium.launch({executablePath:browserExecutable,headless:true,ignoreDefaultArgs:['--disable-back-forward-cache'],args:['--no-sandbox','--disable-dev-shm-usage']});
 },30000);
 afterAll(async()=>{await browser?.close()});
 

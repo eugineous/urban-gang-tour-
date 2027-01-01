@@ -1,7 +1,8 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 // Render the real footer and its native language/preferences controls offline.
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {existsSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 import postcss from 'postcss';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
@@ -86,14 +87,14 @@ describe('premium public footer',()=>{
   // A container cannot query itself, so no .footer rule may sit inside the query.
   postcss.parse(css).walkAtRules('container',at=>at.walkRules(rule=>{expect(rule.selector).not.toMatch(/^\.footer(?![\s:])/)}));
  });
- it.skipIf(!existsSync('/usr/bin/chromium'))('keeps the rendered contact action, native choices and preferences usable across phone, tablet and desktop',async()=>{
+ it.skipIf(!browserAvailable)('keeps the rendered contact action, native choices and preferences usable across phone, tablet and desktop',async()=>{
   const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
    import React,{useState} from 'react';import {createRoot} from 'react-dom/client';
    import {LanguageProvider} from './ui/i18n/LanguageProvider';import {ContactFooter} from './ui/components/ContactInterface';
    function Fixture(){const [cookies,setCookies]=useState(false),[focus,setFocus]=useState(false);return <LanguageProvider><ContactFooter path="/about" onCookies={()=>setCookies(true)} focusView={focus} onFocus={()=>setFocus(value=>!value)}/>{cookies&&<dialog open aria-label="Cookie settings"><button onClick={()=>setCookies(false)}>Close settings</button></dialog>}</LanguageProvider>}
    createRoot(document.getElementById('app')).render(<Fixture/>);
   `},bundle:true,write:false,outdir:'/tmp/ugt-footer-regression',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'offline-footer',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/";'}));}}]});
-  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+  const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
   try{
    const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(5000);
    await context.route('**/*',route=>new URL(route.request().url()).pathname==='/fixture'?route.fulfill({contentType:'text/html; charset=utf-8',body:'<meta name="viewport" content="width=device-width,initial-scale=1"><meta charset="utf-8"><div id="app"></div>'}):route.abort());
