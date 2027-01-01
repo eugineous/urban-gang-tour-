@@ -1221,7 +1221,6 @@ function Shell({
               {account?.scope==='super_admin'&&<a className="cr-nav-item" href="/admin/trivia">TV trivia & replies</a>}
               {account?.scope==='super_admin'&&<a className="cr-nav-item" href="/admin/mail"><span aria-hidden="true">✉</span> Mail Studio</a>}
               {account?.scope==='super_admin'&&<a className="cr-nav-item" href="/admin/social"><span aria-hidden="true">◎</span> Social Operator</a>}
-              {account?.scope==='super_admin'&&<a className="cr-nav-item" href="/admin/whatsapp"><span aria-hidden="true">◉</span> WhatsApp Business</a>}
             </div>
             <label className="cr-module-search">Find a module<input type="search" value={moduleQuery} onChange={e=>setModuleQuery(e.target.value)} placeholder="Tickets, payments, media…"/></label>
             {groups.map((group) => (
