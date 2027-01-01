@@ -107,10 +107,10 @@ function RailCard({event,now,current,upcoming}:{event:OwnedEvent;now:number;curr
         {image?<FallbackImage src={cfImage(image,480)} srcSet={cfSrcSet(image)} sizes="(max-width:639px) 70vw, (max-width:1023px) 40vw, 280px" original={image}
           fallback={<span className={styles.brandTile} aria-hidden="true"><span>Urban Gang Tour</span></span>} alt={'Event image: '+name} width={600} height={800} loading="lazy" decoding="async"/>
           :<span className={styles.brandTile} aria-hidden="true"><img src="/assets/ugt-logo.png" alt="" width={72} height={54}/><span>Urban Gang Tour</span></span>}
-        {upcoming&&event.kind!=='partner'&&<EventCountdown dateTime={view.dateTime} now={now}/>}
       </span>
       <span className={styles.railBody}>
         <span className={styles.railDate}>{view.dateTime?<time dateTime={view.dateTime}>{view.dateLabel}</time>:view.dateLabel}</span>
+        {upcoming&&event.kind!=='partner'&&<EventCountdown dateTime={view.dateTime} now={now}/>}
         <strong className={styles.railName} lang="en-KE">{name}</strong>
         {where&&<span className={styles.railMeta} lang="en-KE">{where}</span>}
         <span className={styles.railStatus}>{status}</span>
