@@ -1,3 +1,4 @@
+import {readConversationPage} from './inbox-pages.mjs';
 import {shoutActions,shoutService,shoutSources,shoutClassify,retainShoutout} from './shout-outs.mjs';
 import {deskActions,conversationDesk} from './conversation-desk.mjs';
 import {historyPrefix,historyRowPrefix,historyBudgetPrefix,historyAction} from './historical.mjs';
@@ -54,19 +55,19 @@ const id=value=>{check(typeof value==='string'&&/^[A-Za-z0-9_.:+/=\-]{1,512}$/.t
 const plain=(x,n=350)=>String(x??'').slice(0,n);
 const accountView=a=>({id:a.id,username:a.username,profile:a.profile,expires:a.expires,provider:providerOf(a),webhookSubscribedAt:a.webhookSubscribedAt||null,capabilities:a.capabilities||(providerOf(a)==='instagram'?{posts:true,comments:false,publish:false}:{posts:false,comments:false,publish:false})});
 const profileOf=x=>Array.isArray(x.data)?x.data[0]:x;
-async function request(url,options={},sending=false){
+async function request(url,options={},sending=false,timeoutMs=12000){
  const name=new URL(url).hostname==='graph.facebook.com'?'Facebook':'Instagram';
  let res;
  // Older Cloudflare Worker compatibility dates reject redirect:'error' before fetch.
  // Manual mode never forwards credentials and rejects every redirect explicitly.
- try{res=await fetch(url,{...options,redirect:'manual',signal:AbortSignal.timeout(12000)})}
+ try{res=await fetch(url,{...options,redirect:'manual',signal:AbortSignal.timeout(timeoutMs)})}
  catch(e){if(sending)throw Error('uncertain');throw new SocialError(name+(e?.name==='TimeoutError'||e?.name==='AbortError'?' request timed out.':' connection failed. Try again later.'))}
  if(res.status>=300&&res.status<400){if(sending)throw Error('uncertain');throw new SocialError(name+' returned an unexpected redirect. Credentials were not forwarded.');}
  if(!res.ok){
   if(sending&&(res.status>=500||res.status===408))throw Error('uncertain');
   let code;try{code=(await res.json())?.error?.code}catch{}
   const throttled=res.status===429||[4,17,32,613,80001,80002,80006].includes(code);
-  const e=new SocialError(throttled?name+' rate limit reached. Pause and resume later.':res.status===401||res.status===403?name+' permissions expired or were denied. Reconnect or check App Review.':name+' declined this request. Check account and permission settings.');
+  const e=new SocialError(throttled?name+' rate limit reached. Pause and resume later.':res.status===401||res.status===403||[10,102,190,200].includes(code)?name+' permissions expired or were denied. Reconnect or check App Review.':name+' declined this request. Check account and permission settings.');
   if(Number.isSafeInteger(code)&&code>=0&&code<=999999)e.providerCode=code;
   if(throttled){const h=res.headers.get('Retry-After');e.retryAfterMs=Math.max(60000,Number.isFinite(+h)?+h*1000:Date.parse(h)-Date.now()||0)}
   throw e;
@@ -76,9 +77,9 @@ async function request(url,options={},sending=false){
  if(data?.error){if(sending)throw Error('uncertain');throw new SocialError(name+' reported an error. Check the connection.')}
  return data;
 }
-const getGraph=(token,path,params={})=>request(graph+path+'?'+new URLSearchParams(params),{headers:{Authorization:'Bearer '+token}});
-const fbGet=(token,path,params={},proof)=>request(fbGraph+path+'?'+new URLSearchParams({...params,...(proof?{appsecret_proof:proof}:{})}),{headers:{Authorization:'Bearer '+token}});
-const accountGraph=(a,path,params={})=>providerOf(a)==='facebook'?fbGet(a.token,path,params,a.proof):getGraph(a.token,path,params);
+const getGraph=(token,path,params={},timeout)=>request(graph+path+'?'+new URLSearchParams(params),{headers:{Authorization:'Bearer '+token}},false,timeout);
+const fbGet=(token,path,params={},proof,timeout)=>request(fbGraph+path+'?'+new URLSearchParams({...params,...(proof?{appsecret_proof:proof}:{})}),{headers:{Authorization:'Bearer '+token}},false,timeout);
+const accountGraph=(a,path,params={},timeout)=>providerOf(a)==='facebook'?fbGet(a.token,path,params,a.proof,timeout):getGraph(a.token,path,params,timeout);
 async function facebookAuthorization(config,code){
  // Meta's confidential-server OAuth flow uses state plus a code exchange with the app secret.
  let stage='code-exchange';try{
@@ -150,7 +151,7 @@ const connectionBinding=(key,a)=>a.connectionId||mac(key,a.token);
 const scheduleView=j=>({id:j.id,group:j.group,account:j.account,profile:j.profile,provider:j.provider,username:j.username,text:j.text,image:j.image||'',link:j.link||'',aiGenerated:j.aiGenerated,at:j.at,status:j.status,reason:j.reason||''});
 async function imageFingerprint(url){
  // Only caller-validated canonical, public UGT static JPEG assets may be read.
- let res;try{res=await fetch(url,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(12000)})}catch{throw new SocialError('Could not verify approved image bytes.')}
+ let res;try{res=await fetch(url,{method:'GET',redirect:'manual',signal:AbortSignal.timeout(timeoutMs)})}catch{throw new SocialError('Could not verify approved image bytes.')}
  check(res.status===200&&res.headers.get('Content-Type')?.split(';')[0].trim().toLowerCase()==='image/jpeg'&&res.body,'Image must be an accessible public JPEG without redirects.');
  const reader=res.body.getReader(),chunks=[];let size=0;
  for(;;){const x=await reader.read();if(x.done)break;size+=x.value.byteLength;if(size>8*1024*1024){await reader.cancel();throw new SocialError('Image exceeds 8 MB.')}chunks.push(x.value)}
@@ -724,10 +725,20 @@ export async function socialAction(storage,env,d){
  }
  if(d.action==='inbox'){
   const a=await access(await account(d.id));
-  let cursor;if(d.cursor){const r=openRef(d.cursor);check(r.kind==='cursor'&&r.account===a.id);cursor=plain(r.value,2000)}
-  const result=await accountGraph(a,providerOf(a)==='facebook'?encodeURIComponent(a.userId)+'/conversations':'me/conversations',{platform:providerOf(a)==='facebook'?'MESSENGER':'instagram',limit:'20',...(cursor?{after:cursor}:{})});
-  check(Array.isArray(result.data),label(providerOf(a))+' did not return conversations.');
-  return {account:accountView(a),rows:result.data.slice(0,20).map(m=>({updated:plain(m.updated_time,100),ref:reference({kind:'conversation',account:a.id,conversation:id(String(m.id))})})),next:result.paging?.next&&result.paging?.cursors?.after?reference({kind:'cursor',account:a.id,value:plain(result.paging.cursors.after,2000)}):null};
+  let cursor,previous;
+  if(d.cursor){
+   const r=openRef(d.cursor);
+   check(r.kind==='cursor'&&r.account===a.id);
+   cursor=r.value;
+   previous=r.seen;
+  }
+  const page=await readConversationPage(a,{accountGraph,check,cursor,fingerprint:value=>mac(key,value),previous});
+  return {
+   account:accountView(a),
+   rows:page.rows.map(m=>({updated:plain(m.updated_time,100),ref:reference({kind:'conversation',account:a.id,conversation:id(m.id)})})),
+   next:page.cursor?reference({kind:'cursor',account:a.id,value:page.cursor,seen:page.seen}):null,
+   coverage:page.coverage,pagesChecked:page.pages,
+  };
  }
  if(d.action==='thread'){
   const ref=openRef(d.ref);check(ref.kind==='conversation');const a=await access(await account(ref.account));

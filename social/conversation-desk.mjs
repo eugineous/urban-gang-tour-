@@ -1,3 +1,5 @@
+import {readConversationPage} from './inbox-pages.mjs';
+
 // Owner-only conversation desk. The existing Social Operator provides
 // owner authorization, account access, encrypted refs and provider transport.
 export const deskActions=['desk-list','desk-thread'];
@@ -7,10 +9,18 @@ export async function conversationDesk(d,h){
  const view=(a,m)=>({key:mac(key,'desk-message:'+a.id+':'+m.id),name:owns(a,m.fromId)?'You':m.name,text:m.text,at:Number.isFinite(m.at)?m.at:null,own:owns(a,m.fromId)});
  if(d.action==='desk-list'){
   const a=await access(await account(d.id));
-  let cursor;if(d.cursor){const r=openRef(d.cursor);check(r.kind==='desk-list'&&r.account===a.id,'Open this account again.');cursor=plain(r.value,2000)}
-  const fb=a.provider==='facebook',result=await accountGraph(a,fb?encodeURIComponent(a.userId)+'/conversations':'me/conversations',{platform:fb?'MESSENGER':'instagram',fields:fb?'id,updated_time,participants{id,name}':'id,updated_time,participants{id,username}',limit:'20',...(cursor?{after:cursor}:{})});
-  check(Array.isArray(result.data),'Conversation list unavailable.');
-  const rows=[];for(const m of result.data.slice(0,20)){
+  let cursor,previous;
+  if(d.cursor){
+   const r=openRef(d.cursor);
+   check(r.kind==='desk-list'&&r.account===a.id,'Open this account again.');
+   cursor=r.value;
+   previous=r.seen;
+  }
+  const fb=a.provider==='facebook';
+  const fields=fb?'id,updated_time,participants{id,name}':'id,updated_time,participants{id,username}';
+  const page=await readConversationPage(a,{accountGraph,check,cursor,fingerprint:value=>mac(key,value),previous,fields});
+  const rows=[];
+  for(const m of page.rows){
    if(typeof m?.id!=='string')continue;const conversation=id(m.id);
    const participants=Array.isArray(m.participants?.data)?m.participants.data:[];
    const own=participants.some(p=>owns(a,p?.id));
@@ -18,7 +28,7 @@ export async function conversationDesk(d,h){
    const contacts=own?participants.filter(p=>p?.id&&!owns(a,p.id)).map(p=>plain(fb?p.name:p.username,120)).filter(Boolean).slice(0,5):[];
    rows.push({key:opaque(a,conversation),contact:contacts.join(', ')||'Contact name unavailable',updated:plain(m.updated_time,100),ref:reference({kind:'desk-thread',account:a.id,conversation})});
   }
-  return {account:accountView(a),rows,next:result.paging?.next&&result.paging?.cursors?.after?reference({kind:'desk-list',account:a.id,value:plain(result.paging.cursors.after,2000)}):null};
+  return {account:accountView(a),rows,next:page.cursor?reference({kind:'desk-list',account:a.id,value:page.cursor,seen:page.seen}):null,coverage:page.coverage,pagesChecked:page.pages};
  }
  if(d.action==='desk-thread'){
   const r=openRef(d.ref);check(r.kind==='desk-thread'||r.kind==='desk-history','Open the conversation again.');

@@ -71,7 +71,11 @@ function socialClient(exp,deskClient){
    const row=button('Conversation · '+(m.updated||'Time unavailable'),async()=>open(m.ref));
    row.classList.add('thread');$('conversations').append(row);
   }
-  if(!$('conversations').children.length)$('conversations').append(el('p','No conversations returned by this provider.'));
+  $('conversations').querySelector('[data-inbox-status]')?.remove();
+  if(x.coverage==='continuation-unavailable'||!$('conversations').children.length){
+   const message=x.coverage==='continuation-unavailable'?'Meta stopped paging. Inbox coverage is incomplete.':next?'Meta has more pages to check. Select Load more.':'Meta returned no visible conversations. Check the native inbox for messages Meta may not expose.';
+   const notice=el('p',message);notice.dataset.inboxStatus='';notice.setAttribute('role','status');$('conversations').append(notice);
+  }
  }
  async function open(r){
   const n=++reading;ref='';ticket='';version++;

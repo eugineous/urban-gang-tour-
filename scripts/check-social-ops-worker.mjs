@@ -35,7 +35,12 @@ let sends=0,clock=Date.now(),providerCalls=[];
 const mf=new Miniflare(convertV4MiniflareOptions({name:'social-ai-ops-fixture',compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled'],durableObjects:{UGT_RATE_LIMITER:{className:'SharedRateLimiter',useSQLite:true}},bindings:{SESSION_SECRET:secret,CONTROL_ROOM_APPROVER:owner},modules:[{type:'ESModule',path:'entry.mjs',contents:fixture.outputFiles[0].text}],outboundService:async req=>{
  const u=new URL(req.url);providerCalls.push({path:u.pathname,method:req.method});if(u.hostname!=='graph.facebook.com')throw Error('Unapproved fixture provider');
  const now=new Date(clock).toISOString();
- if(u.pathname==='/v27.0/123/conversations')return Response.json({data:[{id:'fixture-conversation',updated_time:now}]});
+ if(u.pathname==='/v27.0/123/conversations'){
+  if(!u.searchParams.has('after'))return Response.json({data:[],paging:{next:'https://graph.facebook.com/v27.0/123/conversations?after=fixture-next&access_token=do-not-forward'}});
+  assert.equal(u.searchParams.get('after'),'fixture-next');
+  assert(!u.searchParams.has('access_token'));
+  return Response.json({data:[{id:'fixture-conversation',updated_time:now}]});
+ }
  if(u.pathname==='/v27.0/fixture-conversation/messages')return Response.json({data:[{id:'fixture-message',created_time:now,from:{id:'777',name:'Fixture contact'},to:{data:[{id:'123'}]},message:'Hello'}]});
  if(u.pathname==='/v27.0/123/messages'){sends++;assert.deepEqual(await req.json(),{messaging_type:'RESPONSE',recipient:{id:'777'},message:{text:'Thank you!'}});return Response.json({message_id:'fixture-accepted',recipient_id:'777'})}
  throw Error('Unexpected provider test path '+u.pathname);
@@ -58,7 +63,7 @@ try{
  const call=async(name,args={})=>{const r=ok(await mcp('tools/call',{name,arguments:args})).result;assert.equal(r.isError,false,JSON.stringify(r));return JSON.parse(r.content[0].text)};
  const listed=ok(await mcp('tools/list')).result.tools.map(t=>t.name);assert(listed.includes('social_queue_publication'));assert(!listed.includes('social_approve_publication'));
  assert.deepEqual((await call('social_accounts')).accounts.map(x=>[x.id,x.connected]),[[aid,true]]);const authorised=ok(await o('state'));const monitoring=ok(await o('configure_access',{enabled:true,expectedRevision:authorised.accessRevision,expectedWorkflowRevision:authorised.workflowRevision,mailboxes:[],socialAccounts:[{id:aid,provider:'facebook',profile:'ugt',username:'UGT fixture',canReply:true}],financeLedger:false,workflows:{checks:false,share:true,socialTriage:false,mailbox:null}}));assert.equal(monitoring.permissionsChanged,false);assert.equal(monitoring.connected,true);
- const inbox=await call('social_inbox',{account_id:aid}),thread=await call('social_thread',{account_id:aid,ref:inbox.rows[0].ref});assert(thread.reply);
+ const inbox=await call('social_inbox',{account_id:aid}),thread=await call('social_thread',{account_id:aid,ref:inbox.rows[0].ref});assert(thread.reply);assert.equal(inbox.pagesChecked,2);assert.equal(inbox.coverage,'provider-end');
  const review=await call('social_review_reply',{account_id:aid,kind:'message',ref:thread.reply,text:'Thank you!'});assert.equal(sends,0);
  const sent=await call('social_send_reply',{account_id:aid,kind:'message',ticket:review.ticket,confirm:true});assert.equal(sent.status,'accepted');assert.equal(sent.providerReplyId,'fixture-accepted');
  const fresh=await call('social_thread',{account_id:aid,ref:inbox.rows[0].ref});assert.equal(fresh.reply,null);assert.equal(fresh.attempt.status,'accepted');

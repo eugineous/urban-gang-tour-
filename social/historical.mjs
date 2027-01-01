@@ -1,9 +1,10 @@
+import {continuation, conversationRequest} from './inbox-pages.mjs';
+
 // Provider-visible historical inventory only. NOT a transcript mirror, unread-list substitute,
 // or entitlement to contact stale conversations. Each account/run uses a separate encrypted cursor.
 export const historyPrefix='history-state:',historyRowPrefix='history-row:',historyBudgetPrefix='history-budget:';
 const DAY=86400000,PACE=10*60000,MAX_DAILY=104,MAX_ROWS=5000,MAX_THREADS=4,TTL=31*DAY,MAX_FAILURES=8;
 const id=x=>typeof x==='string'&&/^[A-Za-z0-9_.:+/=\-]{1,512}$/.test(x);
-const opaque=x=>typeof x==='string'&&x.length>0&&x.length<=2000&&!/[\x00-\x1f]/.test(x);
 const owner=(a,x)=>[a.userId,a.scopedId].filter(Boolean).some(v=>String(v)===String(x));
 const bind=a=>JSON.stringify([a.id,a.profile,a.provider||'instagram',a.username,String(a.userId),String(a.scopedId||'')]);
 const counts=()=>({examined:0,currentInbound:0,oldInbound:0,ownLatest:0,attempted:0,unknown:0,unreadKnown:0,unreadConversations:0,unreadMessages:0});
@@ -58,18 +59,23 @@ export async function historyAction(d,a,h){
  try{
   if(state.counts.examined>=MAX_ROWS){state.status='capacity-reached';state.reason='Historical index capacity reached; no completeness claim.';}
   else if(!state.pending.length){
-   const path=(a.provider||'instagram')==='facebook'?encodeURIComponent(a.userId)+'/conversations':'me/conversations';
-   const params={platform:(a.provider||'instagram')==='facebook'?'MESSENGER':'instagram',limit:'12',fields:'id,updated_time',...(state.after?{after:state.after}:{})};
+   const {path,platform}=conversationRequest(a);
+   const params={platform,limit:'12',fields:'id,updated_time',...(state.after?{after:state.after}:{})};
    const page=await accountGraph(a,path,params);
    if(!Array.isArray(page?.data)||page.data.length>12||page.data.some(c=>!id(c?.id)))throw Error('Invalid provider page');
-   const next=page.paging?.cursors?.after,hasNext=!!page.paging?.next;
+   const {cursor:next,state:coverage}=continuation(page,a,path);
    const unique=new Map();for(const c of page.data){const unread=Number.isSafeInteger(c.unread_count)&&c.unread_count>=0&&c.unread_count<=100000?c.unread_count:null;if(!unique.has(c.id))unique.set(c.id,{id:c.id,unread});else if(unique.get(c.id).unread!==unread)unique.get(c.id).unread=null;}
    state.pending=[...unique.values()];
    state.pages++;
    // No following opaque URLs. Only provider cursor values are reused, never tokens or arbitrary URLs.
-   if(hasNext&&(!opaque(next)||next===state.after||state.seenCursors.includes(mac(key,next)))){state.endStatus='provider-continuation-unavailable';state.reason='Provider continuation was missing, repeated or empty. Coverage is incomplete.';}
-   else if(hasNext){state.after=next;state.seenCursors=[...state.seenCursors,mac(key,next)].slice(-100);state.emptyPages=state.pending.length?0:(state.emptyPages||0)+1;state.endStatus=state.emptyPages>=5?'provider-continuation-unavailable':null;if(state.endStatus)state.reason='Five consecutive empty provider pages had continuations; provider visibility remains incomplete.';}
-   else{state.endStatus='provider-pages-complete';state.after=null;}
+   if(coverage==='continuation-unavailable'||(next&&(next===state.after||state.seenCursors.includes(mac(key,next))))){state.endStatus='provider-continuation-unavailable';state.reason='Provider continuation was missing, repeated or empty. Coverage is incomplete.';}
+   else if(next){state.after=next;state.seenCursors=[...state.seenCursors,mac(key,next)].slice(-100);state.emptyPages=state.pending.length?0:(state.emptyPages||0)+1;state.endStatus=state.emptyPages>=5?'provider-continuation-unavailable':null;if(state.endStatus)state.reason='Five consecutive empty provider pages had continuations; provider visibility remains incomplete.';}
+   else{
+    const endedAfterEmptyPages=!state.pending.length&&state.emptyPages>0;
+    state.endStatus=endedAfterEmptyPages?'provider-continuation-unavailable':'provider-pages-complete';
+    if(endedAfterEmptyPages)state.reason='Provider pages ended after empty continuations. Coverage remains incomplete.';
+    state.after=null;
+   }
   }
   for(let i=0;i<work.max&&state.pending.length&&!terminal.has(state.status);i++){
    const c=state.pending[0],k=prefix+mac(key,c.id);
