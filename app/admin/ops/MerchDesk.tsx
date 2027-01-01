@@ -624,6 +624,7 @@ export default function MerchDesk() {
     const p=products.find(p=>p.id===stockEdit.productId),v=stockEdit.variantId===null?null:variants.find(v=>Number(v.id)===stockEdit.variantId&&v.product_id===stockEdit.productId);
     if(!p||stockEdit.variantId!==null&&!v)return say("Refresh the stock record and choose the product again.");
     const expected={tracked:p.inventory_tracked,madeToOrder:p.made_to_order,active:p.active,reorderPoint:p.reorder_point,count:Number(p.inventory_move_count),balance:Number(p.inventory_on_hand),variant:v?{active:v.active,count:Number(v.inventory_move_count),balance:Number(v.inventory_on_hand)}:null};
+    if(!Number.isSafeInteger(stockEdit.quantity)||stockEdit.quantity>100000||stockEdit.productId.length>60||stockEdit.reference.length>120||stockEdit.note.length>1000||/[\u0000-\u001f\u007f]/.test(stockEdit.reference)||/[\u0000-\u001f\u007f]/.test(stockEdit.note)||stockEdit.reorderPoint!==null&&(!Number.isSafeInteger(stockEdit.reorderPoint)||stockEdit.reorderPoint<0||stockEdit.reorderPoint>100000))return say("Review movement quantity, reorder point and text fields.");
     let key:StockKey,payload:any;
     mutation.current=true;setBusy(true);
     try{
@@ -640,7 +641,7 @@ export default function MerchDesk() {
       if(!witness||witness.requestId!==key.requestId||witness.digest!==key.digest)throw Error("Recovery key not retained");
       setStockPending(key);
       const {status,data}=await opsPost("merchInventory.record",payload);
-      if(status===200&&confirmedResult(data,key)&&clearConfirmedStock(key)){
+      if(status===200&&confirmedResult(data,key)&&(data.result==="rejected"||String(data.row.variant_id)===String(payload.variantId)&&Number(data.row.quantity)===(["event_sale","damage"].includes(payload.moveType)?-payload.quantity:payload.quantity)&&data.row.move_type===payload.moveType&&data.row.note===payload.note&&data.row.reference===payload.reference)&&clearConfirmedStock(key)){
         say(data.result==="recorded"?"Stock movement recorded and confirmed":"Stock operation durably rejected: "+data.reason);setStockEdit(null);await reload();
       }else say("Stock outcome unconfirmed. Reconcile or explicitly retry the exact operation.");
     }catch{say("Stock outcome or recovery storage unconfirmed. No automatic retry.");}
