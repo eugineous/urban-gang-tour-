@@ -125,7 +125,7 @@ export default function HomeHero({compact,hasUpcoming=false,featured,now,current
           {host.name}
         </Link>)}
         <Link href="/apply">Book us</Link><Link href="/gallery?type=videos">Highlights</Link>
-        <a href="/play">TV trivia</a><Link href="/my-tickets">My tickets</Link>
+        <Link href="/my-tickets">My tickets</Link>
       </nav>
       <div className={styles.featuredRow}>
         {featured?<HeadlineEvent featured={featured} now={now} current={current}/>:<ArchiveCard/>}
