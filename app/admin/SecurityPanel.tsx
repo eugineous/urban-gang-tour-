@@ -40,7 +40,7 @@ export default function SecurityPanel({ googleClientId, say, onOpen }: { googleC
   const savePassword = async () => {
     if(readState!=='ready'||!status||pending.current)return;
     if(password!==confirmPassword){say('Passwords do not match');return;}
-    if(password.length<12||password.length>128||!/[a-zA-Z]/.test(password)||!/\\d/.test(password)){say('Use 12 to 128 characters, including a letter and a number.');return;}
+    if(password.length<12||password.length>128||!/[a-zA-Z]/.test(password)||!/[0-9]/.test(password)){say('Use 12 to 128 characters, including a letter and a number.');return;}
     pending.current=true;setSaving(true);setNotice('');
     try {
       const fresh=await read();
