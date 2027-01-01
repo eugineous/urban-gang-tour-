@@ -47,6 +47,12 @@ test('background job resumes after short access token expiry under exact approve
  await put(s,'config',cfg);await put(s,'oauth-access:hash',grant);await put(s,'connection',{epoch:'epoch',expires:time.now()+20*DAY});
  const args={storage:s,get,put,key,mac,config:cfg,grant,hash:'hash',selected:[a],randomUUID:()=>job,now:time.now()};
  const started=await startHistoricalJobs(args);assert.equal(started.jobs.length,1);assert(s.alarm>time.now());
+ for(let i=0;i<5;i++)await put(s,'social-history-job:'+String(i).repeat(64),{status:'queued',account:{id:String(i).repeat(64)}});
  let calls=0;const h={get,put,key,mac,resource:'resource',cloudCutoff:time.now()+20*DAY,social:async p=>{calls++;assert.equal(p.allowedUsername,a.username);assert.equal(p.job,job);return {account:a,state:'running',coverage:'provider-visible-conversation-index',nextCheckAt:time.now()+PACE}}};
  await runHistoricalJobs(s,{},h);assert.equal(calls,1);time.advance(2*3600000);await s.delete('oauth-access:hash');await runHistoricalJobs(s,{}, {...h,now:time.now()});assert.equal(calls,2);await s.delete('config');time.advance(PACE+1);await runHistoricalJobs(s,{}, {...h,now:time.now()});assert.equal(calls,2);
+});
+
+test('duplicate conversation IDs in same provider page count once and conflicting unread is unknown',async t=>{
+ const f=await fixture(t);f.h.accountGraph=async()=>({data:[{id:'c1',unread_count:2},{id:'c1',unread_count:3},{id:'c1',unread_count:3}]});let reads=0;const original=f.h.listMessages;f.h.listMessages=async(...args)=>{reads++;return original(...args);};
+ const r=await f.step();assert.equal(r.counts.examined,1);assert.equal(r.counts.oldInbound,1);assert.equal(r.counts.unreadKnown,0);assert.equal(reads,1);assert.equal((await f.status()).rows.length,1);
 });

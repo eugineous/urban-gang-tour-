@@ -24,7 +24,10 @@ export async function startHistoricalJobs({storage,get,put,key,mac,config,grant,
 export async function runHistoricalJobs(storage,env,h){
  const {get,put,key,mac,resource,cloudCutoff,social,now=Date.now()}=h;
  let next=Infinity;
- for(const [name] of await storage.list({prefix:PREFIX,limit:4})){
+ const config=await get(storage,'config');
+ // Only inspect currently selected exact account IDs; stale retired jobs cannot occupy scan slots.
+ const ids=[...new Set((config?.socialAccounts||[]).map(a=>a.id))].filter(id=>typeof id==='string'&&/^[a-f0-9]{64}$/.test(id)).slice(0,4);
+ for(const id of ids){const name=PREFIX+id;
   let j=await get(storage,name);if(!j||done.has(j.status))continue;
   const authorized=async tx=>{const c=await get(tx,'config'),w=await get(tx,'watch'),connection=await get(tx,'connection');return c?.hash===j.epoch&&(!c.expires||c.expires>Date.now())&&connection?.epoch===j.epoch&&connection.expires>Date.now()&&j.expires>Date.now()&&(!j.cloudRelay||Date.now()<cloudCutoff)&&c.socialAccounts?.some(x=>exact(x,j.account))&&!w?.paused?.includes('Communications');};
   // Pause or revoke stops background reads, not merely displaying their results. Reinitiation

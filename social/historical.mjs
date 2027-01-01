@@ -63,7 +63,8 @@ export async function historyAction(d,a,h){
    const page=await accountGraph(a,path,params);
    if(!Array.isArray(page?.data)||page.data.length>12||page.data.some(c=>!id(c?.id)))throw Error('Invalid provider page');
    const next=page.paging?.cursors?.after,hasNext=!!page.paging?.next;
-   state.pending=page.data.map(c=>({id:c.id,unread:Number.isSafeInteger(c.unread_count)&&c.unread_count>=0&&c.unread_count<=100000?c.unread_count:null}));
+   const unique=new Map();for(const c of page.data){const unread=Number.isSafeInteger(c.unread_count)&&c.unread_count>=0&&c.unread_count<=100000?c.unread_count:null;if(!unique.has(c.id))unique.set(c.id,{id:c.id,unread});else if(unique.get(c.id).unread!==unread)unique.get(c.id).unread=null;}
+   state.pending=[...unique.values()];
    state.pages++;
    // No following opaque URLs. Only provider cursor values are reused, never tokens or arbitrary URLs.
    if(hasNext&&(!opaque(next)||next===state.after||state.seenCursors.includes(mac(key,next)))){state.endStatus='provider-continuation-unavailable';state.reason='Provider continuation was missing, repeated or empty. Coverage is incomplete.';}
@@ -72,7 +73,7 @@ export async function historyAction(d,a,h){
   }
   for(let i=0;i<work.max&&state.pending.length&&!terminal.has(state.status);i++){
    const c=state.pending[0],k=prefix+mac(key,c.id);
-   if(await get(storage,k)){state.pending.shift();continue;}
+   if(scanned.some(([seen])=>seen===k)||await get(storage,k)){state.pending.shift();continue;}
    let row;try{row=await classifyHistory(a,c,h,Date.now());}catch(e){failure=e;break;}
    scanned.push([k,row]);state.pending.shift();tally(state.counts,row);
   }
