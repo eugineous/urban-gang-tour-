@@ -107,7 +107,7 @@ export default function TourPhotoStream({first,initialAfter=null,initialTerm=''}
   </form>
   {initialAfter&&starts.length===1&&<a href={"/gallery?type=photos"+(query?"&q="+encodeURIComponent(query):"")+"#latest-published-photos"}>{t('previousPhotos')}</a>}
   {starts.length>1&&<button type="button" disabled={busy} onClick={()=>void load({term:query,after:starts[starts.length-2],move:'back'})}>{t('previousPhotos')}</button>}
-  {page.photos.length>0&&<PhotoGallery key={attempt} photos={page.photos} showCategories={false}/>}
+  {page.photos.length>0&&<PhotoGallery key={attempt} photos={page.photos} showCategories={false} allowEngagement/>}
   <p role="status" className={!page.photos.length?styles.emptyPanel:undefined}>{busy?t('loadingPhoto'):failed?t('photosUnavailable'):!page.photos.length?t(query.trim()?'noPhotos':'noPublishedPhotos'):''}</p>
   <noscript>{page.next&&<a href={"/gallery?type=photos"+(query?"&q="+encodeURIComponent(query):"")+"&after="+encodeURIComponent(page.next)+"#latest-published-photos"}>{t('morePhotos')}</a>}</noscript>
   {(failed||page.next)&&<button ref={marker} type="button" disabled={busy} onClick={()=>void load(failed??{term:query,after:page.next,move:batches>=batchesPerGroup?'next':'append'})}>{t(failed?'retry':'morePhotos')}</button>}
