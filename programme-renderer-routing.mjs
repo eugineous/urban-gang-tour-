@@ -74,8 +74,9 @@ export function withProgrammeRenderer(live){
         return assetResponse(req,res)||unavailable(res.status===404?404:503);
       }catch{return unavailable();}
     }
-    if(env.UGT_PROGRAMME_RENDERER_ENABLED!=='true'||!programmePaths.has(url.pathname)||!env.PROGRAMME_RENDERER)
+    if(env.UGT_PROGRAMME_RENDERER_ENABLED!=='true'||!programmePaths.has(url.pathname))
       return live.fetch(req,env,ctx);
+    if(!env.PROGRAMME_RENDERER)return documentFallback(live,req,url,env,ctx);
     try{
       const res=await env.PROGRAMME_RENDERER.fetch(cleanRequest(req,url,false));
       const accepted=programmeResponse(req,res,release);
