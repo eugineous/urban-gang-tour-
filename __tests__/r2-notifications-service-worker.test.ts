@@ -36,7 +36,7 @@ const pushEvent = (data: unknown) => ({ data: { json: () => (typeof data === 'st
 
 describe('service worker Breaking alerts', () => {
   it('bumps the release so installed browsers pick up push handling', () => {
-    expect(readFileSync('public/sw.js', 'utf8')).toMatch(/const CACHE = 'ugt-urban-news-alerts-v\d+'/);
+    expect(readFileSync('public/sw.js', 'utf8')).toMatch(/const CACHE = 'ugt-tour-shell-v\d+'/);
   });
 
   it('shows a plain-text notification tagged by story with the site icon and badge', async () => {
@@ -73,9 +73,9 @@ describe('service worker Breaking alerts', () => {
     const sw = worker();
     await sw.run('push', { data: { json: () => { throw new Error('bad'); } } });
     await sw.run('push', pushEvent({ title: 'x', url: 'https://evil.example/phish', tag: '<script>' }));
-    expect(sw.shown[0].title).toBe('Urban News');
-    expect(sw.shown[1].options.data.url).toBe('https://urbangangtour.co.ke/news');
-    expect(sw.shown[1].options.tag).toBe('urban-news');
+    expect(sw.shown[0].title).toBe('Urban Gang Tour');
+    expect(sw.shown[1].options.data.url).toBe('https://urbangangtour.co.ke/');
+    expect(sw.shown[1].options.tag).toBe('urban-gang-tour');
   });
 
   it('focuses a tab already showing the story', async () => {
@@ -97,7 +97,7 @@ describe('service worker Breaking alerts', () => {
     expect(sw.opened).toEqual([]);
     const empty = worker();
     await empty.run('notificationclick', { notification: { close: () => {}, data: { url: 'https://evil.example/' } } });
-    expect(empty.opened).toEqual(['https://urbangangtour.co.ke/news']);
+    expect(empty.opened).toEqual(['https://urbangangtour.co.ke/']);
   });
 
   it('never navigates a checkout, payment, cart, shop or account tab away; it opens a new window', async () => {
