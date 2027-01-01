@@ -23,6 +23,7 @@ import {retainedPayout} from './payout-ops/retained.mjs';
 import {retainedExpense} from './expense-ops/retained.mjs';
 import {retainedSupplier} from './supplier-ops/retained.mjs';
 import {retainedStock} from './merch-stock-ops/retained.mjs';
+import {retainedProcurement} from './merch-procurement-ops/retained.mjs';
 import {retainedMarketplaceApproval} from './marketplace-approval-ops/retained.mjs';
 import {normalizeTodaySalesResponse} from './control-workspaces/today-sales-compat.mjs';
 import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
