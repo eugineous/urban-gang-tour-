@@ -22,6 +22,7 @@ import {retainedEventDelete} from './event-delete-ops/retained.mjs';
 import {retainedPayout} from './payout-ops/retained.mjs';
 import {retainedExpense} from './expense-ops/retained.mjs';
 import {retainedSupplier} from './supplier-ops/retained.mjs';
+import {retainedStock} from './merch-stock-ops/retained.mjs';
 import {normalizeTodaySalesResponse} from './control-workspaces/today-sales-compat.mjs';
 import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
@@ -345,6 +346,9 @@ export function protectControlRoom(live){
   const supplierResult=await retainedSupplier(req,current,live,env,ctx);
   if(supplierResult instanceof Response)return supplierResult;
   if(supplierResult?.forward)req=supplierResult.forward;
+  const stockResult=await retainedStock(req,current,live,env,ctx);
+  if(stockResult instanceof Response)return stockResult;
+  if(stockResult?.forward)req=stockResult.forward;
   // Raw admin cookies from legacy clients must never reach the application.
   const raw=req.headers.get('cookie')||'';
   if(current||/(?:^|;)\s*(?:ugt_admin|__Host-tour-staff|__Host-tour-pending)\s*=/i.test(raw)){
