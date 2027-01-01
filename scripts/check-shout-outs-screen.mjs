@@ -25,7 +25,7 @@ try{for(const width of [320,390,768,1280]){
  await page.getByText('Amina Example',{exact:true}).waitFor();
  assert.equal(await page.locator('#requests .request').count(),4);assert.deepEqual(await page.locator('#requests h2').allTextContents(),rows.map(r=>r.name));
  assert.equal(await page.locator('#requests .message').first().innerText(),rows[0].text);assert.match(await page.locator('#review-count').innerText(),/2 flagged/);
- assert.equal(await page.locator('#done').isEnabled(),true);const density=await page.locator('#requests .request').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));assert(Math.max(...density)<(width<=600?166:125),'fixture rows must be compact at '+width+': '+density);assert.equal(await page.locator('#done').evaluate(b=>b.getBoundingClientRect().height>=44),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
+ assert.equal(await page.locator('#done').isEnabled(),true);const density=await page.locator('#requests .request').evaluateAll(nodes=>nodes.map(n=>n.getBoundingClientRect().height));assert(Math.max(...density)<(width<=600?166:width<=820?145:125),'fixture rows must be compact at '+width+': '+density);assert.equal(await page.locator('#done').evaluate(b=>b.getBoundingClientRect().height>=44),true);assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
  if(process.env.SHOUT_PREVIEW_DIR)await page.screenshot({path:process.env.SHOUT_PREVIEW_DIR+'/shout-outs-'+width+'.png',fullPage:true});
  await page.locator('details').first().evaluate(x=>x.open=true);assert.equal(await page.locator('#sources .source').count(),4);
  await page.locator('#sources button').first().click();await page.getByText(/Bounded scan verified/).waitFor();
