@@ -9,7 +9,13 @@ export const GITHUB_DISPATCH_URL = 'https://api.github.com/repos/eugineous/urban
 const SELF_ORIGIN = 'https://urbangangtour.co.ke';
 // Each self-binding call also opens downstream connections; keep room for them.
 const CONCURRENCY = 2;
-const CODE = /^[a-z0-9_]{1,64}$/;
+const MAX_CODE_BODY_BYTES = 64*1024;
+// Only explicit endpoint-owned codes may leave the response body. A string
+// matching a machine-code regex can still contain a private identifier.
+const SKIP_CODES=new Set(['automation_not_configured','magazine_disabled','magazine_not_configured','email_not_configured','search_console_not_configured',
+  // Historical classification exports remain compatible, not schedulable.
+  'automation_disabled','news_scheduler_not_configured','news_mode_disabled']);
+const SAFE_CODES=new Set([...SKIP_CODES,'unauthorized','database_unavailable','job_failed','too_many_requests','email_outbox_unavailable','magazine_cron_failed','magazine_delivery_unavailable','search_console_failed','indexnow_failed','reconcile_failed','news_job_busy']);
 
 /**
  * Which work is due at this tick. Without a usable scheduledTime (a manual or
@@ -30,11 +36,12 @@ export function scheduleSlot(scheduledTime) {
 
 /** A short machine code from a job's JSON body; never any other text. */
 export function responseCode(text) {
+  if(typeof text!=='string'||text.length>MAX_CODE_BODY_BYTES)return null;
   try {
     const data = JSON.parse(text);
     if (!data || typeof data !== 'object') return null;
     for (const key of ['code', 'error']) {
-      if (typeof data[key] === 'string' && CODE.test(data[key])) return data[key];
+      if (typeof data[key] === 'string' && SAFE_CODES.has(data[key])) return data[key];
     }
   } catch { /* not JSON: no code */ }
   return null;
@@ -46,10 +53,30 @@ export function responseCode(text) {
  * skips, not failures.
  */
 export function classifyJobResult(status, code) {
-  const switchedOff = typeof code === 'string' && /(?:^|_)(?:disabled|not_configured)$/.test(code);
+  const switchedOff = SKIP_CODES.has(code);
   if (status >= 200 && status < 300) return code === 'news_job_busy' || switchedOff ? 'skipped' : 'ok';
   if (status === 503 && switchedOff) return 'skipped';
   return 'failed';
+}
+
+// No buffering an unbounded HTML/provider response just to record a known code.
+async function readJobCode(response){
+  const body=response.body;
+  if(!body)return null;
+  const declared=response.headers.get('Content-Length');
+  if(declared!==null&&Number(declared)>MAX_CODE_BODY_BYTES){void body.cancel().catch(()=>{});return null}
+  const reader=body.getReader(),decoder=new TextDecoder();
+  let bytes=0,text='';
+  try{
+    for(;;){
+      const {done,value}=await reader.read();
+      if(done)return responseCode(text+decoder.decode());
+      bytes+=value.byteLength;
+      if(bytes>MAX_CODE_BODY_BYTES){void reader.cancel().catch(()=>{});return null}
+      text+=decoder.decode(value,{stream:true});
+    }
+  }catch{return null}
+  finally{reader.releaseLock()}
 }
 
 async function selfJob(job, env) {
@@ -58,8 +85,9 @@ async function selfJob(job, env) {
       method: 'POST',
       headers: { 'x-ugt-cron': env.UGT_CRON_SECRET },
     }));
-    // Job bodies are small count/code JSON. Read it for the code, then drop it.
-    const code = responseCode(await response.text().catch(() => ''));
+    // Job bodies may contain private delivery identifiers or unexpected HTML.
+    // Read only a bounded diagnostic, and never copy arbitrary text to logs.
+    const code = await readJobCode(response);
     const outcome = classifyJobResult(response.status, code);
     if (outcome === 'failed') console.warn('[scheduled-job]', job, 'http_failure', response.status, code ?? 'no_code');
     else console.log('[scheduled-job]', job, outcome, response.status, code ?? 'no_code');
