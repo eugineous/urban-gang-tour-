@@ -2,9 +2,9 @@
 
 ## Local mobile checks
 
-From the application root, run `npm run dev:app` and open the URL printed after “Urban Gang Tour app ready”. That listener runs the installed app and Trivia workers in front of Next.js. Use it instead of the temporary Next port. Local trivia results last until you stop the process. Restart it after editing worker modules.
+From the application root, run `npm run dev:app` and open the URL printed after “Urban Gang Tour app ready”. That listener runs the installed app and public Worker routing in front of Next.js. Use it instead of the temporary Next port. Restart it after editing worker modules.
 
-With the app running, run `node scripts/check-trivia-round.mjs` in a second terminal. Set `CHROMIUM_PATH` to your Chromium executable if Playwright has no browser installed. Set the same `PORT` in both terminals if you change the default of 3000. The check taps through Home and a guest round, reloads the results and simulates a failed startup script. Run `npm run dev:smoke` separately for the isolated route checks.
+Trivia was retired on 1 January 2027. Run `node scripts/check-trivia-retirement.mjs` and `node scripts/check-trivia-retirement-browser.mjs` to verify closed routes, historical storage isolation, surviving membership assets and the retained renderer at mobile/desktop widths. No live service or provider writes are performed. Run `npm run dev:smoke` separately for the isolated route checks.
 
 ## Production bundle checks
 
@@ -24,4 +24,4 @@ For Safari-engine coverage install the matching Playwright WebKit browser and it
 
 After preparing a fresh Worker as above, start it with `FLOW_OFFLINE=1 node scripts/serve-flow-runtime.mjs /tmp/ugt-flow-runtime` to simulate upstream outages. In a separate terminal from the application root run `node scripts/check-page-layouts.mjs`. Set `CHROMIUM_PATH` if using a system Chromium. Both commands use loopback port 4184 by default and accept `FLOW_PORT`.
 
-The check discovers static page routes and exercises selected dynamic routes, the installed app entry and trivia. It checks a 320px standalone mobile simulation and a 1440px desktop for error screens, script errors, broken local assets and overflow. Staff pages are checked signed out. Run the interaction tests separately.
+The check discovers static page routes and exercises selected dynamic routes, the installed app entry and retired trivia responses. It checks a 320px standalone mobile simulation and a 1440px desktop for error screens, script errors, broken local assets and overflow. Staff pages are checked signed out. Run the interaction tests separately.
