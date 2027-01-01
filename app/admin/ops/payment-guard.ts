@@ -34,3 +34,42 @@ export const duplicateReference=(rows:any[],reference:string)=>!!norm(reference)
 export function paymentMatches(row:any,submitted:{eventId:number;amount:number;method:string;reference:string;paidOn:string}){
  return !!row&&validId(row.id)&&validId(row.event_id)&&Number(row.event_id)===submitted.eventId&&validAmount(row.amount)&&Number(row.amount)===submitted.amount&&row.method===submitted.method&&row.reference===submitted.reference&&validDate(row.paid_on)&&(!submitted.paidOn||date(row.paid_on)===submitted.paidOn)&&row.invoice_id==null;
 }
+
+export const genuinePaymentReference=(value:string)=>value.trim().length>0&&value.trim().length<=100&&!/[\u0000-\u001f\u007f]/.test(value.trim());
+export function manualPaymentAck(r:Result,input:{eventId:number;invoiceId?:number|null;amount:number;method:string;reference:string;paidOn?:string}){
+ const d=r.data,p=d?.row;
+ if(!confirmed(r)||d.paymentRecordVersion!==1||typeof d.replayed!=='boolean'||!p||!validId(p.id)||Number(p.event_id)!==input.eventId||Number(p.amount)!==input.amount||p.method!==input.method||!validDate(p.paid_on)||(input.paidOn&&date(p.paid_on)!==input.paidOn))return null;
+ if(d.replayed?norm(p.reference)!==norm(input.reference):p.reference!==input.reference)return null;
+ if(input.invoiceId==null){if(p.invoice_id!=null||d.invoiceStatus!==null||d.receipt!==null)return null;}
+ else if(Number(p.invoice_id)!==input.invoiceId||!['part-paid','paid'].includes(d.invoiceStatus)|| (d.invoiceStatus==='paid'?(!validId(d.receipt?.id)||typeof d.receipt?.doc_number!=='string'||!d.receipt.doc_number):d.receipt!==null))return null;
+ return d;
+}
+
+const parseLines=(value:any)=>{try{return typeof value==='string'?JSON.parse(value):value}catch{return null}};
+function checkedTotal(value:any){
+ const lines=parseLines(value);
+ if(!Array.isArray(lines)||!lines.length||!lines.every(l=>l&&Number.isSafeInteger(l.qty)&&l.qty>0&&Number.isSafeInteger(l.amount)&&l.amount>=0))return null;
+ const total=lines.reduce((sum:number,l:any)=>sum+l.qty*l.amount,0);
+ return Number.isSafeInteger(total)&&total>0?total:null;
+}
+export function verifiedInvoiceSnapshot(result:Result,invoiceId:number,eventId?:number){
+ if(!confirmed(result)||!Array.isArray(result.data.rows))return null;
+ const rows=result.data.rows;
+ const matches=rows.filter((r:any)=>r&&Number(r.id)===invoiceId);
+ if(matches.length!==1)return null;
+ const row=matches[0],total=checkedTotal(row.lines);
+ if(row.doc_type!=='invoice'||!validId(row.event_id)||(eventId!==undefined&&Number(row.event_id)!==eventId)||typeof row.doc_number!=='string'||total===null||!validAmount(row.paid)||!Number.isSafeInteger(Number(row.paid))||Number(row.paid)>total)return null;
+ const paid=Number(row.paid),status=paid===total?'paid':paid>0?'part-paid':'sent';
+ if(row.status!==status)return null;
+ const receipts=rows.filter((r:any)=>r?.doc_type==='receipt'&&Number(r.invoice_id)===invoiceId);
+ if(status==='paid'){
+  if(receipts.length!==1||!validId(receipts[0].id)||receipts[0].status!=='issued'||Number(receipts[0].event_id)!==Number(row.event_id)||checkedTotal(receipts[0].lines)!==total||typeof receipts[0].doc_number!=='string')return null;
+ }else if(receipts.length)return null;
+ return {row,total,paid,status,receipt:receipts[0]??null};
+}
+export const verifiedInvoiceReadback=(result:Result,submitted:{invoiceId:number;eventId:number;amount:number},before:any,ack:any)=>{
+ const snap=verifiedInvoiceSnapshot(result,submitted.invoiceId,submitted.eventId);
+ if(!snap||snap.row.doc_number!==before.row.doc_number||snap.total!==before.total||snap.status!==ack.invoiceStatus||(!ack.replayed&&snap.paid!==before.paid+submitted.amount)||snap.paid<submitted.amount)return null;
+ if(ack.receipt&&(Number(snap.receipt?.id)!==Number(ack.receipt.id)||snap.receipt?.doc_number!==ack.receipt.doc_number))return null;
+ return snap;
+}

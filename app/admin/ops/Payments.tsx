@@ -7,7 +7,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { computeBudget, BudgetData } from "@/lib/ops/budget-calc";
-import { acknowledgedRow, eventList, sameEventHeader, verifiedPaymentDetail, paymentMatches, duplicateReference, pendingPaymentEvent, writePaymentLock } from "./payment-guard";
+import { acknowledgedRow, eventList, sameEventHeader, verifiedPaymentDetail, paymentMatches, duplicateReference, pendingPaymentEvent, writePaymentLock, genuinePaymentReference, manualPaymentAck } from "./payment-guard";
 import { downloadPdf } from "@/lib/shared/pdf-download";
 import {
   OC,
@@ -158,9 +158,8 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
   };
   const addPayment=async()=>{
     if(!eventId||detailRead!=='ready'||eventRead!=='ready'||!detail||writing.current||uncertain)return;
-    if(!Number.isSafeInteger(amount)||amount<=0){say("Enter a valid whole KES amount");return;}
-    if(reference.trim().length>100){say("Payment reference is too long.");return;}
-    if((method==='mpesa'||method==='bank'||method==='cheque')&&!reference.trim()){say("Enter a verified payment reference");return;}
+    if(!Number.isSafeInteger(amount)||amount<=0||amount>2147483647){say("Enter a valid whole KES amount");return;}
+    if(!genuinePaymentReference(reference)){say("A real receipt or transaction reference is required. Do not invent one.");return;}
     if(reference.trim()&&duplicateReference(detail.payments,reference)){say("This reference is already recorded. Reconcile before adding another deposit.");return;}
     const id=eventId;
     writing.current=true;setBusy(true);
@@ -172,15 +171,16 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
       const submitted={eventId:id,amount,method,reference:reference.trim(),paidOn};
       const result=await opsPost('payment.record',{...submitted,paidOn:paidOn||null});
       if(!mounted.current)return;
-      const row=acknowledgedRow(result);
-      if(!paymentMatches(row,submitted)||fresh.payments.some((p:any)=>Number(p.id)===Number(row.id))){
-        say("Deposit outcome unconfirmed. Do not retry until the ledger is reconciled.");await load(id,false);return;
+      const ack=manualPaymentAck(result,submitted);
+      const row=ack?.row;
+      if(!row||(!ack.replayed&&fresh.payments.some((p:any)=>Number(p.id)===Number(row.id)))){
+        say("Deposit outcome unconfirmed or denied. Draft retained. Do not retry until the ledger is reconciled.");await load(id,false);return;
       }
-      pendingMatch.current=d=>d.payments.some((p:any)=>Number(p.id)===Number(row.id)&&paymentMatches(p,{...submitted,paidOn:fmtDate(row.paid_on)}));
+      pendingMatch.current=d=>d.payments.some((p:any)=>Number(p.id)===Number(row.id)&&paymentMatches(p,{...submitted,reference:row.reference,paidOn:fmtDate(row.paid_on)}));
       const verified=await load(id,false);
       if(!verified||!pendingMatch.current(verified)){say("Deposit acknowledged, but readback not verified. Do not retry.");return;}
       if(!clearLock())return;
-      say("Deposit recorded and verified");setAmount(0);setReference("");setPaidOn("");
+      say(ack.replayed?"Existing deposit verified; no duplicate created.":"Deposit recorded and verified");setAmount(0);setReference("");setPaidOn("");
     }finally{writing.current=false;if(mounted.current)setBusy(false);}
   };
 
@@ -397,12 +397,14 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
                   </select>
                 </div>
                 <div>
-                  <span style={label}>Reference</span>
+                  <span style={label}>Genuine receipt / transaction reference (required)</span>
                   <input
                     style={inp}
                     value={reference}
                     onChange={(e) => setReference(e.target.value)}
-                    placeholder="M-Pesa code"
+                    placeholder="M-Pesa code or genuine receipt reference"
+                    maxLength={100}
+                    required
                   />
                 </div>
               </div>
@@ -415,7 +417,7 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
               </button>
               </fieldset>
               <div style={{ fontSize: 12, color: "#666", marginTop: 6 }}>
-                Record only a confirmed receipt of funds. This ledger is
+                Record only a confirmed receipt of funds, including cash. Never invent a reference. This ledger is
                 append-only. Invoice payments are recorded in the Invoices tool
                 so receipts auto-issue.
               </div>

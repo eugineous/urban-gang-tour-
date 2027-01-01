@@ -1,0 +1,52 @@
+import assert from 'node:assert/strict';
+import {build} from 'esbuild';
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url);
+const {PGlite}=await import(process.env.UGT_PGLITE_MODULE||'@electric-sql/pglite');
+const artifact=await build({stdin:{contents:"export {retainedPipelinePromo} from './pipeline-promo-ops/retained.mjs';export {retainedChecklist} from './checklist-ops/retained.mjs';",resolveDir:process.cwd(),sourcefile:'pipeline-promo-fixture-entry.mjs'},bundle:true,write:false,format:'cjs',platform:'node',packages:'external'});
+const mod={exports:{}};
+new Function('require','module','exports',artifact.outputFiles[0].text)(require,mod,mod.exports);
+const {retainedPipelinePromo,retainedChecklist}=mod.exports;
+const pg=new PGlite();
+try{
+ await pg.exec(`
+ CREATE TABLE ops_events(id SERIAL PRIMARY KEY,name TEXT NOT NULL,school TEXT DEFAULT '',status TEXT DEFAULT 'planned');
+ CREATE TABLE ops_leads(id SERIAL PRIMARY KEY,name TEXT NOT NULL,org TEXT DEFAULT '',phone TEXT DEFAULT '',email TEXT DEFAULT '',note TEXT DEFAULT '',stage TEXT NOT NULL DEFAULT 'new',lost_reason TEXT DEFAULT '',event_id INT REFERENCES ops_events(id),created_at TIMESTAMPTZ DEFAULT now(),updated_at TIMESTAMPTZ DEFAULT now(),partnership JSONB);
+ CREATE TABLE ops_promos(id SERIAL PRIMARY KEY,name TEXT NOT NULL,promo_type TEXT NOT NULL DEFAULT 'percent',discount NUMERIC NOT NULL DEFAULT 0,product_ids JSONB DEFAULT '[]',starts_on DATE,ends_on DATE,banner_text TEXT DEFAULT '',code TEXT DEFAULT '',max_uses INT,uses INT NOT NULL DEFAULT 0,active BOOLEAN DEFAULT true,created_at TIMESTAMPTZ DEFAULT now());
+ CREATE TABLE audit_log(id SERIAL PRIMARY KEY,actor TEXT,action TEXT,detail JSONB);
+ `);
+ let opens=0,perms=['ops_pipeline'];
+ const who={email:'fixture@example.invalid',token:'fixture-token'};
+ const live={fetch:async req=>{assert.equal(req.headers.get('cookie'),'ugt_admin=fixture-token');assert.equal(new URL(req.url).pathname,'/api/admin/me');return Response.json({ok:true,email:who.email,scope:'crew_admin',perms})}};
+ const deps={openPool:()=>{opens++;return {connect:async()=>({query:(...args)=>pg.query(...args),release(){}}),end:async()=>{}}}};
+ const invoke=async(req,current=who)=>{
+  const first=await retainedChecklist(req,current,live,{},null,{openPool:()=>{throw Error('Unexpected checklist database access')}});
+  if(first instanceof Response)return first;
+  if(first?.forward)req=first.forward;
+  return retainedPipelinePromo(req,current,live,{},null,deps);
+ };
+ const source='https://urbangangtour.co.ke',get=view=>new Request(source+'/api/admin/ops?view='+view);
+ const post=(kind,data,origin=source)=>new Request(source+'/api/admin/ops',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({kind,data})});
+ assert.equal((await invoke(get('leads'),null)).status,401);
+ assert.equal((await invoke(get('promos'))).status,403);assert.equal(opens,0);
+ assert.deepEqual(await (await invoke(get('leads'))).json(),{ok:true,rows:[],complete:true});
+ const leadData={name:'Fixture',org:'Fixture School',phone:'',email:'',note:''};
+ assert.equal((await invoke(post('lead.save',leadData,'https://example.invalid'))).status,403);
+ const lead=(await (await invoke(post('lead.save',leadData))).json()).row;assert(lead.revision);
+ assert.equal((await invoke(post('lead.move',{id:lead.id,stage:'contacted'}))).status,409);
+ assert.equal((await invoke(post('lead.move',{id:lead.id,stage:'contacted',expectedRevision:lead.revision}))).status,200);
+ assert.equal((await invoke(post('lead.move',{id:lead.id,stage:'contacted',expectedRevision:lead.revision}))).status,409);
+ perms=['ops_promos'];
+ assert.equal((await invoke(get('leads'))).status,403);
+ const promoData={name:'Fixture Promo',promoType:'percent',discount:110,productIds:[],startsOn:null,endsOn:null,bannerText:'',code:'',maxUses:null,active:false};
+ assert.equal((await invoke(post('promo.save',promoData))).status,400);promoData.discount=10;
+ const promo=(await (await invoke(post('promo.save',promoData))).json()).row;assert(promo.revision);
+ const deleted=await invoke(post('promo.delete',{id:promo.id,expectedRevision:promo.revision}));assert.equal(deleted.status,200);assert.equal((await deleted.json()).id,promo.id);
+ assert.equal((await invoke(post('promo.delete',{id:promo.id,expectedRevision:promo.revision}))).status,409);
+ const body=' { "kind":"other.kind","data":{"fixture":"🌍"}} ';
+ const next=await invoke(new Request(source+'/api/admin/ops',{method:'POST',headers:{Origin:source,'Content-Type':'application/json'},body}));assert.equal(await next.forward.text(),body);
+ assert.equal((await invoke(post(' lead.move',{}))).status,400);assert.equal((await invoke(post('lead.unknown',{}))).status,400);
+ assert.equal((await invoke(new Request(source+'/api/admin/%6fps?view=promos'))).status,400);
+ assert.equal((await pg.query("SELECT count(*)::int n FROM audit_log")).rows[0].n,4);
+ console.log('PASS bundled retained guard + isolated PGlite + actual checklist chain, role scope, origin, exact revision, audit and byte forwarding');
+}finally{await pg.close()}

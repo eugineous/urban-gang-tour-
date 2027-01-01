@@ -7,7 +7,8 @@
 // "From budget" pulls ONLY the package description + grand total: no internal
 // cost data ever reaches an outbound document.
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { confirmed, validId, genuinePaymentReference, manualPaymentAck, verifiedInvoiceSnapshot, verifiedInvoiceReadback } from "./payment-guard";
 import {
   DocLine,
   docTotals,
@@ -133,8 +134,21 @@ export default function Invoices() {
   const [payAmount, setPayAmount] = useState(0);
   const [payMethod, setPayMethod] = useState("mpesa");
   const [payRef, setPayRef] = useState("");
+  const payFlight=useRef(false),payMounted=useRef(true);
+  const [lockedInvoice,setLockedInvoice]=useState<number|null>(null);
+  const invoiceLockKey="ugt:event-finance:pending:invoice-payments";
+  const storageFailed=useRef(false);
   const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
+  useEffect(()=>{
+    payMounted.current=true;
+    try{const marker=sessionStorage.getItem(invoiceLockKey);if(marker!==null){if(!validId(marker))storageFailed.current=true;else setLockedInvoice(Number(marker));}}catch{storageFailed.current=true;}
+    return()=>{payMounted.current=false;};
+  },[]);
+  function setPaymentLock(id:number|null){
+    try{if(storageFailed.current)throw Error("storage");if(id===null)sessionStorage.removeItem(invoiceLockKey);else sessionStorage.setItem(invoiceLockKey,String(id));if(sessionStorage.getItem(invoiceLockKey)!==(id===null?null:String(id)))throw Error("storage");setLockedInvoice(id);return true;}
+    catch{say("Cannot store the invoice safety lock. Enable session storage and review the ledger before recording.");return false;}
+  }
   const sourceNotice = !verified.ready && (
     <div role="status" style={card}>
       {verified.state === "loading" ? "Verifying records…" : "Records unavailable: " + verified.error}
@@ -257,34 +271,47 @@ export default function Invoices() {
     else reload();
   };
 
+  const reconcileInvoice=async()=>{
+    if(!lockedInvoice||payFlight.current)return;
+    payFlight.current=true;setBusy(true);
+    try{
+      const result=await opsGet("documents");
+      const snapshot=verifiedInvoiceSnapshot(result,lockedInvoice);
+      if(!payMounted.current)return;
+      if(!snapshot){say("Invoice or receipt records are not verified. Keep the safety lock.");return;}
+      if(confirm("Review the existing invoice, ledger and genuine receipt. Confirm that the previous reference has been reconciled before discarding the old draft.")&&setPaymentLock(null)){
+        setPayFor(null);setPayAmount(0);setPayRef("");say("Previous attempt reviewed. No payment was retried.");void reload();
+      }
+    }finally{payFlight.current=false;if(payMounted.current)setBusy(false);}
+  };
   const recordPayment = async () => {
-    if (!verified.ready || busy) return;
-    if (!payFor || payAmount <= 0) {
-      say("Enter a payment amount");
-      return;
+    if (!verified.ready || !eventSource.ready || busy || payFlight.current || lockedInvoice!==null) return;
+    if(!payFor||!validId(payFor.id)||!validId(payFor.event_id)||!events.some(e=>Number(e.id)===Number(payFor.event_id))){
+      say("This invoice needs a verified linked event before recording payment.");return;
     }
-    setBusy(true);
-    const { data } = await opsPost("payment.record", {
-      invoiceId: payFor.id,
-      eventId: payFor.event_id,
-      amount: payAmount,
-      method: payMethod,
-      reference: payRef,
-    });
-    setBusy(false);
-    if (data.error) {
-      say("Failed: " + data.error);
-      return;
-    }
-    say(
-      data.receipt
-        ? `Paid in full. Receipt ${data.receipt.doc_number} created.`
-        : "Payment recorded (part-paid).",
-    );
-    setPayFor(null);
-    setPayAmount(0);
-    setPayRef("");
-    reload();
+    if(!Number.isSafeInteger(payAmount)||payAmount<=0||payAmount>2147483647){say("Enter a valid whole KES payment amount");return;}
+    if(!genuinePaymentReference(payRef)){say("A real receipt or transaction reference is required. Do not invent one.");return;}
+    const submitted={invoiceId:Number(payFor.id),eventId:Number(payFor.event_id),amount:payAmount,method:payMethod,reference:payRef.trim()};
+    payFlight.current=true;setBusy(true);
+    try{
+      const [docResult,eventResult]=await Promise.all([opsGet("documents"),opsGet("event",{id:submitted.eventId})]);
+      if(!payMounted.current)return;
+      const before=verifiedInvoiceSnapshot(docResult,submitted.invoiceId,submitted.eventId);
+      if(!before||!confirmed(eventResult)||Number(eventResult.data?.event?.id)!==submitted.eventId||before.row.doc_number!==payFor.doc_number||before.paid!==Number(payFor.paid)||before.total!==docTotals(payFor.lines).total||submitted.amount>before.total-before.paid){
+        say("The linked event or invoice balance changed or is unavailable. Draft retained. Review fresh records before retrying.");void reload();return;
+      }
+      if(!setPaymentLock(submitted.invoiceId))return;
+      const result=await opsPost("payment.record",submitted);
+      if(!payMounted.current)return;
+      const ack=manualPaymentAck(result,submitted);
+      if(!ack){say("Payment outcome unconfirmed or denied. Draft retained; reconcile this genuine reference before retrying.");void reload();return;}
+      const saved=verifiedInvoiceReadback(await opsGet("documents"),submitted,before,ack);
+      if(!payMounted.current)return;
+      if(!saved){say("Payment acknowledged, but invoice or receipt readback is unavailable. Keep the draft and reconcile before retrying.");void reload();return;}
+      if(!setPaymentLock(null))return;
+      say(ack.replayed?"Existing invoice payment verified; no duplicate created.":saved.receipt?`Paid in full. Receipt ${saved.receipt.doc_number} verified.`:"Invoice payment recorded and verified (part-paid).");
+      setPayFor(null);setPayAmount(0);setPayRef("");void reload();
+    }finally{payFlight.current=false;if(payMounted.current)setBusy(false);}
   };
 
   const whatsappText = (r: DocRow & { total: number; liveStatus: string }) => {
@@ -783,7 +810,7 @@ export default function Invoices() {
                           )}
                         {r.doc_type === "invoice" &&
                           balance > 0 &&
-                          r.liveStatus !== "draft" && (
+                          r.liveStatus !== "draft" && validId(r.event_id) && eventSource.ready && lockedInvoice===null && (
                             <button
                               style={{
                                 ...btnSmall,
@@ -791,8 +818,8 @@ export default function Invoices() {
                                 color: "#fff",
                               }}
                               onClick={() => {
-                                setPayFor(r);
-                                setPayAmount(balance);
+                                if(!events.some(e=>Number(e.id)===Number(r.event_id))){say("This invoice has no verified linked event.");return;}
+                                setPayFor(r);setPayAmount(balance);setPayRef("");
                               }}
                             >
                               Record payment
@@ -840,6 +867,7 @@ export default function Invoices() {
         </div>
       </div>
 
+      {lockedInvoice!==null&&!payFor&&<div role="alert" style={card}>Invoice payment outcome unconfirmed. Review invoice #{lockedInvoice} and the genuine receipt before recording another payment. <button style={btnSmall} disabled={busy} onClick={reconcileInvoice}>Review previous payment</button></div>}
       {payFor && (
         <div
           style={{
@@ -860,10 +888,9 @@ export default function Invoices() {
               , paid {fmtKES(payFor.paid)}
             </div>
             <div style={{ fontSize: 12, color: "#666", marginBottom: 10 }}>
-              Record only a confirmed payment. This action does not collect funds
-              and cannot be undone in the ledger.
+              Record only a confirmed payment with a genuine receipt or transaction reference, including cash. Never invent a reference. This action does not collect funds and cannot be undone in the ledger.
             </div>
-            <div style={{ display: "grid", gap: 10 }}>
+            <fieldset disabled={busy||lockedInvoice!==null} style={{border:0,padding:0,minWidth:0,display:"grid",gap:10}}>
               <div>
                 <span style={label}>Amount (KES)</span>
                 <input
@@ -887,25 +914,28 @@ export default function Invoices() {
                 </select>
               </div>
               <div>
-                <span style={label}>Reference (e.g. M-Pesa code)</span>
+                <span style={label}>Genuine receipt / transaction reference (required)</span>
                 <input
                   style={inp}
                   value={payRef}
+                  maxLength={100}
+                  required
                   onChange={(e) => setPayRef(e.target.value)}
                 />
               </div>
-            </div>
+            </fieldset>
+            {lockedInvoice!==null&&<p role="alert">Payment outcome unconfirmed. Draft retained. Check the ledger and receipt before attempting another payment.</p>}
             <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
               <button
                 style={btnMagenta}
-                disabled={busy || !verified.ready}
+                disabled={busy || !verified.ready || !eventSource.ready || lockedInvoice!==null}
                 onClick={recordPayment}
               >
                 Save payment
               </button>
-              <button style={btnDark} onClick={() => setPayFor(null)}>
+              {lockedInvoice!==null?<button style={btnDark} disabled={busy} onClick={reconcileInvoice}>Review previous payment</button>:<button style={btnDark} disabled={busy} onClick={() => setPayFor(null)}>
                 Cancel
-              </button>
+              </button>}
             </div>
           </div>
         </div>

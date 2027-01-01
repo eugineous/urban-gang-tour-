@@ -6,7 +6,7 @@
 // - see lib/server/promos.ts for the discount rules.
 
 import { useState } from 'react';
-import {useVerifiedOpsRows,sameRecord,sameId,validId} from './verified-ops-rows';
+import {useVerifiedOpsRows,sameRecord,sameId,validId,validRevision} from './verified-ops-rows';
 import {
   OC, card, btn, btnDark, btnMagenta, btnSmall, inp, label, h3, td, th,
   Chip, fmtDate, Toast, useToast, NumInput,
@@ -14,13 +14,14 @@ import {
 } from './ui';
 
 interface Promo {
+  revision:string;
   id: number; name: string; promo_type: 'percent' | 'fixed'; discount: number;
   product_ids: string[]; starts_on: string | null; ends_on: string | null;
   banner_text: string; code: string; max_uses: number | null; uses: number; active: boolean;
 }
 
 const parsePromo=(r:any):Promo|null=>{
-  if(!r||!validId(r.id)||r.discount==null||r.uses==null||typeof r.banner_text!=='string'||typeof r.code!=='string'||typeof r.name!=='string'||!['percent','fixed'].includes(r.promo_type)||!Number.isFinite(Number(r.discount))||typeof r.active!=='boolean'||!Number.isFinite(Number(r.uses)))return null;
+  if(!r||!validId(r.id)||!validRevision(r.revision)||r.discount==null||r.uses==null||typeof r.banner_text!=='string'||typeof r.code!=='string'||typeof r.name!=='string'||!['percent','fixed'].includes(r.promo_type)||!Number.isFinite(Number(r.discount))||typeof r.active!=='boolean'||!Number.isFinite(Number(r.uses)))return null;
   const product_ids=typeof r.product_ids==='string'?JSON.parse(r.product_ids):r.product_ids;
   if(!Array.isArray(product_ids)||!product_ids.every(x=>typeof x==='string'))return null;
   return {...r,product_ids};
@@ -39,7 +40,7 @@ export default function Promos() {
 
   const ready=phase==='ready'&&!busy&&!uncertain;
   const status=<div role="status" style={{...card,marginBottom:8}}>
-    {phase==='loading'?'Checking promo records…':phase==='unavailable'?'Promo records unavailable. No totals or empty claims are verified.':'Verified promo records (latest 200).'} {warning}
+    {phase==='loading'?'Checking promo records…':phase==='unavailable'?'Promo records unavailable. No totals or empty claims are verified.':'Verified complete promo records.'} {warning}
     <button style={btnSmall} disabled={busy} onClick={reload}>Retry promos</button>
     {uncertain&&<button style={btnSmall} disabled={busy||phase!=='ready'} onClick={()=>{if(confirm('Have you checked the saved records? Discard this draft and review the list before any new action.')){setEdit(null);acknowledge();}}}>Review outcome</button>}
   </div>;
@@ -48,10 +49,10 @@ export default function Promos() {
     const ids=edit.productIdsText.split(',').map(s=>s.trim()).filter(Boolean);
     if(edit.name.length>200||edit.bannerText.length>300||edit.code.length>60||ids.length>100||ids.some(s=>s.length>100)||!Number.isFinite(edit.discount)||edit.discount<=0||(edit.promoType==='percent'&&edit.discount>100)||(edit.maxUses!==null&&(!Number.isSafeInteger(edit.maxUses)||edit.maxUses<1))||(edit.startsOn&&edit.endsOn&&edit.startsOn>edit.endsOn)){say('Check discount, dates, usage limit and field lengths.');return;}
     if(!confirm(edit.active?'Save this promotion? Active offers may affect customer checkout prices.':'Save this inactive promotion?'))return;
-    const payload={id:edit.id,name:edit.name,promoType:edit.promoType,discount:edit.discount,productIds:ids,startsOn:edit.startsOn||null,endsOn:edit.endsOn||null,bannerText:edit.bannerText,code:edit.code,maxUses:edit.maxUses,active:edit.active};
+    const payload={id:edit.id,expectedRevision:baseline?.revision,name:edit.name,promoType:edit.promoType,discount:edit.discount,productIds:ids,startsOn:edit.startsOn||null,endsOn:edit.endsOn||null,bannerText:edit.bannerText,code:edit.code,maxUses:edit.maxUses,active:edit.active};
     const snapshot=rows;
     const exact=(r:Promo)=>r.name===payload.name&&r.promo_type===payload.promoType&&Number(r.discount)===payload.discount&&sameRecord(r.product_ids,payload.productIds)&&fmtDate(r.starts_on)===(payload.startsOn||'')&&fmtDate(r.ends_on)===(payload.endsOn||'')&&r.banner_text===payload.bannerText&&r.code===payload.code&&sameRecord(r.max_uses===null?null:Number(r.max_uses),payload.maxUses)&&r.active===payload.active;
-    if(await mutate('promo.save',payload,fresh=>edit.id?!!baseline&&fresh.some(r=>sameId(r.id,edit.id)&&sameRecord(r,baseline)):sameRecord(snapshot,fresh),(ack,fresh)=>validId(ack.row?.id)&&(!edit.id?!snapshot.some(r=>sameId(r.id,ack.row.id)):sameId(ack.row.id,edit.id))&&fresh.some(r=>sameId(r.id,ack.row.id)&&exact(r))))setEdit(null);
+    if(await mutate('promo.save',payload,fresh=>edit.id?!!baseline&&fresh.some(r=>sameId(r.id,edit.id)&&sameRecord(r,baseline)):sameRecord(snapshot,fresh),(ack,fresh)=>validId(ack.row?.id)&&(!edit.id?!snapshot.some(r=>sameId(r.id,ack.row.id)):sameId(ack.row.id,edit.id))&&fresh.some(r=>sameId(r.id,ack.row.id)&&r.revision===ack.row.revision&&exact(r))))setEdit(null);
   };
 
   const today = new Date().toISOString().slice(0, 10);
@@ -133,9 +134,9 @@ export default function Promos() {
                         productIdsText: p.product_ids.join(', '), startsOn: fmtDate(p.starts_on), endsOn: fmtDate(p.ends_on),
                         bannerText: p.banner_text, code: p.code, maxUses: p.max_uses===null?null:Number(p.max_uses), active: p.active,
                       });}}>Edit</button>
-                      <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={!ready} onClick={async () => {
+                      <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={!ready||Number(p.uses)>0} title={Number(p.uses)>0?'Used promotions must be preserved; deactivate instead':'Delete unused promo'} onClick={async () => {
                         if (!confirm(`Permanently delete promo "${p.name}"? This may change checkout prices and cannot be undone.`)) return;
-                        await mutate('promo.delete',{id:p.id},fresh=>fresh.some(r=>sameId(r.id,p.id)&&sameRecord(r,p)),(_ack,fresh)=>fresh.length<200&&!fresh.some(r=>sameId(r.id,p.id)));
+                        await mutate('promo.delete',{id:p.id,expectedRevision:p.revision},fresh=>fresh.some(r=>sameId(r.id,p.id)&&sameRecord(r,p)),(ack,fresh)=>sameId(ack.id,p.id)&&ack.revision===p.revision&&!fresh.some(r=>sameId(r.id,p.id)));
                       }}>Del</button>
                     </div>
                   </td>
