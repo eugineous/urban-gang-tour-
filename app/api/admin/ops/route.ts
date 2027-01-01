@@ -7,6 +7,7 @@ import { NextResponse, after } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { q, db, hasDb } from "@/lib/server/db";
 import { parseManualPayment, recordManualPayment, PaymentRecordError } from "@/lib/server/manual-payment";
+import { deleteUnusedEvent, parseEventDeleteId, EventDeleteError } from "@/lib/server/event-delete-guard";
 import {
   isAdmin,
   isSuperAdmin,
@@ -729,6 +730,7 @@ export async function POST(req: Request) {
     return bad("invalid_json");
   }
   const kind = s(body?.kind, 60);
+  if((kind==="event.delete"||String(body?.kind??"").trim()==="event.delete")&&body?.kind!=="event.delete")return bad("invalid_event_delete_kind");
   if((kind.startsWith("payment.")||String(body?.kind??"").trim().startsWith("payment."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!["payment.record","payment.delete"].includes(kind)))return bad("invalid_payment_kind");
   if((pipelinePromoLike(kind)||pipelinePromoLike(String(body?.kind??"")))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!pipelinePromoKinds.has(kind)))return bad("invalid_kind");
   const d = body?.data ?? {};
@@ -788,6 +790,22 @@ export async function POST(req: Request) {
       if(!hasPerm(req,kind.startsWith("lead.")?"ops_pipeline":"ops_promos"))return bad("forbidden",403);
       const result=await applyPipelinePromo(kind,d,adminActor(req),q);
       return NextResponse.json(result.body,{status:result.status});
+    }
+    if(kind==="event.delete"){
+      // Owner check above; no schema bootstrap on destructive operations.
+      let pool:ReturnType<typeof db>=null;
+      let client:Awaited<ReturnType<NonNullable<ReturnType<typeof db>>["connect"]>>|undefined;
+      try{
+        const id=parseEventDeleteId(d.id);
+        pool=db();if(!pool)return bad("db_not_configured",503);
+        client=await pool.connect();
+        return NextResponse.json(await deleteUnusedEvent(client,id,adminActor(req)));
+      }catch(error){
+        if(error instanceof EventDeleteError)return bad(error.code,error.status);
+        return bad("event_delete_outcome_unconfirmed_review_history",503);
+      }finally{
+        client?.release();if(pool)await pool.end().catch(()=>{});
+      }
     }
     await ensureOpsSchema();
     switch (kind) {
@@ -859,14 +877,6 @@ export async function POST(req: Request) {
         });
         return NextResponse.json({ ok: true, row: row[0] });
       }
-      case "event.delete": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        await q(`DELETE FROM ops_events WHERE id=$1`, [id]);
-        await opsAudit("ops.event.delete", { id });
-        return NextResponse.json({ ok: true });
-      }
-
       // ---- Budgets (versioned: every save is a new immutable version) ----
       case "budget.save": {
         let eventId = intOrNull(d.eventId);
