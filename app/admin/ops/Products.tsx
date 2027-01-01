@@ -17,7 +17,7 @@ import {
 
 interface Product {
   id: string; name: string; price: number; costPrice: number; image: string; category: string;
-  description: string; active: boolean; photos:string[];sizeGuide:string;nameOnBackEnabled:boolean;madeToOrder:boolean;inventory_tracked?:boolean;
+  description: string; active: boolean; photos:string[];sizeGuide:string;nameOnBackEnabled:boolean;madeToOrder:boolean;inventory_tracked?:boolean;revision?:string|null;
 }
 
 const EMPTY = { id: '', name: '', price: 0, costPrice: 0, image: '', category: 'Apparel', description: '', active: true,photos:'',sizeGuide:'',nameOnBackEnabled:false,madeToOrder:false };
@@ -93,11 +93,12 @@ export default function Products() {
   };
 
   const restore = async (p: Product) => {
-    if(!ready||busy||mutationPending.current)return;
+    if(!ready||busy||mutationPending.current||p.active)return;
+    if(typeof p.revision!=='string'||!p.revision){say('Restoration requires a verified product revision. Refresh the product list.');return;}
     mutationPending.current=true;setBusy(true);
     try{
-      const {status,data} = await opsPost('product.save', { id: p.id, name: p.name, price: p.price, costPrice: p.costPrice, image: p.image, category: p.category, description: p.description, active: true,photos:p.photos,sizeGuide:p.sizeGuide,nameOnBackEnabled:p.nameOnBackEnabled,madeToOrder:p.madeToOrder });
-      if(status<200||status>=300||data.error||data.ok!==true||data.row?.id!==p.id||data.row?.active!==true)say('Restoration could not be confirmed. Check the product list before retrying.');
+      const {status,data} = await opsPost('product.restore', { id:p.id, expectedRevision:p.revision });
+      if(status<200||status>=300||data.error||data.ok!==true||data.row?.id!==p.id||data.row?.active!==true||typeof data.row?.revision!=='string'||!data.row.revision)say('Restoration could not be confirmed. Check the product list before retrying.');
       else say('Restored');
       await reload();
     }catch{say('Restoration could not be confirmed. Check the product list before retrying.');setLoadState('failed')}
@@ -183,7 +184,7 @@ export default function Products() {
                       <button style={btnSmall} disabled={busy} onClick={() => setEdit({ id: p.id, name: p.name, price: p.price, costPrice: p.costPrice, image: p.image, category: p.category, description: p.description, active: p.active,photos:p.photos.join('\n'),sizeGuide:p.sizeGuide,nameOnBackEnabled:p.nameOnBackEnabled,madeToOrder:p.madeToOrder })}>Edit</button>
                       {p.active
                         ? <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy} onClick={() => retire(p)}>Retire</button>
-                        : <button style={btnSmall} disabled={busy} onClick={() => restore(p)}>Restore</button>}
+                        : <button style={btnSmall} disabled={busy||typeof p.revision!=='string'||!p.revision} title={!p.revision?'Restore requires a verified product revision. Refresh the product list.':undefined} onClick={() => restore(p)}>Restore</button>}
                     </div>
                   </td>
                 </tr>
