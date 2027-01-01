@@ -114,9 +114,11 @@ describe('PWA privacy and deliberate updates', () => {
     expect(await (await app.request('/assets/logo.png'))?.text()).toBe('public asset');
   });
 
-  it('offers Breaking, Events and My Tickets shortcuts', () => {
+  it('offers Events, My Tickets, Tour Gallery and Contact shortcuts without retired News', () => {
     const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8'));
-    expect(manifest.shortcuts?.map((item:{url:string}) => item.url)).toEqual(['/news', '/events', '/my-tickets']);
+    const destinations=manifest.shortcuts?.map((item:{url:string}) => item.url);
+    expect(destinations).toEqual(['/events', '/my-tickets', '/gallery', '/book']);
+    expect(destinations?.some((url:string)=>url==='/news'||url.startsWith('/news/'))).toBe(false);
   });
 });
 
