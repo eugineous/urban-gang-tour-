@@ -76,6 +76,40 @@ function HeroSearch({queries}:{queries:readonly string[]}){
 
 export default function HomeHero({compact,hasUpcoming=false,featured,now,current,chips=[],proof=[],queries=[]}:{compact?:boolean;hasUpcoming?:boolean;featured:HomeHeroEvent|null;now:number;current:boolean;chips?:HomeHeroChip[];proof?:HomeHeroProof[];queries?:readonly string[]}){
   const shownProof=proof.filter(item=>Number.isSafeInteger(item.value)&&item.value>0);
+  // The public entrance is a poster-led experience. Owned presenter photographs
+  // are displayed as supplied: no filters, face edits, masking or aspect distortion.
+  if(compact)return <section className={styles.editorialHero} data-section="hero" data-home-front-hero data-tour-stage aria-labelledby="home-front-title">
+    <div className={styles.editorialTop}>
+      <div className={styles.editorialCopy}>
+        <p className={styles.editorialKicker}><span aria-hidden="true">✳</span> URBAN GANG TOUR / KENYA</p>
+        <h1 id="home-front-title" className={styles.editorialTitle}>Live shows <span>across Kenya</span></h1>
+        <p className={styles.editorialSummary}>Student talent shows. Campus concerts. Brand launches. Real stages, real energy.</p>
+        <nav className={styles.editorialActions} aria-label="Start here">
+          <Link href="/events">Explore events <span aria-hidden="true">↗</span></Link>
+          <Link href="/book">Book the tour <span aria-hidden="true">↗</span></Link>
+        </nav>
+        <nav className={styles.editorialQuick} aria-label="More to explore">
+          <Link href="/gallery">Gallery <span aria-hidden="true">↗</span></Link>
+          <Link href="/shop">Shop <span aria-hidden="true">↗</span></Link>
+        </nav>
+      </div>
+      <div className={styles.editorialHosts} aria-label="Meet the hosts">
+        <p className={styles.hostHeader}>ON STAGE <span aria-hidden="true">/ 01</span></p>
+        <div className={styles.hostPortraits}>{HOME_PRESENTERS.map((host,index)=><figure key={host.name} data-host={index}>
+          <img src={host.image} alt={host.name} width={host.width} height={host.height} decoding="async" />
+          <figcaption><span>HOST / 0{index+1}</span><strong>{host.name}</strong></figcaption>
+        </figure>)}</div>
+        <span className={styles.hostStamp} aria-hidden="true">UGT <b>↗</b></span>
+      </div>
+    </div>
+    <div className={styles.editorialFoot}>
+      <div className={styles.editorialTape} aria-hidden="true"><span>HIGH SCHOOL</span><b>✳</b><span>CAMPUS</span><b>✳</b><span>LIVE CULTURE</span></div>
+      <div className={styles.editorialShowreel}>
+        <div className={`${s.stage} ${styles.editorialFilm}`}><CampusMoment/><div className={styles.filmLabel}><span>FROM THE TOUR</span><strong>See it in action.</strong></div></div>
+        <div className={styles.filmAside}><p>01 / THE EXPERIENCE</p><strong>The stage is yours.</strong><Link href="/experiences">Discover our experiences <span aria-hidden="true">↗</span></Link><Link href={hasUpcoming?'/events':'/gallery'}>{hasUpcoming?'See upcoming events':'Browse the gallery'} <span aria-hidden="true">↗</span></Link></div>
+      </div>
+    </div>
+  </section>;
   return <section data-section="hero" data-home-front-hero aria-labelledby="home-front-title">
     <div className={s.stage} data-tour-stage>
       <CampusMoment/>
