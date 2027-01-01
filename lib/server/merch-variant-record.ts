@@ -28,6 +28,10 @@ function snapshot(r:any){
  if(typeof r?.revision!=='string'||!r.revision)fail('variant_revision_unverified',503);
  return {id:positiveId(r.id),productId:field(r.product_id,60,true),label:field(r.label,100,true),sku:field(r.sku??'',100),priceAdjustment:price(Number(r.price_adjustment)),active:bool(r.active),revision:r.revision as string};
 }
+function auditSnapshot(r:any){
+ if(!r||typeof r!=='object'||Array.isArray(r)||typeof r.id!=='string'||positiveId(r.id)!==r.id||typeof r.revision!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/.test(r.revision))fail('variant_audit_unverified');
+ return {id:r.id as string,productId:field(r.productId,60,true),label:field(r.label,100,true),sku:field(r.sku,100),priceAdjustment:price(r.priceAdjustment),active:bool(r.active),revision:r.revision as string};
+}
 const action='ops.merch.variant.guard';
 const actorId=(actor:string)=>{if(!actor||actor==='admin')fail('variant_actor_unverified',503);return actor.trim().toLowerCase()};
 export async function readVariantSnapshot(client:Q,id:string){
@@ -44,11 +48,14 @@ async function lookup(client:Q,key:Key,actor:string){
  if(rows.length!==1||a.actor!==actor||d.digest!==key.digest||d.productId!==key.productId)fail('variant_operation_conflict');
  if(d.result==='rejected'){if(!reasons.includes(d.reason))fail('variant_audit_unverified');return {ok:true,variantOperationVersion:1,requestId:key.requestId,digest:key.digest,result:'rejected',reason:d.reason,replayed:true}}
  if(d.result!=='recorded'||!d.row||!d.input)fail('variant_audit_unverified');
- let input:Input;try{input=parseVariant(d.input.kind,d.input)}catch{return fail('variant_audit_unverified')}
- if(await variantDigest(input)!==key.digest||d.row.productId!==key.productId||d.row.label!==input.label||d.row.sku!==input.sku||d.row.active!==input.active||d.row.priceAdjustment!==input.priceAdjustment||input.id!==null&&d.row.id!==input.id||await variantDigest(d.row)!==d.rowFingerprint)fail('variant_audit_unverified');
- const current=(await client.query('SELECT '+cols+' FROM merch_variants WHERE id=$1',[positiveId(d.row.id)])).rows;
- if(current.length!==1||current[0].product_id!==key.productId||current[0].label!==d.row.label)fail('variant_identity_review');
- return {ok:true,variantOperationVersion:1,requestId:key.requestId,digest:key.digest,result:'recorded',row:d.row,rowFingerprint:d.rowFingerprint,superseded:await variantDigest(snapshot(current[0]))!==d.rowFingerprint,replayed:true};
+ let input:Input,row:ReturnType<typeof auditSnapshot>;
+ try{input=parseVariant(d.input.kind,d.input);row=auditSnapshot(d.row)}catch{return fail('variant_audit_unverified')}
+ // JSONB object order is not a serialization contract. Reconstruct strictly
+ // validated canonical field order before hashing, and return that same row.
+ if(await variantDigest(input)!==key.digest||row.productId!==key.productId||row.label!==input.label||row.sku!==input.sku||row.active!==input.active||row.priceAdjustment!==input.priceAdjustment||input.id!==null&&row.id!==input.id||typeof d.rowFingerprint!=='string'||!hex.test(d.rowFingerprint)||await variantDigest(row)!==d.rowFingerprint)fail('variant_audit_unverified');
+ const current=(await client.query('SELECT '+cols+' FROM merch_variants WHERE id=$1',[row.id])).rows;
+ if(current.length!==1||current[0].product_id!==key.productId||current[0].label!==row.label)fail('variant_identity_review');
+ return {ok:true,variantOperationVersion:1,requestId:key.requestId,digest:key.digest,result:'recorded',row,rowFingerprint:d.rowFingerprint,superseded:await variantDigest(snapshot(current[0]))!==d.rowFingerprint,replayed:true};
 }
 async function locked<T>(client:Q,f:()=>Promise<T>){
  await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
