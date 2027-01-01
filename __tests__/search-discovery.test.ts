@@ -10,10 +10,14 @@ describe('public search discovery', () => {
   beforeEach(() => vi.clearAllMocks());
 
   it('advertises current gallery collections and valid absolute, escaped image URLs', async () => {
-    vi.mocked(q)
-      .mockResolvedValueOnce([]) // Only eligible published articles enter the image sitemap.
-      .mockResolvedValueOnce([{ url: '/media-library/custom.webp?crop=1&size=2', caption: 'School & campus' }])
-      .mockResolvedValueOnce([{ id: 'tee', name: 'Black & magenta tee', image_url: '/media-library/tee.webp' }]);
+    // Match the current gallery, product and event query purposes rather than
+    // the retired article read's old position. Keep exact escaping assertions.
+    vi.mocked(q).mockImplementation(async (sql) => {
+      if (sql.includes('FROM gallery_photos')) return [{ id: 1, sort_order: 0, url: '/media-library/custom.webp?crop=1&size=2', caption: 'School & campus' }];
+      if (sql.includes('FROM products')) return [{ id: 'tee', name: 'Black & magenta tee', image_url: '/media-library/tee.webp' }];
+      if (sql.includes('FROM tour_events')) return [];
+      throw new Error('Unexpected image sitemap query');
+    });
     const response = await GET();
     const xml = await response.text();
     expect(response.headers.get('Content-Type')).toContain('application/xml');
