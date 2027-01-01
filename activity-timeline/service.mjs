@@ -14,8 +14,19 @@ const scopeText=(c)=>[c?.comments?'Comments':null,c?.publish?'Publishing':null,c
 const href={mail:'/admin/mail?tab=activity',social:'/admin/social',schedule:'/admin/social',ops:'/admin/ai-ops',youtube:'/admin/youtube'};
 const sourceList={overview:['mail','social','schedule','youtube','ops'],communications:['mail','ops'],social:['social','schedule','youtube','ops'],'ai-ops':['ops','mail','social']};
 const bounded=80;
+const expectedFields={mail:['accounts','jobs'],social:['accounts','recent','notifications'],schedule:['jobs'],ops:['work','audit'],youtube:['accounts']};
+const objectRows=x=>Array.isArray(x)&&x.every(v=>v&&typeof v==='object'&&!Array.isArray(v));
+const optionalRows=x=>x===undefined||x===null||objectRows(x);
+function validRetainedSource(name,d){
+ if(!d||typeof d!=='object'||Array.isArray(d)||d.error||!expectedFields[name]?.every(k=>objectRows(d[k])))return false;
+ if(name==='mail')return optionalRows(d.providers)&&d.jobs.every(j=>optionalRows(j.entries));
+ if(name==='social')return d.recent.every(r=>r.kind==null||typeof r.kind==='string');
+ if(name==='ops')return optionalRows(d.config?.socialAccounts)&&optionalRows(d.watch?.socialStatus);
+ return true;
+}
 export function buildTimeline(workspace,sources,now=Date.now()){
  const ids=sourceList[workspace]||[],connections=[],events=[],notes=[];
+ if(workspace==='overview')sources=Object.fromEntries(ids.map(k=>[k,sources[k]?.state==='ready'&&validRetainedSource(k,sources[k].data)?sources[k]:{state:'unavailable'}]));
  const push=(source,event)=>events.push({...event,source,href:href[source],at:time(event.at),status:status(event.state),tone:statusKey(event.state),sortAt:time(event.sortAt??event.at)||0});
  const add=(source,details)=>connections.push({source,href:href[source],...details});
  const data=k=>sources[k]?.state==='ready'?sources[k].data:null;
@@ -123,10 +134,9 @@ export async function handleWorkspaceTimeline(req,current,owner,env){
   ops:['control-ai-ops-v1','ai-ops.internal','ai-ops-session:','state'],
   youtube:['control-youtube-v1','youtube.internal','youtube-session:','state']
  };
- const expected={mail:['accounts','jobs'],social:['accounts','recent','notifications'],schedule:['jobs'],ops:['work','audit'],youtube:['accounts']};
  const read=async name=>{const [id,host,prefix,action]=route[name];try{
   const r=await ns.get(ns.idFromName(id)).fetch('https://'+host+'/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session:mac(env.SESSION_SECRET,prefix+current.id),...(name==='ops'?{owner:true}:{}),...(name==='mail'?{origin}:{})})});
-  if(!r.ok)return [name,{state:'unavailable'}];const data=await r.json();if(!data||typeof data!=='object'||data.error||!expected[name].every(k=>Array.isArray(data[k])))return [name,{state:'unavailable'}];return [name,{state:'ready',data}];
+  if(!r.ok)return [name,{state:'unavailable'}];const data=await r.json();if(!validRetainedSource(name,data))return [name,{state:'unavailable'}];return [name,{state:'ready',data}];
  }catch{return [name,{state:'unavailable'}]}};
  const sources=Object.fromEntries(await Promise.all(sourceList[workspace].map(read)));
  return json(buildTimeline(workspace,sources));
