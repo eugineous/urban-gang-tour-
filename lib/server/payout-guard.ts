@@ -45,8 +45,8 @@ export async function applyPayout(client:Q,input:Input,actor:string){
   if(ev.length!==1)fail('payout_event_not_found',404);
   const previous=(await client.query("SELECT id,actor,action,detail FROM audit_log WHERE detail->>'payout_operation_version'='1' AND detail->>'requestId'=$1 ORDER BY id LIMIT 2",[input.requestId])).rows;
   const verifyRow=async(rid:number,wanted:any)=>{
+   if(wanted===null){const existing=(await client.query('SELECT id FROM ops_crew_payouts WHERE id=$1',[rid])).rows;if(existing.length!==0)fail('payout_replay_requires_review');return null;}
    const r=(await client.query(select+' WHERE id=$1 AND event_id=$2',[rid,input.eventId])).rows;
-   if(wanted===null){if(r.length!==0)fail('payout_replay_requires_review');return null;}
    if(r.length!==1||!exact(snapshot(r[0]),wanted))fail('payout_replay_requires_review');
    return snapshot(r[0]);
   };
