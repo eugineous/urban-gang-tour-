@@ -1,0 +1,31 @@
+name: Verify isolated About integration
+on:
+  push:
+    branches: [dot/about-integration-20270102]
+permissions:
+  contents: read
+concurrency:
+  group: ugt-about-integration
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Isolated Node projection and router fixtures
+        run: node --test scripts/check-about-integration.mjs
+      - run: npm ci --no-audit --no-fund
+      - name: Workerd transport with synthetic data
+        run: node scripts/check-about-integration-workerd.mjs
+      - name: Type and About source regression
+        run: |
+          npx tsc --noEmit
+          npm test -- __tests__/public-about-reconstruction.test.ts __tests__/public-copy-clarity.test.ts __tests__/review-pages-routes.test.ts
