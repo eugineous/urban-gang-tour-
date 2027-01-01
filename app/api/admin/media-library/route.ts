@@ -32,21 +32,49 @@ async function guard(req: Request, write = false) {
   if (!hasDb()) return reply({ error: "media_unavailable" }, 503);
   return null;
 }
+const MEDIA_BATCH=40, FOLDER_LIMIT=500;
+function adminMediaPage(url: URL) {
+ const paged=url.searchParams.get("window")==="1";
+ if(url.searchParams.has("window")&&!paged)return null;
+ const raw=url.searchParams.get("after");
+ const view=paged?url.searchParams.get("view")??"all":"legacy";
+ const folder=paged?url.searchParams.get("folder")??"all":"all";
+ const search=paged?(url.searchParams.get("q")??"").trim():"";
+ if(!["all","private","published","removed","legacy"].includes(view)||(paged&&view==="legacy")||search.length>100||(!["all","none"].includes(folder)&&!isDraftId(folder))||(!paged&&raw!==null))return null;
+ let cursor:{isNull:boolean,sort:number,id:number}|null=null;
+ if(raw!==null){
+  const match=/^(n|-?\d{1,10}):([1-9]\d{0,9})$/.exec(raw);
+  if(!match)return null;
+  const isNull=match[1]==="n",sort=isNull?0:Number(match[1]),id=Number(match[2]);
+  if(sort< -2147483648||sort>2147483647||id>2147483647)return null;
+  cursor={isNull,sort,id};
+ }
+ return {paged,view,folder,search,cursor};
+}
 export async function GET(req: Request) {
-  const blocked = await guard(req);
-  if (blocked) return blocked;
-  try {
-    await ensureMediaLibrarySchema();
-    const rows = await q(
-      `SELECT ${photoFields} FROM gallery_photos ORDER BY sort_order,id`,
-    );
-    const folders = await q(
-      "SELECT id,name,version FROM gallery_folders ORDER BY lower(name)",
-    );
-    return reply({ ok: true, rows, folders, canPublish: isSuperAdmin(req) });
-  } catch {
-    return reply({ error: "media_unavailable" }, 503);
-  }
+ const blocked = await guard(req);
+ if (blocked) return blocked;
+ const page=adminMediaPage(new URL(req.url));
+ if(!page)return reply({error:"invalid_media_window"},400);
+ try {
+  // No runtime schema bootstrap on reads. Missing historical schema is
+  // unavailable, not a reason to mutate data or invent an empty library.
+  const {cursor,view,folder,search,paged}=page;
+  const rows=await q<{sort_order:number|null,id:number}>(
+   `SELECT ${photoFields} FROM gallery_photos
+     WHERE ($1::boolean=false OR (sort_order IS NULL,coalesce(sort_order,0),id)>($2::boolean,$3::int,$4::int))
+       AND ($5::text='legacy' OR ($5='removed' AND removed_at IS NOT NULL) OR
+         (removed_at IS NULL AND ($5='all' OR ($5='private' AND published IS FALSE) OR ($5='published' AND published IS TRUE))))
+       AND ($6::text='all' OR ($6='none' AND folder_id IS NULL) OR folder_id::text=$6)
+       AND ($7::text='' OR strpos(lower(concat_ws(' ',caption,category,alt_text)),lower($7))>0)
+     ORDER BY (sort_order IS NULL),coalesce(sort_order,0),id LIMIT $8`,
+   [!!cursor,cursor?.isNull??false,cursor?.sort??0,cursor?.id??0,view,folder,search,MEDIA_BATCH+1]);
+  if(!paged&&rows.length>MEDIA_BATCH)return reply({error:"admin_client_update_required"},409);
+  const folders=await q("SELECT id,name,version FROM gallery_folders ORDER BY lower(name),id LIMIT $1",[FOLDER_LIMIT+1]);
+  if(folders.length>FOLDER_LIMIT)return reply({error:"media_folder_window_required"},503);
+  const last=rows[MEDIA_BATCH-1],next=rows.length>MEDIA_BATCH?`${last.sort_order===null?"n":last.sort_order}:${last.id}`:null;
+  return reply({ok:true,rows:rows.slice(0,MEDIA_BATCH),folders,canPublish:isSuperAdmin(req),window:1,next});
+ }catch{return reply({error:"media_unavailable"},503);}
 }
 export async function POST(req: Request) {
   const blocked = await guard(req, true);

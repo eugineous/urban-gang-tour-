@@ -4,8 +4,8 @@
 // chat and follow-up dates. Contacts are grouped by organisation; follow-ups due today or earlier float
 // to the top so nothing slips.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
-import {ContactPhone,ContactEmail} from '../ContactActions';
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {ContactEmail} from '../ContactActions';
 import {
   OC,
   card,
@@ -24,7 +24,6 @@ import {
   opsPost,
   Toast,
   useToast,
-  waLink,
 } from "./ui";
 
 interface Contact {
@@ -60,9 +59,18 @@ const EMPTY = {
   contactType: "school",
 };
 
+function normalizeContact(row:any):Contact|null{
+ if(!row||!Number.isSafeInteger(row.id)||row.id<1||typeof row.name!=="string"||!Object.hasOwn(CONTACT_TYPE_LABEL,row.contact_type)||!["lead","active","partner","dormant"].includes(row.status))return null;
+ if(["org","role","phone","email","notes"].some(key=>row[key]!==null&&typeof row[key]!=="string"))return null;
+ if(["next_followup","last_contacted_at"].some(key=>row[key]!==null&&(typeof row[key]!=="string"||!/^\d{4}-\d{2}-\d{2}/.test(row[key]))))return null;
+ return {id:row.id,name:row.name,org:row.org??"",role:row.role??"",phone:row.phone??"",email:row.email??"",notes:row.notes??"",next_followup:row.next_followup,last_contacted_at:row.last_contacted_at,status:row.status,contact_type:row.contact_type};
+}
 export default function Contacts() {
   const [rows, setRows] = useState<Contact[]>([]);
-  const [allowedTypes, setAllowedTypes] = useState<string[]>(["school"]);
+  const [allowedTypes, setAllowedTypes] = useState<string[]>([]);
+  const [readState,setReadState]=useState<"loading"|"ready"|"unavailable">("loading");
+  const [uncertain,setUncertain]=useState(false);
+  const pending=useRef(false),generation=useRef(0);
   const [edit, setEdit] = useState<typeof EMPTY | null>(null);
   const [qy, setQy] = useState("");
   const [busy, setBusy] = useState(false);
@@ -70,14 +78,18 @@ export default function Contacts() {
   const [nextFollowup, setNextFollowup] = useState("");
   const [toast, say] = useToast();
 
-  const reload = useCallback(async () => {
-    const { data } = await opsGet("contacts");
-    if (data.error) say("Load failed: " + data.error);
-    else {
-      setRows(data.rows || []);
-      setAllowedTypes(data.allowedTypes || ["school"]);
+  const reload=useCallback(async()=>{
+    if(pending.current)return;
+    const current=++generation.current;setReadState("loading");
+    const {status,data}=await opsGet("contacts");
+    if(current!==generation.current)return;
+    const types=data.allowedTypes;
+    const normalized=Array.isArray(data.rows)?data.rows.map(normalizeContact):null;
+    if(status!==200||data.ok!==true||!Array.isArray(types)||!types.length||types.some((type:unknown)=>typeof type!=="string"||!Object.hasOwn(CONTACT_TYPE_LABEL,type))||!normalized||normalized.some((row:Contact|null)=>!row||!types.includes(row.contact_type))){
+      setReadState("unavailable");setAllowedTypes([]);return;
     }
-  }, [say]);
+    setRows(normalized as Contact[]);setAllowedTypes(types);setReadState("ready");
+  },[]);
   useEffect(() => {
     reload();
   }, [reload]);
@@ -101,25 +113,22 @@ export default function Contacts() {
   };
 
   const openFollowup = (c: Contact) => {
-    setLogging(c);
+    if(readState!=="ready"||pending.current)return;
+    setUncertain(false);setLogging(c);
     setNextFollowup("");
   };
 
   const completeFollowup = async () => {
-    if (!logging) return;
-    setBusy(true);
+    if(!logging||uncertain||readState!=="ready"||pending.current||!allowedTypes.includes(logging.contact_type))return;
+    pending.current=true;setBusy(true);
     const { data } = await opsPost("contact.followup.complete", {
       id: logging.id,
       nextFollowup,
     });
-    setBusy(false);
-    if (data.error) {
-      say("Failed: " + data.error);
-      return;
-    }
-    say("Follow-up logged");
-    setLogging(null);
-    reload();
+    pending.current=false;setBusy(false);
+    const saved=normalizeContact(data.row);
+    if(data.error||data.ok!==true||!saved||saved.id!==logging.id||saved.contact_type!==logging.contact_type||!saved.last_contacted_at||fmtDate(saved.next_followup)!==nextFollowup){setUncertain(true);setReadState("unavailable");say("Follow-up not confirmed. Refresh and review the record before another action.");return;}
+    say("Follow-up logged");setLogging(null);void reload();
   };
 
   const groups = useMemo(() => {
@@ -136,24 +145,22 @@ export default function Contacts() {
   }, [rows, qy]);
 
   const save = async () => {
-    if (!edit || !edit.name.trim()) {
+    if(!edit||readState!=="ready"||pending.current||uncertain||!allowedTypes.includes(edit.contactType))return;
+    if (!edit.name.trim()) {
       say("Name is required");
       return;
     }
-    setBusy(true);
-    const { data } = await opsPost("contact.save", edit);
-    setBusy(false);
-    if (data.error) {
-      say("Failed: " + data.error);
-      return;
-    }
-    say("Saved");
-    setEdit(null);
-    reload();
+    pending.current=true;setBusy(true);
+    const {status,data}=await opsPost("contact.save",edit);
+    pending.current=false;setBusy(false);
+    const saved=normalizeContact(data.row);
+    if(status!==200||data.ok!==true||!saved||(edit.id!==null&&saved.id!==edit.id)||saved.contact_type!==edit.contactType||saved.status!==edit.status||saved.name!==edit.name.slice(0,200)||saved.org!==edit.org.slice(0,200)||saved.role!==edit.role.slice(0,100)||saved.phone!==edit.phone.slice(0,40)||saved.email!==edit.email.slice(0,200)||saved.notes!==edit.notes.slice(0,2000)||fmtDate(saved.next_followup)!==edit.nextFollowup){setUncertain(true);setReadState("unavailable");say("Contact save not confirmed. Refresh and review the saved record. Do not retry an uncertain creation.");return;}
+    say("Saved");setEdit(null);void reload();
   };
 
-  const startEdit = (c: Contact) =>
-    setEdit({
+  const startEdit = (c: Contact) => {
+    if(readState!=="ready"||pending.current||!allowedTypes.includes(c.contact_type))return;
+    setUncertain(false);setEdit({
       id: c.id,
       name: c.name,
       org: c.org,
@@ -165,7 +172,10 @@ export default function Contacts() {
       status: c.status,
       contactType: c.contact_type || "school",
     });
+  };
 
+  if(readState!=="ready")return <div style={card}><Toast msg={toast}/><h3 style={h3}>CONTACTS</h3><p role="status">{readState==="loading"?"Loading saved contacts…":"Contact records unavailable. No totals, scope or edits are assumed."}</p>{(edit||logging)&&<p>Your draft is retained. Refresh and review the saved record before another action.</p>}<button style={btn} disabled={busy||readState==="loading"} onClick={()=>void reload()}>Retry contacts</button></div>;
+  if ((edit&&!allowedTypes.includes(edit.contactType))||(logging&&!allowedTypes.includes(logging.contact_type)))return <div style={card}><p role="alert">The selected contact is no longer in your verified scope.</p><button style={btn} onClick={()=>{setEdit(null);setLogging(null);setUncertain(false)}}>Close restricted record</button></div>;
   if (edit) {
     return (
       <div style={card}>
@@ -268,10 +278,11 @@ export default function Contacts() {
           />
         </div>
         <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
-          <button style={btnMagenta} disabled={busy} onClick={save}>
+          {uncertain&&<p role="alert">Save not confirmed. Cancel this draft and inspect the refreshed contacts before making another change.</p>}
+          <button style={btnMagenta} disabled={busy||uncertain||!allowedTypes.includes(edit.contactType)} onClick={save}>
             Save contact
           </button>
-          <button style={btnDark} onClick={() => setEdit(null)}>
+          <button style={btnDark} disabled={busy} onClick={() => {setEdit(null);setUncertain(false);}}>
             Cancel
           </button>
         </div>
@@ -327,21 +338,6 @@ export default function Contacts() {
               <b>{c.name}</b>
               <span style={{ color: "#666" }}>{c.org}</span>
               <div style={{ flex: 1 }} />
-              {c.phone && (
-                <a
-                  style={{
-                    ...btnSmall,
-                    textDecoration: "none",
-                    background: "#E7F5EE",
-                    color: OC.green,
-                  }}
-                  target="_blank"
-                  rel="noopener"
-                  href={waLink(c.phone)}
-                >
-                  WhatsApp
-                </a>
-              )}
               <button style={btnSmall} onClick={() => startEdit(c)}>
                 Open
               </button>
@@ -363,7 +359,8 @@ export default function Contacts() {
             marginBottom: 10,
           }}
         >
-          <h3 style={{ ...h3, marginBottom: 0 }}>CONTACTS ({rows.length})</h3>
+          <h3 style={{ ...h3, marginBottom: 0 }}>CONTACTS ({rows.length} loaded)</h3>
+          <button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Refresh contacts</button>
           <div style={{ flex: 1 }} />
           <input
             style={{ ...inp, maxWidth: 220 }}
@@ -373,9 +370,8 @@ export default function Contacts() {
           />
           <button
             style={btn}
-            onClick={() =>
-              setEdit({ ...EMPTY, contactType: allowedTypes[0] || "school" })
-            }
+            disabled={busy||!allowedTypes.length}
+            onClick={() => {setUncertain(false);setEdit({ ...EMPTY, contactType: allowedTypes[0] });}}
           >
             + New contact
           </button>
@@ -442,7 +438,7 @@ export default function Contacts() {
                       </td>
                       <td style={td}>
                         {c.phone ? (
-                          <ContactPhone value={c.phone}/>
+                          <span>{c.phone}</span>
                         ) : (
                           ""
                         )}
@@ -492,12 +488,13 @@ export default function Contacts() {
                               color: "#fff",
                             }}
                             onClick={async () => {
-                              if (!confirm(`Delete contact ${c.name}?`)) return;
-                              const { data } = await opsPost("contact.delete", {
+                              if (busy||pending.current||readState!=="ready"||!allowedTypes.includes(c.contact_type)||!confirm(`Delete contact ${c.name}?`)) return;
+                              pending.current=true;setBusy(true);
+                              const { status,data } = await opsPost("contact.delete", {
                                 id: c.id,
                               });
-                              if (data.error) say("Failed: " + data.error);
-                              else reload();
+                              pending.current=false;setBusy(false);
+                              if(status!==200||data.ok!==true){setReadState("unavailable");say("Deletion not confirmed. Refresh and review.");}else{say("Deletion acknowledged. Refreshing contacts.");void reload();}
                             }}
                           >
                             Del
@@ -531,8 +528,9 @@ export default function Contacts() {
             <label style={label}>Next follow-up, optional</label>
             <input style={inp} type="date" min={today} value={nextFollowup} onChange={(e) => setNextFollowup(e.target.value)} />
             <div style={{ display: "flex", gap: 8, marginTop: 14 }}>
-              <button style={btnMagenta} disabled={busy} onClick={completeFollowup}>Log today</button>
-              <button style={btnDark} disabled={busy} onClick={() => setLogging(null)}>Cancel</button>
+              {uncertain&&<p role="alert">Logging not confirmed. Close and review the saved contact before another action.</p>}
+              <button style={btnMagenta} disabled={busy||uncertain} onClick={completeFollowup}>Log today</button>
+              <button style={btnDark} disabled={busy} onClick={() => {setLogging(null);setUncertain(false);}}>Cancel</button>
             </div>
           </div>
         </div>
