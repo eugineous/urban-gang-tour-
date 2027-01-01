@@ -41,8 +41,9 @@ export async function orderDeliveryStatus(order:Order):Promise<DeliveryStatus>{
  else if(expected!==null){
   const count=tickets?.[0]?.count;
   const actual=typeof count==='number'||typeof count==='string'&&/^\d+$/.test(count)?Number(count):NaN;
-  if(Number.isSafeInteger(actual)&&actual>=expected)result.tickets='ready';
-  else if(effects?.some(job=>job.effect==='tickets'&&job.status==='blocked'))result.tickets='review';
+  if(effects?.some(job=>job.effect==='tickets'&&job.status==='blocked'))result.tickets='review';
+  else if(Number.isSafeInteger(actual)&&actual===expected)result.tickets='ready';
+  else if(Number.isSafeInteger(actual)&&actual>0)result.tickets='review';
   else if(effects?.some(job=>job.effect==='tickets'&&['queued','processing','complete'].includes(job.status)))result.tickets='preparing';
  }
  if(!needsEmail)result.email='not_requested';

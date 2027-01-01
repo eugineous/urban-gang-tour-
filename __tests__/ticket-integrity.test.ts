@@ -41,7 +41,10 @@ const paidOrder = {
   items: [{ id: 'ticket:event_1:0', qty: 2, name: 'Event - Regular' }],
 };
 
+import {ticketIsActive} from '@/lib/server/ticket-entitlement';
+
 describe('ticket issuance and authenticity', () => {
+  it('marks paid refund-review entitlements inactive',()=>{expect(ticketIsActive({order_status:'paid',ticket_fulfillment_status:'refund_review'})).toBe(false);expect(ticketIsActive({order_status:'paid'})).toBe(true)});
   it('does not mint from a stale paid snapshot after refund',async()=>{stored.length=0;liveOrderStatus='refunded';try{expect(await ensureTickets(paidOrder)).toEqual([]);expect(stored).toEqual([])}finally{liveOrderStatus='paid'}});
   it('mints one stable ticket set when the same paid order is replayed', async () => {
     stored.length = 0;
@@ -57,6 +60,12 @@ describe('ticket issuance and authenticity', () => {
     expect(first.every((ticket) => codeAuthentic(ticket.code))).toBe(true);
   });
 
+  it('rejects surplus and malformed-position historical ticket sets without deleting or minting any rows',async()=>{
+    stored.length=0;await ensureTickets(paidOrder);const before=structuredClone(stored);
+    await expect(ensureTickets({...paidOrder,items:[{id:'ticket:event_1:0',qty:1}]})).rejects.toThrow('ticket_entitlement_mismatch');expect(stored).toEqual(before);
+    stored[0].position=2;const malformed=structuredClone(stored);
+    await expect(ensureTickets(paidOrder)).rejects.toThrow('ticket_entitlement_mismatch');expect(stored).toEqual(malformed);
+  });
   it('does not mint a partial or rounded entitlement from malformed ticket lines', async () => {
     stored.length = 0;
 
