@@ -1,0 +1,41 @@
+name: Verify Trivia retirement candidate
+on:
+  push:
+    branches:
+      - dot/retire-trivia-20270101
+permissions:
+  contents: read
+concurrency:
+  group: ugt-trivia-retirement
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Retired paths, preserved membership and owner-only shortcuts
+        run: |
+          node scripts/check-trivia-retirement.mjs
+          node scripts/check-mail-navigation.mjs
+          npx vitest run --no-cache __tests__/fan-trivia.test.ts __tests__/r3-home-front.test.ts __tests__/control-room-home.test.ts __tests__/home-promotion-holds.test.ts
+      - name: Verify types
+        run: npx tsc --noEmit
+      - name: Install Chromium
+        if: always()
+        run: npx playwright install --with-deps chromium
+      - name: Actual Workerd and responsive browser checks
+        if: always()
+        run: node scripts/check-trivia-retirement-browser.mjs
+      - name: Full source regression suite
+        if: always()
+        run: npm test
