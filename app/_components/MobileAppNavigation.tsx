@@ -4,12 +4,13 @@ import {CalendarBlank,House,Images,ChatCircle,Storefront} from '@phosphor-icons/
 import {DOCK_EXCLUDED,isNavigationCurrent} from '@/lib/site-navigation';
 import {shellMessages} from '@/ui/i18n/catalogues/shell';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
+import {programmeRendererPaths} from '../../programme-renderer-paths.mjs';
 import styles from './MobileAppNavigation.module.css';
 
 export function MobileAppNavigation({path}:{path:string;newsMode?:boolean}){
  const t=useMessages(shellMessages);
  // These only exist in the private namespaced candidate, with all destinations native.
- const candidateProgramme=!!process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE&&['/experiences','/experiences/schools'].includes(path);
+ const candidateProgramme=!!process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE&&programmeRendererPaths.includes(path);
  if(DOCK_EXCLUDED.test(path)||(!candidateProgramme&&!/^\/(?:events|gallery(?:\/[^/]+)?|shop|about|book|contact|contact-us|apply)?\/?$/.test(path)))return null;
 
  const inSection=(...routes:string[])=>routes.some(route=>isNavigationCurrent(path,route));

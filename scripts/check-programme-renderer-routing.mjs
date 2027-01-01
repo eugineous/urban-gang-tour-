@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createProgrammeRenderer,programmeAssetPrefix,withProgrammeRenderer} from '../programme-renderer-routing.mjs';
 
+import {programmeRendererPaths} from '../programme-renderer-paths.mjs';
 const release='a'.repeat(20),prefix=programmeAssetPrefix(release),root='https://urbangangtour.co.ke';
 const req=(path,opts={})=>new Request(new URL(path,root),opts);
 const config={UGT_PROGRAMME_RENDERER_RELEASE:release,UGT_PROGRAMME_RENDERER_ENABLED:'true'};
@@ -68,9 +69,69 @@ test('known candidate asset failures fail closed, never send old HTML as executa
 });
 test('private candidate rejects API, admin, checkout, unrelated/old static and wrong origins even if called directly',async()=>{
  const {candidate,ASSETS,calls}=fixture();
- for(const [path,method] of [['/api/site-data/events','GET'],['/admin','GET'],['/shop','GET'],['/checkout','GET'],['/_next/static/old.js','GET'],['/experiences','POST'],['https://example.invalid/experiences','GET'],['/experiences/campus','GET']]){
+ for(const [path,method] of [['/api/site-data/events','GET'],['/admin','GET'],['/shop','GET'],['/checkout','GET'],['/_next/static/old.js','GET'],['/experiences','POST'],['https://example.invalid/experiences','GET'],['/experiences/unlisted','GET'],['/experiences/schools/private','GET']]){
    const res=await candidate.fetch(req(path,{method,...(method==='POST'?{body:'not forwarded'}:{})}),{...config,ASSETS},{});assert.equal(res.status,404);
  }
  assert.equal(calls.length,0);
  assert.equal(candidate.scheduled,undefined);
+});
+
+test('next generation serves all nine exact static programme paths; retained generation unchanged',async()=>{
+ const {app,env,calls}=fixture();
+ const nextRelease='b'.repeat(20),nextPrefix=programmeAssetPrefix(nextRelease);
+ const nextService={fetch:async r=>{calls.push(['next service',r]);return new Response('next document',{headers:{'content-type':'text/html','x-ugt-programme-renderer':nextRelease}})}};
+ const staged={...env,UGT_PROGRAMME_RENDERER_NEXT_RELEASE:nextRelease,PROGRAMME_RENDERER_NEXT:nextService};
+ for(const path of programmeRendererPaths){
+   const original=req(path+'?private=x&_rsc=old',{headers:flightHeaders});
+   calls.length=0;const old=await app.fetch(original,staged,{});
+   assert.equal(await old.text(),['/experiences','/experiences/schools'].includes(path)?'new programme':'old main');
+   assert(!calls.some(([target])=>target==='next service'));
+   calls.length=0;const promoted=await app.fetch(original,{...staged,UGT_PROGRAMME_RENDERER_NEXT_ENABLED:'true'},{});
+   assert.equal(await promoted.text(),'next document');
+   assert.equal(promoted.headers.get('x-ugt-programme-renderer'),nextRelease);
+   assert.equal(calls.length,1);assert.equal(calls[0][0],'next service');
+   const forwarded=calls[0][1];assert.equal(new URL(forwarded.url).search,'');
+   assert.equal(forwarded.headers.get('cookie'),null);assert.equal(forwarded.headers.get('authorization'),null);assert.equal(forwarded.headers.get('rsc'),null);
+ }
+ for(const path of ['/experiences/unlisted','/experiences/campus/','/experiences/schools/private','/impact/safe-communities','/book','/checkout','/admin','/api/site-data/events']){
+  calls.length=0;const original=req(path);assert.equal(await(await app.fetch(original,{...staged,UGT_PROGRAMME_RENDERER_NEXT_ENABLED:'true'},{})).text(),'old main');assert.equal(calls[0][1],original);
+ }
+});
+test('both immutable generations survive staging, promotion and rollback; legacy paths remain main',async()=>{
+ const {app,env,calls}=fixture();
+ const nextRelease='b'.repeat(20),nextPrefix=programmeAssetPrefix(nextRelease);
+ const nextService={fetch:async r=>{calls.push(['next asset',r]);return new Response('next bytes',{headers:{'content-type':'application/javascript','set-cookie':'bad=bad','clear-site-data':'"cookies"'}})}};
+ const staged={...env,UGT_PROGRAMME_RENDERER_NEXT_RELEASE:nextRelease,PROGRAMME_RENDERER_NEXT:nextService};
+ for(const flag of [undefined,'true','false',true]){
+  const config={...staged,UGT_PROGRAMME_RENDERER_NEXT_ENABLED:flag};
+  const oldAsset=await app.fetch(req(prefix+'/_next/static/chunks/test.js'),config,{});
+  assert.equal(oldAsset.status,200);assert.equal(await oldAsset.text(),'asset');
+  const nextAsset=await app.fetch(req(nextPrefix+'/_next/static/chunks/test.js?private=1',{headers:flightHeaders}),config,{});
+  assert.equal(await nextAsset.text(),'next bytes');assert.equal(nextAsset.headers.get('set-cookie'),null);assert.equal(nextAsset.headers.get('clear-site-data'),null);
+  assert.equal(calls.at(-1)[1].headers.get('cookie'),null);assert.equal(new URL(calls.at(-1)[1].url).search,'');
+  for(const path of ['/_next/static/old.js','/__ugt_front/_next/static/old.js','/__ugt_shop/_next/static/old.js'])assert.equal(await(await app.fetch(req(path),config,{})).text(),'old main');
+ }
+ const colliding={...staged,UGT_PROGRAMME_RENDERER_NEXT_RELEASE:release,UGT_PROGRAMME_RENDERER_NEXT_ENABLED:'true'};
+ assert.equal(await(await app.fetch(req(prefix+'/_next/static/chunks/test.js'),colliding,{})).text(),'asset');
+ assert.equal(await(await app.fetch(req('/experiences/schools'),colliding,{})).text(),'new programme');
+});
+test('next invalid response or missing binding fails safely to retained current generation, or main document',async()=>{
+ const {app,env,calls}=fixture();
+ const nextRelease='b'.repeat(20);
+ const staged={...env,UGT_PROGRAMME_RENDERER_NEXT_RELEASE:nextRelease,UGT_PROGRAMME_RENDERER_NEXT_ENABLED:'true',PROGRAMME_RENDERER_NEXT:{fetch:async()=>new Response('bad',{headers:{'content-type':'text/html','x-ugt-programme-renderer':release}})}};
+ assert.equal(await(await app.fetch(req('/experiences/schools'),staged,{})).text(),'new programme');
+ assert.equal(await(await app.fetch(req('/experiences/campus?_rsc=old&q=keep',{headers:flightHeaders}),staged,{})).text(),'old main');
+ assert.equal(new URL(calls.at(-1)[1].url).search,'?q=keep');
+ assert.equal(calls.at(-1)[1].headers.get('rsc'),null);
+ assert.equal(await(await app.fetch(req('/experiences/schools'),{...staged,PROGRAMME_RENDERER_NEXT:undefined},{})).text(),'new programme');
+ assert.equal((await app.fetch(req(programmeAssetPrefix(nextRelease)+'/_next/static/chunks/test.js'),{...staged,PROGRAMME_RENDERER_NEXT:undefined},{})).status,503);
+});
+test('expanded private service directly accepts each exact document, never an invented detail',async()=>{
+ const {candidate,ASSETS}=fixture();
+ for(const path of programmeRendererPaths){
+  const response=await candidate.fetch(req(path),{...config,ASSETS},{});
+  assert.equal(response.status,200,path);
+  assert.equal(response.headers.get('x-ugt-programme-renderer'),release);
+ }
+ assert.equal((await candidate.fetch(req('/experiences/extra'),{...config,ASSETS},{})).status,404);
 });
