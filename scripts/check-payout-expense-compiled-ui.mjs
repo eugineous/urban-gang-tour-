@@ -79,6 +79,11 @@ for(const tab of ['Payouts','Expenses']){
    change(w,amount(),124);button(w,'Retry same expense operation').click();await new Promise(r=>setTimeout(r,100));assert.equal(writes.length,1,'changed draft must not retry');
    change(w,amount(),123);state.ack='lost';button(w,'Retry same expense operation').click();await until(()=>writes.length===2&&state.expenseWitness&&button(w,'Check pending operation')&&!button(w,'Check pending operation').disabled,'lost commit review not shown');
    assert.equal(writes[1].data.operationId,first.operationId);assert.equal(state.rows.length,1);
+   const locked=JSON.parse(w.sessionStorage.getItem('ugt:event-finance:pending:expenses'));assert.equal(locked.operationId,first.operationId);
+   w.history.pushState(null,'','?tab=Dashboard');w.dispatchEvent(new w.PopStateEvent('popstate'));await until(()=>!text(w).includes('Write outcome unconfirmed'),'leave expense tab');
+   w.history.pushState(null,'','?tab=Expenses');w.dispatchEvent(new w.PopStateEvent('popstate'));
+   await until(()=>text(w).includes('Write outcome unconfirmed')&&button(w,'Check pending operation')&&!button(w,'Check pending operation').disabled,'remount expense pending');
+   assert.equal(writes.length,2,'mount must never retry a write');assert.equal(input().value,'','raw sensitive draft is not persisted');
    button(w,'Check pending operation').click();await until(()=>button(w,'Record expense')&&!button(w,'Record expense').disabled,'explicit reconcile did not unlock');
    assert.equal(writes.length,3);assert.equal(writes[2].kind,'expense.reconcile');assert.equal(writes[2].data.operationId,first.operationId);assert.equal(input().value,'');assert.equal(state.rows.length,1);assert.equal(w.sessionStorage.getItem('ugt:event-finance:pending:expenses'),null);
   }else{
