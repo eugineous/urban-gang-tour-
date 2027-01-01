@@ -5,7 +5,7 @@ import {eventsProjection} from './events-projection.mjs';
 // Immutable release coordinate. The main Worker needs only one additional
 // service binding, no environment variables or credentials.
 export const EVENTS_RELEASE='e6561ef02143d7ea5a72';
-export const EVENTS_ENABLED=false;
+export const EVENTS_ENABLED=true;
 export const EVENTS_PREFIX='/_ugt_events_r'+EVENTS_RELEASE;
 const allowed=new Set(['q','period','kind','eventCategory','layout']);
 const validQuery=(url)=>!url.searchParams.has('event');
