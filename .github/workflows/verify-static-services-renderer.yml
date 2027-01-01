@@ -1,0 +1,58 @@
+name: Verify static services renderer candidate
+on:
+  push:
+    branches: ['dot/static-services-renderer-20270101']
+permissions:
+  contents: read
+concurrency:
+  group: ugt-static-services-renderer
+  cancel-in-progress: true
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: node --test scripts/check-services-renderer-routing.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -- __tests__/public-copy-clarity.test.ts __tests__/review-pages-routes.test.ts __tests__/programme-renderer-native-navigation.test.ts
+      - run: npx tsc --noEmit
+      - name: Build isolated credential-free Next and Workerd renderer
+        run: |
+          RELEASE=${GITHUB_SHA:0:20}
+          echo "UGT_SERVICES_RENDERER_RELEASE=$RELEASE" >> "$GITHUB_ENV"
+          export NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE="$RELEASE"
+          npm run cf:build
+          mkdir -p .open-next/services-assets/_next
+          cp -a .open-next/assets/_next/static .open-next/services-assets/_next/
+          npx wrangler deploy --config wrangler.services-renderer.toml --dry-run --outdir .open-next/services-output
+          test -f .open-next/services-output/services-renderer.js
+          sha256sum .open-next/services-output/services-renderer.js
+          du -b .open-next/services-output/services-renderer.js
+          gzip -c .open-next/services-output/services-renderer.js | wc -c
+      - name: Verify actual isolated Workerd document + exact assets
+        run: node scripts/check-services-renderer-workerd.mjs
+      - name: Package exact release artifacts
+        run: |
+          mkdir -p services-package
+          gzip -n -c .open-next/services-output/services-renderer.js > services-package/services-renderer.js.gz
+          (cd .open-next/services-assets && zip -q -r ../../services-package/services-assets.zip _next)
+          sha256sum services-package/* > services-package/sha256sums.txt
+          find .open-next/services-assets -type f | wc -l
+          du -sb .open-next/services-assets
+          printf '%s\n%s\n' "$GITHUB_SHA" "$UGT_SERVICES_RENDERER_RELEASE" > services-package/release.txt
+          cp services-renderer-routing.mjs tour-public.mjs services-package/
+          (cd services-package && sha256sum services-renderer-routing.mjs tour-public.mjs >> sha256sums.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: static-services-renderer-package
+          path: services-package/
+          retention-days: 2
