@@ -4,7 +4,8 @@ import {mac,seal,unseal} from '../control-approval.mjs';
 import {day,resolveTheme,renderLetter,MailError,check} from './letter.mjs';
 import {verifyRoutineInbound,deliver} from './providers.mjs';
 export const routineActions=['routine_review','routine_prepare','routine_dispatch'];
-export const routineWindow=now=>{const hour=new Date(now+3*3600000).getUTCHours();return hour>=7&&hour<20};
+// Owner removed the operating-hours restriction; grant/expiry/pace checks remain.
+export const routineWindow=now=>Number.isFinite(now);
 export const routineSource=(key,account,id)=>mac(key,JSON.stringify(['routine-inbound:v1',account,id]));
 export const routineRecordedKey=(key,account,id)=>'routine:'+routineSource(key,account,id);
 export const manualReplyKey=(key,account,id)=>'reply-source:'+routineSource(key,account,id);
@@ -40,7 +41,7 @@ export function routineTemplate(a,proof){
 }
 function safeScope(env,d){
  check(routineActions.includes(d.action)&&typeof d.id==='string'&&/^[a-f0-9]{64}$/.test(d.id)&&typeof d.session==='string'&&/^[a-f0-9]{64}$/.test(d.session)&&typeof d.epoch==='string'&&/^[a-f0-9]{64}$/.test(d.epoch)&&Number.isFinite(d.expires)&&d.expires>Date.now()&&d.expires<=Date.now()+60000&&allowedMailbox(d)&&(d.provider!=='gmail'||d.email===String(env.CONTROL_ROOM_APPROVER||'').trim().toLowerCase())&&proofValid(d.proof,mac(env.SESSION_SECRET,routineEnvelope(d))),'Routine reply permission unavailable or expired.');
- check(routineWindow(Date.now()),'Routine replies operate only 07:00–20:00 EAT.');
+ check(routineWindow(Date.now()),'Routine reply timestamp unavailable.');
 }
 const binding=(key,a)=>mac(key,JSON.stringify([a.id,a.provider,a.email,a.refresh]));
 const sourceFingerprint=(key,m,verified,template)=>mac(key,JSON.stringify([m.id,verified.sender,verified.subject,verified.messageId,verified.references,verified.body,verified.previous,template]));

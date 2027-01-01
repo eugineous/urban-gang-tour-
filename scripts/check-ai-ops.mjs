@@ -181,7 +181,7 @@ test('OAuth consent discloses exact per-mailbox routine sending opt-in; legacy a
  assert.match(html,/admin@example.test \(read and draft; routine sending disabled\)/);
  assert.match(html,/draft@example.test \(draft only; routine sending disabled\)/);
  assert.match(html,/bad&lt;name&gt;@example.test \(read and draft; routine sending disabled\)/);
- assert.match(html,/07:00 and 20:00 EAT/);assert.match(html,/All other outgoing email.*requires separate owner approval/);
+ assert.match(html,/24\/7/);assert.doesNotMatch(html,/07:00 and 20:00 EAT/);assert.match(html,/All other outgoing email.*requires separate owner approval/);
  assert.match(html,/never send bulk mail or retry uncertain delivery/);
  assert.equal((html.match(/routine inbound reply sending enabled/g)||[]).length,1);
  assert.deepEqual(calls.map(c=>c.action),['state']);
