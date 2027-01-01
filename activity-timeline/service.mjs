@@ -12,10 +12,21 @@ const status=x=>Object.hasOwn(statusMap,x)?statusMap[x]:'Status not recorded';
 const statusKey=x=>['accepted','completed'].includes(x)?'success':['failed','declined','unknown','uncertain','expired'].includes(x)?'attention':['ready','pending','approved','queued','prepared','sending','attempting'].includes(x)?'waiting':'neutral';
 const scopeText=(c)=>[c?.comments?'Comments':null,c?.publish?'Publishing':null,c?.posts?'Posts':null].filter(Boolean).join(' · ');
 const href={mail:'/admin/mail?tab=activity',social:'/admin/social',schedule:'/admin/social',ops:'/admin/ai-ops',youtube:'/admin/youtube'};
-const sourceList={communications:['mail','ops'],social:['social','schedule','youtube','ops'],'ai-ops':['ops','mail','social']};
+const sourceList={overview:['mail','social','schedule','youtube','ops'],communications:['mail','ops'],social:['social','schedule','youtube','ops'],'ai-ops':['ops','mail','social']};
 const bounded=80;
+const expectedFields={mail:['accounts','jobs'],social:['accounts','recent','notifications'],schedule:['jobs'],ops:['work','audit'],youtube:['accounts']};
+const objectRows=x=>Array.isArray(x)&&x.every(v=>v&&typeof v==='object'&&!Array.isArray(v));
+const optionalRows=x=>x===undefined||x===null||objectRows(x);
+function validRetainedSource(name,d){
+ if(!d||typeof d!=='object'||Array.isArray(d)||d.error||!expectedFields[name]?.every(k=>objectRows(d[k])))return false;
+ if(name==='mail')return optionalRows(d.providers)&&d.jobs.every(j=>optionalRows(j.entries));
+ if(name==='social')return d.recent.every(r=>r.kind==null||typeof r.kind==='string');
+ if(name==='ops')return optionalRows(d.config?.socialAccounts)&&optionalRows(d.watch?.socialStatus);
+ return true;
+}
 export function buildTimeline(workspace,sources,now=Date.now()){
  const ids=sourceList[workspace]||[],connections=[],events=[],notes=[];
+ if(workspace==='overview')sources=Object.fromEntries(ids.map(k=>[k,sources[k]?.state==='ready'&&validRetainedSource(k,sources[k].data)?sources[k]:{state:'unavailable'}]));
  const push=(source,event)=>events.push({...event,source,href:href[source],at:time(event.at),status:status(event.state),tone:statusKey(event.state),sortAt:time(event.sortAt??event.at)||0});
  const add=(source,details)=>connections.push({source,href:href[source],...details});
  const data=k=>sources[k]?.state==='ready'?sources[k].data:null;
@@ -36,7 +47,7 @@ export function buildTimeline(workspace,sources,now=Date.now()){
  const op=data('ops');
  if(op){
   add('ops',{title:'AI Operations',identity:'Dot',state:op.config?.connected?'Stored linked session':op.config?'Enabled · not linked':'Not linked',detail:'Stored permission state; not a live check.'});
-  if(workspace==='communications'||workspace==='ai-ops')for(const w of arr(op.work).slice(0,50).filter(w=>workspace==='ai-ops'||w.department==='Communications')){
+  if(workspace==='communications'||workspace==='ai-ops'||workspace==='overview')for(const w of arr(op.work).slice(0,50).filter(w=>workspace==='ai-ops'||workspace==='overview'||w.department==='Communications')){
    const state=Object.hasOwn(statusMap,w.status)?w.status:'unrecorded';
    // A matching provider receipt supersedes the work item for dispatch truth.
    // Keep the work row, explicitly label it as workflow state, not delivery.
@@ -61,9 +72,9 @@ export function buildTimeline(workspace,sources,now=Date.now()){
   const socialActions=new Set(['social_inbox','social_thread','social_review_reply','social_send_reply','social_posts','social_comments']);
   const workActions=new Set(['queue_email','create_work','email approved','email accepted','email failed','email unknown','email cancelled','email unsubscribed','work dismissed']);
   const adminActions=new Set(['OAuth connection approved','operator enabled','operator revoked','Refresh business figures','Read business figures']);
-  const known=new Set(arr(op.work).filter(w=>workspace==='ai-ops'||w.department==='Communications').map(w=>w.id));
+  const known=new Set(arr(op.work).filter(w=>workspace==='ai-ops'||workspace==='overview'||w.department==='Communications').map(w=>w.id));
   for(const a of arr(op.audit).slice(0,50)){
-   const allowed=(workspace!=='social'&&workActions.has(a.action)&&known.has(a.id))||(workspace!=='communications'&&socialActions.has(a.action)&&officialSocial.has(a.id))||(workspace==='ai-ops'&&adminActions.has(a.action));if(!allowed)continue;
+   const allowed=(workspace!=='social'&&workActions.has(a.action)&&known.has(a.id))||(workspace!=='communications'&&socialActions.has(a.action)&&officialSocial.has(a.id))||((workspace==='ai-ops'||workspace==='overview')&&adminActions.has(a.action));if(!allowed)continue;
    push('ops',{at:a.at,state:'recorded',title:safe(a.action.replaceAll('_',' '),80),account:a.actor==='Owner'?'Owner':'Dot',preview:'Audit record',detail:'Recorded workflow action, not proof of delivery.',timeNote:'Audit event time'});
   }
  }
@@ -90,7 +101,22 @@ export function buildTimeline(workspace,sources,now=Date.now()){
  }
  const hasData=ids.some(k=>sources[k]?.state==='ready');
  const counts=hasData?{retained:events.length,accepted:events.filter(e=>e.state==='accepted'&&e.source!=='ops').length,attention:events.filter(e=>e.tone==='attention').length,waiting:events.filter(e=>e.tone==='waiting').length}:null;
- return {workspace,checkedAt:now,sources:Object.fromEntries(ids.map(k=>[k,sources[k]?.state||'unavailable'])),connections,events:events.sort((a,b)=>b.sortAt-a.sortAt).slice(0,bounded).map(({sortAt,...e})=>e),counts,notes,truncated:events.length>bounded,scope:'Recent locally retained records only; not all provider history or live verification. Personal and unverified-profile social records and WhatsApp are excluded.'};
+ // The daily executive numbers are explicitly bounded local evidence. A job's
+ // creation time is not a send time; scheduled publication time is not a reply.
+ const eatDay=at=>time(at)?new Date(at+3*60*60*1000).toISOString().slice(0,10):null;
+ const today=eatDay(now),onDay=e=>eatDay(e.at)===today;
+ const daily=workspace==='overview'?{day:today,
+  mailAccepted:sources.mail?.state==='ready'&&Array.isArray(mail?.jobs)?{state:'partial',count:events.filter(e=>e.source==='mail'&&e.state==='accepted'&&e.timeNote==='Dispatch attempt time'&&onDay(e)).length}:{state:'unavailable',count:null},
+  socialRepliesAccepted:sources.social?.state==='ready'&&Array.isArray(social?.recent)&&Array.isArray(social?.accounts)?{state:'partial',count:events.filter(e=>e.source==='social'&&e.state==='accepted'&&['Message reply attempt','Comment reply attempt'].includes(e.title)&&onDay(e)).length}:{state:'unavailable',count:null},
+  pendingReview:sources.ops?.state==='ready'&&Array.isArray(op?.work)?{state:'partial',count:op.work.slice(0,50).filter(w=>w?.status==='pending').length}:{state:'unavailable',count:null},
+  connections:{
+   mail:sources.mail?.state==='ready'&&Array.isArray(mail?.accounts)?{state:'ready',count:mail.accounts.filter(a=>a&&['gmail','zoho'].includes(a.provider)).length}:{state:'unavailable'},
+   social:sources.social?.state==='ready'&&Array.isArray(social?.accounts)?{state:'ready',count:social.accounts.filter(a=>a&&['facebook','instagram'].includes(a.provider)&&Number.isFinite(a.expires)&&a.expires>now).length}:{state:'unavailable'},
+   youtube:sources.youtube?.state==='ready'&&Array.isArray(yt?.accounts)?{state:'ready',count:yt.accounts.length}:{state:'unavailable'},
+   ops:sources.ops?.state==='ready'&&op&&Object.hasOwn(op,'config')?{state:'ready',active:!!op.config,connected:op.config?.connected===true}:{state:'unavailable'}
+  }
+ }:null;
+ return {workspace,checkedAt:now,...(daily?{daily}:{}),sources:Object.fromEntries(ids.map(k=>[k,sources[k]?.state||'unavailable'])),connections,events:events.sort((a,b)=>b.sortAt-a.sortAt).slice(0,bounded).map(({sortAt,...e})=>e),counts,notes,truncated:events.length>bounded,scope:'Recent locally retained records only; not all provider history or live verification. Personal and unverified-profile social records and WhatsApp are excluded.'};
 }
 export async function handleWorkspaceTimeline(req,current,owner,env){
  // current must already be validated by protectControlRoom against the durable
@@ -108,10 +134,9 @@ export async function handleWorkspaceTimeline(req,current,owner,env){
   ops:['control-ai-ops-v1','ai-ops.internal','ai-ops-session:','state'],
   youtube:['control-youtube-v1','youtube.internal','youtube-session:','state']
  };
- const expected={mail:['accounts','jobs'],social:['accounts','recent','notifications'],schedule:['jobs'],ops:['work','audit'],youtube:['accounts']};
  const read=async name=>{const [id,host,prefix,action]=route[name];try{
   const r=await ns.get(ns.idFromName(id)).fetch('https://'+host+'/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session:mac(env.SESSION_SECRET,prefix+current.id),...(name==='ops'?{owner:true}:{}),...(name==='mail'?{origin}:{})})});
-  if(!r.ok)return [name,{state:'unavailable'}];const data=await r.json();if(!data||typeof data!=='object'||data.error||!expected[name].every(k=>Array.isArray(data[k])))return [name,{state:'unavailable'}];return [name,{state:'ready',data}];
+  if(!r.ok)return [name,{state:'unavailable'}];const data=await r.json();if(!validRetainedSource(name,data))return [name,{state:'unavailable'}];return [name,{state:'ready',data}];
  }catch{return [name,{state:'unavailable'}]}};
  const sources=Object.fromEntries(await Promise.all(sourceList[workspace].map(read)));
  return json(buildTimeline(workspace,sources));

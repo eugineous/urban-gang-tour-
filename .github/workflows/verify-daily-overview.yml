@@ -1,0 +1,44 @@
+name: Verify executive daily overview
+on:
+  push:
+    branches:
+      - dot/control-overview-command-20270101
+permissions:
+  contents: read
+concurrency:
+  group: daily-overview-fixture
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify owner, EAT, finance, activity and commerce evidence
+        run: |
+          node scripts/check-daily-overview.mjs
+          node scripts/check-control-workspaces.mjs
+          node scripts/check-finance-workspace.mjs
+          node scripts/check-finance-workspace-integration.mjs
+          node scripts/check-activity-timeline.mjs
+          node scripts/check-commerce-workspaces.mjs
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Chromium test of actual owner overview HTML (synthetic source records)
+        run: |
+          npx playwright install chromium
+          UGT_PREVIEW_DIR=/tmp/ugt-overview-preview node scripts/check-daily-overview-browser.mjs
+      - name: Review screenshots in job log only (no stored artifacts)
+        if: always()
+        run: |
+          for f in /tmp/ugt-overview-preview/overview-*.jpg; do
+            if test -s "$f"; then
+              label="$(basename "$f" .jpg)"
+              base64 -w 1000 "$f" | sed "s/^/UGT_OVERVIEW_PREVIEW_${label} /"
+            fi
+          done
