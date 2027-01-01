@@ -205,6 +205,10 @@ describe('cinematic home + native event discovery',()=>{
   it('shows the unavailable state explicitly without counts or a purchase claim',()=>{
     const html=renderToStaticMarkup(createElement(HomeUpcoming,{rail:homeEventRail([],now,8),now,current:false,facts:homeHeroFacts([],now,false)}));
     expect(html).toContain('Event updates are temporarily unavailable.');
+    expect(html).not.toContain('Upcoming events');
+    expect(html).not.toContain('Next on the calendar');
+    expect(html).toContain('href="/experiences/schools"');
+    expect(html).not.toContain('href="/tour-stops"');
     expect(html).toContain('href="/book"');
     expect(html).not.toContain('href="/events?kind=ticketed"');
     expect(html).not.toContain('from KES');

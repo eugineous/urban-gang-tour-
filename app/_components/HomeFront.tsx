@@ -80,7 +80,7 @@ export function homeHeroFacts(events:OwnedEvent[],now:number,current:boolean):He
     }
     for(const [id,entry] of categories)chips.push({href:'/events?eventCategory='+encodeURIComponent(id),label:entry.name,count:count(entry.rows)});
   }
-  chips.push({href:'/events?period=past',label:'Past events'},{href:'/gallery',label:'Gallery'},{href:'/tour-stops',label:'Tour stops'});
+  chips.push({href:'/events?period=past',label:'Past events'},{href:'/gallery',label:'Gallery'},{href:'/experiences/schools',label:'School programmes'});
   const proof:HomeHeroProof[]=[];
   if(known&&upcoming.length)proof.push({value:upcoming.length,label:upcoming.length===1?'Upcoming event':'Upcoming events'});
   const stops=completedTourStops();
@@ -123,22 +123,22 @@ function RailCard({event,now,current,upcoming}:{event:OwnedEvent;now:number;curr
 /** Next events by date, each with a countdown under 7 days and an honest sales bar; recent events when nothing is scheduled. */
 export function HomeUpcoming({rail,now,current,facts}:{rail:HomeEventRail;now:number;current:boolean;facts?:HeroFacts}){
   const upcoming=rail.mode!=='recent',title=upcoming?'Upcoming events':'Recent events';
-  return <section className={`wrap ${styles.rail} ${facts?styles.premiumRail:""}`} data-section="upcoming" data-rail-mode={rail.mode} aria-labelledby="home-upcoming">
+  return <section className={`wrap ${styles.rail} ${facts?styles.premiumRail:""}`} data-section={rail.events.length?"upcoming":"discovery"} data-rail-mode={rail.mode} aria-labelledby={rail.events.length?"home-upcoming":facts?"home-discovery":undefined}>
     {facts&&<div className={styles.premiumDiscoveryIntro}>
       <p className={styles.eyebrow}>Discover</p>
-      <h2>Find your next <span>live experience</span></h2>
+      <h2 id="home-discovery">Find your next <span>live experience</span></h2>
       <HomeDiscoveryFilters chips={facts.chips} queries={facts.queries}/>
     </div>}
-    <header className={styles.sectionHead}>
+    {rail.events.length>0&&<header className={styles.sectionHead}>
       <div><p className={styles.eyebrow}>{upcoming?'Next on the calendar':'From the tour'}</p><h2 id="home-upcoming">{title}</h2></div>
       <Link className={styles.headLink} href="/events">All events <span aria-hidden="true">→</span></Link>
-    </header>
+    </header>}
     {rail.events.length?<ul className={styles.railTrack} data-count={rail.events.length} aria-label={title}>
       {rail.events.map(event=><li key={text(event.id)||text(event.slug)} className={styles.railItem} data-home-rail-event={text(event.slug)}>
         <RailCard event={event} now={now} current={current} upcoming={upcoming}/>
       </li>)}
     </ul>:<div className={styles.empty} data-home-events-empty>
-      <p>{current?'No public events are listed right now. From the tour.':'Event updates are temporarily unavailable.'}</p>
+      <p>{current?'No public events are listed right now.':'Event updates are temporarily unavailable.'}</p>
       <Link className={styles.secondaryAction} href="/events">Explore events</Link>
       <Link className={styles.secondaryAction} href="/book">Book the tour</Link>
     </div>}

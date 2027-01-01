@@ -11,17 +11,21 @@ assert(prefix);
 const files=(await readdir(root,{recursive:true})).filter(x=>/\.m?js$/.test(x)&&x!=='worker.js');
 const modules=await Promise.all(['worker.js',...files].map(async path=>({path,type:'ESModule',contents:await readFile(join(root,path),'utf8')})));
 const old='0c7a33ff732acb677f6c',next='5bc7bec386670e537783';
+const previous=process.env.PREVIOUS_HOME_RELEASE;
+if(previous)assert(homePrefix(previous)&&previous!==id);
 let down=false;
 const page=(text,headers={})=>new Response('<html><head></head><body>'+text+'</body></html>',{headers:{'Content-Type':'text/html',...headers}});
 const asset=value=>new Response(value,{headers:{'Content-Type':'text/javascript'}});
 const options=enabled=>convertV4MiniflareOptions({
  name:'home-boundary',modules,compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled'],
- bindings:{UGT_HOME_RENDERER_RELEASE:id,UGT_HOME_RENDERER_ENABLED:enabled,UGT_PROGRAMME_RENDERER_RELEASE:old,UGT_PROGRAMME_RENDERER_NEXT_RELEASE:next,UGT_PROGRAMME_RENDERER_ENABLED:'true',UGT_PROGRAMME_RENDERER_NEXT_ENABLED:'true'},
+ bindings:{UGT_HOME_RENDERER_RELEASE:previous||id,UGT_HOME_RENDERER_ENABLED:previous?'true':enabled,
+  ...(previous?{UGT_HOME_RENDERER_NEXT_RELEASE:id,UGT_HOME_RENDERER_NEXT_ENABLED:enabled}:{}),UGT_PROGRAMME_RENDERER_RELEASE:old,UGT_PROGRAMME_RENDERER_NEXT_RELEASE:next,UGT_PROGRAMME_RENDERER_ENABLED:'true',UGT_PROGRAMME_RENDERER_NEXT_ENABLED:'true'},
  serviceBindings:{
   FRONT_RENDERER:async()=>page('retained-home'),
   PROGRAMME_RENDERER:async()=>asset('prior'),
   PROGRAMME_RENDERER_NEXT:async()=>asset('next'),
-  HOME_RENDERER:async req=>{
+  ...(previous?{HOME_RENDERER:async req=>req.url.includes('_next/static/')?asset('previous-home'):page('retained-home',{'x-ugt-home-renderer':previous})}:{}),
+  [previous?'HOME_RENDERER_NEXT':'HOME_RENDERER']:async req=>{
    for(const h of ['cookie','authorization','rsc','next-url'])assert(!req.headers.has(h));
    assert(!new URL(req.url).search);
    if(req.url.includes('_next/static/'))return asset('pinned');
@@ -38,12 +42,13 @@ try{
   const res=await get('/?_rsc=test&source=fixture'),html=await res.text();
   assert.equal(res.status,200);
   assert(html.includes(mode==='active'?'candidate-home':'retained-home'),mode);
-  assert.equal(res.headers.get('x-ugt-home-renderer'),mode==='active'?id:null);
+  assert.equal(res.headers.get('x-ugt-home-renderer'),mode==='active'?id:previous||null);
   assert.equal(res.headers.get('set-cookie'),null);
   assert.match(res.headers.get('cache-control'),/no-transform/);
   assert.equal((await get('/','HEAD')).status,200);
   for(const [namespace,expect] of [[prefix,'pinned'],['/__ugt_r_'+old,'prior'],['/__ugt_r_'+next,'next']])
    assert.equal(await (await get(namespace+'/_next/static/sample.js')).text(),expect);
+  if(previous)assert.equal(await (await get(homePrefix(previous)+'/_next/static/sample.js')).text(),'previous-home');
   assert((await (await get('/book')).text()).includes('retained-home'));
   console.log('passed',mode,modules.length,'retained and candidate modules');
  }
