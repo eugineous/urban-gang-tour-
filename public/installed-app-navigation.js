@@ -1,24 +1,10 @@
-// The React header marks its first effect with data-elevated. Static
-// trivia pages can mount immediately. Neither path changes server form data.
+// The React header marks its first effect with data-elevated.
+// This path does not change server form data.
 function afterMount(header,callback){
   if(!header)return;
   if(header.hasAttribute('data-elevated'))return callback();
   const observer=new MutationObserver(()=>{observer.disconnect();callback()});
   observer.observe(header,{attributes:true,attributeFilter:['data-elevated']});
-}
-if(/^\/(play|trivia)$/.test(location.pathname)){
-  const header=document.querySelector('.trivia-header');
-  if(header){
-    header.classList.add('site-header');
-    header.dataset.elevated='false';
-    header.querySelector('nav')?.classList.add('desktop-nav');
-    header.querySelector('a')?.classList.add('brand');
-  }
-  const footer=document.querySelector('.trivia-footer');
-  if(footer){
-    footer.dataset.siteFooter='true';
-    footer.insertAdjacentHTML('afterbegin','<div class="ContactChrome_columns__trivia"></div>');
-  }
 }
 // Compatibility for shops rendered before the product and design grids split.
 // Keep the inputs, prices, inventory and submit controls entirely app-owned.
@@ -112,7 +98,7 @@ function shopLabels(){
   const links = Array.from(dock.querySelectorAll('a'));
   // Only opt public browsing routes into the shared tour layout. Payment,
   // checkout, ticket validation, staff and account screens keep their own controls.
-  const sections = new Set('account cart trivia play terms privacy-policy cookie-policy refund-policy accessibility editorial-policy corrections ownership international ticket-terms ticketing partners vendors affiliates press guides author for-you news-preferences marketplace settings welcome explore events news shop gallery about book apply contact-us experiences impact partnerships media our-work podcasts webinars search tour-stops membership my-tickets faq advertise watch hosts profile'.split(' '));
+  const sections = new Set('account cart terms privacy-policy cookie-policy refund-policy accessibility editorial-policy corrections ownership international ticket-terms ticketing partners vendors affiliates press guides author for-you news-preferences marketplace settings welcome explore events news shop gallery about book apply contact-us experiences impact partnerships media our-work podcasts webinars search tour-stops membership my-tickets faq advertise watch hosts profile'.split(' '));
   const action = container.querySelector('.ugt-stage-tickets');
   const destinations = {
     '/partnerships':['Work with us','#ways-to-work'],
