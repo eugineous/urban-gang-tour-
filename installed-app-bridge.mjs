@@ -132,6 +132,17 @@ export function installAppBridge(worker, assets) {
         el.append(header,{html:true});
       }});
       if(cleanShell){
+        // A retained static footer can predate the browser's hydration year.
+        // Preserve React's text separators and leave policy revision dates alone.
+        let footerText='';
+        rewrite.on('footer[data-site-footer] div[class*="ContactChrome_bottom__"] > p',{
+          text(chunk){
+            footerText+=chunk.text;
+            if(!chunk.lastInTextNode){chunk.remove();return}
+            chunk.replace(/^20[0-9]{2}$/.test(footerText)?String(new Date().getUTCFullYear()):footerText);
+            footerText='';
+          }
+        });
         // Keep each host's biography, credited work and photographs. The
         // retired list must not advertise archived stories to search engines.
         if(path.startsWith('/author/')){
