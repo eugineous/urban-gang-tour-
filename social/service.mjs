@@ -1,3 +1,4 @@
+import {shoutActions,shoutService,shoutSources,shoutClassify,retainShoutout} from './shout-outs.mjs';
 import {deskActions,conversationDesk} from './conversation-desk.mjs';
 import {mac,seal,unseal} from '../control-approval.mjs';
 import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
@@ -163,7 +164,7 @@ async function runScheduled(storage,env){
 }
 export async function socialAlarm(storage,env){
  let next=env?await runScheduled(storage,env):Infinity;
- for(const prefix of ['nonce:','review:','dispatch:','budget:','facebook-select:','webhook-inbox:'])for(const [key,row] of await storage.list({prefix})){
+ for(const prefix of ['nonce:','review:','dispatch:','budget:','facebook-select:','webhook-inbox:','shout:scan-cursor:'])for(const [key,row] of await storage.list({prefix})){
   if(row.until<=Date.now())await storage.delete(key);else next=Math.min(next,row.until);
  }
  if(Number.isFinite(next)){const scheduled=await storage.getAlarm();await storage.setAlarm(Math.min(next,scheduled||Infinity));}
@@ -195,16 +196,24 @@ export async function socialWebhook(storage,request,env){
  let data;try{data=JSON.parse(raw.toString('utf8'))}catch{return hookReply('Invalid JSON',400)}
  if(data.object!==(p==='facebook'?'page':'instagram')||!Array.isArray(data.entry))return hookReply('OK');
  const accounts=[...(await storage.list({prefix:'account:',limit:100})).values()].map(r=>unseal(key,r.box)).filter(a=>providerOf(a)===p&&a.expires>Date.now());
- const byAccount=new Map(),stamp=Date.now();
+ const byAccount=new Map(),requests=new Map(),stamp=Date.now(),shoutAllowed=new Set(shoutSources(accounts).filter(s=>s.account).map(s=>s.account.id));
  const own=(a,x)=>[a.userId,a.scopedId].filter(Boolean).includes(String(x));
  const record=(a,kind,eventId)=>{if(typeof eventId!=='string'||eventId.length>512||!eventId)return;const rows=byAccount.get(a.id)||[];if(rows.length>=100)return;rows.push({digest:mac(key,p+':'+a.id+':'+kind+':'+eventId),kind,at:stamp});byAccount.set(a.id,rows)};
  for(const entry of data.entry.slice(0,100)){const a=accounts.find(a=>own(a,entry?.id));if(!a)continue;
-  for(const e of (Array.isArray(entry.messaging)?entry.messaging:[]).slice(0,100))if(e?.message?.mid&&!e.message.is_echo&&own(a,e.recipient?.id)&&!own(a,e.sender?.id))record(a,'message',e.message.mid);
-  for(const c of (Array.isArray(entry.changes)?entry.changes:[]).slice(0,100)){const v=c?.value;if(!v||own(a,v.from?.id))continue;if((p==='instagram'&&c.field==='comments')||(p==='facebook'&&c.field==='feed'&&v.item==='comment'&&v.verb==='add'))record(a,'comment',String(v.id||v.comment_id||''));}
+  for(const e of (Array.isArray(entry.messaging)?entry.messaging:[]).slice(0,100))if(e?.message?.mid&&!e.message.is_echo&&own(a,e.recipient?.id)&&typeof e.sender?.id==='string'&&!own(a,e.sender?.id)){
+   record(a,'message',e.message.mid);
+   if(shoutAllowed.has(a.id)&&typeof e.message.text==='string'&&Number.isFinite(e.timestamp)&&!e.message.attachments?.length){const list=requests.get(a.id)||[];if(list.length<100)list.push({id:e.message.mid,at:e.timestamp,name:e.sender?.name||e.sender?.username||null,text:e.message.text,toIds:[e.recipient.id]});requests.set(a.id,list);}
+  }
+  for(const c of (Array.isArray(entry.changes)?entry.changes:[]).slice(0,100)){const v=c?.value;if(!v||own(a,v.from?.id))continue;if((p==='instagram'&&c.field==='comments')||(p==='facebook'&&c.field==='feed'&&v.item==='comment'&&v.verb==='add')){
+   const commentId=String(v.id||v.comment_id||'');record(a,'comment',commentId);
+   const publicProof=p==='instagram'?v.hidden===false&&(!v.parent_id)&&typeof v.media?.id==='string'&&typeof v.from?.id==='string':v.is_private===false&&v.is_hidden===false&&typeof v.post_id==='string'&&v.post_id.startsWith(a.userId+'_')&&v.parent_id===v.post_id&&typeof v.from?.id==='string';
+   const at=typeof v.created_time==='number'?(v.created_time<1e12?v.created_time*1000:v.created_time):Date.parse(v.timestamp||v.created_time||''),text=p==='instagram'?v.text:v.message;
+   if(shoutAllowed.has(a.id)&&a.capabilities?.comments===true&&publicProof&&Number.isFinite(at)&&typeof text==='string'){const list=requests.get(a.id)||[];if(list.length<100)list.push({kind:'comment',id:commentId,at,name:v.from?.name||v.from?.username||v.username||null,text,toIds:[a.userId]});requests.set(a.id,list);}
+  }}
  }
  await storage.transaction(async tx=>{
   const current=await get(tx,'webhook-config:'+p);if(current?.tokenHash!==hook.tokenHash)return;
-  for(const [accountId,rows] of byAccount){const a=await get(tx,'account:'+accountId);if(!a||providerOf(a)!==p||a.expires<=stamp)continue;const name='webhook-inbox:'+accountId,prior=(await get(tx,name)||[]).filter(r=>r.at>stamp-7*day),seen=new Set(prior.map(r=>r.digest)),fresh=rows.filter(r=>{if(seen.has(r.digest))return false;seen.add(r.digest);return true});if(fresh.length)await put(tx,name,[...fresh,...prior].slice(0,100),stamp+7*day);}
+  for(const [accountId,rows] of byAccount){const a=await get(tx,'account:'+accountId);if(!a||providerOf(a)!==p||a.expires<=stamp)continue;const original=accounts.find(x=>x.id===accountId);if(original?.profile===a.profile&&original?.userId===a.userId&&original?.username===a.username&&shoutAllowed.has(a.id))for(const m of requests.get(accountId)||[])await retainShoutout(tx,{get,put,mac,key},a,m);const name='webhook-inbox:'+accountId,prior=(await get(tx,name)||[]).filter(r=>r.at>stamp-7*day),seen=new Set(prior.map(r=>r.digest)),fresh=rows.filter(r=>{if(seen.has(r.digest))return false;seen.add(r.digest);return true});if(fresh.length)await put(tx,name,[...fresh,...prior].slice(0,100),stamp+7*day);}
  });
  if(byAccount.size){const alarm=await storage.getAlarm();if(!alarm||alarm>stamp+7*day)await storage.setAlarm(stamp+7*day)}
  return hookReply('OK');
@@ -290,7 +299,31 @@ export async function socialAction(storage,env,d){
  const commentAudit=(a,r)=>({replyText:r.text,recipientName:plain(r.name,120),actor:d.allowedAccount===a.id?'Dot connector':'Control Room'});
  const openRef=value=>{check(typeof value==='string'&&value.length<=5000);let r;try{r=unseal(key,value)}catch{throw new SocialError('Review this item again.')}
   check(r.session===d.session&&r.expires>Date.now(),'Review this item again.');return r};
- if(deskActions.includes(d.action))return conversationDesk(d,{account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,eligible,recordedDm:(a,m)=>get(storage,'dispatch:'+mac(key,a.id+':'+m.id)),mac,key,dateMs,list});
+ const retainShoutouts=async(a,messages)=>{
+  if(d.allowedAccount!==undefined)return;messages=messages.filter(m=>shoutClassify(m.text)!=='ignore');if(!messages.length)return;
+  const permitted=shoutSources(await list('account:')).some(s=>s.account?.id===a.id);
+  if(!permitted)return;
+  await storage.transaction(async tx=>{const current=await get(tx,'account:'+a.id);if(!current||current.profile!==a.profile||current.username!==a.username||current.userId!==a.userId||current.expires<=Date.now())return;for(const m of messages)await retainShoutout(tx,{get,put,mac,key},current,m);});
+ };
+ const deskHandlers={account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,eligible,recordedDm:(a,m)=>get(storage,'dispatch:'+mac(key,a.id+':'+m.id)),retainShoutouts,mac,key,dateMs,list};
+ if(shoutActions.includes(d.action))return shoutService(d,{storage,get,put,key,seal,unseal,mac,check,session:d.session,accounts:()=>list('account:'),accountView,randomUUID,alarm,scan:async(a,cursor,kind)=>{
+  if(kind==='comment'){
+   const provider=providerOf(a);let refs=cursor?.refs||[],next=cursor?.next||null;
+   if(!refs.length){const page=await socialAction(storage,env,{action:provider+'-posts',id:a.id,session:d.session,...(next?{cursor:next}:{})});refs=page.rows.map(r=>r.ref);next=page.next;}
+   if(!refs.length)return {loaded:0,cursor:next?{refs:[],next}:null};
+   const comments=await socialAction(storage,env,{action:provider+'-comments',ref:refs[0],session:d.session});
+   // Complete the bounded page before moving to another post; provider continuation
+   // stays encrypted and owner bound.
+   const rest=[...(comments.next?[comments.next]:[]),...refs.slice(1)];
+   return {loaded:comments.rows.length,cursor:rest.length||next?{refs:rest,next}:null};
+  }
+  let refs=cursor?.refs||[],next=cursor?.next||null;
+  if(!refs.length){const page=await conversationDesk({action:'desk-list',id:a.id,...(next?{cursor:next}:{})},deskHandlers);refs=page.rows.map(r=>r.ref);next=page.next;}
+  if(!refs.length)return {loaded:0,cursor:next?{refs:[],next}:null};
+  const thread=await conversationDesk({action:'desk-thread',ref:refs[0]},{...deskHandlers,list:async()=>[]});
+  const rest=[...(thread.next?[thread.next]:[]),...refs.slice(1)];return {loaded:thread.messages.length,cursor:rest.length||next?{refs:rest,next}:null};
+ }});
+ if(deskActions.includes(d.action))return conversationDesk(d,deskHandlers);
  if(d.action==='triage'){
   // Internal scheduler only: owner-selected grant must remain exact. Never send,
   // renew tokens, reveal provider IDs or copy incoming message bodies here.
@@ -517,6 +550,7 @@ export async function socialAction(storage,env,d){
   const media=await ownedIgMedia(a,r.media),cursor=r.kind==='ig-comment-cursor'?plain(r.value,2000):'';
   const data=await getIgComments(a,r.media,cursor);
   check(Array.isArray(data.data),'Instagram did not return comments.');
+  await retainShoutouts(a,data.data.slice(0,25).filter(c=>igEligible(a,c,r.media)).map(c=>({kind:'comment',id:c.id,at:dateMs(c.timestamp),name:c.from?.username||c.username,text:c.text,toIds:[a.userId]})));
   return {account:accountView(a),post:plain(media.caption||'[Instagram media]',2000),rows:await Promise.all(data.data.slice(0,25).map(async c=>{const attempt=await recordedComment(a,c.id);return {attempt,text:plain(c.text||'[No plain text]',4000),name:plain(c.from?.username||c.username||'Instagram user',120),at:plain(c.timestamp,100),ref:!attempt&&media.is_comment_enabled!==false&&igEligible(a,c,r.media)?reference({kind:'ig-comment',account:a.id,media:r.media,comment:igNumeric(c.id),fingerprint:igFingerprint(c),cursor,name:plain(c.from?.username||c.username,120)}):null}})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'ig-comment-cursor',account:a.id,media:r.media,value:plain(data.paging.cursors.after,2000)}):null};
  }
  if(d.action==='instagram-review'){
@@ -601,6 +635,7 @@ export async function socialAction(storage,env,d){
   const post=await getPost(a,r.post),cursor=r.kind==='fb-comment-cursor'?plain(r.value,2000):'';
   const data=await getComments(a,r.post,cursor);
   check(Array.isArray(data.data),'Facebook did not return comments.');
+  await retainShoutouts(a,data.data.slice(0,25).filter(c=>commentEligible(a,c)&&c.is_private===false&&c.is_hidden===false&&!owns(a,c.from?.id)).map(c=>({kind:'comment',id:c.id,at:dateMs(c.created_time),name:c.from?.name,text:c.message,toIds:[a.userId]})));
   return {account:accountView(a),post:plain(post.message||'[Media or link post]',2000),rows:await Promise.all(data.data.slice(0,25).map(async c=>{const attempt=await recordedComment(a,c.id);return {attempt,text:plain(c.message||'[No plain text]',4000),name:plain(c.from?.name||'Facebook user',120),at:plain(c.created_time,100),ref:!attempt&&commentEligible(a,c)?reference({kind:'fb-comment',account:a.id,post:r.post,comment:id(c.id),fingerprint:commentFingerprint(c),cursor,name:plain(c.from?.name||'Facebook user',120)}):null}})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'fb-comment-cursor',account:a.id,post:r.post,value:plain(data.paging.cursors.after,2000)}):null};
  }
  if(d.action==='facebook-review'){
