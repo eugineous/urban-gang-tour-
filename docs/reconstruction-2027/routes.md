@@ -69,7 +69,7 @@ These 78 public text extractions on urbangangtour.co.ke document titles or obser
 | [/admin](https://urbangangtour.co.ke/admin) | Control Room | Keep private | Eventbrite | Verify staff login and permissions separately. Public extraction reached sign-in only. |
 | [/app](https://urbangangtour.co.ke/app) | Get the app | Keep utility | Ticketmaster | Give buyers direct access to recovery. Keep installation help out of primary navigation. |
 | [/membership](https://urbangangtour.co.ke/membership) | Join the Urban Gang from KES 50 | Keep secondary | Insyder history | Preserve fan balances and direct show links. Keep prompts away from buying and school visits. |
-| [/trivia](https://urbangangtour.co.ke/trivia) | Fan Trivia | Keep secondary | Insyder history | Preserve fan balances and direct show links. Keep prompts away from buying and school visits. |
+| `/trivia`, `/play` | Fan Trivia | Retired (owner request 2027-01-01) | Historical records preserved privately | Public and admin trivia APIs no longer run; direct public pages return 410, staff shortcut redirects to Social Media. No durable data deleted or reset. |
 | [/events/mr-miss-uon-2026](https://urbangangtour.co.ke/events/mr-miss-uon-2026) | /events?period=past#mr-miss-uon-2026 | Unify under Events | Blankets & Wine | Keep past filters and anchors. Verify date, cancellation and sale state before rendering a purchase action. |
 | [/cart](https://urbangangtour.co.ke/cart) | Your cart · Urban Gang Tour | Keep transactional | MOOKH | Preserve the basket and test payment completion separately. |
 | [/checkout](https://urbangangtour.co.ke/checkout) | Secure checkout · Urban Gang Tour | Keep transactional | MOOKH | Preserve the basket and test payment completion separately. |
