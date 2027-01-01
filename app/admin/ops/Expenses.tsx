@@ -4,7 +4,7 @@
 // budget's own line labels (plus a few generics), so variance lines up with
 // the plan. Green = at or under budget, red = over.
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import {
   OC,
   card,
@@ -33,14 +33,19 @@ const GENERIC_CATEGORIES = [
   "General",
 ];
 
-import {useVerifiedEventFinance,validAmount,sameId,verifiedBudget} from "./verified-event-finance";
+import {useVerifiedEventFinance,validAmount,sameId,verifiedBudget,expenseDraftDigest} from "./verified-event-finance";
 
 export default function Expenses() {
-  const {events,eventsPhase,reloadEvents,eventId,detail,detailPhase,load,retry,resolve,busy,uncertain,mutate,warning}=useVerifiedEventFinance("expenses");
+  const {events,eventsPhase,reloadEvents,eventId,detail,detailPhase,load,retry,resolve,busy,uncertain,mutate,warning,expenseOperation,reconcileExpenseOperation}=useVerifiedEventFinance("expenses");
   const [labelTxt, setLabelTxt] = useState("");
   const [category, setCategory] = useState("General");
   const [amount, setAmount] = useState(0);
   const [spentOn, setSpentOn] = useState("");
+  const [note,setNote]=useState("");
+  const [evidenceType,setEvidenceType]=useState("");
+  const [evidenceReference,setEvidenceReference]=useState("");
+  const preparing=useRef(false);
+  const editLocked=busy||(uncertain&&!expenseOperation);
   const [qy, setQy] = useState("");
   const [toast, say] = useToast();
 
@@ -94,19 +99,42 @@ export default function Expenses() {
   const totalActual = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
   const shownExpenses = useSearch(expenses, qy);
 
-  const clearDraft=()=>{setLabelTxt("");setCategory("General");setAmount(0);setSpentOn("")};
+  const clearDraft=()=>{setLabelTxt("");setCategory("General");setAmount(0);setSpentOn("");setNote("");setEvidenceType("");setEvidenceReference("")};
+  const evidenceTypes=["mpesa_reference","bank_reference","cash_receipt","invoice_receipt","manual_report"];
+  const exactRow=(a:any,b:any)=>sameId(a?.id,b?.id)&&sameId(a?.event_id,b?.event_id)&&a?.label===b?.label&&a?.category===b?.category&&validAmount(a?.amount)&&Number(a.amount)===Number(b?.amount)&&fmtDate(a?.spent_on)===fmtDate(b?.spent_on)&&a?.note===b?.note;
+  const verifiedAck=(d:any,id:number,before:any,operationId:string,digest:string)=>{
+    const row=d?.row;
+    if(d?.expenseRecordVersion!==1||d.operationId!==operationId||d.digest!==digest||typeof d.replayed!=="boolean"||!sameId(row?.id,row?.id)||!sameId(row?.event_id,id)||!validAmount(row?.amount)||!Number.isSafeInteger(Number(row.amount))||Number(row.amount)<=0||typeof row.label!=="string"||typeof row.category!=="string"||typeof row.note!=="string"||!fmtDate(row.spent_on)||d?.evidence?.independentlyVerified!==false||!evidenceTypes.includes(d.evidence.type)||typeof d.evidence.reference!=="string"||!d.evidence.reference.trim())return null;
+    if(!d.replayed&&before.expenses.some((r:any)=>sameId(r.id,row.id)))return null;
+    return (v:any)=>v.expenses.some((r:any)=>exactRow(r,row));
+  };
   const add = async () => {
-    if (!eventId || !labelTxt.trim() || !Number.isSafeInteger(amount) || amount<=0) {
-      say("A confirmed spend description and positive amount are required");return;
+    if(preparing.current||busy||uncertain&&!expenseOperation)return;
+    if (!eventId || !labelTxt.trim() || !category.trim() || !Number.isSafeInteger(amount) || amount<=0 || amount>2147483647 || !/^\d{4}-\d{2}-\d{2}$/.test(spentOn) || !evidenceTypes.includes(evidenceType) || !evidenceReference.trim()) {
+      say("Actual item, whole KES amount, spend date and genuine evidence are required");return;
     }
-    if(!confirm("Confirm this expense was actually incurred. The recorded expense cannot be edited or deleted."))return;
-    const draft={eventId,label:labelTxt.trim(),category,amount,spentOn:spentOn||null};
-    const exact=(r:any)=>sameId(r?.event_id,eventId)&&r?.label===draft.label&&r?.category===draft.category&&validAmount(r.amount)&&Number(r.amount)===amount&&typeof r.spent_on==="string"&&!!fmtDate(r.spent_on)&&(!draft.spentOn||fmtDate(r.spent_on)===draft.spentOn);
-    await mutate("expense.save",draft,(d,id,before)=>sameId(d?.row?.id,d?.row?.id)&&sameId(id,eventId)&&!before.expenses.some((r:any)=>sameId(r.id,d.row.id))&&exact(d.row)?v=>v.expenses.some((r:any)=>sameId(r.id,d.row.id)&&exact(r)):null,clearDraft);
+    if(!confirm(expenseOperation?"Retry only this same recorded operation? It will not create a second expense if the previous one was recorded.":"Confirm this expense was actually incurred. Record genuine evidence; this does not verify bank settlement."))return;
+    preparing.current=true;
+    try{
+      const operationId=expenseOperation?.operationId??crypto.randomUUID();
+      const draft={operationId,eventId,label:labelTxt.trim(),category:category.trim(),amount,spentOn,note,evidenceType,evidenceReference:evidenceReference.trim()};
+      const digest=await expenseDraftDigest(draft);
+      if(expenseOperation&&(expenseOperation.id!==eventId||expenseOperation.digest!==digest)){say("The draft differs from the pending operation. Re-enter the exact original fields or reconcile that operation; no request sent.");return;}
+      await mutate("expense.save",draft,(d,id,before)=>{
+        const match=verifiedAck(d,id,before,operationId,digest);
+        const row=d?.row;
+        return match&&row.label===draft.label&&row.category===draft.category&&Number(row.amount)===draft.amount&&fmtDate(row.spent_on)===draft.spentOn&&row.note===draft.note&&d.evidence.type===draft.evidenceType&&d.evidence.reference===draft.evidenceReference?match:null;
+      },clearDraft,undefined,digest);
+    }catch{say("Expense operation unavailable. Do not submit a new operation until the previous state is verified.");}
+    finally{preparing.current=false;}
+  };
+  const reconcile=async()=>{
+    if(!expenseOperation)return;
+    await reconcileExpenseOperation((d,id,before)=>verifiedAck(d,id,before,expenseOperation.operationId,expenseOperation.digest),clearDraft);
   };
   const selectEvent=(id:number|null)=>{
     if(id===eventId)return;
-    if((labelTxt||amount||spentOn)&&!confirm("Discard the unsaved expense draft and change event?"))return;
+    if((labelTxt||amount||spentOn||note||evidenceReference||evidenceType)&&!confirm("Discard the unsaved expense draft and change event?"))return;
     clearDraft();void load(id);
   };
 
@@ -122,8 +150,8 @@ export default function Expenses() {
         {eventId!==null&&eventsPhase==="ready"&&detailPhase==="loading"&&<p role="status">Loading event records…</p>}
         {eventId!==null&&eventsPhase==="ready"&&detailPhase==="failed"&&<div role="alert">Event records unavailable. Totals and mutations cannot be verified.<button style={btnSmall} disabled={busy} onClick={retry}>Retry event records</button></div>}
         {warning&&<p role="alert">{warning}</p>}
-        {uncertain&&<div role="alert">Write outcome unconfirmed. Do not retry or record another entry until the saved records have been checked.
-           {detailPhase==="ready"&&<><button style={btnSmall} disabled={busy} onClick={retry}>Retry event records</button><button style={btnSmall} disabled={busy} onClick={resolve}>Resolve unconfirmed attempt</button></>}
+        {uncertain&&<div role="alert">Write outcome unconfirmed. Do not record a new expense. Reconcile the pending operation or explicitly retry the exact same fields with its existing operation key.
+           {detailPhase==="ready"&&<><button style={btnSmall} disabled={busy} onClick={retry}>Retry event records</button>{expenseOperation?<button style={btnSmall} disabled={busy} onClick={reconcile}>Check pending operation</button>:<button style={btnSmall} disabled={busy} onClick={resolve}>Review legacy unconfirmed attempt</button>}</>}
         </div>}
       </div>
 
@@ -215,7 +243,7 @@ export default function Expenses() {
                 <span style={label}>Item *</span>
                 <input
                   style={inp}
-                  disabled={busy||uncertain}
+                  disabled={editLocked}
                   value={labelTxt}
                   onChange={(e) => setLabelTxt(e.target.value)}
                   placeholder="e.g. 20 bags of colour powder"
@@ -225,7 +253,7 @@ export default function Expenses() {
                 <span style={label}>Category</span>
                 <select
                   style={inp}
-                  disabled={busy||uncertain}
+                  disabled={editLocked}
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                 >
@@ -240,32 +268,42 @@ export default function Expenses() {
                   style={inp}
                   type="number"
                   min={0}
-                  disabled={busy||uncertain}
+                  disabled={editLocked}
                   value={amount || ""}
                   onChange={(e) => setAmount(Number(e.target.value) || 0)}
                 />
               </div>
               <div>
-                <span style={label}>Spend date, blank means today</span>
+                <span style={label}>Actual spend date *</span>
                 <input
                   style={inp}
                   type="date"
-                  disabled={busy||uncertain}
+                  disabled={editLocked}
                   value={spentOn}
                   onChange={(e) => setSpentOn(e.target.value)}
                 />
               </div>
+              <div><label style={label} htmlFor="expense-evidence-type">Evidence type *</label>
+                <select id="expense-evidence-type" style={inp} value={evidenceType} disabled={editLocked} onChange={e=>setEvidenceType(e.target.value)}>
+                  <option value="">Choose actual source</option><option value="mpesa_reference">M-Pesa reference</option><option value="bank_reference">Bank reference</option><option value="cash_receipt">Cash receipt</option><option value="invoice_receipt">Invoice / receipt</option><option value="manual_report">Manual report (no receipt)</option>
+                </select>
+              </div>
+              <div><label style={label} htmlFor="expense-evidence-reference">Genuine reference or manual report basis *</label>
+                <input id="expense-evidence-reference" style={inp} maxLength={200} disabled={editLocked} value={evidenceReference} onChange={e=>setEvidenceReference(e.target.value)} placeholder="Enter actual reference or source; never invent one"/>
+              </div>
+              <div><label style={label} htmlFor="expense-note">Note</label>
+                <textarea id="expense-note" style={inp} maxLength={500} disabled={editLocked} value={note} onChange={e=>setNote(e.target.value)}/>
+              </div>
             </div>
             <button
               style={{ ...btnMagenta, marginTop: 10 }}
-              disabled={busy||uncertain}
+              disabled={editLocked}
               onClick={add}
             >
-              Record expense
+              {uncertain&&expenseOperation?"Retry same expense operation":"Record expense"}
             </button>
             <div style={{ fontSize: 12, color: "#666", marginTop: 6 }}>
-              Record only a confirmed spend. Expense records are immutable after
-              they enter the event ledger.
+              Record actual spend with genuine evidence; manual reports are not independently verified. Expense entries are immutable after recording.
             </div>
           </div>
 

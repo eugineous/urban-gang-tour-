@@ -28,6 +28,15 @@ import {
 
 import {useVerifiedEventFinance,validAmount,sameId,verifiedBudget} from "./verified-event-finance";
 
+async function payoutOperation(kind:string,payload:any){
+  const hash=Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256",new TextEncoder().encode(JSON.stringify([kind,payload])))),n=>n.toString(16).padStart(2,"0")).join("");
+  const key="ugt:payout:operation:"+hash;
+  let requestId=sessionStorage.getItem(key);
+  if(!requestId){requestId=crypto.randomUUID();sessionStorage.setItem(key,requestId);}
+  return {data:{...payload,requestId},requestId,done:()=>{try{sessionStorage.removeItem(key)}catch{/* safe replay marker remains */}}};
+}
+const payoutSnapshot=(p:any)=>({id:Number(p.id),event_id:Number(p.event_id),person:p.person,phone:p.phone,role:p.role,amount:Number(p.amount),paid:p.paid,paid_on:p.paid_on??null});
+const versionedPayout=(d:any,requestId:string)=>d?.payoutOperationVersion===1&&d.requestId===requestId&&typeof d.replayed==="boolean";
 export default function Payouts() {
   const {events,eventsPhase,reloadEvents,eventId,detail,detailPhase,load,retry,resolve,busy,uncertain,mutate,warning}=useVerifiedEventFinance("payouts");
   const [person, setPerson] = useState("");
@@ -56,7 +65,10 @@ export default function Payouts() {
     }
     const draft={eventId,person:person.trim(),phone:phone.trim(),role:role.trim(),amount};
     const exact=(p:any)=>sameId(p?.event_id,eventId)&&p?.person===draft.person&&String(p.phone||"")===draft.phone&&String(p.role||"")===draft.role&&validAmount(p.amount)&&Number(p.amount)===amount&&p.paid===false;
-    await mutate("payout.save",draft,(d,id,before)=>sameId(d?.row?.id,d?.row?.id)&&sameId(id,eventId)&&!before.payouts.some((r:any)=>sameId(r.id,d.row.id))&&exact(d.row)?(v)=>v.payouts.some((p:any)=>sameId(p.id,d.row.id)&&exact(p)):null,clearDraft);
+    try{
+      const op=await payoutOperation("payout.save",draft);
+      await mutate("payout.save",op.data,(d,id,before)=>versionedPayout(d,op.requestId)&&sameId(d?.id,d?.row?.id)&&sameId(id,eventId)&&(d.replayed||!before.payouts.some((r:any)=>sameId(r.id,d.row.id)))&&exact(d.row)?(v)=>v.payouts.some((p:any)=>sameId(p.id,d.row.id)&&exact(p)):null,()=>{op.done();clearDraft()});
+    }catch{say("Unable to confirm the payout operation. Review records before continuing.");}
   };
   const selectEvent=(id:number|null)=>{
     if(id===eventId)return;
@@ -69,7 +81,7 @@ export default function Payouts() {
       <Toast msg={toast} />
       <div style={card}>
         <h3 style={h3}>CREW PAYOUTS</h3>
-        <p style={{fontSize:13,color:"#666"}}>These are event payout records. Marking an entry paid does not send money or verify a bank or M-Pesa transaction. Check the Finance ledger for reconciled evidence.</p>
+        <p style={{fontSize:13,color:"#666"}}>These are event payout records. Recorded payment evidence is an operator assertion, not verification of bank or M-Pesa settlement. Historical paid records may have no evidence reference. Recording does not send money. Check the Finance ledger for reconciled evidence.</p>
         {eventsPhase==="loading"&&<p role="status">Loading event list…</p>}
         {eventsPhase==="failed"&&<div role="alert">Event list unavailable. No financial totals or write controls are shown.<button style={btnSmall} onClick={reloadEvents}>Retry event list</button></div>}
         {eventsPhase==="ready"&&(!events.length?<div>No events found in the returned list.<button style={btnSmall} onClick={reloadEvents}>Reload event list</button></div>:busy||uncertain?<p>Event selection locked while the write outcome is checked.</p>:<FilterableEventSelect events={events} value={eventId} onChange={selectEvent} allowNone/>)}
@@ -318,13 +330,22 @@ export default function Payouts() {
                             }}
                             disabled={busy||uncertain}
                             onClick={async () => {
-                              if (!confirm("Confirm this crew payout has already been made today. This only records the fact and does not send money.")) return;
-                              const unchanged=(v:any)=>v.payouts.some((r:any)=>sameId(r.id,p.id)&&sameId(r.event_id,eventId)&&r.paid===false&&r.person===p.person&&Number(r.amount)===Number(p.amount)&&String(r.role||"")===String(p.role||"")&&String(r.phone||"")===String(p.phone||""));
-                              const exact=(r:any)=>sameId(r?.id,p.id)&&sameId(r?.event_id,eventId)&&r.paid===true&&validAmount(r.amount)&&Number(r.amount)===Number(p.amount)&&r.person===p.person&&typeof r.paid_on==="string"&&!!fmtDate(r.paid_on);
-                              await mutate("payout.togglePaid",{id:p.id},d=>exact(d?.row)?v=>v.payouts.some((r:any)=>exact(r)):null,undefined,unchanged);
+                              if (!confirm("Record evidence of an already completed payout? This does not send money or verify provider settlement.")) return;
+                              const method=prompt("Actual payout method: mpesa, bank, cash, cheque or other")?.trim().toLowerCase();
+                              if(!method||!["mpesa","bank","cash","cheque","other"].includes(method)){say("Actual payment method required");return;}
+                              const reference=prompt("Enter the actual transaction or signed cash receipt reference. Never invent one.")?.trim();
+                              if(!reference){say("Genuine reference required");return;}
+                              const paidOn=prompt("Actual payment date (YYYY-MM-DD)")?.trim();
+                              if(!paidOn||!/^\d{4}-\d{2}-\d{2}$/.test(paidOn)){say("Actual payment date required");return;}
+                              const unchanged=(v:any)=>v.payouts.some((r:any)=>sameId(r.id,p.id)&&sameId(r.event_id,eventId)&&r.paid===false&&r.person===p.person&&Number(r.amount)===Number(p.amount)&&r.role===p.role&&r.phone===p.phone&&r.paid_on===null);
+                              const exact=(r:any)=>sameId(r?.id,p.id)&&sameId(r?.event_id,eventId)&&r.paid===true&&validAmount(r.amount)&&Number(r.amount)===Number(p.amount)&&r.person===p.person&&r.role===p.role&&r.phone===p.phone&&typeof r.paid_on==="string"&&!!fmtDate(r.paid_on);
+                              try{
+                                const op=await payoutOperation("payout.togglePaid",{id:Number(p.id),eventId,expected:payoutSnapshot(p),method,reference,paidOn});
+                                await mutate("payout.togglePaid",op.data,d=>versionedPayout(d,op.requestId)&&sameId(d.id,p.id)&&exact(d?.row)&&String(d.row.paid_on).slice(0,10)===paidOn?v=>v.payouts.some((r:any)=>exact(r)&&String(r.paid_on).slice(0,10)===paidOn):null,op.done,unchanged);
+                              }catch{say("Unable to retain a safe payout operation key. Review records before continuing.");}
                             }}
                           >
-                            Record paid today
+                            Record payout evidence
                           </button>
                           }
                           {!p.paid && <button
@@ -336,8 +357,11 @@ export default function Payouts() {
                             disabled={busy||uncertain}
                             onClick={async () => {
                               if(!confirm(`Remove ${p.person} from the pending payout list?`))return;
-                              const unchanged=(v:any)=>v.payouts.some((r:any)=>sameId(r.id,p.id)&&sameId(r.event_id,eventId)&&r.paid===false&&r.person===p.person&&Number(r.amount)===Number(p.amount)&&String(r.role||"")===String(p.role||"")&&String(r.phone||"")===String(p.phone||""));
-                              await mutate("payout.delete",{id:p.id},()=>v=>!v.payouts.some((r:any)=>sameId(r.id,p.id)),undefined,unchanged);
+                              const unchanged=(v:any)=>v.payouts.some((r:any)=>sameId(r.id,p.id)&&sameId(r.event_id,eventId)&&r.paid===false&&r.person===p.person&&Number(r.amount)===Number(p.amount)&&r.role===p.role&&r.phone===p.phone&&r.paid_on===null);
+                              try{
+                                const op=await payoutOperation("payout.delete",{id:Number(p.id),eventId,expected:payoutSnapshot(p)});
+                                await mutate("payout.delete",op.data,d=>versionedPayout(d,op.requestId)&&sameId(d.id,p.id)&&d.row===null?v=>!v.payouts.some((r:any)=>sameId(r.id,p.id)):null,op.done,unchanged);
+                              }catch{say("Unable to retain a safe payout operation key. Review records before continuing.");}
                             }}
                           >
                             Del
