@@ -3,10 +3,15 @@ import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
 import {mkdirSync,readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
 import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
 
 const enabled=browserAvailable;
 const orderId='ORD-PAYMENT-CONFIDENCE-LOCAL-FIXTURE';
+// Evidence stays in the repository's ignored local artifact directory by default.
+// An explicit test-run override may select another writable directory.
+const screenshotDir=resolve(process.cwd(),process.env.UGT_PAYMENT_SCREENSHOT_DIR||'test-artifacts/payment-confidence/screenshots');
+const screenshotPath=(name:string)=>resolve(screenshotDir,name);
 let browser:Browser,script:string,componentStyles:string;
 const styles=['globals','design','modern','refinements','mobile-experience','reconstruction','android-mobile','concise-media','interaction-foundations','international','responsive-continuation','premium-implementation','navigation'].map(name=>readFileSync(`app/${name}.css`,'utf8')).join('\n');
 
@@ -112,12 +117,12 @@ it.skipIf(!enabled)('shows paid preparation, then ready tickets and email accept
   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
   for(const link of await page.getByRole('link').all())expect(await link.getAttribute('href')).toMatch(/^\/(?:receipt|tickets|orders\/track|account|contact-us|shop)/);
   expect(fixture.mutations).toEqual([]);expect(fixture.unexpected).toEqual([]);expect(fixture.errors).toEqual([]);
-  mkdirSync('/workspace/artifacts/ugt-checkout-journey-20261102/screenshots',{recursive:true});
+  mkdirSync(screenshotDir,{recursive:true});
   await page.setViewportSize({width:360,height:640});
   await page.evaluate(()=>scrollTo({top:0,behavior:'instant'}));
   expect(await page.getByRole('link',{name:'View tickets',exact:true}).evaluate(node=>node.getBoundingClientRect().bottom)).toBeLessThanOrEqual(568);
-  await page.screenshot({path:'/workspace/artifacts/ugt-checkout-journey-20261102/screenshots/result-paid-360.png'});
-  await page.screenshot({path:'/workspace/artifacts/ugt-checkout-journey-20261102/screenshots/result-paid-full-360.png',fullPage:true});
+  await page.screenshot({path:screenshotPath('result-paid-360.png')});
+  await page.screenshot({path:screenshotPath('result-paid-full-360.png'),fullPage:true});
  }finally{await fixture.context.close()}
 },20000);
 
@@ -149,8 +154,8 @@ it.skipIf(!enabled).each([{status:'declined',heading:'Payment declined'},{status
   const count=fixture.reads();const result=page.waitForResponse(response=>response.url().includes('/api/orders/status?'));
   await page.getByRole('button',{name:'Check payment again',exact:true}).click();await result;
   expect(fixture.reads()).toBe(count+1);expect(fixture.mutations).toEqual([]);expect(fixture.unexpected).toEqual([]);expect(fixture.errors).toEqual([]);
-  mkdirSync('/workspace/artifacts/ugt-checkout-journey-20261102/screenshots',{recursive:true});
-  await page.screenshot({path:'/workspace/artifacts/ugt-checkout-journey-20261102/screenshots/result-'+status+'-320.png',fullPage:true});
+  mkdirSync(screenshotDir,{recursive:true});
+  await page.screenshot({path:screenshotPath('result-'+status+'-320.png'),fullPage:true});
  }finally{await fixture.context.close()}
 },15000);
 
@@ -164,7 +169,7 @@ it.skipIf(!enabled).each([false,true])('keeps pending requests unconfirmed while
   expect(await page.getByRole('link',{name:'Open receipt',exact:true}).count()).toBe(0);
   expect(fixture.mutations).toEqual([]);expect(fixture.errors).toEqual([]);
   if(!denied)expect(await page.evaluate(()=>(window as unknown as {copiedReference:string}).copiedReference)).toBe(orderId);
-  mkdirSync('/workspace/artifacts/ugt-checkout-journey-20261102/screenshots',{recursive:true});
-  await page.screenshot({path:'/workspace/artifacts/ugt-checkout-journey-20261102/screenshots/result-pending-320.png',fullPage:true});
+  mkdirSync(screenshotDir,{recursive:true});
+  await page.screenshot({path:screenshotPath(denied?'result-pending-copy-denied-320.png':'result-pending-320.png'),fullPage:true});
  }finally{await fixture.context.close()}
 },15000);
