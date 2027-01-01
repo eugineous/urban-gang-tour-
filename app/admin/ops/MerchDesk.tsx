@@ -99,6 +99,7 @@ type Fulfillment = {
   reference: string;
   note: string;
   updated_at: string | null;
+  fulfillment_revision: string | null;
 };
 type Variant = {
   id: number;
@@ -161,6 +162,8 @@ const EMPTY_STOCK = {
 };
 const EMPTY_FULFILLMENT = {
   orderId: "",
+  reportedOn:"",
+  expected:{orderStatus:"",status:"",assignee:"",handoffMethod:"",reference:"",note:"",updatedAt:null as string|null},
   status: "new",
   assignee: "",
   handoffMethod: "",
@@ -231,6 +234,29 @@ export default function MerchDesk() {
   const readSequence = useRef(0);
   const mutation = useRef(false);
   const readReady = useRef(false);
+  type FulfillmentKey={requestId:string;orderId:string;digest:string};
+  const fulfillmentMarker='ugt.merch.fulfillment.pending.v1';
+  const [fulfillmentPending,setFulfillmentPending]=useState<FulfillmentKey|null>(null);
+  const [fulfillmentStorageReady,setFulfillmentStorageReady]=useState(false);
+  const fulfillmentMounted=useRef(false);
+  const parseFulfillmentMarker=(raw:string|null):FulfillmentKey|null=>{if(raw===null)return null;const k=JSON.parse(raw);if(typeof k?.requestId!=="string"||!(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(k.requestId))||typeof k.orderId!=="string"||!k.orderId||typeof k.digest!=="string"||!(/^[\da-f]{64}$/.test(k.digest)))throw Error("Recovery key invalid");return {requestId:k.requestId,orderId:k.orderId,digest:k.digest}};
+  const readFulfillmentMarker=()=>parseFulfillmentMarker(localStorage.getItem(fulfillmentMarker));
+  const sameFulfillmentMarker=(a:FulfillmentKey|null,b:FulfillmentKey|null)=>JSON.stringify(a)===JSON.stringify(b);
+  const digestFulfillment=async(input:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(input)))),n=>n.toString(16).padStart(2,'0')).join('');
+  useEffect(()=>{fulfillmentMounted.current=true;try{setFulfillmentPending(readFulfillmentMarker());setFulfillmentStorageReady(true)}catch{setFulfillmentStorageReady(false)}return()=>{fulfillmentMounted.current=false}},[]);
+  const finishFulfillment=async(data:any,k:FulfillmentKey,requestedStatus?:string)=>{
+   if(!fulfillmentMounted.current)return;
+   if(data?.ok!==true||data.fulfillmentOperationVersion!==1||data.requestId!==k.requestId||data.digest!==k.digest||!(data.result==="recorded"&&typeof data.eventId==="string"&&typeof data.status==="string"&&(!requestedStatus||requestedStatus===data.status)||data.result==="rejected"&&typeof data.reason==="string"))return say("Fulfilment outcome unconfirmed. Reconcile or retry only the exact draft.");
+   try{if(!sameFulfillmentMarker(readFulfillmentMarker(),k))throw Error("Recovery key changed");localStorage.removeItem(fulfillmentMarker);setFulfillmentPending(null)}catch{setFulfillmentStorageReady(false);return say("Recovery storage unavailable; keep this operation for review.")}
+   say(data.result==="recorded"?"Fulfilment history confirmed":"Fulfilment operation rejected: "+data.reason);setFulfillmentEdit(null);await reload();
+  };
+  const reconcileFulfillmentRecord=async()=>{
+   if(!fulfillmentPending||!fulfillmentStorageReady||mutation.current)return;
+   mutation.current=true;setBusy(true);
+   try{const key=readFulfillmentMarker();if(!key||!sameFulfillmentMarker(key,fulfillmentPending))throw Error("Recovery key changed");const {status,data}=await opsPost('merchFulfillment.reconcile',key);if(status===200)await finishFulfillment(data,key);else say("Fulfilment outcome not confirmed. Retry only the exact original draft.")}
+   catch{say("Fulfilment outcome not confirmed. No automatic retry.")}
+   finally{mutation.current=false;setBusy(false)}
+  };
   type StockKey={requestId:string;productId:string;digest:string};
   const [stockPending,setStockPending]=useState<StockKey|null>(null);
   const [stockStorageReady,setStockStorageReady]=useState(false);
@@ -391,6 +417,8 @@ export default function MerchDesk() {
       <button style={btnSmall} disabled={busy || readState === "loading"} onClick={reload}>Refresh merchandise</button>
       {!procurementStorageReady&&<div role="alert">Procurement recovery storage unavailable; quote and production mutations are disabled.</div>}
       {procurementPending&&<div role="alert">Procurement request not confirmed: {procurementPending.requestId}. Reconcile or retry the exact original draft only. <button style={btnSmall} disabled={busy||!procurementStorageReady} onClick={reconcileProcurementRecord}>Reconcile procurement</button></div>}
+      {!fulfillmentStorageReady&&<div role="alert">Fulfilment recovery storage unavailable; recording is disabled.</div>}
+      {fulfillmentPending&&<div role="alert">Fulfilment operation unconfirmed: {fulfillmentPending.requestId}. Reconcile or retry exact original draft only. <button style={btnSmall} disabled={busy||!fulfillmentStorageReady} onClick={reconcileFulfillmentRecord}>Reconcile fulfilment</button></div>}
       {!stockStorageReady&&<div role="alert">Stock recovery storage is unavailable; new movements are disabled.</div>}
       {stockPending&&<div role="alert">Stock operation not confirmed: {stockPending.requestId}. Only reconcile or retry the exact original movement, never create a new operation. <button style={btnSmall} disabled={busy||!stockStorageReady} onClick={reconcilePendingStock}>Reconcile stock operation</button></div>}
     </div>
@@ -711,10 +739,50 @@ export default function MerchDesk() {
     finally{mutation.current=false;setBusy(false);}
   };
 
+  const openFulfillment = async (f:Fulfillment) => {
+    if(readState!=="ready"||!readReady.current||mutation.current)return;
+    mutation.current=true;setBusy(true);
+    const legacySequence=readSequence.current;
+    try{
+      const result=await opsGet("merchFulfillmentSnapshot",{orderId:f.order_id});
+      const d=result.data,observed=d?.snapshot;
+      if(result.status!==200||d?.ok!==true||d.fulfillmentSnapshotVersion!==1||d.orderId!==f.order_id||!observed||await digestFulfillment(observed)!==d.fingerprint||!fulfillmentMounted.current||legacySequence!==readSequence.current||!readReady.current)return say("Fulfilment revision unavailable. Refresh merchandise records before editing.");
+      const legacyTime=f.updated_at===null?null:new Date(f.updated_at).toISOString();
+      const freshTime=observed.updatedAt===null?null:new Date(observed.updatedAt).toISOString();
+      const expected={orderStatus:f.order_status,status:f.status,assignee:f.assignee,handoffMethod:f.handoff_method,reference:f.reference,note:f.note,updatedAt:observed.updatedAt};
+      if(freshTime!==legacyTime||await digestFulfillment(expected)!==d.fingerprint)return say("Fulfilment changed since the list was loaded. Refresh merchandise records before editing.");
+      setFulfillmentEdit({orderId:f.order_id,reportedOn:"",expected,status:f.status,assignee:f.assignee,handoffMethod:f.handoff_method,reference:f.reference,note:f.note});
+    }catch{say("Fulfilment revision unavailable. Refresh merchandise records before editing.")}
+    finally{mutation.current=false;setBusy(false)}
+  };
   const saveFulfillment = async () => {
     if (readState !== "ready" || !readReady.current || mutation.current) return;
     if (!fulfillmentEdit?.orderId) return;
-    await mutate("merchFulfillment.save", fulfillmentEdit, () => { say("Fulfilment updated"); setFulfillmentEdit(null); });
+    if(!fulfillmentStorageReady)return say("Fulfilment recovery storage unavailable.");
+    const {orderId,status,assignee,handoffMethod,reference,note,reportedOn,expected}=fulfillmentEdit;
+    if(expected.updatedAt===undefined||(!expected.orderStatus||!expected.status))return say("Fulfilment revision is unavailable; refresh the source before recording.");
+    const needsEvidence=["dispatched","delivered","collected","cancelled"].includes(status);
+    if(needsEvidence&&(!assignee.trim()||!reference.trim()||!reportedOn||status==="cancelled"&&!note.trim()))return say("Enter actual reported date, staff and handover or exception evidence.");
+    if(status==="collected"&&handoffMethod!=="collection"||["dispatched","delivered"].includes(status)&&!["delivery","courier","other"].includes(handoffMethod))return say("Choose the actual handover method.");
+    if([orderId,assignee,reference,note].some((v,i)=>typeof v!=="string"||v.length>[60,120,160,2000][i]||/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v)))return say("Review fulfilment fields.");
+    mutation.current=true;setBusy(true);
+    try{
+      const previous=readFulfillmentMarker();
+      if(fulfillmentPending&&!sameFulfillmentMarker(previous,fulfillmentPending))throw Error("Recovery key changed");
+      const requestId=previous?.requestId??crypto.randomUUID();
+      const payload={requestId,orderId,status,assignee,handoffMethod,reference,note,reportedOn:needsEvidence?reportedOn:null,expectedFingerprint:await digestFulfillment(expected)};
+      const key={requestId,orderId,digest:await digestFulfillment(payload)};
+      if(!fulfillmentMounted.current)return;
+      if(previous&&!sameFulfillmentMarker(previous,key))return say("An earlier request is unconfirmed. Reconcile or restore its exact draft.");
+      if(!window.confirm(previous?"Retry exactly this existing operation?":"Record this staff-reported fulfilment state? No refund, provider action or customer email will be sent."))return;
+      if(!sameFulfillmentMarker(readFulfillmentMarker(),previous))throw Error("Recovery key changed");
+      localStorage.setItem(fulfillmentMarker,JSON.stringify(key));
+      if(!sameFulfillmentMarker(readFulfillmentMarker(),key))throw Error("Recovery key not retained");
+      setFulfillmentPending(key);
+      const result=await opsPost("merchFulfillment.save",payload);
+      if(result.status===200)await finishFulfillment(result.data,key,status);else say("Fulfilment outcome unconfirmed. Reconcile or retry the exact draft only.");
+    }catch{say("Fulfilment outcome unconfirmed. No automatic retry.")}
+    finally{mutation.current=false;setBusy(false)}
   };
 
   if (fulfillmentEdit)
@@ -725,8 +793,7 @@ export default function MerchDesk() {
         <h3 style={h3}>FULFILMENT WORK ITEM</h3>
         <p style={{ fontSize: 12, color: "#666", marginTop: 0 }}>
           Order {fulfillmentEdit.orderId}. Use only confirmed collection or
-          dispatch details. Marking a handover as dispatched or collected also
-          updates the order ledger to fulfilled.
+          dispatch details. Only confirmed delivered or collected merchandise-only orders are completed; dispatch is not delivery. Cancellation does not refund a payment. Terminal work items are immutable.
         </p>
         <div
           style={{
@@ -791,6 +858,7 @@ export default function MerchDesk() {
               <option value="other">Other</option>
             </select>
           </div>
+          <div><span style={label}>Actual handover / exception date</span><input style={inp} type="date" value={fulfillmentEdit.reportedOn} onChange={e=>setFulfillmentEdit({...fulfillmentEdit,reportedOn:e.target.value})}/></div>
           <Field
             title="Reference"
             value={fulfillmentEdit.reference}
@@ -812,7 +880,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy || readState !== "ready"}
+          busy={busy || readState !== "ready" || !fulfillmentStorageReady || ["delivered","collected","cancelled"].includes(fulfillmentEdit.expected.status) || fulfillmentEdit.expected.orderStatus==="fulfilled"}
           save={saveFulfillment}
           cancel={() => setFulfillmentEdit(null)}
         />
@@ -1594,16 +1662,8 @@ export default function MerchDesk() {
                       <td style={td}>
                         <button
                           style={btnSmall}
-                          onClick={() =>
-                            setFulfillmentEdit({
-                              orderId: f.order_id,
-                              status: f.status,
-                              assignee: f.assignee,
-                              handoffMethod: f.handoff_method,
-                              reference: f.reference,
-                              note: f.note,
-                            })
-                          }
+                          disabled={busy||readState!=="ready"}
+                          onClick={()=>openFulfillment(f)}
                         >
                           Open
                         </button>
