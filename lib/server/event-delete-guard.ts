@@ -1,7 +1,8 @@
 // No DDL, data repair, or cascading deletion of finance/history records.
 // Keep all checks and the actor-scoped audit in one request-scoped transaction.
 export class EventDeleteError extends Error {
- constructor(public code:string,public status=409){super(code);}
+ code:string;status:number;
+ constructor(code:string,status=409){super(code);this.code=code;this.status=status;}
 }
 type QueryClient={query<T=any>(sql:string,params?:any[]):Promise<{rows:T[]}>};
 export function parseEventDeleteId(raw:unknown):number {
