@@ -13,7 +13,7 @@ const snapshot=(x:any)=>({tracked:bool(x?.tracked),madeToOrder:bool(x?.madeToOrd
 export function parseStockKey(d:any){
  if(!d||typeof d!=='object'||Array.isArray(d))fail('invalid_stock_record',400);
  const requestId=field(d.requestId,36,true),productId=field(d.productId,60,true),digest=field(d.digest,64,true);
- if(!/^[\\da-f]{8}-[\\da-f]{4}-4[\\da-f]{3}-[89ab][\\da-f]{3}-[\\da-f]{12}$/.test(requestId)||!/^[\\da-f]{64}$/.test(digest))fail('stock_operation_key_required',400);
+ if(!/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(requestId)||!/^[\da-f]{64}$/.test(digest))fail('stock_operation_key_required',400);
  return {requestId,productId,digest};
 }
 export function parseStock(d:any){
