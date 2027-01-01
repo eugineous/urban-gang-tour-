@@ -1,0 +1,16 @@
+# Programme renderer generation 2 (source only)
+Base 0488207a4ed736b93e555f1d0eb26bced736492c. The release currently live at 0c7a33ff732acb677f6c remains untouched. Source `lib/programmes.ts` has eight entries and `app/experiences/[slug]/page.tsx` enumerates them with generateStaticParams; membership is exact, not a wildcard.
+
+New release allows the hub and schools, campus, festivals, talent, inspire, production, entertainment, discovery detail paths only. No impact, contact/book, admin, dynamic events, checkout, private API, or scheduled jobs. The mobile dock is candidate-only on all nine documents, with native anchors and no false active selection. SSR tests compare the explicit allowlist with programme source. Workerd and Chromium gates now enumerate all nine static pages, require prefixed static assets, native document transitions and no viewport overflow or RSC.
+
+Retained main runtime settings/binding are unchanged: UGT_PROGRAMME_RENDERER_RELEASE, UGT_PROGRAMME_RENDERER_ENABLED, PROGRAMME_RENDERER remain the first generation and only the two already-live documents. New generation requires independently named private Worker, unique 20-lowercase-hex release matching build prefix, UGT_PROGRAMME_RENDERER_NEXT_RELEASE and PROGRAMME_RENDERER_NEXT on the retained main, with UGT_PROGRAMME_RENDERER_NEXT_ENABLED default off (exact string true promotes). No namespace reuse. Both exact asset prefixes forward irrespective of either HTML flag; collision cannot steal the first prefix. Candidate failures fall back to retained current document if eligible and healthy, otherwise main's document fallback. Cookies/auth/body/query/flight remain stripped from candidate subrequests; existing middleware, main/Shop/Front assets, and data stay untouched.
+
+Release only after exact source commit, fresh local build, reduced full immutable asset set, shared public asset hash comparison, local Workerd and real Chromium gates; compare actual old homepage transitions with retained fixture. Before promotion, deploy new private service (no public URL or credentials) separately and bind it in staged main while NEXT_ENABLED=false. Verify both generation assets, currently live old documents, prohibited paths and old main, then set only NEXT_ENABLED=true. Rollback only NEXT_ENABLED=false; both independent release IDs and bindings must remain available for already-open documents. Keep old enabled flag unchanged. Never overwrite old private Worker or old main asset inventory; no known enumeration API for historical main closure. Later third generation requires explicit new immutable retention slots rather than recycling a retained prefix.
+
+Commands:
+- node --test scripts/check-programme-renderer-routing.mjs
+- node scripts/check-programme-renderer-navigation.mjs
+- npx vitest run __tests__/programme-renderer-native-navigation.test.ts
+- scripts/check-programme-renderer-workerd.mjs and scripts/check-programme-renderer-chromium.mjs using actual freshly compiled new private candidate; exact inputs documented in prior release record.
+
+No live deployment, binding change, asset replacement, credentials or customer operations performed in this source-only branch. Actual build/Chromium and staged integration are required proof, not claimed here.

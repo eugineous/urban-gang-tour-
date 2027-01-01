@@ -1,7 +1,9 @@
-// Opt-in, release-pinned, static programme renderer prototype.
+// Opt-in, release-pinned, two-generation static programme renderer.
+import {programmeRendererPaths,retainedProgrammeRendererPaths} from './programme-renderer-paths.mjs';
 // Main keeps its entire old asset inventory and all auth, APIs and operations.
 const origins=new Set(['https://urbangangtour.co.ke','https://www.urbangangtour.co.ke']);
-const programmePaths=new Set(['/experiences','/experiences/schools']);
+const programmePaths=new Set(programmeRendererPaths);
+const retainedPaths=new Set(retainedProgrammeRendererPaths);
 const allowedAssetStatus=new Set([200,206,304,416]);
 const assetHeaders=['accept','range','if-none-match','if-modified-since','if-range'];
 const flightHeaders=['rsc','next-router-state-tree','next-router-prefetch','next-router-segment-prefetch','next-url'];
@@ -58,31 +60,46 @@ function programmeResponse(req,res,release){
   return new Response(req.method==='HEAD'?null:res.body,{status:200,headers});
 }
 
-// Independent helper. Do not wire into main until local/browser parity and
-// new service binding are verified. Activation is default-disabled.
+// Existing generation's configuration is unchanged. Next generation has an
+// independent binding, prefix and exact opt-in; no release prefix is reused.
+// Retain both bindings and release IDs across promotion or rollback.
 export function withProgrammeRenderer(live){
   return {...live,async fetch(req,env={},ctx){
-    const url=new URL(req.url),release=env.UGT_PROGRAMME_RENDERER_RELEASE,prefix=programmeAssetPrefix(release);
-    if(!publicRead(req,url)||!prefix)return live.fetch(req,env,ctx);
-    // Keep candidate immutable assets reachable when HTML opt-in is disabled
-    // for rollback; leave all old main/Shop/Front paths to the prior handler.
-    const asset=assetPath(url,prefix);
-    if(asset){
-      if(!env.PROGRAMME_RENDERER)return unavailable();
+    const url=new URL(req.url);
+    if(!publicRead(req,url))return live.fetch(req,env,ctx);
+    const release=env.UGT_PROGRAMME_RENDERER_RELEASE,prefix=programmeAssetPrefix(release);
+    const nextRelease=env.UGT_PROGRAMME_RENDERER_NEXT_RELEASE;
+    const candidatePrefix=programmeAssetPrefix(nextRelease);
+    // Collision or invalid configuration cannot steal retained asset URLs.
+    const nextPrefix=candidatePrefix&&candidatePrefix!==prefix?candidatePrefix:null;
+    const generations=[
+      {release,prefix,service:env.PROGRAMME_RENDERER,enabled:env.UGT_PROGRAMME_RENDERER_ENABLED==='true',paths:retainedPaths},
+      {release:nextRelease,prefix:nextPrefix,service:env.PROGRAMME_RENDERER_NEXT,enabled:env.UGT_PROGRAMME_RENDERER_NEXT_ENABLED==='true',paths:programmePaths},
+    ];
+    // Assets are independent of HTML activation, including when rolled back.
+    // Known namespace errors fail closed; unknown/legacy paths reach main.
+    const assetGeneration=generations.find(g=>assetPath(url,g.prefix));
+    if(assetGeneration){
+      if(!assetGeneration.service)return unavailable();
       try{
-        const res=await env.PROGRAMME_RENDERER.fetch(cleanRequest(req,url,true));
+        const res=await assetGeneration.service.fetch(cleanRequest(req,url,true));
         return assetResponse(req,res)||unavailable(res.status===404?404:503);
       }catch{return unavailable();}
     }
-    if(env.UGT_PROGRAMME_RENDERER_ENABLED!=='true'||!programmePaths.has(url.pathname))
-      return live.fetch(req,env,ctx);
-    if(!env.PROGRAMME_RENDERER)return documentFallback(live,req,url,env,ctx);
-    try{
-      const res=await env.PROGRAMME_RENDERER.fetch(cleanRequest(req,url,false));
-      const accepted=programmeResponse(req,res,release);
-      if(accepted)return accepted;
-    }catch{}
-    return documentFallback(live,req,url,env,ctx);
+    let attempted=false;
+    // New documents take priority only when explicitly active; if unready or
+    // invalid, preserve prior programme documents then main as applicable.
+    for(const g of generations.slice().reverse()){
+      if(!g.prefix||!g.enabled||!g.paths.has(url.pathname))continue;
+      attempted=true;
+      if(!g.service)continue;
+      try{
+        const res=await g.service.fetch(cleanRequest(req,url,false));
+        const accepted=programmeResponse(req,res,g.release);
+        if(accepted)return accepted;
+      }catch{}
+    }
+    return attempted?documentFallback(live,req,url,env,ctx):live.fetch(req,env,ctx);
   }};
 }
 

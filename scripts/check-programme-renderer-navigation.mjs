@@ -1,10 +1,11 @@
-/** Source AST gate for the two programme routes and their rendered shared
+/** Source AST gate for all explicit programme routes and their rendered shared
  * navigation controls. This is not browser hydration or a live release check.
  * If a new shared route/action is rendered, extend this explicit review set.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import ts from 'typescript';
+import {programmeRendererPaths} from '../programme-renderer-paths.mjs';
 const shared=[
  'app/experiences/page.tsx','app/experiences/[slug]/page.tsx','app/layout.tsx',
  'app/_components/AppShell.tsx','app/_components/MobileAppNavigation.tsx',
@@ -60,4 +61,4 @@ const dock=read('app/_components/MobileAppNavigation.tsx');
 const targets=[];
 walk(dock,n=>{if(ts.isPropertyAssignment(n)&&n.name.getText(dock)==='href'&&ts.isStringLiteral(n.initializer))targets.push(n.initializer.text)});
 assert.deepEqual(targets,['/events','/gallery','/','/shop','/book']);
-console.log(JSON.stringify({scope:'candidate source AST native navigation',files:shared.length+1,programmeRoutes:['/experiences','/experiences/schools'],dockTargets:targets},null,2));
+console.log(JSON.stringify({scope:'candidate source AST native navigation',files:shared.length+1,programmeRoutes:programmeRendererPaths,dockTargets:targets},null,2));
