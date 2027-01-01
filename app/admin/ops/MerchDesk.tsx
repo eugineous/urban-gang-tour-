@@ -609,7 +609,7 @@ export default function MerchDesk() {
     setStockPending(requestId); mutation.current=true;setBusy(true);
     try{
       const {status,data}=await opsPost("merchInventory.record",{...stockEdit,expected,requestId});
-      if(status===200&&data?.ok===true&&data.stockOperationVersion===1&&data.requestId===requestId&&data.row?.id!=null){
+      if(status===200&&data?.ok===true&&data.stockOperationVersion===1&&data.requestId===requestId&&data.row?.id!=null&&data.row.product_id===stockEdit.productId&&String(data.row.variant_id)===String(stockEdit.variantId)&&Number(data.row.quantity)===(["event_sale","damage"].includes(stockEdit.moveType)?-stockEdit.quantity:stockEdit.quantity)&&data.row.move_type===stockEdit.moveType&&data.row.note===stockEdit.note&&data.row.reference===stockEdit.reference){
         try{localStorage.removeItem(stockLockKey);setStockPending(null);}catch{/* leave hold */}say("Stock movement recorded and confirmed");setStockEdit(null);
       }else if(status>=400&&status<500&&typeof data?.error==="string"&&["stock_changed_review_required","invalid_stock_number","invalid_stock_field","unknown_product","variant_product_mismatch","made_to_order_has_no_ready_stock","stock_not_tracked_record_opening_or_receipt_first","insufficient_inventory","variant_out_of_stock","stock_operation_conflict","invalid_stock_snapshot","invalid_stock_movement","forbidden","unauthorized","bad_origin"].includes(data.error)){
         try{localStorage.removeItem(stockLockKey);setStockPending(null);}catch{/* leave hold */}say("Stock not recorded: "+data.error+". Review current records.");
