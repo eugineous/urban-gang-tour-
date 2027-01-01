@@ -58,13 +58,18 @@ async function lookup(client:QueryClient,operationId:string,actor:string,input?:
  if(!prior.length)return null;
  if(prior.length!==1||prior[0].actor!==actor)return fail('supplier_operation_requires_reconciliation');
  const a=prior[0].detail;
- if(a?.supplierRecordVersion!==1||a.operationId!==operationId||typeof a.digest!=='string'||!revision.test(a.digest)||typeof a.rowRevision!=='string'||!revision.test(a.rowRevision)||input&&digest(input)!==a.digest)return fail('supplier_operation_requires_reconciliation');
+ if(a?.supplierRecordVersion!==1||a.operationId!==operationId||typeof a.digest!=='string'||!revision.test(a.digest)||input&&digest(input)!==a.digest)return fail('supplier_operation_requires_reconciliation');
+ if(a.outcome==='rejected'){
+  if(a.reason!=='supplier_changed_or_missing'||!Number.isSafeInteger(Number(a.id))||Number(a.id)<1||input&&input.id!==Number(a.id))return fail('supplier_operation_requires_reconciliation');
+  return {ok:false as const,supplierRecordVersion:1,operationId,digest:a.digest,rejected:true as const,reason:'supplier_changed_or_missing',id:Number(a.id)};
+ }
+ if(a.outcome!=='saved'||typeof a.rowRevision!=='string'||!revision.test(a.rowRevision))return fail('supplier_operation_requires_reconciliation');
  const savedId=id(a.id);
  const rows=(await client.query(rowSql+' WHERE id=$1 FOR SHARE',[savedId])).rows;
  if(rows.length!==1)return fail('supplier_operation_requires_reconciliation');
  const row=withRevision(rows[0]);
  if(Number(row.id)!==savedId||row.revision!==a.rowRevision||input&&!exactWrite(row,input))return fail('supplier_operation_requires_reconciliation');
- return {ok:true,supplierRecordVersion:1,operationId,digest:a.digest,replayed:true,row};
+ return {ok:true as const,supplierRecordVersion:1,operationId,digest:a.digest,replayed:true,row};
 }
 async function locked<T>(client:QueryClient,operationId:string,action:()=>Promise<T>):Promise<T>{
  await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
@@ -91,8 +96,16 @@ export async function recordSupplier(client:QueryClient,input:Input,actor:string
   if(previous)return previous;
   if(input.id!==null){
    const existing=(await client.query(rowSql+' WHERE id=$1 FOR UPDATE',[input.id])).rows;
-   if(existing.length!==1)return fail('supplier_changed_or_missing',409);
-   if(withRevision(existing[0]).revision!==input.expectedRevision)return fail('supplier_changed_or_missing',409);
+   if(existing.length!==1||withRevision(existing[0]).revision!==input.expectedRevision){
+    // A definitive stale refusal gets its own durable, terminal audit witness.
+    // It cannot be mistaken for transport failure or reused to write a new row.
+    const refusal={supplierRecordVersion:1,operationId:input.operationId,id:input.id,digest:digest(input),outcome:'rejected',reason:'supplier_changed_or_missing'};
+    const saved=(await client.query("INSERT INTO audit_log(actor,action,detail) VALUES ($1,'ops.supplier.save',$2::jsonb) RETURNING id",[verifiedActor,JSON.stringify(refusal)])).rows;
+    if(saved.length!==1)return fail('supplier_audit_unverified',503);
+    const verified=await lookup(client,input.operationId,verifiedActor,input);
+    if(!verified||verified.ok)return fail('supplier_audit_unverified',503);
+    return verified;
+   }
   }
   const values=[input.name,input.category,input.phone,input.email,input.address,input.defaultRate,input.notes,input.lastUsedAt];
   const written=input.id===null
@@ -105,11 +118,11 @@ export async function recordSupplier(client:QueryClient,input:Input,actor:string
   const row=withRevision(readback[0]);
   if(row.id!==writtenId||!exactWrite(row,input))return fail('supplier_readback_unverified',503);
   // Audit only operation identity and hashes, never raw contact details.
-  const audit={supplierRecordVersion:1,operationId:input.operationId,id:writtenId,digest:digest(input),rowRevision:row.revision};
+  const audit={supplierRecordVersion:1,operationId:input.operationId,id:writtenId,digest:digest(input),outcome:'saved',rowRevision:row.revision};
   const saved=(await client.query("INSERT INTO audit_log(actor,action,detail) VALUES ($1,'ops.supplier.save',$2::jsonb) RETURNING id",[verifiedActor,JSON.stringify(audit)])).rows;
   if(saved.length!==1)return fail('supplier_audit_unverified',503);
   const verified=await lookup(client,input.operationId,verifiedActor,input);
-  if(!verified||verified.row.id!==writtenId)return fail('supplier_audit_unverified',503);
+  if(!verified||!verified.ok||verified.row.id!==writtenId)return fail('supplier_audit_unverified',503);
   return {...verified,replayed:false};
  });
 }
