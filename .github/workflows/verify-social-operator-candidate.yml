@@ -1,0 +1,28 @@
+name: Verify social operator candidate (no deployment)
+on:
+  push:
+    branches: [dot/social-operator-20270101]
+permissions:
+  contents: read
+concurrency:
+  group: social-operator-candidate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify isolated social and AI Operations fixtures
+        run: node --test scripts/check-social-operator-boundaries.mjs scripts/check-ai-ops.mjs scripts/check-social-comment-audit.mjs scripts/check-social-triage.mjs scripts/check-social.mjs scripts/check-facebook-social.mjs scripts/check-facebook-config-id.mjs scripts/check-social-scheduling.mjs scripts/check-social-webhooks.mjs
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify Worker routes and OAuth with simulated providers
+        run: node scripts/check-ai-ops-worker.mjs && node scripts/check-social-integrated.mjs
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Verify responsive owner review with network fixtures
+        run: node scripts/check-social-publication-ui.mjs

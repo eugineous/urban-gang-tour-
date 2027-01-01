@@ -106,13 +106,14 @@ async function listMessages(a,conversation,limit=10){
   return data.data.map(m=>parseMessage(a,m)).sort((x,y)=>y.at-x.at).slice(0,limit);
  }
  const data=await accountGraph(a,encodeURIComponent(id(conversation)),{fields:'messages'});
- const messages=(data.messages?.data||[]).filter(x=>x?.id&&Number.isFinite(dateMs(x.created_time))).sort((x,y)=>dateMs(y.created_time)-dateMs(x.created_time)).slice(0,limit);
+ check(Array.isArray(data.messages?.data),'Instagram did not return conversation messages.');
+ const messages=data.messages.data.filter(x=>x?.id&&Number.isFinite(dateMs(x.created_time))).sort((x,y)=>dateMs(y.created_time)-dateMs(x.created_time)).slice(0,limit);
  const out=[];
  for(const m of messages)out.push(await messageDetails(a,String(m.id)));
  return out;
 }
 const inbound=(a,m)=>m&&!owns(a,m.fromId)&&m.toIds.some(x=>owns(a,x));
-const eligible=(a,m)=>inbound(a,m)&&(providerOf(a)!=='facebook'||m.toIds.length===1&&/^\d{1,40}$/.test(m.fromId))&&Number.isFinite(m.at)&&m.at<=Date.now()+60000&&Date.now()-m.at<day;
+const eligible=(a,m)=>inbound(a,m)&&m.toIds.length===1&&(providerOf(a)!=='facebook'||/^\d{1,40}$/.test(m.fromId))&&typeof m.text==='string'&&Boolean(m.text.trim())&&!m.text.startsWith('[No plain text available')&&Number.isFinite(m.at)&&m.at<=Date.now()+60000&&Date.now()-m.at<day;
 const scheduleTerminal=new Set(['accepted','declined','unknown','cancelled','expired']);
 const connectionBinding=(key,a)=>a.connectionId||mac(key,a.token);
 const scheduleView=j=>({id:j.id,group:j.group,account:j.account,profile:j.profile,provider:j.provider,username:j.username,text:j.text,image:j.image||'',link:j.link||'',aiGenerated:j.aiGenerated,at:j.at,status:j.status,reason:j.reason||''});
@@ -217,7 +218,7 @@ export async function socialAction(storage,env,d){
  const alarm=async when=>{const old=await storage.getAlarm();if(!old||old>when)await storage.setAlarm(when)};
  const config=await get(storage,'instagram-app'),fbConfig=await get(storage,'facebook-app');
  const selectionKey='facebook-select:'+mac(key,d.session);
- const account=async (ref)=>{check(typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref),'Select an account.');if(d.allowedAccount!==undefined)check(ref===d.allowedAccount,'Account not authorized for this operator.');const a=await get(storage,'account:'+ref);check(a,'Account disconnected.');if(d.allowedAccount!==undefined)check(a.profile===d.allowedProfile&&providerOf(a)===d.allowedProvider,'Account permission changed.');return a};
+ const account=async (ref)=>{check(typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref),'Select an account.');if(d.allowedAccount!==undefined)check(ref===d.allowedAccount,'Account not authorized for this operator.');const a=await get(storage,'account:'+ref);check(a,'Account disconnected.');if(d.allowedAccount!==undefined)check(a.profile===d.allowedProfile&&providerOf(a)===d.allowedProvider&&(d.allowedUsername===undefined||a.username===d.allowedUsername),'Account permission changed.');return a};
  const access=async a=>{
   check(a.expires>Date.now(),label(providerOf(a))+' token expired. Connect the account again.');
   if(providerOf(a)==='facebook')return a;
@@ -277,14 +278,14 @@ export async function socialAction(storage,env,d){
   try{check((await account(a.id)).token===a.token,'Account connection changed.');providerReplyId=await perform()}
   catch(e){status=e instanceof SocialError?'declined':'unknown';if(e.retryAfterMs)cooldown=Math.max(cooldown,e.retryAfterMs)}
   await storage.transaction(async tx=>{const existing=await get(tx,slot);await put(tx,slot,{...existing,status,...(typeof providerReplyId==='string'?{providerReplyId}: {})},Date.now()+30*day);await put(tx,'budget:pace',{until:Date.now()+cooldown},Date.now()+Math.max(day,cooldown+1000))});
-  return {status};
+  return {status,...(typeof providerReplyId==='string'?{providerReplyId}:{})};
  };
  const recordedComment=async(a,comment)=>{
   const prefix=providerOf(a)==='facebook'?'comment:':'ig-comment:';
   if(typeof comment!=='string'||!comment||comment.length>512)return null;
   const row=await get(storage,'dispatch:'+mac(key,a.id+':'+prefix+comment));
   if(!row||row.account!==a.id||!['comment','instagram-comment'].includes(row.kind))return null;
-  return {status:row.status,at:row.at,actor:row.actor==='Dot connector'?'Dot connector':row.actor==='Control Room'?'Control Room':'Not recorded',text:typeof row.replyText==='string'?row.replyText:null};
+  return {status:row.status,at:row.at,actor:row.actor==='Dot connector'?'Dot connector':row.actor==='Control Room'?'Control Room':'Not recorded',text:typeof row.replyText==='string'?row.replyText:null,...(typeof row.providerReplyId==='string'?{providerReplyId:row.providerReplyId}:{})};
  };
  const commentAudit=(a,r)=>({replyText:r.text,actor:d.allowedAccount===a.id?'Dot connector':'Control Room'});
  const openRef=value=>{check(typeof value==='string'&&value.length<=5000);let r;try{r=unseal(key,value)}catch{throw new SocialError('Review this item again.')}
@@ -488,6 +489,7 @@ export async function socialAction(storage,env,d){
  if(d.action==='schedule-approve'){
   check(d.confirm===true,'Review and explicitly approve this exact scheduled publication.');
   const r=openRef(d.ticket),j=r.job;check(r.kind==='schedule-approval'&&j?.at>=Date.now()+30000&&j.at<=Date.now()+30*day,'Schedule expired. Review again.');
+  await account(j.account); // enforce any internal operator/account scope before claiming the ticket
   const name='schedule:'+j.id;
   const result=await storage.transaction(async tx=>{
    const a=await get(tx,'account:'+j.account);check(a&&connectionBinding(key,a)===j.binding&&a.capabilities?.publish&&a.profile===j.profile,'Connection changed. Review again.');
@@ -540,7 +542,7 @@ export async function socialAction(storage,env,d){
   const existing=await get(storage,slot);
   if(existing){
    check(existing.fingerprint===fingerprint,'This public action already has a recorded attempt. Check Instagram.');
-   if(comment||existing.status!=='prepared'||d.publishPrepared!==true)return {status:existing.status};
+   if(comment||existing.status!=='prepared'||d.publishPrepared!==true)return {status:existing.status,...(typeof existing.providerReplyId==='string'?{providerReplyId:existing.providerReplyId}:{})};
    check(existing.tokenProof===mac(key,a.token)&&existing.container&&existing.created>Date.now()-day,'Prepared image expired or credential changed. Verify in Instagram.');
    await igIdentity(a);
    const allow=await storage.transaction(async tx=>{
@@ -563,7 +565,7 @@ export async function socialAction(storage,env,d){
     await put(tx,slot,{...row,status:'pending'},Date.now()+30*day);return true;
    });
    if(!claimed)return {status:(await get(storage,slot))?.status||'unknown'};
-   return finishWrite(a,slot,async()=>{const result=await igWrite(a,encodeURIComponent(igNumeric(a.userId))+'/media_publish',{creation_id:existing.container});if(!result.id)throw Error('uncertain')});
+   return finishWrite(a,slot,async()=>{const result=await igWrite(a,encodeURIComponent(igNumeric(a.userId))+'/media_publish',{creation_id:existing.container});if(typeof result.id!=='string'||!result.id)throw Error('uncertain');return result.id});
   }
   if(comment){
    const media=await ownedIgMedia(a,r.media);
@@ -591,13 +593,15 @@ export async function socialAction(storage,env,d){
   const a=await fbAccount(d.id,'posts');let cursor;
   if(d.cursor){const r=openRef(d.cursor);check(r.kind==='fb-post-cursor'&&r.account===a.id);cursor=plain(r.value,2000)}
   const result=await accountGraph(a,encodeURIComponent(a.userId)+'/published_posts',{fields:'id,from,message,created_time',limit:'15',...(cursor?{after:cursor}:{})});
-  return {account:accountView(a),rows:(Array.isArray(result.data)?result.data:[]).filter(p=>typeof p.id==='string'&&p.id.startsWith(a.userId+'_')&&/^\d+_\d+$/.test(p.id)&&String(p.from?.id)===a.userId).slice(0,15).map(p=>({text:plain(p.message||'[Media or link post]',2000),at:plain(p.created_time,100),ref:reference({kind:'fb-post',account:a.id,post:p.id})})),next:result.paging?.next&&result.paging?.cursors?.after?reference({kind:'fb-post-cursor',account:a.id,value:plain(result.paging.cursors.after,2000)}):null};
+  check(Array.isArray(result.data),'Facebook did not return posts.');
+  return {account:accountView(a),rows:result.data.filter(p=>typeof p.id==='string'&&p.id.startsWith(a.userId+'_')&&/^\d+_\d+$/.test(p.id)&&String(p.from?.id)===a.userId).slice(0,15).map(p=>({text:plain(p.message||'[Media or link post]',2000),at:plain(p.created_time,100),ref:reference({kind:'fb-post',account:a.id,post:p.id})})),next:result.paging?.next&&result.paging?.cursors?.after?reference({kind:'fb-post-cursor',account:a.id,value:plain(result.paging.cursors.after,2000)}):null};
  }
  if(d.action==='facebook-comments'){
   const r=openRef(d.ref);check(['fb-post','fb-comment-cursor'].includes(r.kind));const a=await fbAccount(r.account,'comments');
   const post=await getPost(a,r.post),cursor=r.kind==='fb-comment-cursor'?plain(r.value,2000):'';
   const data=await getComments(a,r.post,cursor);
-  return {account:accountView(a),post:plain(post.message||'[Media or link post]',2000),rows:await Promise.all((Array.isArray(data.data)?data.data:[]).slice(0,25).map(async c=>{const attempt=await recordedComment(a,c.id);return {attempt,text:plain(c.message||'[No plain text]',4000),name:plain(c.from?.name||'Facebook user',120),at:plain(c.created_time,100),ref:!attempt&&commentEligible(a,c)?reference({kind:'fb-comment',account:a.id,post:r.post,comment:id(c.id),fingerprint:commentFingerprint(c),cursor,name:plain(c.from?.name||'Facebook user',120)}):null}})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'fb-comment-cursor',account:a.id,post:r.post,value:plain(data.paging.cursors.after,2000)}):null};
+  check(Array.isArray(data.data),'Facebook did not return comments.');
+  return {account:accountView(a),post:plain(post.message||'[Media or link post]',2000),rows:await Promise.all(data.data.slice(0,25).map(async c=>{const attempt=await recordedComment(a,c.id);return {attempt,text:plain(c.message||'[No plain text]',4000),name:plain(c.from?.name||'Facebook user',120),at:plain(c.created_time,100),ref:!attempt&&commentEligible(a,c)?reference({kind:'fb-comment',account:a.id,post:r.post,comment:id(c.id),fingerprint:commentFingerprint(c),cursor,name:plain(c.from?.name||'Facebook user',120)}):null}})),next:data.paging?.next&&data.paging?.cursors?.after?reference({kind:'fb-comment-cursor',account:a.id,post:r.post,value:plain(data.paging.cursors.after,2000)}):null};
  }
  if(d.action==='facebook-review'){
   check(['comment','post'].includes(d.kind),'Choose the action to review.');
@@ -622,7 +626,7 @@ export async function socialAction(storage,env,d){
   const a=await fbAccount(r.account,isComment?'comments':'publish');
   const fingerprint=mac(key,JSON.stringify([r.text,isPhoto?r.image:r.link||'']));
   const slot='dispatch:'+mac(key,a.id+':'+(isComment?'comment:'+r.comment:'post:'+fingerprint));
-  const existing=await get(storage,slot);if(existing){check(existing.fingerprint===fingerprint,'This action already has a recorded attempt. Check Facebook.');return {status:existing.status}}
+  const existing=await get(storage,slot);if(existing){check(existing.fingerprint===fingerprint,'This action already has a recorded attempt. Check Facebook.');return {status:existing.status,...(typeof existing.providerReplyId==='string'?{providerReplyId:existing.providerReplyId}:{})}}
   if(isComment){
    await getPost(a,r.post);
    const data=await getComments(a,r.post,r.cursor),comment=data.data?.find(c=>c.id===r.comment);
@@ -637,19 +641,23 @@ export async function socialAction(storage,env,d){
   return finishWrite(a,slot,async()=>{
    const target=isComment?encodeURIComponent(r.comment)+'/comments':encodeURIComponent(a.userId)+(isPhoto?'/photos':'/feed');
    const result=await request(fbGraph+target+'?'+new URLSearchParams({appsecret_proof:a.proof}),{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify(isPhoto?{caption:r.text,url:r.image,published:true}:{message:r.text,...(!isComment&&r.link?{link:r.link}:{}),...(!isComment?{published:true}:{})})},true);
-   if(!result.id||isComment&&typeof result.id!=='string')throw Error('uncertain');if(isComment)return result.id;
+   if(typeof result.id!=='string'||!result.id)throw Error('uncertain');return result.id;
   });
  }
  if(d.action==='inbox'){
   const a=await access(await account(d.id));
   let cursor;if(d.cursor){const r=openRef(d.cursor);check(r.kind==='cursor'&&r.account===a.id);cursor=plain(r.value,2000)}
   const result=await accountGraph(a,providerOf(a)==='facebook'?encodeURIComponent(a.userId)+'/conversations':'me/conversations',{platform:providerOf(a)==='facebook'?'MESSENGER':'instagram',limit:'20',...(cursor?{after:cursor}:{})});
-  return {account:accountView(a),rows:(Array.isArray(result.data)?result.data:[]).slice(0,20).map(m=>({updated:plain(m.updated_time,100),ref:reference({kind:'conversation',account:a.id,conversation:id(String(m.id))})})),next:result.paging?.next&&result.paging?.cursors?.after?reference({kind:'cursor',account:a.id,value:plain(result.paging.cursors.after,2000)}):null};
+  check(Array.isArray(result.data),label(providerOf(a))+' did not return conversations.');
+  return {account:accountView(a),rows:result.data.slice(0,20).map(m=>({updated:plain(m.updated_time,100),ref:reference({kind:'conversation',account:a.id,conversation:id(String(m.id))})})),next:result.paging?.next&&result.paging?.cursors?.after?reference({kind:'cursor',account:a.id,value:plain(result.paging.cursors.after,2000)}):null};
  }
  if(d.action==='thread'){
   const ref=openRef(d.ref);check(ref.kind==='conversation');const a=await access(await account(ref.account));
   const messages=await listMessages(a,ref.conversation,10),latest=messages[0];
-  return {account:accountView(a),messages:messages.map(m=>({name:owns(a,m.fromId)?'You':m.name,text:m.text,at:m.at,own:owns(a,m.fromId)})),reply:eligible(a,latest)?reference({kind:'reply',account:a.id,conversation:ref.conversation,message:latest.id,recipient:latest.fromId,recipientName:latest.name}):null};
+  // Never surface unrelated provider records or issue a new composer for a recorded attempt.
+  const row=inbound(a,latest)?await get(storage,'dispatch:'+mac(key,a.id+':'+latest.id)):null;
+  const attempt=row?.account===a.id&&row.kind==='message'?{status:row.status,at:row.at,actor:row.actor,text:row.replyText,...(typeof row.providerReplyId==='string'?{providerReplyId:row.providerReplyId}:{})}:null;
+  return {account:accountView(a),messages:messages.filter(m=>owns(a,m.fromId)||inbound(a,m)).map(m=>({name:owns(a,m.fromId)?'You':m.name,text:m.text,at:m.at,own:owns(a,m.fromId)})),attempt,reply:!attempt&&eligible(a,latest)?reference({kind:'reply',account:a.id,conversation:ref.conversation,message:latest.id,recipient:latest.fromId,recipientName:latest.name}):null};
  }
  if(d.action==='review'){
   const r=openRef(d.ref);check(r.kind==='reply');const a=await account(r.account);
@@ -662,11 +670,11 @@ export async function socialAction(storage,env,d){
   const a=await access(await account(r.account));
   const slot='dispatch:'+mac(key,a.id+':'+r.message),fingerprint=mac(key,r.text);
   const existing=await get(storage,slot);
-  if(existing){check(existing.fingerprint===fingerprint,'This inbound message already has a recorded reply attempt. Check '+label(providerOf(a))+'.');return {status:existing.status}}
+  if(existing){check(existing.fingerprint===fingerprint,'This inbound message already has a recorded reply attempt. Check '+label(providerOf(a))+'.');return {status:existing.status,...(typeof existing.providerReplyId==='string'?{providerReplyId:existing.providerReplyId}:{})}}
   const latest=(await listMessages(a,r.conversation,1))[0];
   check(eligible(a,latest)&&latest.id===r.message&&latest.fromId===r.recipient,'The conversation changed or the 24-hour reply window closed. Open '+label(providerOf(a))+' or review the newest message.');
   const claim=await storage.transaction(async tx=>{
-   const prior=await get(tx,slot);if(prior){check(prior.fingerprint===fingerprint,'Another reply is already recorded.');return {already:prior.status}}
+   const prior=await get(tx,slot);if(prior){check(prior.fingerprint===fingerprint,'Another reply is already recorded.');return {already:prior.status,providerReplyId:prior.providerReplyId}}
    const pace='budget:pace',dayKey='budget:'+new Date(Date.now()).toISOString().slice(0,10),current=await get(tx,pace),count=await get(tx,dayKey)||0;
    check(!current||current.until<=Date.now(),'A reply is in progress or the provider asked us to wait.');
    check(count<50,'Daily social reply limit reached. Resume tomorrow.');
@@ -675,18 +683,19 @@ export async function socialAction(storage,env,d){
    await put(tx,slot,{status:'pending',fingerprint,account:a.id,at:Date.now(),kind:'message',conversationKey:mac(key,'desk:'+a.id+':'+r.conversation),recipientName:r.recipientName,replyText:r.text,actor:d.allowedAccount===a.id?'Dot connector':'Control Room'},Date.now()+30*day);
    return {ok:true};
   });
-  if(claim.already)return {status:claim.already};
+  if(claim.already)return {status:claim.already,...(claim.providerReplyId?{providerReplyId:claim.providerReplyId}:{})};
   await alarm(Date.now()+day);
-  let status='accepted',cooldown=1500;
+  let status='accepted',cooldown=1500,providerReplyId;
   try{
    // Fail closed if account was disconnected or replaced during review.
    check((await account(a.id)).token===a.token,'Account connection changed.');
    const fb=providerOf(a)==='facebook',url=(fb?fbGraph:graph)+encodeURIComponent(a.userId)+'/messages'+(fb?'?'+new URLSearchParams({appsecret_proof:a.proof}):'');
    const result=await request(url,{method:'POST',headers:{Authorization:'Bearer '+a.token,'Content-Type':'application/json'},body:JSON.stringify({...fb?{messaging_type:'RESPONSE'}:{},recipient:{id:r.recipient},message:{text:r.text}})},true);
-   if(!result.message_id)throw Error('uncertain');
+   if(typeof result.message_id!=='string'||!result.message_id||result.message_id.length>512||result.recipient_id!=null&&String(result.recipient_id)!==r.recipient)throw Error('uncertain');
+   providerReplyId=result.message_id;
   }catch(e){status=e instanceof SocialError?'declined':'unknown';if(e.retryAfterMs)cooldown=Math.max(cooldown,e.retryAfterMs)}
-  await storage.transaction(async tx=>{const existing=await get(tx,slot);await put(tx,slot,{...existing,status},Date.now()+30*day);await put(tx,'budget:pace',{until:Date.now()+cooldown},Date.now()+Math.max(day,cooldown+1000))});
-  return {status};
+  await storage.transaction(async tx=>{const existing=await get(tx,slot);await put(tx,slot,{...existing,status,...(providerReplyId?{providerReplyId}:{})},Date.now()+30*day);await put(tx,'budget:pace',{until:Date.now()+cooldown},Date.now()+Math.max(day,cooldown+1000))});
+  return {status,...(providerReplyId?{providerReplyId}:{})};
  }
  throw new SocialError('Unknown action.');
 }

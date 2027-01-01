@@ -24,3 +24,7 @@ For the integration fixture, run `node scripts/check-ai-ops-worker.mjs` (Minifla
 ## Reading website checks
 
 With scheduled checks enabled and Website operations active, the Executive desk displays the last check in Nairobi time. Expand Website checks to compare listing counts. Alerts open automatically. An empty list may be intentional. Compare it with approved stock and dates. HTTP failures or invalid responses require investigation before advertising availability. Counts only describe public listings and cannot confirm the ability to sell or settle payments.
+
+### Social reply and owner-reviewed publication candidate (January 2027)
+
+Existing `social_accounts`, `social_inbox`, `social_thread`, `social_posts`, `social_comments`, `social_review_reply` and `social_send_reply` remain the private OAuth reply workflow. A recorded attempt now prevents another composer, and accepted provider IDs permit reconciliation. Provider read failure is not an empty inbox. The added `social_queue_publication` prepares a private work item only; the owner must review and approve it through AI Operations to enter the existing Social Operator scheduler. No direct publishing MCP tool. See [Social Operator operations](../social/OPERATIONS.md) for the exact inputs, approval path and provider limitations. This candidate must be approved, deployed and followed by verified connector consent before live operation.
