@@ -65,7 +65,7 @@ it("returns explicit photo and folder fields, not contacts or storage secrets", 
   await GET(new Request("https://x.test/api"));
   expect(state.q.mock.calls[0][0]).not.toContain("SELECT *");
   expect(state.q.mock.calls[1][0]).toBe(
-    "SELECT id,name,version FROM gallery_folders ORDER BY lower(name)",
+    "SELECT id,name,version FROM gallery_folders ORDER BY lower(name),id LIMIT $1",
   );
 });
 it.each(["photo.publish", "photo.unpublish", "photo.trash", "photo.restore"])(
@@ -164,4 +164,47 @@ it("creates a stable folder without altering photo publication", async () => {
   expect(args[0]).toMatch(/^[a-f0-9-]{36}$/);
   expect(args[1]).toBe("Tour archive");
   expect(sql).not.toContain("UPDATE gallery_photos");
+});
+
+const windowReq=(query='')=>new Request('https://urbangangtour.co.ke/api/admin/media-library?window=1'+query);
+it('requires actual owner/crew authorization before any paged reads',async()=>{
+ state.session=false;expect((await GET(windowReq())).status).toBe(401);state.session=true;state.perm=false;
+ expect((await GET(windowReq())).status).toBe(403);expect(state.q).not.toHaveBeenCalled();
+});
+it('rejects invalid cursor, search, view and folder before querying',async()=>{
+ for(const qs of ['&after=broken','&after=0:0','&after=2147483648:1','&view=legacy','&folder=unknown','&q='+('x'.repeat(101))]){
+  expect((await GET(windowReq(qs))).status).toBe(400)
+ }
+ expect(state.q).not.toHaveBeenCalled();
+});
+it('returns exact bounded cursor windows and preserved database collection order for 10k synthetic records',async()=>{
+ // Fake q reproduces SQL contract, not a real planner/throughput measurement.
+ const input=Array.from({length:10000},(_,i)=>({id:i+1,sort_order:i===9999?null:Math.floor(i/4)-100,caption:'Fixture',published:i%2===0}));
+ state.q.mockImplementation(async(sql:string,args:any[])=>{
+  if(sql.includes('gallery_folders')){expect(args).toEqual([501]);return []}
+  expect(sql).toContain('ORDER BY (sort_order IS NULL),coalesce(sort_order,0),id LIMIT $8');
+  expect(args[7]).toBe(41);
+  const [hasCursor,isNull,sort,id]=args;
+  return input.filter(r=>!hasCursor||(isNull?r.sort_order===null&&r.id>id:r.sort_order===null||r.sort_order>sort||r.sort_order===sort&&r.id>id)).slice(0,41);
+ });
+ const ids:number[]=[];let next:string|null=null, pages=0;
+ do{
+  const res=await GET(windowReq(next===null?'':'&after='+encodeURIComponent(next)));expect(res.status).toBe(200);
+  const data=await res.json();expect(data.window).toBe(1);expect(data.rows.length).toBeLessThanOrEqual(40);
+  ids.push(...data.rows.map((x:any)=>x.id));next=data.next;pages++;
+ }while(next!==null&&pages<252);
+ expect(ids).toEqual(input.map(x=>x.id));expect(new Set(ids).size).toBe(10000);expect(pages).toBe(250);
+});
+it('binds global search/view/folder to the SQL window without widening scope',async()=>{
+ state.owner=false;state.q.mockResolvedValueOnce([]).mockResolvedValueOnce([]);
+ const folder='123e4567-e89b-42d3-a456-426614174000';
+ const res=await GET(windowReq('&view=private&folder='+folder+'&q=School&after=n:3'));expect(res.status).toBe(200);
+ const [sql,args]=state.q.mock.calls[0];expect(sql).toContain('removed_at IS NULL');expect(sql).toContain('folder_id::text=$6');expect(sql).toContain('strpos(lower(concat_ws');
+ expect(args).toEqual([true,true,0,3,'private',folder,'School',41]);expect((await res.json()).canPublish).toBe(false);
+});
+it('fails closed if legacy client would silently truncate or folder catalogue exceeds limit',async()=>{
+ state.q.mockResolvedValueOnce(Array.from({length:41},(_,i)=>({id:i+1,sort_order:0})));
+ expect((await GET(new Request('https://urbangangtour.co.ke/api/admin/media-library'))).status).toBe(409);
+ state.q.mockResolvedValueOnce([]).mockResolvedValueOnce(Array.from({length:501},()=>({id:'fixture'})));
+ expect((await GET(windowReq())).status).toBe(503);
 });
