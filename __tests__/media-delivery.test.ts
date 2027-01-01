@@ -2,7 +2,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ admin: false, perm: true, rows: [] as any[], organizer: null as any, queryFailure: false, downloadAllowed:false }));
 vi.mock('../lib/server/session', () => ({ verifyAdminSession: async () => mocks.admin, hasPerm: () => mocks.perm }));
 vi.mock('../lib/server/organizer-session', () => ({ currentApprovedOrganizer: async () => ({ organizer: mocks.organizer }) }));
-vi.mock('../lib/server/db', () => ({ hasDb: () => true, db:()=>null,qSchema:async()=>{}, q: async (sql:string) => { if (mocks.queryFailure) throw new Error('unavailable'); return sql.includes('gallery_engagement_policy')?(mocks.downloadAllowed?[{id:5,url:'/media/gallery/'+ 'a'.repeat(64)+'/image.png',downloadable:true,downloadTitle:'School event',creatorCredit:'Photographer',copyrightHolder:'Rights Holder'}]:[]):mocks.rows; } }));
+vi.mock('../lib/server/db', () => ({ hasDb: () => true, db:()=>null,qSchema:async()=>{}, q: async (sql:string) => { if (mocks.queryFailure) throw new Error('unavailable'); return sql.includes('gallery_engagement_policy')?(mocks.downloadAllowed?[{id:5,url:'/media/gallery/'+ 'a'.repeat(64)+'/image.png',downloadable:true,albumSlug:'school-lari',downloadTitle:'School event',creatorCredit:'Photographer',copyrightHolder:'Rights Holder'}]:[]):mocks.rows; } }));
 vi.mock('../lib/server/microcache', () => ({ cached: (_key: string, _ttl: number, fn: () => unknown) => fn() }));
 vi.mock('../lib/server/ratelimit', () => ({ rateLimit: () => true, clientIp: () => 'local' }));
 vi.mock('../lib/server/media', async original => ({ ...await original<any>(), mediaGet: async () => ({ value: new Uint8Array([1, 2, 3]).buffer, metadata: { contentType: 'image/png', size: 3 } }) }));

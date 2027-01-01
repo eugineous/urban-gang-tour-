@@ -1,4 +1,5 @@
 import {createHmac, randomBytes, timingSafeEqual} from 'node:crypto';
+import {SCHOOL_ALBUMS,validSchoolAlbum} from '../shared/school-albums';
 import type {PoolClient} from './db';
 type Pool={connect():Promise<PoolClient>;end():Promise<void>};
 export type StoreDeps={db:()=>Pool|null;q:<T=any>(sql:string,params?:any[])=>Promise<T[]>;qSchema:(sql:readonly string[])=>Promise<void>};
@@ -9,7 +10,7 @@ export const schema=[
     asset_id integer PRIMARY KEY, asset_version integer NOT NULL, asset_url text NOT NULL,
     engagement boolean NOT NULL DEFAULT false, downloadable boolean NOT NULL DEFAULT false,
     evidence text NOT NULL CHECK(length(evidence) BETWEEN 8 AND 180),
-    school_release_ref text, download_title text, creator_credit text, copyright_holder text, school_liaison_ref text, release_expires_at timestamptz,
+    album_slug text CHECK(album_slug IS NULL OR album_slug IN (${SCHOOL_ALBUMS.map(a=>"'"+a.slug+"'").join(',')})), school_release_ref text, download_title text, creator_credit text, copyright_holder text, school_liaison_ref text, release_expires_at timestamptz,
     revised_at timestamptz NOT NULL DEFAULT now())`,
  `CREATE TABLE IF NOT EXISTS gallery_engagement_like (
     asset_id integer NOT NULL, asset_version integer NOT NULL, visitor char(64) NOT NULL,
@@ -20,6 +21,7 @@ export const schema=[
     status text NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','approved','rejected')),
     UNIQUE(asset_id,asset_version,visitor,day))`,
  `CREATE INDEX IF NOT EXISTS gallery_engagement_comment_status ON gallery_engagement_comment(status,asset_id,asset_version,created_at)`,
+ `CREATE INDEX IF NOT EXISTS gallery_engagement_album_order ON gallery_engagement_policy(album_slug,asset_id) WHERE downloadable IS TRUE`,
  `CREATE TABLE IF NOT EXISTS gallery_engagement_budget (slot integer PRIMARY KEY CHECK(slot=1), day date NOT NULL, writes integer NOT NULL CHECK(writes>=0))`
 ];
 
@@ -46,15 +48,17 @@ export function mintVisitor(secret:string) {
  const id=randomBytes(24).toString('hex');
  return {visitor:hash(secret,'visitor',id),cookie:COOKIE+'='+id+'.'+hash(secret,'cookie',id)+'; Path=/api/site-data/gallery-engagement; Max-Age=31536000; HttpOnly; Secure; SameSite=Strict'};
 }
-export type Policy={id:number;url:string;caption:string;category:string;version:number;engagement:boolean;downloadable:boolean;evidence:string|null;schoolPhoto:boolean;youth:boolean;schoolReleaseRef:string|null;downloadTitle:string|null;creatorCredit:string|null;copyrightHolder:string|null;schoolLiaisonRef:string|null;releaseExpiresAt:string|null};
-const owned=`g.url LIKE '/media/gallery/%' AND coalesce(to_jsonb(g)->>'media_type','photograph') IN ('photograph','video')`;
+export type Policy={id:number;url:string;caption:string;category:string;version:number;engagement:boolean;downloadable:boolean;evidence:string|null;schoolPhoto:boolean;youth:boolean;albumSlug:string|null;schoolReleaseRef:string|null;downloadTitle:string|null;creatorCredit:string|null;copyrightHolder:string|null;schoolLiaisonRef:string|null;releaseExpiresAt:string|null};
+const owned=`g.url ~ '^/media/gallery/[A-Za-z0-9/_.-]+$' AND strpos(g.url,'..')=0 AND coalesce(to_jsonb(g)->>'media_type','photograph') IN ('photograph','video')`;
 const live=`g.published IS TRUE AND to_jsonb(g)->>'removed_at' IS NULL AND ${owned}`;
-const youth=`concat_ws(' ',g.category,g.caption) ~* '(school|student|minor|junior)'`;
-const schoolPhoto=`concat_ws(' ',g.category,g.caption) ~* '(school|student)' AND coalesce(to_jsonb(g)->>'media_type','photograph')='photograph'`;
+const youth=`(concat_ws(' ',g.category,g.caption) ~* '(school|student|minor|junior)' OR p.album_slug IS NOT NULL)`;
+const schoolPhoto=`coalesce(to_jsonb(g)->>'media_type','photograph')='photograph'`;
+const schoolSlugs=SCHOOL_ALBUMS.map(a=>"'"+a.slug+"'").join(',');
+const knownAlbum=`p.album_slug IN (${schoolSlugs})`;
 const engaging=`p.engagement IS TRUE AND NOT (${youth})`;
-const downloading=`p.downloadable IS TRUE AND (${schoolPhoto}) AND p.school_release_ref IS NOT NULL AND p.download_title IS NOT NULL AND p.creator_credit IS NOT NULL AND p.copyright_holder IS NOT NULL AND p.school_liaison_ref IS NOT NULL AND p.release_expires_at>now()`;
+const downloading=`p.downloadable IS TRUE AND (${schoolPhoto}) AND ${knownAlbum} AND p.school_release_ref IS NOT NULL AND p.download_title IS NOT NULL AND p.creator_credit IS NOT NULL AND p.copyright_holder IS NOT NULL AND p.school_liaison_ref IS NOT NULL AND p.release_expires_at>now()`;
 const match=`p.asset_id=g.id AND p.asset_version=g.version AND p.asset_url=g.url`;
-const projection=`g.id,g.url,g.caption,g.category,g.version,coalesce((${engaging}),false) AS engagement,coalesce((${downloading}),false) AS downloadable,p.evidence,(${schoolPhoto}) AS "schoolPhoto",(${youth}) AS youth,p.school_release_ref AS "schoolReleaseRef",p.download_title AS "downloadTitle",p.creator_credit AS "creatorCredit",p.copyright_holder AS "copyrightHolder",p.school_liaison_ref AS "schoolLiaisonRef",p.release_expires_at AS "releaseExpiresAt"`;
+const projection=`g.id,g.url,g.caption,g.category,g.version,coalesce((${engaging}),false) AS engagement,coalesce((${downloading}),false) AS downloadable,p.evidence,p.album_slug AS "albumSlug",(${schoolPhoto}) AS "schoolPhoto",(${youth}) AS youth,p.school_release_ref AS "schoolReleaseRef",p.download_title AS "downloadTitle",p.creator_credit AS "creatorCredit",p.copyright_holder AS "copyrightHolder",p.school_liaison_ref AS "schoolLiaisonRef",p.release_expires_at AS "releaseExpiresAt"`;
 class EngagementError extends Error{constructor(public reason:string,public status:number){super(reason)}}
 export function errorReply(e:unknown){return e instanceof EngagementError?{error:e.reason,status:e.status}:{error:'engagement_unavailable',status:503}}
 const fail=(s:string,status:number):never=>{throw new EngagementError(s,status)};
@@ -117,18 +121,18 @@ async function submitComment(id:number,visitor:string,body:string){
   return {ok:true,status:'pending' as const};
  });
 }
-async function reviewPolicy(id:number,version:number,engagement:boolean,downloadable:boolean,evidence:string,ownership:boolean,noIdentifiableMinors:boolean,releaseRights:boolean,downloadRights:boolean,schoolReleaseReviewed=false,studentDistribution=false,schoolReleaseRef='',downloadTitle='',creatorCredit='',copyrightHolder='',schoolLiaisonRef='',releaseExpiresAt='',publicChannelApproved=false){
+async function reviewPolicy(id:number,version:number,engagement:boolean,downloadable:boolean,evidence:string,ownership:boolean,noIdentifiableMinors:boolean,releaseRights:boolean,downloadRights:boolean,schoolReleaseReviewed=false,studentDistribution=false,schoolReleaseRef='',downloadTitle='',creatorCredit='',copyrightHolder='',schoolLiaisonRef='',releaseExpiresAt='',publicChannelApproved=false,albumSlug='',albumConfirmed=false){
  if(engagement&&(!ownership||!noIdentifiableMinors||!releaseRights||!/^[a-zA-Z0-9 ._:/-]{8,180}$/.test(evidence)))fail('review_evidence_required',400);
- if(downloadable&&(!ownership||!downloadRights||!schoolReleaseReviewed||!studentDistribution||!/^[a-zA-Z0-9 ._:/-]{8,180}$/.test(schoolReleaseRef)||!validEventTitle(downloadTitle)||!validEventTitle(creatorCredit)||!validEventTitle(copyrightHolder)||!/^[a-zA-Z0-9 ._:/-]{8,180}$/.test(schoolLiaisonRef)||!/^\d{4}-\d{2}-\d{2}$/.test(releaseExpiresAt)||!Number.isFinite(Date.parse(releaseExpiresAt))||new Date(Date.parse(releaseExpiresAt)).toISOString().slice(0,10)!==releaseExpiresAt||Date.parse(releaseExpiresAt+'T23:59:59Z')<=Date.now()||!publicChannelApproved))fail('school_release_evidence_required',400);
+ if(downloadable&&(!ownership||!downloadRights||!schoolReleaseReviewed||!studentDistribution||!/^[a-zA-Z0-9 ._:/-]{8,180}$/.test(schoolReleaseRef)||!validEventTitle(downloadTitle)||!validEventTitle(creatorCredit)||!validEventTitle(copyrightHolder)||!/^[a-zA-Z0-9 ._:/-]{8,180}$/.test(schoolLiaisonRef)||!/^\d{4}-\d{2}-\d{2}$/.test(releaseExpiresAt)||!Number.isFinite(Date.parse(releaseExpiresAt))||new Date(Date.parse(releaseExpiresAt)).toISOString().slice(0,10)!==releaseExpiresAt||Date.parse(releaseExpiresAt+'T23:59:59Z')<=Date.now()||!publicChannelApproved||!validSchoolAlbum(albumSlug)||!albumConfirmed))fail('school_release_evidence_required',400);
  return locked(async c=>{
   const p=await readPolicy(c,id);if(p.version!==version)fail('asset_changed_refresh',409);
-  if(engagement&&p.youth)fail('youth_engagement_disabled',403);
+  if(engagement&&(p.youth||downloadable))fail('youth_engagement_disabled',403);
   if(downloadable&&!p.schoolPhoto)fail('download_school_photo_only',403);
   const existing=(await c.query('SELECT 1 FROM gallery_engagement_policy WHERE asset_id=$1',[id])).rowCount;
   if(!existing&&!engagement&&!downloadable)return {ok:true};
   if(!existing&&(await c.query<{n:number}>('SELECT count(*)::int AS n FROM gallery_engagement_policy')).rows[0].n>=MAX_ASSETS)fail('review_capacity_reached',429);
-  await c.query(`INSERT INTO gallery_engagement_policy(asset_id,asset_version,asset_url,engagement,downloadable,evidence,school_release_ref,download_title,creator_credit,copyright_holder,school_liaison_ref,release_expires_at)
-   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::timestamptz) ON CONFLICT(asset_id) DO UPDATE SET asset_version=excluded.asset_version,asset_url=excluded.asset_url,engagement=excluded.engagement,downloadable=excluded.downloadable,evidence=excluded.evidence,school_release_ref=excluded.school_release_ref,download_title=excluded.download_title,creator_credit=excluded.creator_credit,copyright_holder=excluded.copyright_holder,school_liaison_ref=excluded.school_liaison_ref,release_expires_at=excluded.release_expires_at,revised_at=now()`,[id,version,p.url,engagement,downloadable,engagement?evidence:downloadable?'School download only':'Disabled by owner',downloadable?schoolReleaseRef:null,downloadable?downloadTitle:null,downloadable?creatorCredit:null,downloadable?copyrightHolder:null,downloadable?schoolLiaisonRef:null,downloadable?releaseExpiresAt+'T23:59:59Z':null]);
+  await c.query(`INSERT INTO gallery_engagement_policy(asset_id,asset_version,asset_url,engagement,downloadable,evidence,school_release_ref,download_title,creator_credit,copyright_holder,school_liaison_ref,release_expires_at,album_slug)
+   VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12::timestamptz,$13) ON CONFLICT(asset_id) DO UPDATE SET asset_version=excluded.asset_version,asset_url=excluded.asset_url,engagement=excluded.engagement,downloadable=excluded.downloadable,evidence=excluded.evidence,school_release_ref=excluded.school_release_ref,download_title=excluded.download_title,creator_credit=excluded.creator_credit,copyright_holder=excluded.copyright_holder,school_liaison_ref=excluded.school_liaison_ref,release_expires_at=excluded.release_expires_at,album_slug=coalesce(excluded.album_slug,gallery_engagement_policy.album_slug),revised_at=now()`,[id,version,p.url,engagement,downloadable,engagement?evidence:downloadable?'School download only':'Disabled by owner',downloadable?schoolReleaseRef:null,downloadable?downloadTitle:null,downloadable?creatorCredit:null,downloadable?copyrightHolder:null,downloadable?schoolLiaisonRef:null,downloadable?releaseExpiresAt+'T23:59:59Z':null,downloadable?albumSlug:null]);
   return {ok:true};
  });
 }
@@ -157,5 +161,16 @@ async function downloadEligibleByUrl(url:string) {
  const rows=await q<Policy>(`SELECT ${projection} FROM gallery_photos g JOIN gallery_engagement_policy p ON ${match} WHERE g.url=$1 AND ${live} AND (${downloading}) LIMIT 1`,[url]);return rows[0]||null;
 }
 
-return {policy,state,initEngagement,setLike,submitComment,reviewPolicy,pendingComments,moderateComment,downloadEligibleByUrl};
+async function album(slug:string,after:number|null){
+ if(!validSchoolAlbum(slug))fail('unknown_school_album',404);
+ if(after!==null&&validId(after)===null)fail('invalid_cursor',400);
+ const rows=await q<{id:number;url:string;caption:string;width:number|null;height:number|null}>(`
+  SELECT g.id,g.url,p.download_title AS caption,g.width,g.height
+  FROM gallery_photos g JOIN gallery_engagement_policy p ON ${match}
+  WHERE p.album_slug=$1 AND g.id>$2 AND ${live} AND (${downloading})
+  ORDER BY g.id LIMIT 41`,[slug,after??0]);
+ const photos=rows.slice(0,40).map(row=>({id:String(row.id),url:row.url,caption:row.caption,altText:'Approved Urban Gang Tour school event photograph',downloadable:true,...(Number.isSafeInteger(row.width)&&Number(row.width)>0&&Number.isSafeInteger(row.height)&&Number(row.height)>0?{width:row.width,height:row.height}:{})}));
+ return {ok:true,verified:true,photos,next:rows.length>40?String(rows[39].id):null};
+}
+return {album,policy,state,initEngagement,setLike,submitComment,reviewPolicy,pendingComments,moderateComment,downloadEligibleByUrl};
 }

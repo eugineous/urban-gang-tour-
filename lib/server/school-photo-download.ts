@@ -1,3 +1,4 @@
+import {validSchoolAlbum} from '../shared/school-albums';
 import {validEventTitle} from './gallery-engagement-core';
 export const MAX_SCHOOL_PHOTO_BYTES=1024*1024;
 const utf8=new TextEncoder(),ascii=(s:string)=>utf8.encode(s),eq=(a:Uint8Array,b:Uint8Array)=>a.length===b.length&&a.every((v,i)=>v===b[i]);
@@ -9,7 +10,7 @@ const name=(b:Uint8Array)=>String.fromCharCode(...b);
 const xml=(s:string)=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&apos;');
 export type Credits={title:string;creator:string;copyrightHolder:string;source:string};
 export function xmpPacket(c:Credits){
- if(!validEventTitle(c.title)||!validEventTitle(c.creator)||!validEventTitle(c.copyrightHolder)||!/^https:\/\/urbangangtour\.co\.ke\/(?:media\/gallery\/[A-Za-z0-9/_.%-]+|school-photos)$/.test(c.source)||c.source.includes('..'))throw Error('invalid_credit_metadata');
+ if(!validEventTitle(c.title)||!validEventTitle(c.creator)||!validEventTitle(c.copyrightHolder)||!c.source.startsWith('https://urbangangtour.co.ke/gallery/')||!validSchoolAlbum(c.source.slice('https://urbangangtour.co.ke/gallery/'.length)))throw Error('invalid_credit_metadata');
  const {title,creator,copyrightHolder,source}=Object.fromEntries(Object.entries(c).map(([k,v])=>[k,xml(v)]));
  return ascii(`<?xpacket begin="﻿" id="W5M0MpCehiHzreSzNTczkc9d"?><x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmpRights="http://ns.adobe.com/xap/1.0/rights/" xmlns:photoshop="http://ns.adobe.com/photoshop/1.0/" xmlns:Iptc4xmpExt="http://iptc.org/std/Iptc4xmpExt/2008-02-29/" xmpRights:Marked="True" photoshop:Credit="Urban Gang Tour" photoshop:Source="Urban Gang Tour"><dc:title><rdf:Alt><rdf:li xml:lang="x-default">${title}</rdf:li></rdf:Alt></dc:title><dc:creator><rdf:Seq><rdf:li>${creator}</rdf:li></rdf:Seq></dc:creator><dc:rights><rdf:Alt><rdf:li xml:lang="x-default">© ${copyrightHolder}. Authorized school photo download via Urban Gang Tour.</rdf:li></rdf:Alt></dc:rights><dc:source>${source}</dc:source><xmpRights:WebStatement>https://urbangangtour.co.ke/terms</xmpRights:WebStatement><xmpRights:UsageTerms><rdf:Alt><rdf:li xml:lang="x-default">Approved school photo copy; no additional rights granted. Respect privacy and copyright.</rdf:li></rdf:Alt></xmpRights:UsageTerms><Iptc4xmpExt:Event>${title}</Iptc4xmpExt:Event></rdf:Description></rdf:RDF></x:xmpmeta><?xpacket end="w"?>`);
 }
@@ -99,13 +100,13 @@ export function stampSchoolPhoto(bytes:Uint8Array,mime:string,credits:Credits){
  throw Error('unsupported_photo_type');
 }
 
-export type DownloadPolicy={id:number;url:string;downloadable:boolean;downloadTitle:string|null;creatorCredit:string|null;copyrightHolder:string|null};
+export type DownloadPolicy={id:number;url:string;albumSlug:string|null;downloadable:boolean;downloadTitle:string|null;creatorCredit:string|null;copyrightHolder:string|null};
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'};
 export const unavailableSchoolPhoto=(status=422)=>Response.json({ok:false,error:status===404?'download_not_approved':status===503?'download_unavailable':'photo_cannot_be_stamped'},{status,headers});
 export function schoolDownloadResponse(policy:DownloadPolicy,bytes:Uint8Array,mime:string){
- if(!policy.downloadable||!policy.downloadTitle||!policy.creatorCredit||!policy.copyrightHolder)return unavailableSchoolPhoto(404);
+ if(!policy.downloadable||!validSchoolAlbum(policy.albumSlug)||!policy.downloadTitle||!policy.creatorCredit||!policy.copyrightHolder)return unavailableSchoolPhoto(404);
  try{
-  const file=stampSchoolPhoto(bytes,mime,{title:policy.downloadTitle,creator:policy.creatorCredit,copyrightHolder:policy.copyrightHolder,source:'https://urbangangtour.co.ke'+policy.url});
+  const file=stampSchoolPhoto(bytes,mime,{title:policy.downloadTitle,creator:policy.creatorCredit,copyrightHolder:policy.copyrightHolder,source:'https://urbangangtour.co.ke/gallery/'+policy.albumSlug});
   return new Response(file.bytes,{headers:{...headers,'Content-Type':mime,'Content-Length':String(file.bytes.length),'Content-Disposition':'attachment; filename="UGT-school-photo-'+policy.id+'.'+file.extension+'"'}});
  }catch{return unavailableSchoolPhoto()}
 }

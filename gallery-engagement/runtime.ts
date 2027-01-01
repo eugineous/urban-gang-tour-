@@ -64,7 +64,7 @@ export async function handleGalleryEngagement(req:Request,current:Current,live:L
   if(r.status===404)return null;
   let photo:{mime:string;bytes:Uint8Array};try{photo=await readPhotoResponse(r)}catch(e){if(e instanceof Error&&['photo_size_limit','unsupported_photo_type'].includes(e.message))return {bytes:new Uint8Array(),mime:'unsupported'};throw e}
   const fresh=await store.policy(p.id);
-  if(!fresh?.downloadable||fresh.version!==p.version||fresh.url!==p.url||fresh.downloadTitle!==p.downloadTitle||fresh.creatorCredit!==p.creatorCredit||fresh.copyrightHolder!==p.copyrightHolder)return null;
+  if(!fresh?.downloadable||fresh.version!==p.version||fresh.url!==p.url||fresh.albumSlug!==p.albumSlug||fresh.downloadTitle!==p.downloadTitle||fresh.creatorCredit!==p.creatorCredit||fresh.copyrightHolder!==p.copyrightHolder)return null;
   return photo;
  };
  const api=galleryAPI({hasDb:()=>deps.store!==undefined||provisioned(env),secret:env.SESSION_SECRET||'',store,verifyOwner,readPhoto,originAllowed:r=>r.headers.get('Origin')===new URL(r.url).origin&&HOSTS.has(new URL(r.url).origin)});

@@ -1,3 +1,4 @@
+import {validSchoolAlbum} from '../shared/school-albums';
 import {clientIp,rateLimit} from './ratelimit';
 import {readJsonObject} from './json-body';
 import {validId,validComment,visitorCookie,mintVisitor,errorReply,createGalleryStore,type Policy} from './gallery-engagement-core';
@@ -5,7 +6,7 @@ import {schoolDownloadResponse,unavailableSchoolPhoto} from './school-photo-down
 export type GalleryStore=ReturnType<typeof createGalleryStore>;
 type Options={hasDb:()=>boolean;secret:string;store:GalleryStore;verifyOwner:(req:Request)=>Promise<number>;readPhoto:(p:Policy)=>Promise<{bytes:Uint8Array;mime:string}|null>;originAllowed:(req:Request)=>boolean};
 export function galleryAPI(opts:Options){
-const {policy,state,setLike,submitComment,initEngagement,reviewPolicy,pendingComments,moderateComment}=opts.store;
+const {album,policy,state,setLike,submitComment,initEngagement,reviewPolicy,pendingComments,moderateComment}=opts.store;
 const requireOrigin=opts.originAllowed;
 const hasDb=opts.hasDb,secret=opts.secret;
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer','Vary':'Cookie'};
@@ -13,7 +14,10 @@ const json=(body:unknown,status=200,extra:Record<string,string>={})=>Response.js
 const fail=(e:string,s:number)=>json({ok:false,error:e},s);
 async function publicGet(req:Request){
  if(!rateLimit('gallery-engagement-read:'+clientIp(req),120,60000))return fail('rate_limited',429);
- const url=new URL(req.url),id=validId(url.searchParams.get('id'));if(!id)return fail('invalid_asset',400);
+ const url=new URL(req.url),rawAlbum=url.searchParams.get('album'),rawAfter=url.searchParams.get('after');
+ if(rawAlbum!==null){if(!validSchoolAlbum(rawAlbum))return fail('unknown_school_album',404);if(url.searchParams.has('id')||url.searchParams.has('download')||url.searchParams.getAll('album').length!==1||url.searchParams.getAll('after').length>1||rawAfter!==null&&validId(rawAfter)===null)return fail('invalid_cursor',400);
+  if(!hasDb())return fail('engagement_unavailable',503);try{return json(await album(rawAlbum,validId(rawAfter)))}catch(e){const r=errorReply(e);return fail(r.error,r.status)}}
+ const id=validId(url.searchParams.get('id'));if(!id)return fail('invalid_asset',400);
  if(!hasDb()||!secret)return fail('engagement_unavailable',503);
  try{
   if(url.searchParams.get('download')==='1'){
@@ -73,10 +77,10 @@ async function ownerPost(req:Request){
  const b=parsed.value;
  try{
   if(b.action==='initialize'&&b.confirm===true&&Object.keys(b).length===2){await initEngagement();return ownerJson({ok:true})}
-  if(b.action==='policy'&&Object.keys(b).every(x=>['action','id','version','engagement','downloadable','evidence','ownership','noIdentifiableMinors','releaseRights','downloadRights','schoolReleaseReviewed','studentDistribution','schoolReleaseRef','downloadTitle','creatorCredit','copyrightHolder','schoolLiaisonRef','releaseExpiresAt','publicChannelApproved'].includes(x))){
+  if(b.action==='policy'&&Object.keys(b).every(x=>['action','id','version','engagement','downloadable','evidence','ownership','noIdentifiableMinors','releaseRights','downloadRights','schoolReleaseReviewed','studentDistribution','schoolReleaseRef','downloadTitle','creatorCredit','copyrightHolder','schoolLiaisonRef','releaseExpiresAt','publicChannelApproved','albumSlug','albumConfirmed'].includes(x))){
    const id=validId(b.id),version=validId(b.version);
    if(!id||!version||typeof b.engagement!=='boolean'||typeof b.downloadable!=='boolean'||typeof b.evidence!=='string')return ownerFail('invalid_policy',400);
-   return ownerJson(await reviewPolicy(id,version,b.engagement,b.downloadable,b.evidence,b.ownership===true,b.noIdentifiableMinors===true,b.releaseRights===true,b.downloadRights===true,b.schoolReleaseReviewed===true,b.studentDistribution===true,typeof b.schoolReleaseRef==='string'?b.schoolReleaseRef:'',typeof b.downloadTitle==='string'?b.downloadTitle:'',typeof b.creatorCredit==='string'?b.creatorCredit:'',typeof b.copyrightHolder==='string'?b.copyrightHolder:'',typeof b.schoolLiaisonRef==='string'?b.schoolLiaisonRef:'',typeof b.releaseExpiresAt==='string'?b.releaseExpiresAt:'',b.publicChannelApproved===true));
+   return ownerJson(await reviewPolicy(id,version,b.engagement,b.downloadable,b.evidence,b.ownership===true,b.noIdentifiableMinors===true,b.releaseRights===true,b.downloadRights===true,b.schoolReleaseReviewed===true,b.studentDistribution===true,typeof b.schoolReleaseRef==='string'?b.schoolReleaseRef:'',typeof b.downloadTitle==='string'?b.downloadTitle:'',typeof b.creatorCredit==='string'?b.creatorCredit:'',typeof b.copyrightHolder==='string'?b.copyrightHolder:'',typeof b.schoolLiaisonRef==='string'?b.schoolLiaisonRef:'',typeof b.releaseExpiresAt==='string'?b.releaseExpiresAt:'',b.publicChannelApproved===true,typeof b.albumSlug==='string'?b.albumSlug:'',b.albumConfirmed===true));
   }
   if(b.action==='moderate'&&typeof b.id==='string'&&(b.decision==='approve'||b.decision==='reject')&&Object.keys(b).every(x=>['action','id','decision','safeReview'].includes(x)))return ownerJson(await moderateComment(b.id,b.decision,b.safeReview===true));
   return ownerFail('invalid_action',400);

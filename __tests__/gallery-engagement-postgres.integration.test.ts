@@ -6,15 +6,15 @@ vi.mock('@/lib/server/db',()=>({
  qSchema:async(sql:string[])=>{for(const s of sql)await fixture.pool.query(s)},
  db:()=>({connect:()=>fixture.pool.connect(),end:async()=>{}})
 }));
-import {initEngagement,policy,state,setLike,submitComment,pendingComments,moderateComment,reviewPolicy,downloadEligibleByUrl,MAX_ASSET_REACTIONS,MAX_DAILY_WRITES} from '@/lib/server/gallery-engagement';
+import {album,initEngagement,policy,state,setLike,submitComment,pendingComments,moderateComment,reviewPolicy,downloadEligibleByUrl,MAX_ASSET_REACTIONS,MAX_DAILY_WRITES} from '@/lib/server/gallery-engagement';
 const enabled=fixture.enabled;
 const a='a'.repeat(64),b='b'.repeat(64);
 beforeAll(async()=>{
  if(!enabled)return;
  // No production connection strings permitted by the fixture.
  fixture.pool=new Pool({host:'127.0.0.1',port:5432,database:'ugt_engagement_fixture',user:'postgres',password:'fixture-only',max:5});
- await fixture.pool.query(`CREATE TABLE gallery_photos(id integer PRIMARY KEY,url text,published boolean,removed_at timestamptz,version integer,caption text,category text,media_type text);
- INSERT INTO gallery_photos VALUES(1,'/media/gallery/a/hash/photo.webp',true,null,1,'Adult production','Campus','photograph'),(2,'/media/gallery/b/hash/photo.webp',false,null,1,'Draft','Campus','photograph'),(3,'https://www.youtube.com/watch?v=fixture',true,null,1,'Provider','Campus','youtube'),(4,'/media/gallery/c/hash/photo.webp',true,now(),1,'Withdrawn','Campus','photograph'),(5,'/media/gallery/d/hash/photo.webp',true,null,1,'Other local','Campus','photograph'),(6,'/media/gallery/e/hash/photo.webp',true,null,1,'School programme','High schools','photograph')`);
+ await fixture.pool.query(`CREATE TABLE gallery_photos(id integer PRIMARY KEY,url text,published boolean,removed_at timestamptz,version integer,caption text,category text,media_type text,width integer,height integer);
+ INSERT INTO gallery_photos(id,url,published,removed_at,version,caption,category,media_type) VALUES(1,'/media/gallery/a/hash/photo.webp',true,null,1,'Adult production','Campus','photograph'),(2,'/media/gallery/b/hash/photo.webp',false,null,1,'Draft','Campus','photograph'),(3,'https://www.youtube.com/watch?v=fixture',true,null,1,'Provider','Campus','youtube'),(4,'/media/gallery/c/hash/photo.webp',true,now(),1,'Withdrawn','Campus','photograph'),(5,'/media/gallery/d/hash/photo.webp',true,null,1,'Other local','Campus','photograph'),(6,'/media/gallery/e/hash/photo.webp',true,null,1,'School programme','High schools','photograph'),(7,'/media/gallery/video/hash/film.mp4',true,null,1,'School film','High schools','video')`);
  await initEngagement();
 },20000);
 afterAll(async()=>{if(enabled)await fixture.pool?.end()});
@@ -28,10 +28,14 @@ it.skipIf(!enabled)('default deny, ownership/no-minors/release evidence and sepa
  expect(await state(1,a)).toMatchObject({eligible:true,downloadable:false,likes:0,liked:false,comments:[]});
  const expires='2099-12-31';
  await expect(reviewPolicy(6,1,true,false,'fixture evidence',true,true,true,false)).rejects.toThrow('youth_engagement_disabled');
- await expect(reviewPolicy(6,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,false)).rejects.toThrow('school_release_evidence_required');
- await expect(reviewPolicy(1,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,true)).rejects.toThrow('download_school_photo_only');
- await reviewPolicy(6,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,true);
+ await expect(reviewPolicy(6,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,false,'school-lari',true)).rejects.toThrow('school_release_evidence_required');
+ await expect(reviewPolicy(7,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,true,'school-lari',true)).rejects.toThrow('download_school_photo_only');
+ await expect(reviewPolicy(6,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,true,'school-fake',true)).rejects.toThrow('school_release_evidence_required');
+ await expect(reviewPolicy(6,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,true,'school-lari',false)).rejects.toThrow('school_release_evidence_required');
+ await reviewPolicy(6,1,false,true,'',true,false,false,true,true,true,'release ref school','School event','Verified Photographer','Verified Holder','liaison record',expires,true,'school-lari',true);
  expect(await state(6,a)).toMatchObject({eligible:false,downloadable:true});
+ expect(await album('school-lari',null)).toEqual({ok:true,verified:true,photos:[{id:'6',url:'/media/gallery/e/hash/photo.webp',caption:'School event',altText:'Approved Urban Gang Tour school event photograph',downloadable:true}],next:null});
+ expect(await album('school-loreto',null)).toMatchObject({photos:[]});
  expect(await downloadEligibleByUrl('/media/gallery/e/hash/photo.webp')).toMatchObject({creatorCredit:'Verified Photographer',copyrightHolder:'Verified Holder'});
  await expect(setLike(6,a,true)).rejects.toThrow('engagement_disabled');
  await fixture.pool.query("UPDATE gallery_engagement_policy SET release_expires_at=now()-interval '1 day' WHERE asset_id=6");expect(await downloadEligibleByUrl('/media/gallery/e/hash/photo.webp')).toBeNull();
@@ -70,4 +74,21 @@ it.skipIf(!enabled)('changed version or withdrawal hides previously approved dat
  await fixture.pool.query('UPDATE gallery_photos SET removed_at=now() WHERE id=1');
  expect(await state(1,a)).toEqual({ok:true,eligible:false,downloadable:false});
  expect(await downloadEligibleByUrl('/media/gallery/a/hash/photo.webp')).toBeNull();
+});
+
+it.skipIf(!enabled)('exact album membership uses approved assignment only, bounded keyset, withdrawal/expiry/version and privacy',async()=>{
+ await fixture.pool.query(`INSERT INTO gallery_photos(id,url,published,version,caption,category,media_type,width,height)
+ SELECT i,'/media/gallery/fixture/hash/'||i||'.webp',true,1,'PRIVATE source caption','Unclassified','photograph',960,720 FROM generate_series(10,54) i;
+ INSERT INTO gallery_engagement_policy(asset_id,asset_version,asset_url,engagement,downloadable,evidence,school_release_ref,download_title,creator_credit,copyright_holder,school_liaison_ref,release_expires_at,album_slug)
+ SELECT id,version,url,false,true,'School download only','PRIVATE release ref','Approved school event','Public photographer','Rights holder','PRIVATE liaison ref','2099-12-31',CASE WHEN id=54 THEN 'school-loreto' ELSE 'school-lari' END FROM gallery_photos WHERE id BETWEEN 10 AND 54;
+ UPDATE gallery_photos SET removed_at=now() WHERE id=11;
+ UPDATE gallery_photos SET version=2 WHERE id=12;
+ UPDATE gallery_engagement_policy SET release_expires_at=now()-interval '1 day' WHERE asset_id=13`);
+ const first=await album('school-lari',null);expect(first.photos).toHaveLength(40);expect(first.next).toBe('52');expect(first.photos[0]).toMatchObject({id:'10',width:960,height:720,caption:'Approved school event',downloadable:true});expect(JSON.stringify(first)).not.toContain('PRIVATE');expect(JSON.stringify(first)).not.toContain('Public photographer');
+ const next=await album('school-lari',52);expect(next.photos.map(p=>p.id)).toEqual(['53']);expect(next.next).toBeNull();
+ expect((await album('school-loreto',null)).photos.map(p=>p.id)).toEqual(['54']);
+ await expect(album('school-fake',null)).rejects.toThrow('unknown_school_album');
+ // Owner-assigned school membership denies interactions even when the old caption/category are unclassified.
+ expect(await state(10,a)).toMatchObject({eligible:false,downloadable:true});
+ await expect(reviewPolicy(10,1,true,false,'fixture evidence',true,true,true,false)).rejects.toThrow('youth_engagement_disabled');
 });

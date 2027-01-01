@@ -10,7 +10,8 @@ import {handleGalleryEngagement} from './runtime.mjs';
 let calls=[];
 const store={
  state:async(id)=>id===99?(()=>{throw Error('synthetic quota')})():id===42?{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'}:{ok:true,eligible:false,downloadable:false},
- policy:async(id)=>id===42?{id:42,url:'/media/gallery/fixture/hash/photo.png',version:1,downloadable:true,downloadTitle:'Example School Festival',creatorCredit:'Verified Photographer',copyrightHolder:'Verified Holder'}:null,
+ album:async(slug,after)=>({ok:true,verified:true,photos:slug==='school-lari'&&after===null?[{id:'42',url:'/media/gallery/fixture/hash/photo.png',caption:'Example School Festival',altText:'Approved Urban Gang Tour school event photograph',downloadable:true}]:[],next:null}),
+ policy:async(id)=>id===42?{id:42,albumSlug:'school-lari',url:'/media/gallery/fixture/hash/photo.png',version:1,downloadable:true,downloadTitle:'Example School Festival',creatorCredit:'Verified Photographer',copyrightHolder:'Verified Holder'}:null,
  downloadEligibleByUrl:async(url)=>url==='/media/gallery/fixture/hash/photo.png'?store.policy(42):null,
  pendingComments:async()=>[],initEngagement:async()=>{throw Error('fixture never initializes')},setLike:async()=>{throw Error('fixture never writes')},submitComment:async()=>{throw Error('fixture never writes')}
 };
@@ -37,6 +38,9 @@ const mf=new Miniflare(convertV4MiniflareOptions({name:'gallery-engagement-check
 const host='https://urbangangtour.co.ke';const request=(p,opts)=>mf.dispatchFetch(host+p,{...opts,redirect:'manual'});
 try{
  let r=await request('/api/site-data/gallery-engagement?id=42');assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'});
+ r=await request('/api/site-data/gallery-engagement?album=school-lari');assert.equal(r.status,200);assert.deepEqual((await r.json()).photos.map(x=>x.id),['42']);
+ r=await request('/api/site-data/gallery-engagement?album=school-loreto');assert.deepEqual((await r.json()).photos,[]);
+ r=await request('/api/site-data/gallery-engagement?album=school-fake');assert.equal(r.status,404);
  r=await request('/api/site-data/gallery-engagement?id=11');assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:false});
  r=await request('/api/site-data/gallery-engagement?id=99');assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,error:'engagement_unavailable'});
  r=await request('/api/admin/gallery-engagement');assert.equal(r.status,401);
@@ -51,6 +55,6 @@ try{
  r=await request('/instagram-media/fixture?download=1',{headers:{Cookie:'ugt_admin=fixture-staff'}});assert.equal(r.headers.get('X-Forwarded-Fixture'),'yes');
  r=await request('/media/gallery/legacy/hash/photo.png');assert.equal(r.headers.get('X-Forwarded-Fixture'),'yes');
  r=await request('/unrelated');assert.equal(r.headers.get('X-Forwarded-Fixture'),'yes');
- r=await request('/api/site-data/gallery-engagement?id=42&download=1');assert.equal(r.status,200);assert.match(r.headers.get('Content-Disposition'),/UGT-school-photo-42.png/);assert.match(new TextDecoder().decode(await r.arrayBuffer()),/Verified Photographer/);
+ r=await request('/api/site-data/gallery-engagement?id=42&download=1');assert.equal(r.status,200);assert.match(r.headers.get('Content-Disposition'),/UGT-school-photo-42.png/);const stamped=new TextDecoder().decode(await r.arrayBuffer());assert.match(stamped,/Verified Photographer/);assert.match(stamped,/https:\/\/urbangangtour\.co\.ke\/gallery\/school-lari/);assert(!stamped.includes('/media/gallery/fixture'));
  console.log('Workerd direct Gallery engagement routing, owner/staff/anonymous, exact school attachment and unrelated forwarding passed. No DB credentials or real initialization.');
 }finally{await mf.dispose()}
