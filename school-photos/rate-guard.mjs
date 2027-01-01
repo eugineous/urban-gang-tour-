@@ -14,7 +14,7 @@ async function take(env,scope,opaque){
  if(!validatedEnv(env)||!(/^[a-f0-9]{64}$/.test(opaque)))throw Error('school_rate_unavailable');
  // The DO receives only a named policy and opaque HMAC-derived instance id.
  const binding=env.UGT_RATE_LIMITER,id=binding.idFromName('school-photo-v1:'+scope+':'+opaque),stub=binding.get(id);
- const result=await stub.fetch(new Request('https://rate.internal/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope})}));
+ const result=await stub.fetch(new Request(env.SCHOOL_PHOTO_RATE_HOST==='school-photo-rate.internal'?'https://school-photo-rate.internal/':'https://rate.internal/',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({scope})}));
  if(!result.ok)throw Error('school_rate_unavailable');
  const verdict=await result.json();
  if(typeof verdict?.allowed!=='boolean'||!Number.isSafeInteger(verdict.retryAfter)||verdict.retryAfter<1||verdict.retryAfter>(scope==='school-photo-daily'?86400:60))throw Error('school_rate_unavailable');
