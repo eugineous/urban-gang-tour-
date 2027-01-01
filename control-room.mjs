@@ -24,6 +24,7 @@ import {retainedExpense} from './expense-ops/retained.mjs';
 import {retainedSupplier} from './supplier-ops/retained.mjs';
 import {retainedStock} from './merch-stock-ops/retained.mjs';
 import {retainedFulfillment} from './merch-fulfillment-ops/retained.mjs';
+import {retainedVariant} from './merch-variant-ops/retained.mjs';
 import {retainedProcurement} from './merch-procurement-ops/retained.mjs';
 import {retainedMarketplaceApproval} from './marketplace-approval-ops/retained.mjs';
 import {normalizeTodaySalesResponse} from './control-workspaces/today-sales-compat.mjs';
@@ -361,6 +362,9 @@ export function protectControlRoom(live){
   const fulfillmentResult=await retainedFulfillment(req,current,live,env,ctx);
   if(fulfillmentResult instanceof Response)return fulfillmentResult;
   if(fulfillmentResult?.forward)req=fulfillmentResult.forward;
+  const variantResult=await retainedVariant(req,current,live,env,ctx);
+  if(variantResult instanceof Response)return variantResult;
+  if(variantResult?.forward)req=variantResult.forward;
   // Raw admin cookies from legacy clients must never reach the application.
   const raw=req.headers.get('cookie')||'';
   if(current||/(?:^|;)\s*(?:ugt_admin|__Host-tour-staff|__Host-tour-pending)\s*=/i.test(raw)){
