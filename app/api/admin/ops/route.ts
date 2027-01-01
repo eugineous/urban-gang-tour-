@@ -5,7 +5,7 @@ import {pipelinePromoKinds,pipelinePromoViews,pipelinePromoLike,readPipelineProm
 import {isRetiredColorBlastProduct} from '@/data/official-merch';
 import {ensureProductPresentationSchema,productPresentation,isProductImageUrl} from '@/lib/server/product-presentation';
 import {ensureCheckoutFulfillmentSchema} from '@/lib/server/checkout-fulfillment';
-import {parseFulfillment,parseFulfillmentKey,recordFulfillment,reconcileFulfillment,FulfillmentError} from '@/lib/server/merch-fulfillment-record';
+import {parseFulfillment,parseFulfillmentKey,recordFulfillment,reconcileFulfillment,FulfillmentError,parseFulfillmentSnapshotOrder,readFulfillmentSnapshot} from '@/lib/server/merch-fulfillment-record';
 import { NextResponse, after } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { q, db, hasDb } from "@/lib/server/db";
@@ -174,6 +174,7 @@ const VIEW_PERM: Record<string, string[]> = {
   tourEvents: ["events"],
   products: ["products"],
   merch: ["ops_merch"],
+  merchFulfillmentSnapshot:["ops_merch"],
   marketplaceOrganizers: ["marketplace"],
   marketplaceEvents: ["marketplace"],
   marketplaceOrders: ["marketplace"],
@@ -192,6 +193,7 @@ export async function GET(req: Request) {
   if (!(await verifyAdminSession(req))) return bad("unauthorized", 401);
   const url = new URL(req.url);
   const view = url.searchParams.get("view") || "";
+  if(url.searchParams.getAll("view").some(v=>v.trim()==="merchFulfillmentSnapshot")&&(url.searchParams.getAll("view").length!==1||view!=="merchFulfillmentSnapshot"))return bad("invalid_fulfillment_snapshot_request");
   if(view.trim()==="suppliers"&&view!=="suppliers")return bad("invalid_supplier_view");
   if(pipelinePromoViews.has(view.trim())&&view!==view.trim())return bad("invalid_view");
   const id = intOrNull(url.searchParams.get("id"));
@@ -206,6 +208,14 @@ export async function GET(req: Request) {
     if(pipelinePromoViews.has(view)){
       const result=await readPipelinePromo(view,q);
       return NextResponse.json(result.body,{status:result.status});
+    }
+    if(view==="merchFulfillmentSnapshot"){
+      if(!hasPerm(req,"ops_merch"))return bad("forbidden",403);
+      if(url.searchParams.getAll("orderId").length!==1)return bad("invalid_fulfillment_snapshot_request");
+      let pool:ReturnType<typeof db>=null;
+      try{const orderId=parseFulfillmentSnapshotOrder(url.searchParams.get("orderId"));pool=db();if(!pool)return bad("db_not_configured",503);return NextResponse.json(await readFulfillmentSnapshot(pool,orderId));}
+      catch(error){if(error instanceof FulfillmentError)return bad(error.code,error.status);return bad("fulfillment_revision_unavailable",503);}
+      finally{if(pool)await pool.end().catch(()=>{});}
     }
     if(view==="suppliers"){
       if(!hasPerm(req,"ops_contacts"))return bad("forbidden",403);
@@ -432,7 +442,7 @@ export async function GET(req: Request) {
                       o.created_at AS order_created_at, COALESCE(f.status,'new') AS status,
                       COALESCE(f.assignee,'') AS assignee, COALESCE(f.handoff_method,'') AS handoff_method,
                       COALESCE(f.reference,'') AS reference, COALESCE(f.note,'') AS note,
-                      f.updated_at, f.updated_at::text AS fulfillment_revision, d.method AS requested_handoff, d.fee AS delivery_fee, d.address AS delivery_address
+                      f.updated_at, to_char(f.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS fulfillment_revision, d.method AS requested_handoff, d.fee AS delivery_fee, d.address AS delivery_address
                FROM orders o LEFT JOIN merch_fulfillments f ON f.order_id=o.id
                LEFT JOIN order_delivery_preferences d ON d.order_id=o.id
                WHERE o.status IN ('paid','fulfilled')
