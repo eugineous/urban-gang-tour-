@@ -10,7 +10,7 @@ function setup(){
  const storage={getAlarm:async()=>null,setAlarm:async()=>{},get:async k=>m.get(k),put:async(k,v)=>m.set(k,v),delete:async k=>m.delete(k),list:async({prefix,limit})=>new Map([...m].filter(([k])=>k.startsWith(prefix)).slice(0,limit)),transaction:async fn=>fn(storage)};
  const mail=async p=>{calls.push(p);return Response.json(p.action==='state'?{accounts:boxes}:p.action==='review'?{ticket:'preview-ticket',job:{id:'j'},html:'<p>Preview</p>'}:p.action==='approve'?{job:{id:'j'}}:p.action==='next'?{job:{id:'j',entries:[{status:'accepted'}]}}:{messages:[]})};
  const socialAccounts=[{id:'a'.repeat(64),provider:'instagram',profile:'ugt',username:'fixture',expires:Date.now()+600000,capabilities:{posts:true,comments:true,publish:true}},{id:'b'.repeat(64),provider:'facebook',profile:'personal',username:'unselected',expires:Date.now()+600000}];
- const socialCalls=[];const social=async p=>{socialCalls.push(p);if(p.action==='state')return Response.json({accounts:socialAccounts});const account=socialAccounts.find(a=>a.id===p.allowedAccount);if(p.action==='review'||p.action.endsWith('-review'))return Response.json({from:account.username,to:'fixture-user',text:p.text,ticket:'reviewed'});if(p.action==='approve'||p.action.endsWith('-approve'))return Response.json({status:'accepted'});return Response.json(p.action==='thread'?{account,messages:[],reply:'replyable'}:{account,rows:[{ref:'opaque'}],next:'next'})};
+ const socialCalls=[];const social=async p=>{socialCalls.push(p);if(p.action==='state')return Response.json({accounts:socialAccounts});const account=socialAccounts.find(a=>a.id===p.allowedAccount);if(p.action==='review'||p.action.endsWith('-review'))return Response.json({from:account.username,to:'fixture-user',text:p.text,ticket:'reviewed'});if(p.action==='approve'||p.action.endsWith('-approve'))return Response.json({status:'accepted'});return Response.json(p.action==='thread'?{account,messages:[],reply:'replyable'}:p.action==='unanswered'?{account,coverage:'signed-webhook-receipts-only',rows:[{ref:'opaque'}]}:{account,rows:[{ref:'opaque'}],next:'next'})};
  const act=x=>opsAction(storage,env,x,mail,social);
  const owner=(action,p={})=>act({owner:true,action,session:'session',...p});
  const activate=(read=true)=>owner('activate',{mailboxes:boxes.map(b=>({id:b.id,from:b.email,canRead:read}))});
@@ -188,4 +188,13 @@ test('OAuth consent discloses exact per-mailbox routine sending opt-in; legacy a
  config={mailboxes:[],socialAccounts:[]};
  const empty=await (await handleOps(req(),current,live,e,{})).text();assert.match(empty,/Authorised mailboxes: None\./);
  const anonymous=await (await handleOps(req(),null,live,e,{})).text();assert.doesNotMatch(anonymous,/owner@example.test|routine inbound reply sending enabled/);
+});
+
+test('unanswered receipts require per-account reply consent, use one bounded read and never send',async()=>{
+ const s=setup(),[a,b]=s.socialAccounts;await s.owner('activate',{socialAccounts:[{id:a.id}]});let {access_token:token}=await s.authorize();
+ await assert.rejects(s.call(token,'social_unanswered',{account_id:a.id}),/not authorised replies/);
+ await s.owner('activate',{socialAccounts:[{id:a.id,canReply:true}]});assert.equal((await s.call(token,'social_unanswered',{account_id:a.id})).denied,true);({access_token:token}=await s.authorize());
+ await assert.rejects(s.call(token,'social_unanswered',{account_id:b.id}),/authorised social/);
+ const result=await s.call(token,'social_unanswered',{account_id:a.id});assert.equal(result.rows.length,1);assert.equal(s.socialCalls.at(-1).action,'unanswered');assert.equal(s.socialCalls.at(-1).allowedUsername,a.username);assert.equal(s.socialCalls.filter(x=>x.action==='unanswered').length,1);assert(!s.socialCalls.some(x=>['review','approve'].includes(x.action)));
+ await s.owner('revoke');assert.equal((await s.call(token,'social_unanswered',{account_id:a.id})).denied,true);
 });

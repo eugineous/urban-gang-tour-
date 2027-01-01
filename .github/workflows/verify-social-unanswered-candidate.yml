@@ -1,0 +1,24 @@
+name: Verify signed unanswered social queue candidate
+on:
+  push:
+    branches: [dot/social-unanswered-20270101]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/check-social-unanswered.mjs scripts/check-social-webhooks.mjs scripts/check-social-operator-boundaries.mjs scripts/check-social-comment-audit.mjs scripts/check-compact-social-desk.mjs scripts/check-ai-ops.mjs scripts/check-shout-outs.mjs scripts/check-social-budget.mjs
+      - run: |
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-runtime.mjs
+          wc -c /tmp/ugt-ai-ops-runtime.mjs social/service.mjs social/unanswered-queue.mjs
+          sha256sum /tmp/ugt-ai-ops-runtime.mjs social/service.mjs social/unanswered-queue.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: unanswered-ai-runtime
+          path: /tmp/ugt-ai-ops-runtime.mjs
