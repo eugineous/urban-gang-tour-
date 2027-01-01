@@ -35,9 +35,11 @@ function canonicalPublicUrl(value: unknown): string | undefined {
 // Called through Next's after() hook by publishing routes. Return the promise
 // so the Worker keeps this background request alive after sending its response.
 // Errors remain non-fatal and the timeout bounds the background task.
-export async function pingIndexNow(paths: string[]): Promise<void> {
+export type IndexNowDelivery='sent'|'failed'|'skipped';
+/** Same bounded request as the non-fatal publishing hook, with outcome for the scheduler. */
+export async function sendIndexNow(paths: string[]): Promise<IndexNowDelivery> {
   const urlList = [...new Set(paths.slice(0, 10_000).map(canonicalPublicUrl).filter((url): url is string => !!url))];
-  if (!urlList.length) return;
+  if (!urlList.length) return 'skipped';
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 4000);
   try {
@@ -56,12 +58,17 @@ export async function pingIndexNow(paths: string[]): Promise<void> {
     // Fetch resolves on rejected HTTP statuses too. Record only the bounded
     // status and URL count, never provider bodies, submitted URLs or
     // exception contents. 200 and 202 are both acceptance (IndexNow spec).
-    if (!response.ok) console.warn('[indexnow] delivery rejected (non-fatal)', { status: response.status });
-    else console.info('[indexnow] delivered', { status: response.status, urls: urlList.length });
+    if (!response.ok) {console.warn('[indexnow] delivery rejected (non-fatal)', { status: response.status });return 'failed'}
+    console.info('[indexnow] delivered', { status: response.status, urls: urlList.length });
+    return 'sent';
   } catch {
     console.warn('[indexnow] delivery failed (non-fatal)', { code: controller.signal.aborted ? 'timeout' : 'transport_error' });
+    return 'failed';
   } finally { clearTimeout(timeout); }
 }
+
+/** Preserve the existing non-fatal hook contract; no second provider call. */
+export async function pingIndexNow(paths: string[]): Promise<void> { await sendIndexNow(paths); }
 
 /**
  * The URLs a published, updated or corrected Urban News story changes: the
