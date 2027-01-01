@@ -57,8 +57,23 @@ try{
  await pg.exec('ALTER TABLE ops_expenses DROP CONSTRAINT ops_expenses_event_id_fkey');
  await failure(()=>deleteUnusedEvent(pg,unsafe,actor),'event_history_constraints_unverified',503);
  await pg.exec('ALTER TABLE ops_expenses ADD CONSTRAINT ops_expenses_event_id_fkey FOREIGN KEY(event_id) REFERENCES ops_events(id) ON DELETE CASCADE');
+ // Even no-op and disabled user triggers are unreviewed effects.
+ await pg.exec("CREATE FUNCTION fixture_delete_trigger() RETURNS trigger LANGUAGE plpgsql AS $ BEGIN RETURN OLD; END; $");
+ await pg.exec("CREATE TRIGGER fixture_parent_delete BEFORE DELETE ON ops_events FOR EACH ROW EXECUTE FUNCTION fixture_delete_trigger()");
+ await failure(()=>deleteUnusedEvent(pg,unsafe,actor),'event_history_side_effects_unverified',503);
+ await pg.exec("ALTER TABLE ops_events DISABLE TRIGGER fixture_parent_delete");
+ await failure(()=>deleteUnusedEvent(pg,unsafe,actor),'event_history_side_effects_unverified',503);
+ await pg.exec("DROP TRIGGER fixture_parent_delete ON ops_events");
+ await pg.exec("CREATE TRIGGER fixture_child_delete BEFORE DELETE ON ops_expenses FOR EACH ROW EXECUTE FUNCTION fixture_delete_trigger()");
+ await failure(()=>deleteUnusedEvent(pg,unsafe,actor),'event_history_side_effects_unverified',503);
+ await pg.exec("DROP TRIGGER fixture_child_delete ON ops_expenses");
+ await pg.exec("CREATE RULE fixture_parent_rule AS ON DELETE TO ops_events DO INSTEAD NOTHING");
+ await failure(()=>deleteUnusedEvent(pg,unsafe,actor),'event_history_side_effects_unverified',503);
+ await pg.exec("DROP RULE fixture_parent_rule ON ops_events");
  await pg.exec('DROP TABLE ops_checklist_items');
- await failure(()=>deleteUnusedEvent(pg,unsafe,actor),'event_history_constraints_unverified',503);
+ // Fixed-order relation locking fails before catalog reads if a required
+ // table is missing. The retained/Next boundary translates to 503.
+ await assert.rejects(()=>deleteUnusedEvent(pg,unsafe,actor));
  assert.equal(await count('SELECT count(*) n FROM ops_events WHERE id=$1',[unsafe]),1);
  // The source dispatcher must not allow a crew admin even if they hold
  // every finance permission. Stub role endpoint, never a real host.
