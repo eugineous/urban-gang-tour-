@@ -30,8 +30,8 @@ export function parseProcurement(kind:string,raw:any){
  const d=object(raw);
  if(kind==='merchQuote.delete'||kind==='merchQuote.save'&&d.id!==null&&d.id!==undefined)return fail('quote_history_immutable_record_replacement',409);
  const requestId=uuid(d.requestId);
- if(kind==='merchQuote.save')return {kind,requestId,quote:quoteFields(d)} as const;
- if(kind==='merchPurchaseOrder.cancel')return {kind,requestId,expected:expectedOrder(d.expected)} as const;
+ if(kind==='merchQuote.save'){const quote=quoteFields(d);if(!quote.note.trim())return fail('quote_source_note_required');return {kind,requestId,quote} as const;}
+ if(kind==='merchPurchaseOrder.cancel'){const expected=expectedOrder(d.expected);if(d.id!==undefined&&id(d.id)!==expected.id)return fail('production_order_target_mismatch',409);return {kind,requestId,expected} as const;}
  if(kind==='merchPurchaseOrder.save'){
   const orderId=d.id===null?null:id(d.id),order=orderFields(d),q=object(d.quote);
   const quote={id:int(q.id),...quoteFields(q)};
