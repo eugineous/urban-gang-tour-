@@ -4,8 +4,7 @@
 // budget's own line labels (plus a few generics), so variance lines up with
 // the plan. Green = at or under budget, red = over.
 
-import { useCallback, useMemo, useState } from "react";
-import { computeBudget, BudgetData } from "@/lib/ops/budget-calc";
+import { useMemo, useState } from "react";
 import {
   OC,
   card,
@@ -18,9 +17,6 @@ import {
   th,
   fmtKES,
   fmtDate,
-  opsGet,
-  opsPost,
-  useEvents,
   FilterableEventSelect,
   Toast,
   useToast,
@@ -37,35 +33,20 @@ const GENERIC_CATEGORIES = [
   "General",
 ];
 
+import {useVerifiedEventFinance,validAmount,sameId,verifiedBudget} from "./verified-event-finance";
+
 export default function Expenses() {
-  const { events } = useEvents();
-  const [eventId, setEventId] = useState<number | null>(null);
-  const [detail, setDetail] = useState<any>(null);
+  const {events,eventsPhase,reloadEvents,eventId,detail,detailPhase,load,retry,resolve,busy,uncertain,mutate,warning}=useVerifiedEventFinance("expenses");
   const [labelTxt, setLabelTxt] = useState("");
   const [category, setCategory] = useState("General");
   const [amount, setAmount] = useState(0);
   const [spentOn, setSpentOn] = useState("");
   const [qy, setQy] = useState("");
-  const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
 
-  const load = useCallback(
-    async (id: number | null) => {
-      setEventId(id);
-      setDetail(null);
-      if (!id) return;
-      const { data } = await opsGet("event", { id });
-      if (data.error) say("Load failed: " + data.error);
-      else setDetail(data);
-    },
-    [say],
-  );
 
   const budget = useMemo(
-    () =>
-      detail?.latestBudget?.data
-        ? computeBudget(detail.latestBudget.data as BudgetData)
-        : null,
+    () => verifiedBudget(detail),
     [detail],
   );
   const expenses: any[] = detail?.expenses || [];
@@ -113,28 +94,20 @@ export default function Expenses() {
   const totalActual = expenses.reduce((s, e) => s + Number(e.amount || 0), 0);
   const shownExpenses = useSearch(expenses, qy);
 
+  const clearDraft=()=>{setLabelTxt("");setCategory("General");setAmount(0);setSpentOn("")};
   const add = async () => {
-    if (!eventId || !labelTxt.trim()) {
-      say("What was the money spent on?");
-      return;
+    if (!eventId || !labelTxt.trim() || !Number.isSafeInteger(amount) || amount<=0) {
+      say("A confirmed spend description and positive amount are required");return;
     }
-    setBusy(true);
-    const { data } = await opsPost("expense.save", {
-      eventId,
-      label: labelTxt,
-      category,
-      amount,
-      spentOn: spentOn || null,
-    });
-    setBusy(false);
-    if (data.error) {
-      say("Failed: " + data.error);
-      return;
-    }
-    setLabelTxt("");
-    setAmount(0);
-    setSpentOn("");
-    load(eventId);
+    if(!confirm("Confirm this expense was actually incurred. The recorded expense cannot be edited or deleted."))return;
+    const draft={eventId,label:labelTxt.trim(),category,amount,spentOn:spentOn||null};
+    const exact=(r:any)=>sameId(r?.event_id,eventId)&&r?.label===draft.label&&r?.category===draft.category&&validAmount(r.amount)&&Number(r.amount)===amount&&typeof r.spent_on==="string"&&!!fmtDate(r.spent_on)&&(!draft.spentOn||fmtDate(r.spent_on)===draft.spentOn);
+    await mutate("expense.save",draft,(d,id,before)=>sameId(d?.row?.id,d?.row?.id)&&sameId(id,eventId)&&!before.expenses.some((r:any)=>sameId(r.id,d.row.id))&&exact(d.row)?v=>v.expenses.some((r:any)=>sameId(r.id,d.row.id)&&exact(r)):null,clearDraft);
+  };
+  const selectEvent=(id:number|null)=>{
+    if(id===eventId)return;
+    if((labelTxt||amount||spentOn)&&!confirm("Discard the unsaved expense draft and change event?"))return;
+    clearDraft();void load(id);
   };
 
   return (
@@ -142,15 +115,19 @@ export default function Expenses() {
       <Toast msg={toast} />
       <div style={card}>
         <h3 style={h3}>EVENT EXPENSES</h3>
-        <FilterableEventSelect
-          events={events}
-          value={eventId}
-          onChange={load}
-          allowNone
-        />
+        <p style={{fontSize:13,color:"#666"}}>These are recorded event expenses, not a bank statement or independently reconciled payments.</p>
+        {eventsPhase==="loading"&&<p role="status">Loading event list…</p>}
+        {eventsPhase==="failed"&&<div role="alert">Event list unavailable. No financial totals or write controls are shown.<button style={btnSmall} onClick={reloadEvents}>Retry event list</button></div>}
+        {eventsPhase==="ready"&&(!events.length?<div>No events found in the returned list.<button style={btnSmall} onClick={reloadEvents}>Reload event list</button></div>:busy||uncertain?<p>Event selection locked while the write outcome is checked.</p>:<FilterableEventSelect events={events} value={eventId} onChange={selectEvent} allowNone/>)}
+        {eventId!==null&&eventsPhase==="ready"&&detailPhase==="loading"&&<p role="status">Loading event records…</p>}
+        {eventId!==null&&eventsPhase==="ready"&&detailPhase==="failed"&&<div role="alert">Event records unavailable. Totals and mutations cannot be verified.<button style={btnSmall} disabled={busy} onClick={retry}>Retry event records</button></div>}
+        {warning&&<p role="alert">{warning}</p>}
+        {uncertain&&<div role="alert">Write outcome unconfirmed. Do not retry or record another entry until the saved records have been checked.
+           {detailPhase==="ready"&&<><button style={btnSmall} disabled={busy} onClick={retry}>Retry event records</button><button style={btnSmall} disabled={busy} onClick={resolve}>Resolve unconfirmed attempt</button></>}
+        </div>}
       </div>
 
-      {detail && (
+      {eventsPhase==="ready"&&detailPhase==="ready"&&detail && (
         <>
           <div
             style={{
@@ -171,10 +148,10 @@ export default function Expenses() {
                   fontWeight: 700,
                 }}
               >
-                Spent so far
+                Recorded expenses
               </div>
             </div>
-            {detail.access?.budgets && (
+            {detail.access?.budgets===true && (
               <div style={{ ...card, textAlign: "center" }}>
                 <div
                   style={{
@@ -183,7 +160,7 @@ export default function Expenses() {
                     color: OC.magenta,
                   }}
                 >
-                  {budget ? fmtKES(budget.productionCost) : "No budget"}
+                  {budget ? fmtKES(budget.productionCost) : detail.latestBudget===null?"No budget":"Budget unavailable"}
                 </div>
                 <div
                   style={{
@@ -193,11 +170,11 @@ export default function Expenses() {
                     fontWeight: 700,
                   }}
                 >
-                  Budget production cost
+                  Budget known production lines
                 </div>
               </div>
             )}
-            {detail.access?.budgets && (
+            {detail.access?.budgets===true && (
               <div style={{ ...card, textAlign: "center" }}>
                 <div
                   style={{
@@ -209,7 +186,7 @@ export default function Expenses() {
                         : OC.green,
                   }}
                 >
-                  {budget ? fmtKES(budget.productionCost - totalActual) : "n/a"}
+                  {budget && budget.tbdCount===0 ? fmtKES(budget.productionCost - totalActual) : "n/a"}
                 </div>
                 <div
                   style={{
@@ -238,6 +215,7 @@ export default function Expenses() {
                 <span style={label}>Item *</span>
                 <input
                   style={inp}
+                  disabled={busy||uncertain}
                   value={labelTxt}
                   onChange={(e) => setLabelTxt(e.target.value)}
                   placeholder="e.g. 20 bags of colour powder"
@@ -247,6 +225,7 @@ export default function Expenses() {
                 <span style={label}>Category</span>
                 <select
                   style={inp}
+                  disabled={busy||uncertain}
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                 >
@@ -261,6 +240,7 @@ export default function Expenses() {
                   style={inp}
                   type="number"
                   min={0}
+                  disabled={busy||uncertain}
                   value={amount || ""}
                   onChange={(e) => setAmount(Number(e.target.value) || 0)}
                 />
@@ -270,6 +250,7 @@ export default function Expenses() {
                 <input
                   style={inp}
                   type="date"
+                  disabled={busy||uncertain}
                   value={spentOn}
                   onChange={(e) => setSpentOn(e.target.value)}
                 />
@@ -277,7 +258,7 @@ export default function Expenses() {
             </div>
             <button
               style={{ ...btnMagenta, marginTop: 10 }}
-              disabled={busy}
+              disabled={busy||uncertain}
               onClick={add}
             >
               Record expense
@@ -296,12 +277,12 @@ export default function Expenses() {
               alignItems: "start",
             }}
           >
-            {detail.access?.budgets && (
+            {detail.access?.budgets===true && (
               <div style={card}>
                 <h3 style={h3}>BUDGET VS ACTUAL BY CATEGORY</h3>
                 {!budget && (
                   <div style={{ fontSize: 13, color: "#666" }}>
-                    Save a budget in the Budgeter to compare against a plan.
+                    {detail.latestBudget===null?"No saved budget was returned.":"Budget records unavailable; no comparison is asserted."}
                   </div>
                 )}
                 <div style={{ overflowX: "auto" }}>
@@ -426,7 +407,7 @@ export default function Expenses() {
           </div>
         </>
       )}
-      {!eventId && (
+      {eventsPhase==="ready"&&events.length>0&&!eventId && (
         <div style={{ ...card, fontSize: 13, color: "#666" }}>
           Pick an event to track what was actually spent against its budget.
         </div>

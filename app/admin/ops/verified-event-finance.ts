@@ -1,0 +1,110 @@
+"use client";
+
+import {useCallback,useEffect,useRef,useState} from 'react';
+import {opsGet,opsPost,type OpsEvent} from './ui';
+import {computeBudget,type BudgetData} from '@/lib/ops/budget-calc';
+
+type Section='payouts'|'expenses';
+type Phase='loading'|'ready'|'failed';
+type Match=(detail:any)=>boolean;
+type Pending={match:Match|null;onVerified:()=>void};
+const positiveId=(x:any)=>((typeof x==='number'||typeof x==='string'&&/^\d+$/.test(x))&&Number.isSafeInteger(Number(x))&&Number(x)>0);
+export const validAmount=(x:any)=>((typeof x==='number'||typeof x==='string'&&/^\d+(\.\d+)?$/.test(x))&&Number.isFinite(Number(x))&&Number(x)>=0&&Number(x)<=Number.MAX_SAFE_INTEGER);
+const successful=(r:any)=>r?.status===200&&r.data?.ok===true&&!r.data.error;
+export const sameId=(a:any,b:any)=>positiveId(a)&&positiveId(b)&&Number(a)===Number(b);
+const text=(x:any)=>typeof x==='string';
+export function verifiedBudget(detail:any){
+ if(detail?.access?.budgets!==true)return null;
+ const b=detail?.latestBudget?.data;
+ const finiteOrTbd=(x:any)=>x===null||validAmount(x);
+ if(!b||!finiteOrTbd(b.soundCost)||!finiteOrTbd(b.stageCost)||!Array.isArray(b.lines)||
+ !b.lines.every((row:any)=>row&&text(row.label)&&finiteOrTbd(row.amount))||!validAmount(b.crewCount)||!validAmount(b.crewRate))return null;
+ try{return computeBudget(b as BudgetData)}catch{return null}
+}
+function validList(rows:any):rows is OpsEvent[]{
+ return Array.isArray(rows)&&rows.every(r=>r&&positiveId(r.id)&&text(r.name)&&r.name.trim().length>0)&&new Set(rows.map(r=>Number(r.id))).size===rows.length;
+}
+function validDetail(d:any,id:number,section:Section){
+ const rows=d?.[section];
+ if(!sameId(d?.event?.id,id)||d?.access?.[section]!==true||!Array.isArray(rows))return false;
+ return rows.every(r=>r&&positiveId(r.id)&&sameId(r.event_id,id)&&validAmount(r.amount)&&
+   (section==='payouts'?text(r.person)&&typeof r.paid==='boolean':text(r.label)&&text(r.category)))&&
+   new Set(rows.map(r=>Number(r.id))).size===rows.length&&rows.reduce((sum,r)=>sum+Number(r.amount),0)<=Number.MAX_SAFE_INTEGER;
+}
+
+// Dedicated to these two ledgers. No request writes/retries on mount. An
+// uncertain acknowledgment locks the selected event until readback confirms
+// the exact change, or an operator explicitly reviews the retrieved ledger.
+export function useVerifiedEventFinance(section:Section){
+ const [events,setEvents]=useState<OpsEvent[]>([]),[eventsPhase,setEventsPhase]=useState<Phase>('loading');
+ const [eventId,setEventId]=useState<number|null>(null),[detail,setDetail]=useState<any>(null),[detailPhase,setDetailPhase]=useState<Phase>('loading');
+ const [busy,setBusy]=useState(false),[uncertain,setUncertain]=useState(false),[warning,setWarning]=useState('');
+ const lockKey='ugt:event-finance:pending:'+section;
+ const storeLock=(id:number|null)=>{try{if(id===null)sessionStorage.removeItem(lockKey);else sessionStorage.setItem(lockKey,String(id));}catch{/* storage denied: in-memory lock remains */}};
+ const mounted=useRef(true),eventRef=useRef<number|null>(null),current=useRef<any>(null),flight=useRef(false),seq=useRef(0),listSeq=useRef(0),pending=useRef<Pending|null>(null);
+ const reloadEvents=useCallback(async()=>{
+  if(flight.current)return;
+  const token=++listSeq.current;setEventsPhase('loading');setEvents([]);
+  const r=await opsGet('events');
+  if(!mounted.current||token!==listSeq.current)return;
+  if(successful(r)&&validList(r.data.rows)){setEvents(r.data.rows);setEventsPhase('ready')}
+  else{setEventsPhase('failed');current.current=null;setDetail(null);setDetailPhase('failed')}
+ },[]);
+ const read=useCallback(async(id:number)=>{
+  const token=++seq.current;current.current=null;setDetail(null);setDetailPhase('loading');
+  const r=await opsGet('event',{id});
+  if(!mounted.current||token!==seq.current||eventRef.current!==id)return false;
+  if(!successful(r)||!validDetail(r.data,id,section)){setDetailPhase('failed');return false}
+  current.current=r.data;setDetail(r.data);setDetailPhase('ready');
+  const p=pending.current;
+  if(p?.match?.(r.data)){pending.current=null;storeLock(null);setUncertain(false);p.onVerified()}
+  return true;
+ },[section]);
+ useEffect(()=>{
+  mounted.current=true;
+  let saved:any=null;try{saved=sessionStorage.getItem(lockKey)}catch{}
+  if(positiveId(saved)){
+   const id=Number(saved);eventRef.current=id;setEventId(id);setWarning('');
+   pending.current={match:null,onVerified:()=>{}};setUncertain(true);
+   void read(id);
+  }
+  void reloadEvents();
+  return()=>{mounted.current=false;seq.current++;listSeq.current++};
+ },[read,reloadEvents]);
+ const load=useCallback(async(id:number|null)=>{
+  if(flight.current||pending.current)return;
+  eventRef.current=id;setEventId(id);setWarning('');current.current=null;setDetail(null);setDetailPhase('loading');
+  if(id!==null)await read(id);else seq.current++;
+ },[read]);
+ const retry=useCallback(async()=>{if(!flight.current&&eventRef.current!==null)await read(eventRef.current)},[read]);
+ const resolve=useCallback(()=>{
+  if(!pending.current||!current.current||flight.current)return;
+  if(!confirm('Review the recorded ledger before continuing. The previous request may have succeeded. Confirm that you have checked it; do not submit a duplicate.'))return;
+  pending.current=null;storeLock(null);setUncertain(false);
+ },[]);
+ const mutate=useCallback(async(kind:string,payload:any,ack:(data:any,id:number,before:any)=>Match|null,onVerified=()=>{},precondition?:Match)=>{
+  const id=eventRef.current;
+  if(id===null||!current.current||flight.current||pending.current||!validDetail(current.current,id,section))return;
+  let before=current.current;flight.current=true;setBusy(true);setWarning('');current.current=null;setDetailPhase('loading');
+  try{
+   if(precondition){
+    const fresh=await opsGet('event',{id});
+    if(!mounted.current||eventRef.current!==id)return;
+    if(!successful(fresh)||!validDetail(fresh.data,id,section)){setDetail(null);setDetailPhase('failed');return}
+    before=fresh.data;
+    if(!precondition(before)){current.current=before;setDetail(before);setDetailPhase('ready');setWarning('The selected record changed before the write. Review the current record before continuing.');return;}
+   }
+   pending.current={match:null,onVerified};storeLock(id);
+   const response=await opsPost(kind,payload);
+   if(!mounted.current)return;
+   const match=successful(response)?ack(response.data,id,before):null;
+   pending.current={match,onVerified};
+   if(!match)setUncertain(true);
+   await read(id);
+   if(pending.current)setUncertain(true);
+  }finally{
+   flight.current=false;if(mounted.current)setBusy(false);
+  }
+ },[read,section]);
+ return {events,eventsPhase,reloadEvents,eventId,detail,detailPhase,load,retry,resolve,busy,uncertain,mutate,warning};
+}
