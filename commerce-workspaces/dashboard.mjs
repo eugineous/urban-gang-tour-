@@ -152,8 +152,15 @@ export function salesSummaryRequest(req){return new URL(req.url).pathname.replac
 export async function salesSummary(req,current,owner,live,env,ctx){
  if(!ownerOnly(current,owner))return reply({error:'Owner access required.'},401);
  const u=new URL(req.url),workspace=u.searchParams.get('workspace');
- if(req.method!=='POST'||u.origin!==ROOT||!salesSummaryRequest(req)||req.headers.get('Origin')!==ROOT||req.headers.get('X-UGT-Sales-Summary')!=='1'||!workspaceSet.has(workspace)||u.searchParams.getAll('workspace').length!==1||[...u.searchParams.keys()].some(k=>k!=='workspace'))return reply({error:'Invalid request.'},403);
+ if(req.method!=='POST'||u.origin!==ROOT||!salesSummaryRequest(req)||req.headers.get('Origin')!==ROOT||req.headers.get('X-UGT-Sales-Summary')!=='1'||!(workspaceSet.has(workspace)||workspace==='overview')||u.searchParams.getAll('workspace').length!==1||[...u.searchParams.keys()].some(k=>k!=='workspace'))return reply({error:'Invalid request.'},403);
  const read=path=>()=>live.fetch(new Request(ROOT+path,{method:'GET',headers:{Cookie:'ugt_admin='+current.token,'CF-Connecting-IP':req.headers.get('CF-Connecting-IP')||'',Accept:'application/json'},signal:AbortSignal.timeout(12000)}),env,ctx);
+ // The executive overview already reads the daily sales aggregate through
+ // workspace/status. Fetch only the existing bounded fulfillment source here;
+ // do not repeat the orders ledger or the daily order aggregate on one page.
+ if(workspace==='overview'){
+  const merch=await readSource(read('/api/admin/ops?view=merch'),merchEvidence);
+  return reply({workspace,checkedAt:Date.now(),merch});
+ }
  const [orders,today,merch]=await Promise.all([
   readSource(read('/api/admin/data?view=orders'),orderEvidence),
   readSource(read('/api/admin/data?view=today'),todayEvidence),
