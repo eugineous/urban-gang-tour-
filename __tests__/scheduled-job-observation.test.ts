@@ -2,8 +2,9 @@ import {afterEach,expect,it,vi} from 'vitest';
 // @ts-expect-error The Worker wrapper is an unbundled ES module.
 import {createWorker} from '../worker-runtime.mjs';
 afterEach(()=>{vi.restoreAllMocks();vi.unstubAllGlobals();});
-// The Worker is the only clock: urban-news every tick, the five site jobs every 15-minute slot (scheduler.mjs).
-const names=['urban-news','payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements','magazine','search-console'];
+// Current operational contract: four quarter-hour jobs; Search Console only every six hours.
+// Retired newsroom jobs must remain absent, even with old flags or tokens.
+const names=['payment-reconcile','ticket-sweeper','email-delivery','magazine'];
 const quarter={scheduledTime:Date.UTC(2026,11,3,9,15)};
 const worker=createWorker({fetch:async()=>new Response('fixture')});
 const ctx=()=>({waitUntil:vi.fn()});
@@ -40,29 +41,29 @@ it('bounds concurrent self-requests, registers each job with waitUntil and waits
  await worker.scheduled(quarter,{UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch}},context);
  expect(peak).toBe(2);expect(complete).toBe(names.length);expect(context.waitUntil).toHaveBeenCalledTimes(names.length);
 });
-it('sends urban-news the publisher body on an off-slot tick and skips the 15-minute jobs and KV copy',async()=>{
+it('skips all jobs and retired publisher or KV mirror on an off-slot tick',async()=>{
  vi.spyOn(console,'log').mockImplementation(()=>{});
- const fetch=vi.fn(async(_request:Request)=>new Response('{"ok":true,"state":"done"}')),put=vi.fn();
- vi.stubGlobal('fetch',vi.fn(async()=>new Response('{}')));
- await worker.scheduled({scheduledTime:Date.UTC(2026,11,3,9,20)},{UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch},URBAN_NEWS_ENABLED:'true',UGT_MEDIA:{put}},ctx());
- expect(fetch).toHaveBeenCalledTimes(1);
- const request=fetch.mock.calls[0][0] as Request;
- expect(new URL(request.url).pathname).toBe('/api/internal/cron/urban-news');
- expect(request.headers.get('content-type')).toBe('application/json');
- expect(await request.text()).toBe('{"job":"publisher"}');
- expect(put).not.toHaveBeenCalled();
+ const fetch=vi.fn(async(_request:Request)=>Response.json({ok:true})),put=vi.fn(),external=vi.fn(),context=ctx();
+ vi.stubGlobal('fetch',external);
+ await worker.scheduled({scheduledTime:Date.UTC(2026,11,3,9,20)},{UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch},URBAN_NEWS_ENABLED:'true',GH_DISPATCH_TOKEN:'fixture-token',UGT_MEDIA:{put}},context);
+ expect(fetch).not.toHaveBeenCalled();expect(external).not.toHaveBeenCalled();expect(put).not.toHaveBeenCalled();expect(context.waitUntil).not.toHaveBeenCalled();
 });
-it('can hand HTTP job ownership to Node without turning off the public snapshot',async()=>{
+it('keeps Search Console due only at the six-hour boundary without restoring legacy jobs',async()=>{
  vi.spyOn(console,'log').mockImplementation(()=>{});
- const dispatch=vi.fn(async(url:string)=>url.includes('/dispatches') ? new Response(null,{status:204}) : Response.json([]));
+ const fetch=vi.fn(async(_request:Request)=>Response.json({ok:true})),put=vi.fn(),external=vi.fn(),context=ctx();
+ vi.stubGlobal('fetch',external);
+ await worker.scheduled({scheduledTime:Date.UTC(2026,11,3,12,0)},{UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch},URBAN_NEWS_ENABLED:'true',GH_DISPATCH_TOKEN:'fixture-token',UGT_MEDIA:{put}},context);
+ expect(fetch.mock.calls.map(([request])=>new URL(request.url).pathname)).toEqual([...names,'search-console'].map(name=>'/api/internal/cron/'+name));
+ expect(fetch.mock.calls.every(([request])=>request.method==='POST'&&request.body===null)).toBe(true);
+ expect(context.waitUntil).toHaveBeenCalledTimes(5);expect(external).not.toHaveBeenCalled();expect(put).not.toHaveBeenCalled();
+});
+it('hands HTTP job ownership to Node without reactivating the retired snapshot or GitHub dispatch',async()=>{
+ vi.spyOn(console,'log').mockImplementation(()=>{});
+ const dispatch=vi.fn(),self=vi.fn(),put=vi.fn(),context=ctx();
  vi.stubGlobal('fetch',dispatch);
- const self=vi.fn(async()=>new Response('{}'));
- const put=vi.fn();
- await worker.scheduled({scheduledTime:Date.UTC(2026,11,3,9,30)}, {
+ await worker.scheduled({scheduledTime:Date.UTC(2026,11,3,12,0)}, {
    UGT_JOB_RUNNER:'local-node',UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch:self},
    GH_DISPATCH_TOKEN:'fixture-token',URBAN_NEWS_ENABLED:'true',UGT_MEDIA:{put},
- },ctx());
- expect(self).not.toHaveBeenCalled();
- expect(put).toHaveBeenCalled();
- expect(dispatch.mock.calls.some(call=>String(call[0]).includes('/dispatches'))).toBe(true);
+ },context);
+ expect(self).not.toHaveBeenCalled();expect(put).not.toHaveBeenCalled();expect(dispatch).not.toHaveBeenCalled();expect(context.waitUntil).not.toHaveBeenCalled();
 });
