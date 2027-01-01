@@ -4,6 +4,8 @@ Final strict candidate built by the coordinating agent and exercised against the
 
 Exact module SHA-256: `794528a207b4eccb4299e2c2f636e5727d808186ebc7f05c1bd10c630ac9e92b`. Deterministic gzip SHA-256: `915ab70c5ece80001b8ce16c63457a61f5e11cb10c0b4743e3624f51e71cd228`. The branch contains the exact compressed artifact `pipeline-promo-ops/retained-runtime.mjs.gz.b64`, whose base64 text was re-fetched and matched byte for byte. Verify the decoded raw SHA before use; rerun the chained fixture if either preceding dispatcher changes.
 
+Final exact three-module Workerd run: PASS as independently executed and reported by the coordinating agent against the pipeline/promo module above, checklist SHA-256 `dc97d4ac30af79ef702814bdf90e0be0fbfd33a0f557146b6bd5da0ae49aded0`, and final payment SHA-256 `34562d08afb398473294c7e56cd2c7c1ac6cff9a34cde21b9de82ab98ded92aa`. No production traffic or records used. The child read-only sandbox could not create Miniflare temporary directories; the coordinating agent ran the exact fixture in its writable environment.
+
 ## Guarded scope
 - Only the `leads` and `promos` GET views and six exact `lead.*`/`promo.*` mutations are intercepted.
 - Existing Next permission mapping remains `ops_pipeline` and `ops_promos`. Retained guard independently revalidates the wrapper-authenticated token against the original live `/api/admin/me`, checks the matching identity and accepts only `super_admin` or correctly scoped `crew_admin`.
