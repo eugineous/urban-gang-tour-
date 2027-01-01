@@ -1,5 +1,4 @@
-import {parsePlan} from '@/lib/shared/partnership';
-import {OPS_LEAD_LIMIT,OPS_PROMO_LIMIT,leadListSql,promoListSql,leadInsertSql,leadUpdateSql,leadMoveSql,leadConvertSql,leadDeleteSql,promoInsertSql,promoUpdateSql,promoDeleteSql} from '@/lib/server/pipeline-promo-sql';
+import {pipelinePromoKinds,pipelinePromoViews,pipelinePromoLike,readPipelinePromo,applyPipelinePromo} from '@/lib/server/pipeline-promo-core';
 import {isRetiredColorBlastProduct} from '@/data/official-merch';
 import {ensureProductPresentationSchema,productPresentation,isProductImageUrl} from '@/lib/server/product-presentation';
 import {ensureCheckoutFulfillmentSchema} from '@/lib/server/checkout-fulfillment';
@@ -20,7 +19,6 @@ import {
   opsAudit,
   createNumberedDocument,
   DocType,
-  LEAD_STAGES,
   DEFAULT_CHECKLIST_TEMPLATE,
 } from "@/lib/server/ops";
 import { docTotals, DocLine } from "@/lib/ops/budget-calc";
@@ -83,17 +81,6 @@ function dateOrNull(v: unknown): string | null {
   return /^\d{4}-\d{2}-\d{2}$/.test(t) ? t : null;
 }
 
-function opsRecordId(v: unknown): number | null {
-  return typeof v==="number"&&Number.isSafeInteger(v)&&v>0&&v<=2147483647?v:null;
-}
-function validOpsRevision(v: unknown): v is string { return typeof v==="string"&&/^[a-f0-9]{32}$/.test(v); }
-function validOpsText(v: unknown,max:number): v is string {return typeof v==="string"&&v.length<=max;}
-function validOpsDate(v: unknown): v is string|null {
-  if(v===null)return true;
-  if(typeof v!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(v))return false;
-  const time=Date.parse(v+'T00:00:00Z');
-  return Number.isFinite(time)&&new Date(time).toISOString().slice(0,10)===v;
-}
 function positiveAmount(v: unknown): number | null {
   const n = Number(v);
   return Number.isSafeInteger(n) && n > 0 ? n : null;
@@ -207,6 +194,7 @@ export async function GET(req: Request) {
   if (!(await verifyAdminSession(req))) return bad("unauthorized", 401);
   const url = new URL(req.url);
   const view = url.searchParams.get("view") || "";
+  if(pipelinePromoViews.has(view.trim())&&view!==view.trim())return bad("invalid_view");
   const id = intOrNull(url.searchParams.get("id"));
   const eventId = intOrNull(url.searchParams.get("eventId"));
   const requiredPerms = VIEW_PERM[view];
@@ -216,6 +204,10 @@ export async function GET(req: Request) {
     return bad("forbidden", 403);
   if (!hasDb()) return bad("db_not_configured", 503);
   try {
+    if(pipelinePromoViews.has(view)){
+      const result=await readPipelinePromo(view,q);
+      return NextResponse.json(result.body,{status:result.status});
+    }
     await ensureOpsSchema();
     switch (view) {
       case "events": {
@@ -370,16 +362,6 @@ export async function GET(req: Request) {
           [allowedTypes],
         );
         return NextResponse.json({ ok: true, rows, allowedTypes });
-      }
-      case "leads": {
-        const rows=await q(leadListSql);
-        if(rows.length>OPS_LEAD_LIMIT)return bad("lead_records_exceed_safe_list_limit",409);
-        return NextResponse.json({ok:true,rows,complete:true});
-      }
-      case "promos": {
-        const rows=await q(promoListSql);
-        if(rows.length>OPS_PROMO_LIMIT)return bad("promo_records_exceed_safe_list_limit",409);
-        return NextResponse.json({ok:true,rows,complete:true});
       }
       case "tourEvents": {
         // event_date::text — plain 'YYYY-MM-DD' for the admin form's <input
@@ -767,6 +749,7 @@ export async function POST(req: Request) {
     return bad("invalid_json");
   }
   const kind = s(body?.kind, 60);
+  if((pipelinePromoLike(kind)||pipelinePromoLike(String(body?.kind??"")))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!pipelinePromoKinds.has(kind)))return bad("invalid_kind");
   const d = body?.data ?? {};
 
   if (SUPER_ADMIN_ONLY_KINDS.has(kind)) {
@@ -819,6 +802,11 @@ export async function POST(req: Request) {
   if (!hasDb()) return bad("db_not_configured", 503);
 
   try {
+    if(pipelinePromoKinds.has(kind)){
+      if(!hasPerm(req,kind.startsWith("lead.")?"ops_pipeline":"ops_promos"))return bad("forbidden",403);
+      const result=await applyPipelinePromo(kind,d,adminActor(req),q);
+      return NextResponse.json(result.body,{status:result.status});
+    }
     await ensureOpsSchema();
     switch (kind) {
       // ---- Events ----
@@ -1387,68 +1375,6 @@ export async function POST(req: Request) {
       }
 
       // ---- Leads (booking pipeline) ----
-      case "lead.save": {
-        const plan=parsePlan(d.partnership);
-        if(d.partnership!=null&&!plan)return bad("invalid_partnership");
-        const id=opsRecordId(d.id);
-        if(d.id!=null&&!id)return bad("invalid_id");
-        if(!validOpsText(d.name,200)||!d.name.trim()||!validOpsText(d.org,200)||!validOpsText(d.phone,40)||!validOpsText(d.email,200)||!validOpsText(d.note,2000))return bad("invalid_lead_fields");
-        if(id&&!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
-        const fields=[d.name,d.org,d.phone,d.email,d.note];
-        const payload=plan?JSON.stringify(plan):null,actor=adminActor(req);
-        const row=id?await q(leadUpdateSql,[...fields,id,payload,d.expectedRevision,actor]):await q(leadInsertSql,[...fields,payload,actor]);
-        if(!row.length)return bad("lead_changed_or_missing",409);
-        return NextResponse.json({ok:true,row:row[0]});
-      }
-      case "lead.move": {
-        const id=opsRecordId(d.id),stage=d.stage;
-        if(!id)return bad("invalid_id");
-        if(!(LEAD_STAGES as readonly string[]).includes(stage))return bad("bad_stage");
-        if(!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
-        const lostReason=stage==="lost"?d.lostReason:"";
-        if(!validOpsText(lostReason,300)||(stage==="lost"&&!lostReason.trim()))return bad("invalid_lost_reason");
-        const row=await q(leadMoveSql,[stage,lostReason,id,d.expectedRevision,adminActor(req)]);
-        if(!row.length)return bad("lead_changed_missing_or_invalid_transition",409);
-        return NextResponse.json({ok:true,row:row[0]});
-      }
-      case "lead.convert": {
-        const id=opsRecordId(d.id);
-        if(!id)return bad("invalid_id");
-        if(!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
-        const row=await q(leadConvertSql,[id,d.expectedRevision,adminActor(req)]);
-        if(!row.length)return bad("lead_changed_missing_or_not_ready",409);
-        return NextResponse.json({ok:true,row:row[0],eventId:row[0].event_id});
-      }
-      case "lead.delete": {
-        const id=opsRecordId(d.id);
-        if(!id)return bad("invalid_id");
-        if(!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
-        const row=await q(leadDeleteSql,[id,d.expectedRevision,adminActor(req)]);
-        if(!row.length)return bad("lead_changed_missing_or_linked",409);
-        return NextResponse.json({ok:true,id:row[0].id,revision:row[0].revision});
-      }
-
-      // ---- Promos ----
-      case "promo.save": {
-        const id=opsRecordId(d.id),promoType=d.promoType,discount=d.discount;
-        if(d.id!=null&&!id)return bad("invalid_id");
-        if(id&&!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
-        if(!validOpsText(d.name,200)||!d.name.trim()||!["percent","fixed"].includes(promoType)||typeof discount!=="number"||!Number.isFinite(discount)||discount<=0||(promoType==="percent"&&discount>100)||!Array.isArray(d.productIds)||d.productIds.length>100||d.productIds.some((p:unknown)=>!validOpsText(p,100)||!p.trim())||!validOpsDate(d.startsOn)||!validOpsDate(d.endsOn)||(d.startsOn&&d.endsOn&&d.startsOn>d.endsOn)||!validOpsText(d.bannerText,300)||!validOpsText(d.code,60)||(d.maxUses!==null&&!opsRecordId(d.maxUses))||typeof d.active!=="boolean")return bad("invalid_promo_fields");
-        const fields=[d.name,promoType,discount,JSON.stringify(d.productIds),d.startsOn,d.endsOn,d.bannerText,d.code,d.maxUses,d.active];
-        const actor=adminActor(req);
-        const row=id?await q(promoUpdateSql,[...fields,id,d.expectedRevision,actor]):await q(promoInsertSql,[...fields,actor]);
-        if(!row.length)return bad("promo_changed_or_missing",409);
-        return NextResponse.json({ok:true,row:row[0]});
-      }
-      case "promo.delete": {
-        const id=opsRecordId(d.id);
-        if(!id)return bad("invalid_id");
-        if(!validOpsRevision(d.expectedRevision))return bad("missing_revision",409);
-        const row=await q(promoDeleteSql,[id,d.expectedRevision,adminActor(req)]);
-        if(!row.length)return bad("promo_changed_missing_or_used",409);
-        return NextResponse.json({ok:true,id:row[0].id,revision:row[0].revision});
-      }
-
       // ---- Tour events (ticketed concerts / school tour stops / past clients) ----
       // The single DB source app/api/site-data/events/route.ts, the shop/ticket
       // checkout pricing layer (lib/server/catalog.ts) and the /events JSON-LD
