@@ -1,0 +1,48 @@
+import assert from 'node:assert/strict';
+import {mkdtemp,rm,readFile} from 'node:fs/promises';
+import {join} from 'node:path';
+import {pathToFileURL} from 'node:url';
+import {build} from 'esbuild';
+const {PGlite}=await import(process.env.UGT_PGLITE_MODULE||'@electric-sql/pglite');
+const temp=await mkdtemp(join(process.cwd(),'.checklist-fixture-'));
+try{
+ const file=join(temp,'retained.cjs');
+ await build({entryPoints:['checklist-ops/retained.mjs'],bundle:true,platform:'node',format:'cjs',packages:'external',outfile:file});
+ const {retainedChecklist}=await import(pathToFileURL(file).href).then(m=>m.default);
+ const pg=new PGlite();
+ await pg.exec(`CREATE TABLE ops_events(id INT PRIMARY KEY);
+ CREATE TABLE ops_checklist_templates(id SERIAL PRIMARY KEY,label TEXT NOT NULL,sort INT,created_at TIMESTAMPTZ DEFAULT now());
+ CREATE TABLE ops_checklist_items(id SERIAL PRIMARY KEY,event_id INT REFERENCES ops_events(id),label TEXT NOT NULL,sort INT,done_at TIMESTAMPTZ,created_at TIMESTAMPTZ DEFAULT now());
+ CREATE TABLE audit_log(actor TEXT,action TEXT,detail JSONB);
+ INSERT INTO ops_events VALUES(1),(2);`);
+ let opens=0,role='staff',perms=['ops_checklists'];
+ const deps={openPool:()=>{opens++;return {connect:async()=>({query:(...args)=>pg.query(...args),release(){}}),end:async()=>{}}}};
+ const current={email:'fixture@example.invalid',token:'fixture-token'};
+ const live={fetch:async(req)=>{assert.equal(new URL(req.url).pathname,'/api/admin/me');assert.equal(req.headers.get('cookie'),'ugt_admin=fixture-token');return Response.json({ok:true,email:current.email,scope:role,perms})}};
+ const read=()=>new Request('https://urbangangtour.co.ke/api/admin/ops?view=checklist_templates');
+ const post=(kind,data,origin='https://urbangangtour.co.ke')=>new Request('https://urbangangtour.co.ke/api/admin/ops',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({kind,data})});
+ const invoke=(req,who=current)=>retainedChecklist(req,who,live,{},null,deps);
+ assert.equal((await invoke(read(),null)).status,401);assert.equal(opens,0);
+ perms=[];assert.equal((await invoke(read())).status,403);assert.equal(opens,0);
+ perms=['ops_checklists'];assert.equal((await invoke(post('checklist.template.save',{protocol:2,label:'Crew'},'https://example.invalid'))).status,403);assert.equal(opens,0);
+ assert.equal(await invoke(post('other.kind',{hello:'world'})),null);assert.equal(opens,0);
+ const empty=await (await invoke(read())).json();assert.deepEqual(empty.rows,[]);
+ assert.equal((await pg.query('SELECT * FROM ops_checklist_templates')).rows.length,0);
+ const invalid=await invoke(post('checklist.template.save',{label:'Legacy'}));assert.equal(invalid.status,400);
+ const added=await (await invoke(post('checklist.template.save',{protocol:2,label:'Crew'}))).json();assert(added.ok);
+ assert.equal((await invoke(post('checklist.template.save',{protocol:2,label:'Crew'}))).status,409);
+ const init=await (await invoke(post('checklist.init',{protocol:2,eventId:1,expectedCount:0,expectedTemplates:['Crew']}))).json();assert.equal(init.added,1);
+ const item=(await pg.query('SELECT * FROM ops_checklist_items WHERE event_id=1')).rows[0];
+ const toggle={protocol:2,id:item.id,eventId:1,expectedLabel:'Crew',expectedDoneAt:null,done:true};
+ assert.equal((await invoke(post('checklist.item.toggle',toggle))).status,200);
+ assert.equal((await invoke(post('checklist.item.toggle',toggle))).status,409);
+ assert.equal((await pg.query('SELECT * FROM audit_log')).rows.length,3);
+ assert((await pg.query('SELECT done_at FROM ops_checklist_items')).rows[0].done_at);
+ // A failed audit must roll the associated mutation back.
+ await pg.exec('DROP TABLE audit_log');
+ assert.equal((await invoke(post('checklist.template.save',{protocol:2,label:'Other'}))).status,503);
+ assert.equal((await pg.query("SELECT * FROM ops_checklist_templates WHERE label='Other'")).rows.length,0);
+ await pg.close();
+ const wrapper=await readFile('control-room.mjs','utf8');assert(wrapper.includes('const checklistResult=await retainedChecklist(req,current,live,env,ctx)'));
+ console.log('Retained checklist bridge fixture passed: role/origin fail closed, read-only empty, old protocol denied, duplicate and replay conflict, atomic audit rollback. No live traffic.');
+}finally{await rm(temp,{recursive:true,force:true})}
