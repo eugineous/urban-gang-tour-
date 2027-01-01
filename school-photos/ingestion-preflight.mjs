@@ -6,8 +6,8 @@ const id=/^[a-f0-9]{32}$/;
 const types={'image/jpeg':'jpg','image/png':'png','image/webp':'webp'};
 const slugPattern=/^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const digest=bytes=>createHash('sha256').update(bytes).digest('hex');
-export function prepareRestrictedPhoto({album,asset,gallerySlug,original,thumbnail,credits,measure,stampSchoolPhoto,approvedForChannel=false}={}){
- if(!approvedForChannel||!id.test(album||'')||!id.test(asset||'')||!credits||typeof gallerySlug!=='string'||gallerySlug.length>120||!slugPattern.test(gallerySlug)||credits.source!=='https://urbangangtour.co.ke/gallery/'+gallerySlug||typeof measure!=='function'||typeof stampSchoolPhoto!=='function')throw Error('restricted_photo_preflight_denied');
+export function prepareRestrictedPhoto({album,asset,gallerySlug,original,thumbnail,credits,validAlbum,measure,stampSchoolPhoto,approvedForChannel=false}={}){
+ if(!approvedForChannel||!id.test(album||'')||!id.test(asset||'')||!credits||typeof gallerySlug!=='string'||gallerySlug.length>120||!slugPattern.test(gallerySlug)||typeof validAlbum!=='function'||!validAlbum(gallerySlug)||credits.source!=='https://urbangangtour.co.ke/gallery/'+gallerySlug||typeof measure!=='function'||typeof stampSchoolPhoto!=='function')throw Error('restricted_photo_preflight_denied');
  for(const key of ['title','creator','copyrightHolder'])if(typeof credits[key]!=='string'||!credits[key].trim()||credits[key].length>160||/[\u0000-\u001f\u007f]/.test(credits[key]))throw Error('invalid_credit');
  // The owner must independently verify these credits and that title contains
  // no student name, personal metadata or secret; never infer from filename.

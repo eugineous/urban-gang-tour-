@@ -6,16 +6,17 @@ import {createSchoolPhotoOwnerReview} from '../school-photos/owner-review.mjs';
 import {schoolPhotoMainBoundary} from '../school-photos/main-boundary.mjs';
 import {patchSchoolPhotoBoundary} from './patch-school-photo-main-boundary.mjs';
 import {prepareRestrictedPhoto} from '../school-photos/ingestion-preflight.mjs';
+const validAlbum=slug=>['fixture-school','other-school'].includes(slug);
 const origin='https://urbangangtour.co.ke',root='/admin/school-photos',secret='synthetic long owner secret never production',album='a'.repeat(32),asset='b'.repeat(32),requestId='c'.repeat(32);
 const verifyOwner=async req=>req.headers.get('Cookie')==='owner=synthetic';
 const request=(path,owner=true,params=null)=>new Request(origin+path,{headers:{Cookie:owner?'owner=synthetic':'crew=synthetic',...(params?{Origin:origin,'Content-Type':'application/x-www-form-urlencoded'}:{})},...(params?{method:'POST',body:new URLSearchParams(params)}:{})});
 function fixture(){
  let state={albums:[{id:album,label:'Synthetic School',gallerySlug:'fixture-school',approvalRef:'fixture',expiresAt:'2027-01-02'}],assets:[{id:asset,albumId:album,albumLabel:'Synthetic School',available:true}],grants:[]},calls=0;const requests=new Set();
  const authority={async ownerState(){return state;},async issue(x){calls++;if(requests.has(x.requestHash))return null;requests.add(x.requestHash);state.grants.push({id:x.id,albumLabel:'Synthetic School',status:'unused',expiresAt:x.expiresAt,assetCount:1});return {id:x.id,expires_at:x.expiresAt,gallery_slug:'fixture-school'};},async revokeGrant(id){const g=state.grants.find(x=>x.id===id);if(!g||g.status==='revoked')return false;g.status='revoked';return true;},async revokeAsset(id){const p=state.assets.find(x=>x.id===id);if(!p||!p.available)return false;p.available=false;return true;}};
- const review=createSchoolPhotoOwnerReview({enabled:true,authority,verifyOwner,secret});
- return {desk:createSchoolPhotoOwnerDesk({enabled:true,authority,review,verifyOwner,qrImage:async()=> 'data:image/png;base64,AAAA'}),state,calls:()=>calls};
+ const review=createSchoolPhotoOwnerReview({enabled:true,authority,verifyOwner,secret,validAlbum});
+ return {desk:createSchoolPhotoOwnerDesk({enabled:true,authority,review,verifyOwner,validAlbum,qrImage:async()=> 'data:image/png;base64,AAAA'}),state,calls:()=>calls};
 }
-const issue=[['action','issue'],['album',album],['asset',asset],['hours','24'],['confirm','yes'],['requestId',requestId]];
+const issue=[['action','issue'],['album',album],['gallerySlug','fixture-school'],['asset',asset],['hours','24'],['confirm','yes'],['requestId',requestId]];
 test('owner desk denies crew, requires explicit confirmation, exposes only one-time code after confirmed write and deduplicates re-submit',async()=>{
  const f=fixture();assert.equal((await f.desk(request(root,false))).status,403);assert.equal((await f.desk(request(root+'/action',false,issue))).status,403);assert.equal(f.calls(),0);
  const page=await f.desk(request(root));assert.equal(page.status,200);assert.match(await page.text(),/Synthetic School/);
@@ -40,7 +41,7 @@ test('MAIN boundary requires durable v2 exact owner, strips raw cookie and auth,
 });
 test('ingestion preflight stamps and validates exact dimensions, canonical attribution, private immutable hashes; no writes',()=>{
  const credits={title:'School event recap',creator:'Verified creator',copyrightHolder:'Verified owner',source:'https://urbangangtour.co.ke/gallery/fixture-school'};
- const bytes=new Uint8Array([1,2,3]),data={album,asset,gallerySlug:'fixture-school',original:{bytes,mime:'image/png'},thumbnail:{bytes,mime:'image/png'},credits,approvedForChannel:true,measure:()=>({width:10,height:10}),stampSchoolPhoto:()=>({bytes:new Uint8Array([4,5,6]),extension:'png'})};
+ const bytes=new Uint8Array([1,2,3]),data={album,asset,gallerySlug:'fixture-school',validAlbum,original:{bytes,mime:'image/png'},thumbnail:{bytes,mime:'image/png'},credits,approvedForChannel:true,measure:()=>({width:10,height:10}),stampSchoolPhoto:()=>({bytes:new Uint8Array([4,5,6]),extension:'png'})};
  const result=prepareRestrictedPhoto(data);assert.match(result.original.key,/^school-restricted-v1\//);assert.equal(result.original.sha256,createHash('sha256').update(result.original.bytes).digest('hex'));assert.equal(result.requiredStorageBytes,6);assert.equal(result.needsSeparateOwnerStorageApproval,true);
  assert.throws(()=>prepareRestrictedPhoto({...data,approvedForChannel:false}));
  assert.throws(()=>prepareRestrictedPhoto({...data,credits:{...credits,source:credits.source+'#secret'}}));

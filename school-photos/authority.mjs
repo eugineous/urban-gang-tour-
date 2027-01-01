@@ -20,8 +20,8 @@ export function sqlSchoolPhotoAuthority(q){
    if(!['thumbnail','original'].includes(variant))return null;
    const rows=await q(`SELECT p.id,CASE WHEN $3='thumbnail' THEN p.thumb_key ELSE p.original_key END AS key,CASE WHEN $3='thumbnail' THEN p.thumb_mime ELSE p.original_mime END AS "contentType",CASE WHEN $3='thumbnail' THEN p.thumb_sha256 ELSE p.original_sha256 END AS sha256 FROM ${access} JOIN school_photo_asset p ON ${approved} WHERE s.hash=$1 AND p.id=$2 AND ${active} LIMIT 1`,[sessionHash,id,variant]);return rows[0]||null;
   },
-  async issue({id,album,codeHash,assetIds,expiresAt,requestHash}){
-   const rows=await q(`WITH eligible AS (SELECT p.id FROM school_photo_asset p JOIN school_photo_album a ON a.id=p.album_id WHERE a.id=$2 AND a.public_unlock_entry=true AND a.approval='approved' AND a.revoked_at IS NULL AND a.expires_at>now() AND p.approval='approved' AND p.withdrawn_at IS NULL AND p.id=ANY($4::text[])), grant_row AS (INSERT INTO school_photo_grant(id,album_id,code_hash,expires_at,issue_request_hash) SELECT $1,$2,$3,LEAST($5::timestamptz,a.expires_at),$6 FROM school_photo_album a WHERE a.id=$2 AND a.public_unlock_entry=true AND a.expires_at>now() AND a.revoked_at IS NULL AND a.approval='approved' AND $5::timestamptz>now() AND $5::timestamptz<=now()+interval '7 days' AND (SELECT count(*) FROM eligible)=cardinality($4::text[]) AND cardinality($4::text[]) BETWEEN 1 AND 500 ON CONFLICT(issue_request_hash) DO NOTHING RETURNING id,expires_at,album_id), assigned AS (INSERT INTO school_photo_grant_asset(grant_id,asset_id) SELECT g.id,p.id FROM grant_row g CROSS JOIN eligible p RETURNING grant_id) SELECT g.id,g.expires_at,a.gallery_slug,(SELECT count(*) FROM assigned) AS assigned FROM grant_row g JOIN school_photo_album a ON a.id=g.album_id`,[id,album,codeHash,assetIds,expiresAt,requestHash]);
+  async issue({id,album,gallerySlug,codeHash,assetIds,expiresAt,requestHash}){
+   const rows=await q(`WITH eligible AS (SELECT p.id FROM school_photo_asset p JOIN school_photo_album a ON a.id=p.album_id WHERE a.id=$2 AND a.gallery_slug=$7 AND a.public_unlock_entry=true AND a.approval='approved' AND a.revoked_at IS NULL AND a.expires_at>now() AND p.approval='approved' AND p.withdrawn_at IS NULL AND p.id=ANY($4::text[])), grant_row AS (INSERT INTO school_photo_grant(id,album_id,code_hash,expires_at,issue_request_hash) SELECT $1,$2,$3,LEAST($5::timestamptz,a.expires_at),$6 FROM school_photo_album a WHERE a.id=$2 AND a.gallery_slug=$7 AND a.public_unlock_entry=true AND a.expires_at>now() AND a.revoked_at IS NULL AND a.approval='approved' AND $5::timestamptz>now() AND $5::timestamptz<=now()+interval '7 days' AND (SELECT count(*) FROM eligible)=cardinality($4::text[]) AND cardinality($4::text[]) BETWEEN 1 AND 500 ON CONFLICT(issue_request_hash) DO NOTHING RETURNING id,expires_at,album_id), assigned AS (INSERT INTO school_photo_grant_asset(grant_id,asset_id) SELECT g.id,p.id FROM grant_row g CROSS JOIN eligible p RETURNING grant_id) SELECT g.id,g.expires_at,a.gallery_slug,(SELECT count(*) FROM assigned) AS assigned FROM grant_row g JOIN school_photo_album a ON a.id=g.album_id`,[id,album,codeHash,assetIds,expiresAt,requestHash,gallerySlug]);
    return rows.length===1&&rows[0].id===id&&Number(rows[0].assigned)===assetIds.length?rows[0]:null;
   },
   async ownerAsset(id){
@@ -42,12 +42,5 @@ export function privateSchoolPhotoObjects(kv){
  return {async get(key){
   if(!/^school-restricted-v1\/[a-f0-9]{32}\/[a-f0-9]{32}\/(thumbnail|original)$/.test(key))return null;
   const result=await kv.getWithMetadata(key,'arrayBuffer');return result?.value?new Uint8Array(result.value):null;
- }};
-}
-export function sqlSchoolPhotoRate(q){
- return {async take(network,minute){
-  // rotating HMAC network bucket, no raw address stored. Dedicated bounded
-  // retention cleanup is an operator prerequisite; no live cleanup performed.
-  const rows=await q(`INSERT INTO school_photo_rate(bucket,minute,count) VALUES ($1,$2,1) ON CONFLICT(bucket,minute) DO UPDATE SET count=LEAST(school_photo_rate.count+1,121) RETURNING count`,[network,minute]);return rows.length===1&&Number(rows[0].count)<=120;
  }};
 }

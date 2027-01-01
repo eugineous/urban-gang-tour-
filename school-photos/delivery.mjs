@@ -23,23 +23,23 @@ async function readCode(req){
  if(!req.body)return null;const reader=req.body.getReader();let body='',size=0,timer;
  try{const timeout=new Promise((_,reject)=>timer=setTimeout(()=>reject(Error('timeout')),5000));const decoder=new TextDecoder('utf-8',{fatal:true});while(true){const {done,value}=await Promise.race([reader.read(),timeout]);if(done)break;size+=value.byteLength;if(size>256)return null;body+=decoder.decode(value,{stream:true});}body+=decoder.decode();const p=new URLSearchParams(body);if(p.getAll('code').length!==1||[...p.keys()].some(k=>k!=='code'))return null;const code=normalizedCode(p.get('code'));return codePattern.test(code)?code:null;}catch{return null;}finally{clearTimeout(timer);void reader.cancel().catch(()=>{});}
 }
-export function createSchoolPhotoDelivery({authority,objects,rate,secret,enabled=false,origins=hostnames,now=Date.now}={}){
+export function createSchoolPhotoDelivery({authority,objects,rate,secret,validAlbum,enabled=false,origins=hostnames,now=Date.now}={}){
  return async function handle(req){
   const url=new URL(req.url),path=url.pathname;
   if(path!==root&&!path.startsWith(root+'/'))return null;
   if(path===root||path===root+'/')return generic();
   const availability=/^\/school-photos\/availability\/([a-z0-9-]{1,120})$/.exec(path);
   if(availability&&!url.search&&origins.has(url.origin)&&['GET','HEAD'].includes(req.method)&&slugPattern.test(availability[1])){
-   try{if(!enabled||typeof secret!=='string'||secret.length<32||!objects||!rate||typeof authority?.availability!=='function')throw Error('unavailable');const available=await authority.availability(availability[1]);if(typeof available!=='boolean')throw Error('unverified');const r=json({ok:true,available});return req.method==='HEAD'?response(null,200,r.headers):r;}catch{return json({ok:false,available:false},503);}
+   try{if(!enabled||typeof secret!=='string'||secret.length<32||!objects||!rate||typeof validAlbum!=='function'||typeof authority?.availability!=='function')throw Error('unavailable');const available=validAlbum(availability[1])?await authority.availability(availability[1]):false;if(typeof available!=='boolean')throw Error('unverified');const r=json({ok:true,available});return req.method==='HEAD'?response(null,200,r.headers):r;}catch{return json({ok:false,available:false},503);}
   }
-  if(!enabled||typeof secret!=='string'||secret.length<32||!authority||!objects||!rate)return generic(503);
+  if(!enabled||typeof secret!=='string'||secret.length<32||!authority||!objects||!rate||typeof validAlbum!=='function')return generic(503);
   if(!origins.has(url.origin)||url.search)return generic();
   const method=req.method,post=method==='POST';
   if(post&&req.headers.get('Origin')!==url.origin)return generic(403);
   if(!['GET','HEAD','POST'].includes(method))return generic(405);
   try{
    const redemption=/^\/school-photos\/session\/([a-z0-9-]{1,120})$/.exec(path);
-   if(redemption&&post&&slugPattern.test(redemption[1])){
+   if(redemption&&post&&slugPattern.test(redemption[1])&&validAlbum(redemption[1])){
     const ip=req.headers.get('CF-Connecting-IP');if(!ip)return generic(503);
     const network=digest(secret,'network-minute',Math.floor(now()/60000)+':'+ip);
     if(!await rate.take(network,Math.floor(now()/60000)))return json({ok:false,error:'try_later'},429);
@@ -53,7 +53,7 @@ export function createSchoolPhotoDelivery({authority,objects,rate,secret,enabled
    if(path===root+'/logout'&&post){if(session)await authority.revokeSession(session);return json({ok:true},200,{'Set-Cookie':cookie('',0)});}
    if(post)return generic(405);
    const album=/^\/school-photos\/album\/([a-z0-9-]{1,120})$/.exec(path);
-   if(album&&slugPattern.test(album[1])){
+   if(album&&slugPattern.test(album[1])&&validAlbum(album[1])){
     if(!session)return json({ok:false,error:'access_required'},401);
     const result=await authority.list(session,album[1]);
     if(!result)return json({ok:false,error:'access_required'},401);

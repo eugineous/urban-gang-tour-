@@ -84,11 +84,13 @@ of personal identifiers, two valid static image variants ≤1MiB. Inject the
 separately reviewed PR326 `stampSchoolPhoto` and verified dimension reader,
 reject dimension change, prepare private keys + digests + reserved-byte count.
 "original" means sanitized approved full-resolution delivery derivative,
-never raw camera file. PR326 stamp must accept exact canonical Gallery slug
-without query/fragment before actual new contract passes. Previous standalone
-source proof used old /school-photos source; not claimed as current integrated
-ingestion. After companion PR, test actual metadata function and independent
-pixel dimensions across JPEG/PNG/WebP. No direct raw upload or fallback.
+never raw camera file. PR326 head ae466b090ce5ac2df6dbeddcf03b555ab2d0f139 supplies exact shared
+registry and stamp validator. Production adapters import validSchoolAlbum
+from that shared module; companion must land first (do not copy or invent
+registry entries). Actual authorized companion source in a temporary Node
+fixture plus this preflight passed synthetic 640×480 PNG dimensions and
+canonical Gallery attribution, refused unknown slug/fragment. Companion
+tests separately cover JPEG/PNG/WebP pixel preservation. No raw upload. No direct raw upload or fallback.
 
 Storage ingestion write/approval UI is still intentionally absent; it must use
 existing media-budget verified 500MiB/100 writes-day application ceiling,
@@ -97,13 +99,55 @@ before marking approved DB row, fail closed on unknown result, reconcile
 orphans without blind deletion. No auto schema init or provider writes.
 Only previously reviewed, processed and stored assets are eligible in owner
 desk. Actual school grant issuance remains disabled until approved migration,
-backup/restore and quota verification, reviewed bounded rate retention, exact
+backup/restore and quota verification, verified existing rate retention and daily admission in actual Workerd, exact
 trusted real owner session tests, explicit evidence, ingestion and withdrawal
 workflow, private renderer and actual MAIN Worker tests, Gallery agent mount,
 headed Android/iOS Safari verification, and owner UI approval.
 
+## Request admission and storage budget
+No new binding or paid service. Existing UGT_RATE_LIMITER Durable Object
+scopes: availability/anonymous/attempt 120 per minute per HMAC network,
+authenticated network 1,200/minute plus 120/minute per HMAC session, and
+4,000 admitted operations per UTC day global pilot budget. All approved
+requests check applicable budgets before DB/KV; code redemption uses the
+same existing DO inside the bounded request handler. Missing DO/secret or
+unverified verdict fails closed; exceeded budget returns 429. Daily guard
+runs only after relevant network/session succeeds, adding one DO operation
+at this low pilot volume. No SQL rate table, no raw IP/token stored; existing
+shared class alarm deletes minute records after expiry and daily record at
+UTC reset, verified synthetic class execution. No private bytes cached.
+Every request still reaches/counts against Worker before application guard;
+rejects may consume Worker and some DO quota. This is not an account-wide
+quota guard or promise of unlimited free usage; existing account-wide
+monitor and provider usage verification remain required. Owner internal
+approval thumbnails/actions are separately authenticated and not counted in
+public pilot cap. Keep pilot small.
+ 
+Initial 12 thumbnail buttons with lazy images, explicit Show more batches
+of 12; no all-image prefetch or remote private cache. Measured exact
+localhost Chromium 20-asset synthetic fixture on BOTH Pixel7 and iPhone13:
+31 private API requests, including unknown album/wrong code and deliberate
+clean/expired/revoked probes: availability2, session2, album2,
+thumbnail21, view2, download2, logout0. Initial max12 asserted before
+explicit pagination. These are adversarial fixture counts, NOT projections.
+ 
+Illustrative school cohort budget (actual use varies): per recipient
+availability1 + album precheck1 + code1 + listing1 + up to12 lazy thumbs +
+3 full views + 3 saves + logout1 = up to23 admitted operations. 50 recipients
+~1,150; 100 ~2,300; 150 ~3,450 under 4,000/day before retries/revisits or
+other gallery availability. Split larger cohorts across days, account for
+actual usage, and stop before global/app/provider limits. Each successful
+media request does two DB permission checks and one KV read; 18 media
+operations per recipient implies 36 DB checks and 18 KV reads (~1,800
+permission checks and 900 KV reads for 50 recipients), sizes/transfer vary.
+DO calls per admitted operation: 2 for anonymous/availability/credential
+or up to3 for authenticated reads; rejects can still count. Existing media
+budget is 500MiB storage and 100 writes per day application ceiling, not
+additional private capacity. Two derivatives per photo consume two writes;
+check actual remaining quota and reserve exact bytes. No payment/billing.
+ 
 ## Proof
-12/12 synthetic Node tests, actual disposable PGlite 0.3.14 schema SQL
+16/16 synthetic Node tests, actual disposable PGlite 0.3.14 schema SQL
 including exact slug scope, explicit availability default false, selected
 asset subset and atomic issue request dedupe, single-use redemption, revoke,
 withdraw and expiry; real Chromium 158.0.8127.0 localhost HTTPS Pixel7 and

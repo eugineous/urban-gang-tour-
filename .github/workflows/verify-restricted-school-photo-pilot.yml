@@ -21,7 +21,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - run: node --test scripts/check-school-photo-delivery.mjs scripts/check-school-photo-owner-desk.mjs
+      - run: node --test scripts/check-school-photo-delivery.mjs scripts/check-school-photo-owner-desk.mjs scripts/check-school-photo-rate.mjs
       - name: Install isolated synthetic test dependencies
         run: |
           npm install --prefix "$RUNNER_TEMP/school-photo" playwright@1.61.1 @electric-sql/pglite@0.3.14 qrcode@1.5.4 react@19.3.1 react-dom@19.3.1 esbuild@0.28.2
