@@ -7,7 +7,7 @@ import {seal,unseal,mac} from '../control-approval.mjs';
 const env={SESSION_SECRET:'fixture-only',CONTROL_ROOM_APPROVER:'owner@example.test'},key=mac(env.SESSION_SECRET,'social-v1:'+env.CONTROL_ROOM_APPROVER);
 const now=Date.now(),aid='a'.repeat(64),bid='b'.repeat(64),cid='c'.repeat(64),did='d'.repeat(64);
 function fixture(){
- const values=new Map(),s={get:async k=>values.get(k),put:async(k,v)=>values.set(k,v),delete:async k=>values.delete(k),list:async({prefix='',limit=100,startAfter=''})=>new Map([...values].filter(([k])=>k.startsWith(prefix)&&k>startAfter).sort(([a],[b])=>a.localeCompare(b)).slice(0,limit)),transaction:async f=>f(s),getAlarm:async()=>null,setAlarm:async()=>{}};
+ const values=new Map();let tail=Promise.resolve();const s={get:async k=>values.get(k),put:async(k,v)=>values.set(k,v),delete:async k=>values.delete(k),list:async({prefix='',limit=100,startAfter=''})=>new Map([...values].filter(([k])=>k.startsWith(prefix)&&k>startAfter).sort(([a],[b])=>a.localeCompare(b)).slice(0,limit)),transaction:f=>{const result=tail.then(()=>f(s));tail=result.catch(()=>{});return result;},getAlarm:async()=>null,setAlarm:async()=>{}};
  const accounts=[[aid,'facebook','ugt','101','UGT Page'],[bid,'instagram','ugt','102','ugt_fixture'],[cid,'facebook','personal','103','Eugine Page'],[did,'instagram','personal','104','eugine_fixture']].map(([id,provider,profile,userId,username])=>({id,provider,profile,userId,scopedId:userId,username,token:'fixture-token',proof:'fixture-proof',capabilities:{posts:true,comments:true},expires:now+30*86400000}));
  for(const a of accounts)values.set('account:'+a.id,{until:0,box:seal(key,a)});
  const act=(action,args={})=>socialAction(s,env,{action,session:'owner-fixture',...args});
@@ -103,4 +103,25 @@ test('75-row batch remains oldest-first and later retained entries survive exact
  const batch=await f.act('shout-list');assert.equal(batch.rows.length,75);assert.equal(batch.more,true);assert.match(batch.rows[0].text,/team 0$/);assert.match(batch.rows[74].text,/team 74$/);
  const done=await f.act('shout-done',{snapshot:batch.snapshot,confirm:true});assert.equal(done.archived,75);
  const remaining=(await f.act('shout-list')).rows;assert.equal(remaining.length,6);assert.equal(remaining.filter(r=>r.kind==='comment').length,1);assert(!remaining.some(r=>r.text.includes('unverified')));
+});
+
+test('item ticket archive and pin/unpin are exact, idempotent and preserve both concurrent changes with new arrivals',async()=>{
+ const f=fixture(),secret='fixture-signing-secret-12345';
+ for(const a of f.accounts.filter(a=>a.provider==='facebook'))f.values.delete('account:'+a.id);
+ await f.act('configure',{provider:'facebook',appId:'12345',secret,confirm:true});
+ for(const a of f.accounts.filter(a=>a.provider==='facebook'))f.values.set('account:'+a.id,{until:0,box:seal(key,a)});
+ const hook=await f.act('webhook-configure',{provider:'facebook',confirm:true});await socialWebhook(f.s,new Request('https://social.internal/webhook/facebook?hub.mode=subscribe&hub.challenge=12345&hub.verify_token='+hook.token),env);
+ async function push(mid,at){const raw=JSON.stringify({object:'page',entry:[{id:'101',messaging:[{sender:{id:'999',name:'Example'},recipient:{id:'101'},timestamp:at,message:{mid,text:'Please shout out on the show to team '+mid}}]}]});return socialWebhook(f.s,new Request('https://social.internal/webhook/facebook',{method:'POST',body:raw,headers:{'Content-Type':'application/json','X-Hub-Signature-256':'sha256='+mac(secret,raw)}}),env);}
+ await push('one',now-3000);await push('two',now-2000);const batch=await f.act('shout-list'),first=batch.rows[0];assert.equal(batch.rows.length,2);assert(first.itemTicket);
+ await assert.rejects(f.act('shout-item-done',{ticket:first.itemTicket}),/Confirm/);assert.equal((await f.act('shout-list')).rows.length,2);
+ await assert.rejects(f.act('shout-pin',{ticket:first.itemTicket,pinned:true,session:'wrong'}),/exact item/);
+ const pinned=await f.act('shout-pin',{ticket:first.itemTicket,pinned:true});assert(pinned.item.pinned);assert.equal((await f.act('shout-important')).rows[0].status,'unread');
+ await push('new',now-1000);
+ const [done,againPin]=await Promise.all([f.act('shout-item-done',{ticket:first.itemTicket,confirm:true}),f.act('shout-pin',{ticket:first.itemTicket,pinned:true})]);assert.equal(done.archived,1);assert.equal(againPin.pinned,true);
+ const important=(await f.act('shout-important')).rows;assert.equal(important.length,1);assert.equal(important[0].id,first.id);assert.equal(important[0].status,'read');assert.equal(important[0].showDate,batch.showDate);
+ const unread=(await f.act('shout-list')).rows;assert.equal(unread.length,2);assert(unread.some(r=>r.text.endsWith('new')));assert(!unread.some(r=>r.id===first.id));
+ assert.equal((await f.act('shout-item-done',{ticket:first.itemTicket,confirm:true})).already,1);
+ await f.act('shout-pin',{ticket:important[0].itemTicket,pinned:false});assert.equal((await f.act('shout-important')).rows.length,0);
+ const history=(await f.act('shout-history',{date:batch.showDate})).rows;assert.equal(history[0].id,first.id);assert.equal(history[0].pinned,false);
+ const bulk=await f.act('shout-done',{snapshot:batch.snapshot,confirm:true});assert.equal(bulk.archived,1);assert.equal(bulk.already,1);assert.equal((await f.act('shout-list')).rows.length,1);
 });
