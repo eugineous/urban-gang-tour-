@@ -20,7 +20,7 @@ it('never reveals a payment receipt on a pending order',async()=>{
  const r=await GET(new Request('http://localhost/api/orders/status?id='+STRONG));expect((await r.json()).receipt).toBe('');
 });
 it('exposes redacted delivery progress only after confirmed payment',async()=>{
- vi.mocked(q).mockImplementation(async(sql:string)=>sql.includes('SELECT * FROM orders')?[{id:'ORD-TEST-ONLY',status:'paid',items:[{id:'merch',qty:1}],email:'PRIVATE',phone:'PRIVATE',name:'PRIVATE'}]:[]);
+ vi.mocked(q).mockImplementation(async(sql:string)=>sql.includes('FROM orders')?[{id:'ORD-TEST-ONLY',status:'paid',items:[{id:'merch',qty:1}],email:'PRIVATE',phone:'PRIVATE',name:'PRIVATE',__ugt_status_snapshot:true,__ugt_effects:[],__ugt_tickets:0,__ugt_email:[]}]:[]);
  const response=await GET(new Request('http://localhost/api/orders/status?id='+STRONG));const data=await response.json();expect(data.delivery).toEqual({tickets:'not_required',email:'preparing'});expect(JSON.stringify(data)).not.toContain('PRIVATE');
  vi.mocked(q).mockResolvedValue([{status:'refunded',email:'PRIVATE'}]);
  expect((await (await GET(new Request('http://localhost/api/orders/status?id='+STRONG))).json()).delivery).toBeUndefined();
@@ -38,4 +38,16 @@ it('still resolves a strong checkout reference anonymously so payment polling ke
  vi.mocked(q).mockImplementation(async(sql:string)=>sql.includes('FROM orders')?[{status:'pending',total:900}]:[]);
  const response=await GET(new Request('http://localhost/api/orders/status?id='+STRONG));
  expect(response.status).toBe(200);expect(await response.json()).toMatchObject({status:'pending',total:900});
+});
+
+it('uses one fresh statement per modern pending and paid poll',async()=>{
+ vi.mocked(q).mockResolvedValue([{status:'pending',total:1500,__ugt_status_snapshot:true,__ugt_attempt:'unknown'}]);
+ const request=new Request('http://localhost/api/orders/status?id='+STRONG);
+ expect(await (await GET(request)).json()).toMatchObject({status:'pending',attemptState:'unknown',receipt:''});
+ expect(q).toHaveBeenCalledTimes(1);
+ vi.mocked(q).mockClear();
+ vi.mocked(q).mockResolvedValue([{id:STRONG,status:'paid',items:[{id:'ticket:event:0',qty:1}],email:'PRIVATE',name:'PRIVATE',__ugt_status_snapshot:true,__ugt_tickets:1,__ugt_effects:[],__ugt_email:[{status:'accepted'}]}]);
+ const body=await (await GET(request)).json();
+ expect(body.delivery).toEqual({tickets:'ready',email:'accepted'});
+ expect(JSON.stringify(body)).not.toContain('PRIVATE');expect(q).toHaveBeenCalledTimes(1);
 });
