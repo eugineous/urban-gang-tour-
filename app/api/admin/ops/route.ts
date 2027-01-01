@@ -33,8 +33,6 @@ import {
   sendOrganizerNotification,
   ensureMarketplaceColumns,
 } from "@/lib/server/marketplace";
-import { paystackCreateSubaccount } from "@/lib/server/paystack";
-import { alertCritical } from "@/lib/server/alert";
 import { listClientErrors } from "@/lib/server/client-errors";
 import { pingIndexNow } from "@/lib/server/indexnow";
 import {
@@ -750,6 +748,7 @@ export async function POST(req: Request) {
   if((kind.startsWith("payment.")||String(body?.kind??"").trim().startsWith("payment."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!["payment.record","payment.delete"].includes(kind)))return bad("invalid_payment_kind");
   if((pipelinePromoLike(kind)||pipelinePromoLike(String(body?.kind??"")))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!pipelinePromoKinds.has(kind)))return bad("invalid_kind");
   if((["merchInventory.record","merchInventory.reconcile"].includes(kind)||["merchInventory.record","merchInventory.reconcile"].includes(String(body?.kind??"").trim()))&&body?.kind!==kind)return bad("invalid_stock_kind");
+  if ((kind === "marketplaceOrganizer.approve" || kind.trim() === "marketplaceOrganizer.approve") && body?.kind !== "marketplaceOrganizer.approve") return bad("invalid_marketplace_approval_kind");
   const d = body?.data ?? {};
 
   if (SUPER_ADMIN_ONLY_KINDS.has(kind)) {
@@ -797,6 +796,9 @@ export async function POST(req: Request) {
   } else if (KIND_PERM[kind]) {
     if (!hasPerm(req, KIND_PERM[kind])) return bad("forbidden", 403);
   }
+  // New external payout targets require a durable provider reconciliation workflow.
+  // Even a previously approved row is read through the organizer list, not this action.
+  if (kind === "marketplaceOrganizer.approve") return bad("organizer_approval_paused_provider_reconciliation_required", 409);
   // No verified dependency inventory or archive schema: never hard-delete suppliers.
   if(kind==='supplier.delete')return bad('supplier_history_unverified_delete_blocked',409);
   // Unknown kinds fall through unscoped and 400 in the switch below, same
@@ -1991,73 +1993,6 @@ export async function POST(req: Request) {
       }
 
       // ---- Third-party ticketing marketplace ----
-      case "marketplaceOrganizer.approve": {
-        // This moves real payout configuration: approving an organizer
-        // creates a live Paystack subaccount and stores the code. A failure
-        // here MUST NOT flip status to 'approved' — an organizer with no
-        // working subaccount could otherwise sell tickets UGT can never
-        // actually pay out. See lib/server/paystack.ts for the exact
-        // verified subaccount/percentage_charge field semantics.
-        await ensureMarketplaceColumns();
-        const id = s(d.id, 60);
-        if (!id) return bad("missing_id");
-        const rows = await q<any>(
-          `SELECT * FROM marketplace_organizers WHERE id=$1`,
-          [id],
-        );
-        if (!rows.length) return bad("not_found", 404);
-        const org = rows[0];
-        // A live subaccount pays real money to this address. Approval requires
-        // a verified email — a pending applicant who never clicked the link
-        // waits, they do not get a payout target.
-        if (org.email_verified !== true) {
-          return bad("email_not_verified", 409);
-        }
-        if (org.status === "approved" && org.paystack_subaccount_code) {
-          return NextResponse.json({ ok: true, row: org, already: true });
-        }
-        const commissionPercent = await getCommissionPercent();
-        const sub = await paystackCreateSubaccount({
-          businessName: org.business_name,
-          settlementBank: org.settlement_bank,
-          accountNumber: org.settlement_account,
-          percentageChargeMainAccount: commissionPercent,
-          contactEmail: org.email,
-          contactName: org.contact_name,
-          contactPhone: org.phone,
-        });
-        if (!sub.ok || !sub.subaccountCode) {
-          await opsAudit("ops.marketplaceOrganizer.approve.failed", {
-            id,
-            error: sub.error,
-          });
-          await alertCritical(
-            "Marketplace organizer subaccount creation failed",
-            `organizer ${id} (${org.business_name}): ${sub.error}`,
-          );
-          return bad(
-            `subaccount_failed: ${sub.error || "unknown Paystack error"}`,
-            502,
-          );
-        }
-        const row = await q(
-          `UPDATE marketplace_organizers SET status='approved', paystack_subaccount_code=$1, approved_at=now() WHERE id=$2 RETURNING *`,
-          [sub.subaccountCode, id],
-        );
-        await opsAudit("ops.marketplaceOrganizer.approve", {
-          id,
-          subaccountCode: sub.subaccountCode,
-          actor: adminActor(req),
-        });
-        after(() =>
-          sendOrganizerNotification(
-            org.email,
-            "Your Urban Gang Tour Marketplace application is approved",
-            `Hi ${org.contact_name},\n\nGood news — "${org.business_name}" is approved to sell tickets through the Urban Gang Tour Marketplace.\n\nLog in at https://urbangangtour.co.ke/organizer/login and submit your first event.\n\nUrban Gang Tour`,
-          ),
-        );
-        return NextResponse.json({ ok: true, row: row[0] });
-      }
       case "marketplaceOrganizer.reject": {
         await ensureMarketplaceColumns();
         const id = s(d.id, 60);

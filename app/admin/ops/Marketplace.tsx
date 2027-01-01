@@ -1,8 +1,8 @@
 'use client';
 
 // Third-party ticketing marketplace oversight: organizer approval queue
-// (approving creates a live Paystack subaccount — see app/api/admin/ops
-// marketplaceOrganizer.approve), event approval queue, admin-editable
+// (new organizer approvals paused pending payout target reconciliation),
+// event approval queue, admin-editable
 // commission percent, and a read-only ledger of marketplace orders/commission
 // earned to date. Follows Events.tsx's exact conventions.
 
@@ -84,11 +84,6 @@ export default function Marketplace() {
       await reload();
     } finally { mutation.current = false; setBusy(false); }
   };
-  const approveOrganizer = async (o: Organizer) => {
-    if (readState.organizers !== 'ready' || !readReady.current.organizers || mutation.current) return;
-    if (!confirm(`Approve "${o.business_name}"? This creates a live Paystack subaccount using their submitted bank details.`)) return;
-    await mutate('marketplaceOrganizer.approve',{id:o.id},async()=>{await reloadOrganizers(); await reloadEvents()},data=>say(data.already ? 'Already approved' : `✓ Approved — subaccount ${data.row?.paystack_subaccount_code}`));
-  };
   const rejectOrganizer = async (o: Organizer) => {
     if (readState.organizers !== 'ready' || !readReady.current.organizers || mutation.current) return;
     const reason = prompt(`Reason for rejecting "${o.business_name}"?`); if (reason === null) return;
@@ -163,6 +158,7 @@ export default function Marketplace() {
       {tab === 'organizers' && (
         <div style={card}>
           <h3 style={h3}>ORGANIZERS ({hasSnapshot.organizers ? organizers.length : 'unavailable'})</h3>
+          <p role="status">New organizer approvals are paused until payout-target creation can be reconciled safely. Existing organizer records, payout targets and settled sales are unaffected by this hold.</p>
           <div style={{ overflowX: 'auto' }}>
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
               <thead><tr>{['business', 'contact', 'bank / account', 'subaccount', 'status', ''].map((c) => <th key={c} style={th}>{c}</th>)}</tr></thead>
@@ -182,7 +178,7 @@ export default function Marketplace() {
                     </td>
                     <td style={td}>
                       <div style={{ display: 'flex', gap: 5, flexWrap: 'wrap' }}>
-                        {o.status === 'pending' && <button style={btnSmall} disabled={busy || readState.organizers !== 'ready'} onClick={() => approveOrganizer(o)}>Approve</button>}
+                        {o.status === 'pending' && <button style={btnSmall} disabled title="New payout targets require verifiable provider reconciliation">Approval paused</button>}
                         {o.status === 'pending' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy || readState.organizers !== 'ready'} onClick={() => rejectOrganizer(o)}>Reject</button>}
                         {o.status === 'approved' && <button style={{ ...btnSmall, background: '#111', color: '#fff' }} disabled={busy || readState.organizers !== 'ready'} onClick={() => suspendOrganizer(o)}>Suspend</button>}
                         {o.status === 'suspended' && <button style={btnSmall} disabled={busy || readState.organizers !== 'ready'} onClick={() => reinstateOrganizer(o)}>Reinstate</button>}
