@@ -65,7 +65,9 @@ export async function journeys(main,origin,release){
      assert((await page.locator('main').innerText()).includes('Your brief is with the team'));
     }
    }
-   await page.goto(origin+'/corrections');
+   const redirect=await main.dispatchFetch(origin+'/corrections',{redirect:'manual'});
+   assert.equal(redirect.status,302);assert.equal(redirect.headers.get('location'),'/book?type=general');
+   await page.goto(origin+redirect.headers.get('location'));
    await page.locator('.contact-compose:not([inert])').waitFor();
    assert.equal(await page.locator('.booking2-form').count(),0);
    assert.deepEqual(errors,[]);

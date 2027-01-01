@@ -3,7 +3,6 @@ import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFile,readdir} from 'node:fs/promises';
 import {join} from 'node:path';
 import assert from 'node:assert/strict';
-import {homePrefix} from '../home-renderer-routing.mjs';
 const root=process.argv[2],origin='https://urbangangtour.co.ke';
 const files=(await readdir(root,{recursive:true})).filter(x=>/\.m?js$/.test(x)&&x!=='worker.js');
 const modules=await Promise.all(['worker.js',...files].map(async path=>({path,type:'ESModule',contents:await readFile(join(root,path),'utf8')})));
