@@ -7,7 +7,7 @@
 // magenta/yellow/cyan, hard drop shadows.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { sameSupplier, supplierList, supplierAcknowledgement, supplierDraftDigest, exactSupplierDraft, validSupplierOperation, supplierStorageKey, type SupplierOperation } from './supplier-record-client';
+import { sameSupplier, supplierList, supplierAcknowledgement, supplierDraftDigest, exactSupplierDraft, validSupplierOperation, validSupplierDraft, supplierTerminalRefusal, supplierStorageKey, type SupplierOperation } from './supplier-record-client';
 import {
   OC,
   card,
@@ -129,16 +129,28 @@ export default function Suppliers() {
     catch{return false;}
     operationRef.current=pending;setOperation(pending);setUncertain(true);return true;
   };
+  const clearOperation=()=>{
+    try{sessionStorage.removeItem(supplierStorageKey);if(sessionStorage.getItem(supplierStorageKey)!==null)throw Error('pending');}
+    catch{say('The review marker could not be cleared. Retain it.');return false;}
+    operationRef.current=null;setOperation(null);setUncertain(false);return true;
+  };
   const verifyAndClear=async(row:Supplier)=>{
     const verified=await reload();
     if(!verified||!sameSupplier(row,verified.find(s=>s.id===row.id))){say('Save acknowledged but independent readback unavailable or changed. Retain this operation.');return false;}
-    try{sessionStorage.removeItem(supplierStorageKey);if(sessionStorage.getItem(supplierStorageKey)!==null)throw Error('pending');}catch{say('Supplier was recorded, but the review marker could not be cleared. Retain it.');return false;}
-    operationRef.current=null;setOperation(null);setUncertain(false);setEdit(null);original.current=null;say('Supplier saved and verified');return true;
+    if(!clearOperation())return false;
+    setEdit(null);original.current=null;say('Supplier saved and verified');return true;
+  };
+  const verifyRefusal=async()=>{
+    // Backend has a terminal, audit-backed refusal for this exact UUID/digest.
+    // Retain unsaved draft, but require cancel/reopen against fresh revision.
+    if(!await reload()){say('Refusal recorded but current supplier list unavailable. Retain the marker.');return;}
+    if(clearOperation())say('Verified stale-change refusal. No supplier was modified by this operation. Draft kept; cancel and reopen the current record.');
   };
   const draftFor=(row:Supplier)=>({id:row.id,name:row.name,category:row.category,phone:row.phone??'',email:row.email??'',address:row.address??'',defaultRate:Number(row.default_rate),notes:row.notes??'',lastUsedAt:fmtDate(row.last_used_at)});
   const save=async()=>{
     const pending=operationRef.current;
-    if(!edit||read!=='ready'||writing.current||uncertain&&!pending||!edit.name.trim())return;
+    if(!edit||read!=='ready'||writing.current||uncertain&&!pending)return;
+    if(!edit.name.trim()){say('Name is required');return;}
     if(!CATEGORIES.includes(edit.category as typeof CATEGORIES[number])||!Number.isSafeInteger(edit.defaultRate)||edit.defaultRate<0||edit.defaultRate>2147483647){say('Choose a valid category and whole KES reference rate');return;}
     if(pending&&!confirm('Retry only the exact same supplier operation?'))return;
     writing.current=true;setBusy(true);
@@ -150,11 +162,13 @@ export default function Suppliers() {
       }
       const operationId=pending?.operationId??crypto.randomUUID(),expectedRevision=pending?pending.expectedRevision:original.current?.revision??null;
       const payload={operationId,id:edit.id,expectedRevision,name:edit.name.trim(),category:edit.category,phone:edit.phone,email:edit.email,address:edit.address,defaultRate:edit.defaultRate,notes:edit.notes,lastUsedAt:edit.lastUsedAt||null};
+      if(!validSupplierDraft(payload)){say('Use valid supplier fields, bounded text, rate and calendar date. No request sent.');return;}
       const digest=await supplierDraftDigest(payload);
       if(pending&&(pending.id!==edit.id||pending.digest!==digest)){say('Draft differs from the pending operation. Re-enter the exact original fields or check the recorded outcome. No request sent.');return;}
       const marker={operationId,digest,id:edit.id,expectedRevision};
       if(!validSupplierOperation(marker)||!keep(marker)){say('Cannot safely persist this operation. No save request sent.');return;}
       const response=await opsPost('supplier.save',payload);
+      if(supplierTerminalRefusal(response,marker)){await verifyRefusal();return;}
       const row=supplierAcknowledgement(response,marker);
       if(!row||!exactSupplierDraft(row,payload)){
         say(response.status===409?'Supplier changed or operation needs reconciliation. Keep the draft and check the pending operation.':'Save outcome unconfirmed. Retain this same operation and check the recorded outcome.');return;
@@ -169,6 +183,7 @@ export default function Suppliers() {
     writing.current=true;setBusy(true);
     try{
       const response=await opsPost('supplier.reconcile',{operationId:pending.operationId});
+      if(supplierTerminalRefusal(response,pending)){await verifyRefusal();return;}
       const row=supplierAcknowledgement(response,pending);
       if(!row){say(response.status===404?'No matching operation confirmed yet. Retry only the exact same draft, never a new operation.':'Supplier operation remains unconfirmed or superseded. Retain the marker for review.');return;}
       await verifyAndClear(row);
