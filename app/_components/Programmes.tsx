@@ -1,10 +1,13 @@
 import {SchoolActions} from './SchoolActions';
 import {HOME_PRESENTERS} from './HomeFrontData';
 import studio from './Studio.module.css';
-import Link from 'next/link';
+import NextLink from 'next/link';
+import DocumentLink from '@/ui/components/DocumentLink';
 import {experiences,impact,enquiry} from '@/lib/programmes';
 import s from './Programmes.module.css';
 
+// Never use Next client navigation across renderer builds. Normal main is unchanged.
+const Link=process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE?DocumentLink:NextLink;
 type Entry = readonly [string,string,string];
 const divisions:Entry[]=[
   ['Experiences','School tours, campus shows and festivals','/experiences'],
