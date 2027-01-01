@@ -66,10 +66,13 @@ describe('booking drafts and explicit retry identity',()=>{
   const storage={getItem(){throw Error('denied')},setItem(){throw Error('denied')},removeItem(){throw Error('denied')}};
   expect(readBookingDraft(storage,now)).toBeNull();expect(readBookingAttempt(storage)).toBeNull();
   expect(()=>saveBookingDraft(storage,fixture(),now+BOOKING_DRAFT_TTL)).not.toThrow();
+  expect(saveBookingAttempt(storage,{requestId:'8da496b3-abc1-42dc-a10f-542cd12070d4',fingerprint:'a'.repeat(64)})).toBe(false);
+  const legacy=memory();legacy.setItem(LEGACY_REQUEST_KEY,'8da496b3-abc1-42dc-a10f-542cd12070d4');const blocked={...legacy,setItem(){throw Error('denied')}};expect(readBookingAttempt(blocked)?.fingerprint).toBeNull();expect(legacy.data.has(LEGACY_REQUEST_KEY)).toBe(true);
   const source=readFileSync('app/_components/BookingForm.tsx','utf8');
   expect(source).toContain("if(!privacyAccepted||(school&&!form.schoolContactConfirmed))return;");
   expect(source).toContain('if(!attempt){setError(');
   expect(source).toContain('if(!hadAttempt&&firstAttemptRejected');
+  expect(source.indexOf('if(!saveBookingAttempt(bookingStorage(),attempt))')).toBeGreaterThan(0);expect(source.indexOf('if(!saveBookingAttempt(bookingStorage(),attempt))')).toBeLessThan(source.indexOf("fetchWithTimeout('/api/bookings'"));
  });
 });
 

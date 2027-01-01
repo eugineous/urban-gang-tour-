@@ -45,13 +45,15 @@ export function readBookingAttempt(storage:StorageAccess|null):BookingAttempt|nu
  const old=read(storage,LEGACY_REQUEST_KEY);
  // Old drafts lacked a TTL and did not bind the ID to exact submitted data.
  // Never resurrect the raw draft or implicitly start a second booking.
- remove(storage,LEGACY_DRAFT_KEY);remove(storage,LEGACY_REQUEST_KEY);
- if(object(saved)&&validId(saved.requestId)&&(validHash(saved.fingerprint)||saved.fingerprint===null))return {requestId:saved.requestId,fingerprint:saved.fingerprint};
- if(validId(old)){const attempt={requestId:old,fingerprint:null};saveBookingAttempt(storage,attempt);return attempt}
+ remove(storage,LEGACY_DRAFT_KEY);
+ if(object(saved)&&validId(saved.requestId)&&(validHash(saved.fingerprint)||saved.fingerprint===null)){remove(storage,LEGACY_REQUEST_KEY);return {requestId:saved.requestId,fingerprint:saved.fingerprint};}
+ if(validId(old)){const attempt={requestId:old,fingerprint:null};if(saveBookingAttempt(storage,attempt))remove(storage,LEGACY_REQUEST_KEY);return attempt}
  if(saved!==null)remove(storage,BOOKING_ATTEMPT_KEY);
  return null;
 }
-export function saveBookingAttempt(storage:StorageAccess|null,attempt:BookingAttempt){write(storage,BOOKING_ATTEMPT_KEY,attempt)}
+export function saveBookingAttempt(storage:StorageAccess|null,attempt:BookingAttempt){
+ if(!storage)return false;try{const encoded=JSON.stringify(attempt);storage.setItem(BOOKING_ATTEMPT_KEY,encoded);return storage.getItem(BOOKING_ATTEMPT_KEY)===encoded}catch{return false}
+}
 export function clearBookingAttempt(storage:StorageAccess|null){remove(storage,BOOKING_ATTEMPT_KEY);remove(storage,LEGACY_REQUEST_KEY)}
 /** Hash exact wire body plus its random id. No raw second data copy in storage. */
 export async function fingerprintBooking(requestId:string,payload:string,cryptoApi:Crypto=crypto){
