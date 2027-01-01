@@ -1,6 +1,6 @@
 // Isolated fixture. Bundle with esbuild for extensionless TypeScript imports.
 import assert from 'node:assert/strict';
-import {parseFulfillment,parseFulfillmentKey,recordFulfillment,reconcileFulfillment,fulfillmentDigest} from '../lib/server/merch-fulfillment-record.ts';
+import {parseFulfillment,parseFulfillmentKey,recordFulfillment,reconcileFulfillment,fulfillmentDigest,readFulfillmentSnapshot} from '../lib/server/merch-fulfillment-record.ts';
 import {retainedFulfillment} from '../merch-fulfillment-ops/retained.mjs';
 const {PGlite}=await import(process.env.UGT_PGLITE_MODULE||'@electric-sql/pglite');
 const pg=new PGlite(),actor='owner@fixture.invalid';
@@ -10,10 +10,7 @@ async function draft(n,extra={}){return {requestId:key(n),orderId:'merch',status
 const record=(d,c=pg,who=actor)=>recordFulfillment(c,parseFulfillment(d),who);
 const operation=async d=>parseFulfillmentKey({requestId:d.requestId,orderId:d.orderId,digest:await fulfillmentDigest(parseFulfillment(d))});
 const counts=async()=>Number((await pg.query('SELECT count(*) n FROM merch_fulfillment_events')).rows[0].n);
-const observed=async(orderId)=>{
- const r=(await pg.query('SELECT o.status AS order_status,f.*,f.updated_at::text AS revision FROM orders o LEFT JOIN merch_fulfillments f ON f.order_id=o.id WHERE o.id=$1',[orderId])).rows[0];
- return fulfillmentDigest({orderStatus:r.order_status,status:r.status??'new',assignee:r.assignee??'',handoffMethod:r.handoff_method??'',reference:r.reference??'',note:r.note??'',updatedAt:r.revision??null});
-};
+const observed=async(orderId)=>(await readFulfillmentSnapshot(pg,orderId)).fingerprint;
 try{
  await pg.exec(`
  CREATE TABLE orders(id text primary key,status text,items jsonb,receipt text);
@@ -24,7 +21,8 @@ try{
  INSERT INTO orders VALUES('merch','paid','[{"id":"shirt"}]','receipt-fixture'),('mixed','paid','[{"id":"shirt"},{"id":"ticket:fixture"}]','mixed-receipt'),('ticket','paid','[{"id":"ticket:fixture"}]','ticket-receipt'),('failed','failed','[{"id":"shirt"}]',''),('bad','paid','[{}]',''),('loss','paid','[{"id":"shirt"}]','');
  INSERT INTO order_delivery_preferences VALUES('merch','delivery');
  `);
- const first=await draft(1);const r=await record(first);assert.equal(r.result,'recorded');assert.equal(r.status,'packed');assert.equal((await record(first)).replayed,true);assert.equal(await counts(),1);
+ const emptySnapshot=await readFulfillmentSnapshot(pg,'merch');assert.deepEqual(emptySnapshot.snapshot,initial);assert.equal(emptySnapshot.fingerprint,await fulfillmentDigest(initial));
+ const first=await draft(1);const r=await record(first);assert.equal(r.result,'recorded');assert.equal(r.status,'packed');assert.equal((await record(first)).replayed,true);assert.equal(await counts(),1);const revision=await readFulfillmentSnapshot(pg,'merch');assert.match(revision.snapshot.updatedAt,/\.\d{6}Z$/);assert.equal(revision.snapshot.status,'packed');assert.equal(revision.fingerprint,await fulfillmentDigest(revision.snapshot));
  await assert.rejects(()=>record({...first,note:'different'}),/fulfillment_operation_conflict/);
  await assert.rejects(()=>record(first,pg,'other@fixture.invalid'),/fulfillment_operation_conflict/);
  const stale=await draft(2,{status:'picking'});assert.equal((await record(stale)).reason,'fulfillment_stale_review');
@@ -46,6 +44,13 @@ try{
  await pg.query("UPDATE merch_fulfillment_events SET note='tampered' WHERE order_id='loss'");await assert.rejects(()=>reconcileFulfillment(pg,lossKey,actor),/fulfillment_history_unverified/);
  const req=(kind,data)=>new Request('https://urbangangtour.co.ke/api/admin/ops',{method:'POST',headers:{origin:'https://urbangangtour.co.ke'},body:JSON.stringify({kind,data})});const live=p=>({fetch:async()=>Response.json({ok:true,email:actor,scope:'crew_admin',perms:[p]})}),current={token:'fixture',email:actor};
  assert.equal((await retainedFulfillment(req('merchFulfillment.reconcile',lossKey),current,live('ops_payments'),{},{})).status,403);
+ const revisionRequest=(query='view=merchFulfillmentSnapshot&orderId=merch')=>new Request('https://urbangangtour.co.ke/api/admin/ops?'+query);
+ const getDependency={openPool:()=>({query:pg.query.bind(pg),end:async()=>{}})};
+ const readResponse=await retainedFulfillment(revisionRequest(),current,live('ops_merch'),{},{},getDependency);assert.equal(readResponse.status,200);assert.equal((await readResponse.json()).snapshot.status,'delivered');
+ assert.equal((await retainedFulfillment(revisionRequest(),current,live('ops_payments'),{},{},getDependency)).status,403);
+ assert.equal((await retainedFulfillment(revisionRequest(),null,live('ops_merch'),{},{},getDependency)).status,401);
+ assert.equal((await retainedFulfillment(revisionRequest('view=merchFulfillmentSnapshot&orderId=merch&orderId=mixed'),current,live('ops_merch'),{},{},getDependency)).status,400);
+ assert.equal(await retainedFulfillment(revisionRequest('view=merch'),current,live('ops_merch'),{},{},getDependency),null);
  const forward=await retainedFulfillment(req('merchVariant.save',{}),current,live('ops_merch'),{},{});assert.equal((await forward.forward.json()).kind,'merchVariant.save');
  console.log('Synthetic fulfillment transaction and actor fixture passed');
 }finally{await pg.close()}
