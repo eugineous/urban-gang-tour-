@@ -1,0 +1,30 @@
+name: Verify untouched Trivia retirement baseline
+on:
+  push:
+    branches:
+      - dot/trivia-baseline-verification-20270101
+permissions:
+  contents: read
+jobs:
+  base:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify only workflow changed from untouched base
+        run: |
+          git rev-parse HEAD
+          git diff-tree --no-commit-id --name-only -r HEAD
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Install Chromium
+        run: npx playwright install --with-deps chromium
+      - name: Full untouched base source regression suite
+        run: npm test
