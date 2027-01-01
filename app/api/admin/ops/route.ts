@@ -391,7 +391,7 @@ export async function GET(req: Request) {
       }
       case "products": {
         await ensureProductPresentationSchema();
-        const rows = await q(`SELECT * FROM products ORDER BY active DESC, id`);
+        const rows = await q(`SELECT products.*, updated_at::text AS revision FROM products ORDER BY active DESC, id`);
         return NextResponse.json({ ok: true, rows });
       }
       case "merch": {
@@ -714,6 +714,7 @@ const KIND_PERM: Record<string, string> = {
   "tourEvent.verifyRecovery": "events",
   "product.save": "products",
   "product.delete": "products",
+  "product.restore": "products",
   "merchSupplier.save": "ops_merch",
   "merchSupplier.delete": "ops_merch",
   "merchQuote.save": "ops_merch",
@@ -1886,6 +1887,22 @@ export async function POST(req: Request) {
         await opsAudit("ops.product.save", { id: row[0]?.id, name, price, costPrice, nameOnBackEnabled:row[0]?.name_on_back_enabled===true });
         if (d.active !== false) after(() => pingIndexNow(["/shop"]));
         return NextResponse.json({ ok: true, row: row[0] });
+      }
+      case "product.restore": {
+        // Only flip status, never replace catalogue fields from a stale editor.
+        if(!d||typeof d!=='object'||Array.isArray(d)||Object.keys(d).some(k=>!["id","expectedRevision"].includes(k)))return bad("unexpected_product_field");
+        if(typeof d.id!=="string"||!d.id||d.id.length>60)return bad("missing_id");
+        if(typeof d.expectedRevision!=="string"||!d.expectedRevision||d.expectedRevision.length>100)return bad("invalid_product_revision");
+        const id = d.id;
+        if(isRetiredColorBlastProduct(id))return bad('product_collection_retired',409);
+        const row = await q(
+          `UPDATE products SET active=true, updated_at=now() WHERE id=$1 AND active=false AND updated_at::text=$2 RETURNING id, active, updated_at::text AS revision`,
+          [id,d.expectedRevision],
+        );
+        if(!row.length)return bad("product_changed",409);
+        await opsAudit("ops.product.restore",{id});
+        after(()=>pingIndexNow(["/shop"]));
+        return NextResponse.json({ok:true,row:row[0]});
       }
       case "product.delete": {
         // Soft delete: past orders/receipts resolve this id forever (see
