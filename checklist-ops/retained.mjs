@@ -42,8 +42,27 @@ async function verifyRole(req,current,live,env,ctx){
 }
 export async function retainedChecklist(req,current,live,env,ctx,dependencies={}){
  const url=new URL(req.url);
- if(url.pathname!=='/api/admin/ops')return null;
- const reading=req.method==='GET'&&url.searchParams.get('view')==='checklist_templates';
+ // Match the Control Room's trailing-slash normalization before legacy routing.
+ const canonical='/api/admin/ops';
+ const normalizedPath=url.pathname.replace(/\/+$/,'');
+ if(normalizedPath!==canonical){
+  // Next/proxies may decode path escapes or normalize repeated separators.
+  // Deny ambiguous aliases that could reach the same retained mutation route.
+  let candidate=url.pathname;
+  for(let n=0;n<3;n++){
+   const comparable=candidate.replace(/\\/g,'/').replace(/\/+/g,'/').replace(/\/+$/,'').toLowerCase();
+   if(comparable===canonical)return reply({error:'noncanonical_ops_path'},400);
+   try{const decoded=decodeURIComponent(candidate);if(decoded===candidate)break;candidate=decoded;}catch{break}
+  }
+  return null;
+ }
+ // Exact legacy view lookup: URLSearchParams.get('view') || ''. Reject
+ // noncanonical checklist variants, never forward them to retained handlers.
+ const view=url.searchParams.get('view')||'';
+ // Next may synthesize HEAD from GET, which would perform the old seeding.
+ if(req.method==='HEAD'&&view.trim()==='checklist_templates')return new Response(null,{status:405,headers:{...headers,Allow:'GET'}});
+ if(req.method==='GET'&&view.trim()==='checklist_templates'&&view!=='checklist_templates')return reply({error:'invalid_checklist_view'},400);
+ const reading=req.method==='GET'&&view==='checklist_templates';
  let body=null;
  if(!reading){
   if(req.method!=='POST')return null;
@@ -55,7 +74,9 @@ export async function retainedChecklist(req,current,live,env,ctx,dependencies={}
   // Legacy ops coerces kind with String(...); arrays such as ['checklist.item.toggle']
   // must never fall through into the old unsafe toggle endpoint.
   if(typeof body?.kind!=='string')return reply({error:'invalid_kind'},400);
-  if(body.kind.startsWith('checklist.')&&!kinds.has(body.kind))return reply({error:'invalid_checklist_kind'},400);
+  const legacyKind=body.kind.slice(0,60); // exact legacy s(body.kind,60) for strings
+  const checklistLike=legacyKind.startsWith('checklist.')||body.kind.trim().startsWith('checklist.');
+  if(checklistLike&&(body.kind!==legacyKind||body.kind!==body.kind.trim()||!kinds.has(legacyKind)))return reply({error:'invalid_checklist_kind'},400);
   if(!kinds.has(body?.kind))return {forward:new Request(req,{body:parsed.bytes})};
  }
  if(!isOrigin(url.origin))return reply({error:'origin'},403);
