@@ -2,7 +2,7 @@
 // owner authorization, account access, encrypted refs and provider transport.
 export const deskActions=['desk-list','desk-thread'];
 export async function conversationDesk(d,h){
- const {account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,eligible,recordedDm,mac,key,dateMs=Date.parse,list=async()=>[]}=h;
+ const {account,access,accountGraph,reference,openRef,accountView,check,id,plain,owns,parseMessage,messageDetails,inbound,eligible,recordedDm,retainShoutouts,mac,key,dateMs=Date.parse,list=async()=>[]}=h;
  const opaque=(a,c)=>mac(key,'desk:'+a.id+':'+c);
  const view=(a,m)=>({key:mac(key,'desk-message:'+a.id+':'+m.id),name:owns(a,m.fromId)?'You':m.name,text:m.text,at:Number.isFinite(m.at)?m.at:null,own:owns(a,m.fromId)});
  if(d.action==='desk-list'){
@@ -37,6 +37,7 @@ export async function conversationDesk(d,h){
    for(const m of refs)raw.push(await messageDetails(a,String(m.id)));
    providerLimit=20;
   }
+  if(retainShoutouts)await retainShoutouts(a,raw.filter(m=>inbound(a,m)&&m.toIds.length===1));
   // Never display a provider response which is not explicitly associated with this account.
   const messages=raw.filter(m=>owns(a,m.fromId)||inbound(a,m)).sort((x,y)=>y.at-x.at).map(m=>view(a,m));
   const unique=[...new Map(messages.map(m=>[m.key,m])).values()],latest=unique[0]||null,latestReply=unique.find(m=>m.own)||null;

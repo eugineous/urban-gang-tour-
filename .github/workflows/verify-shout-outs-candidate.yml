@@ -1,0 +1,31 @@
+name: Verify owner-only TV shout-outs
+on:
+  push:
+    branches:
+      - dot/owner-shout-outs-20270101
+permissions:
+  contents: read
+concurrency:
+  group: ugt-owner-shout-outs
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Offline owner/consent/retention and regression checks
+        run: node --test scripts/check-shout-outs.mjs scripts/check-social-webhooks.mjs scripts/check-compact-social-desk.mjs scripts/check-social-operator-boundaries.mjs scripts/check-social-comment-audit.mjs
+      - name: Offline Chromium interaction and responsive fixtures
+        run: |
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node --input-type=module -e "import {chromium} from 'playwright';console.log(chromium.executablePath())")"
+          node scripts/check-shout-outs-screen.mjs
+          node scripts/check-social-screen.mjs
+      - run: echo "Candidate only; no production deployment or real provider actions."
