@@ -6,6 +6,8 @@ const archives=/^\/(?:news|urban-news|newsroom|gallery\/urban-news|jobs|careers|
 // Retired jobs can also arrive via direct POST from older schedulers.
 const retiredJobs=/^\/api\/internal\/cron\/(?:editorial|urban-news|content-announcements)\/?$/;
 const feeds=/^\/api\/site-data\/(?:news-[\w-]+|posts|breaking)(?:\/|$)/;
+// Redirecting public directory aliases stay reachable but are not sitemap destinations.
+const redirectAliases=new Set(['/the-gang','/gang','/shop/available','/experience','/tour','/clients','/work-with-us','/apply','/contact','/contact-us','/portfolio','/tour-stops','/support']);
 const expiry={'Cache-Control':'no-store, no-transform','X-Robots-Tag':'noindex','X-Content-Type-Options':'nosniff'};
 const gone='<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Page retired | Urban Gang Tour</title><main style="max-width:38rem;margin:12vh auto;padding:1.5rem;font:18px/1.6 system-ui;color:#29162a"><a href="/" style="color:#980058">Urban Gang Tour</a><h1>This page has closed.</h1><p>Find a show or browse photographs and films from the tour.</p><a href="/events" style="color:#980058">Events &amp; tickets</a> · <a href="/gallery" style="color:#980058">Gallery</a></main></html>';
 // Back off only on failed anonymous catalogue reads. Store a timestamp, never
@@ -156,8 +158,8 @@ export function tourPublic(live,manifest,now=Date.now) {
       const loc=entry.match(/<loc>([^<]+)<\/loc>/i)?.[1];
       if(!loc)return entry;
       try{
-       const p=new URL(loc).pathname;
-       return archives.test(p)||['/advertise','/explore','/corrections','/gallery/urban-news'].includes(p)?'':entry;
+       const p=new URL(loc).pathname.replace(/\/$/,'')||'/';
+       return archives.test(p)||redirectAliases.has(p)||['/advertise','/explore','/corrections','/gallery/urban-news'].includes(p)?'':entry;
       }catch{return entry;}
      });
     for(const key of ['Content-Length','Content-Encoding','ETag','Last-Modified'])headers.delete(key);
