@@ -1,5 +1,6 @@
 import {shoutActions,shoutService,shoutSources,shoutClassify,retainShoutout} from './shout-outs.mjs';
 import {deskActions,conversationDesk} from './conversation-desk.mjs';
+import {historyPrefix,historyRowPrefix,historyBudgetPrefix,historyAction} from './historical.mjs';
 import {unansweredPrefix,unansweredBudgetPrefix,unansweredPausePrefix,signedInboundReceipt,retainUnanswered,unansweredQueue} from './unanswered-queue.mjs';
 import {mac,seal,unseal} from '../control-approval.mjs';
 import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
@@ -196,6 +197,12 @@ export async function socialAlarm(storage,env){
  for(const prefix of ['nonce:','review:','dispatch:','budget:','facebook-select:','webhook-inbox:',unansweredPrefix,unansweredBudgetPrefix,unansweredPausePrefix,'shout:scan-cursor:'])for(const [key,row] of await storage.list({prefix})){
   if(row.until<=Date.now())await storage.delete(key);else next=Math.min(next,row.until);
  }
+ // Historical metadata expires in bounded chunks; never walk an unbounded index in an alarm.
+ for(const prefix of [historyPrefix,historyBudgetPrefix,historyRowPrefix]){
+  const rows=await storage.list({prefix,limit:100});
+  let expired=0;for(const [k,r] of rows){if(r.until<=Date.now()){await storage.delete(k);expired++;}else next=Math.min(next,r.until);}
+  if(rows.size===100&&expired)next=Math.min(next,Date.now()+60000);
+ }
  if(Number.isFinite(next)){const scheduled=await storage.getAlarm();await storage.setAlarm(Math.min(next,scheduled||Infinity));}
 }
 const hookReply=(body,status=200)=>new Response(body,{status,headers:{...socialHeaders,'Content-Type':'text/plain; charset=utf-8'}});
@@ -350,6 +357,11 @@ export async function socialAction(storage,env,d){
   const rest=[...(thread.next?[thread.next]:[]),...refs.slice(1)];return {loaded:thread.messages.length,cursor:rest.length||next?{refs:rest,next}:null};
  }});
  if(deskActions.includes(d.action))return conversationDesk(d,deskHandlers);
+ if(['history-step','history-status'].includes(d.action)){
+  check(d.allowedAccount===d.id&&['facebook','instagram'].includes(d.allowedProvider)&&['personal','ugt'].includes(d.allowedProfile),'Exact historical account grant required.');
+  const a=await account(d.id);check(a.expires>Date.now(),'Account authorization expired.');
+  return historyAction(d,a,{storage,get,put,mac,key,check,accountView,accountGraph,listMessages,eligible,recordedDm:(a,m)=>get(storage,'dispatch:'+mac(key,a.id+':'+m.id)),reference,openRef,alarm});
+ }
  if(d.action==='unanswered'){
   check(d.allowedAccount===d.id&&['facebook','instagram'].includes(d.allowedProvider)&&['personal','ugt'].includes(d.allowedProfile),'Choose the exact authorised operator reply account.');
   const a=await account(d.id);check(a.expires>Date.now(),'Account authorization expired.');
@@ -525,7 +537,7 @@ export async function socialAction(storage,env,d){
   return {ok:true};
  }
  if(d.action==='disconnect'){
-  const a=await account(d.id);check(d.confirm===true,'Confirm removal.');await storage.transaction(async tx=>{await tx.delete('account:'+a.id);await tx.delete('webhook-inbox:'+a.id);await tx.delete(unansweredPrefix+a.id)});return {ok:true};
+  const a=await account(d.id);check(d.confirm===true,'Confirm removal.');await storage.transaction(async tx=>{await tx.delete('account:'+a.id);await tx.delete('webhook-inbox:'+a.id);await tx.delete(unansweredPrefix+a.id);await tx.delete(historyPrefix+a.id)});return {ok:true};
  }
  if(d.action==='schedule-review'){
   check(Array.isArray(d.targets)&&d.targets.length>=1&&d.targets.length<=8,'Choose one to eight connected accounts.');
