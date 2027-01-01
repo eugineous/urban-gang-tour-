@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
+import {createHash,webcrypto} from 'node:crypto';
 const {Window}=await import(process.env.UGT_HAPPY_DOM_MODULE||'happy-dom');
 const js=await readFile(process.argv[2]||'.admin-client-build/admin.js','utf8');
 const text=w=>w.document.body.textContent||'';
@@ -9,6 +10,7 @@ const change=(w,el,v)=>{assert(el);const proto=el.tagName==='SELECT'?w.HTMLSelec
 async function until(fn,label){for(let n=0;n<80;n++){if(fn())return;await new Promise(r=>setTimeout(r,30))}throw Error(label)}
 function fixture(tab,scope='super_admin',perms=[]){
  const w=new Window({url:'https://urbangangtour.co.ke/admin?tab='+tab,width:360,height:800,settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true,disableIframePageLoading:true}});
+ Object.defineProperty(w,'crypto',{value:webcrypto,configurable:true});
  const errors=[],calls=[],writes=[],key=tab==='Payouts'?'payouts':'expenses',event={id:42,name:'Fixture event',school:'',event_date:'2026-12-30'},state={events:'failed',detail:'failed',ack:'failed',readback:'ready',rows:[]};
  w.addEventListener('error',e=>errors.push(e.message));w.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
  w.confirm=()=>true;
@@ -18,15 +20,22 @@ function fixture(tab,scope='super_admin',perms=[]){
   const u=new URL(typeof input==='string'?input:input.url||String(input),w.location.href),method=opts.method||input?.method||'GET';calls.push([u.pathname,u.search,method]);
   if(method==='POST'){
    assert.equal(u.pathname,'/api/admin/ops');const payload=JSON.parse(opts.body);writes.push(payload);const {kind,data}=payload;
+   if(kind==='expense.reconcile')return state.expenseWitness?Response.json({...state.expenseWitness,replayed:true}):Response.json({error:'expense_operation_not_recorded_retry_same_key'},{status:404});
    if(state.ack==='failed')return unavailable();
    if(state.ack==='unconfirmed')return Response.json({ok:false});
    let row;
    if(kind==='payout.save')row={id:90,event_id:42,person:data.person,phone:data.phone,role:data.role,amount:data.amount,paid:false,paid_on:null};
-   if(kind==='expense.save')row={id:90,event_id:42,label:data.label,category:data.category,amount:data.amount,spent_on:data.spentOn||'2026-12-31'};
+   if(kind==='expense.save')row={id:90,event_id:42,label:data.label,category:data.category,amount:data.amount,spent_on:data.spentOn,note:data.note};
    if(kind==='payout.togglePaid')row={...state.rows.find(x=>x.id===data.id),paid:true,paid_on:'2026-12-31'};
    if(kind==='payout.delete'){if(state.ack==='wrong')return Response.json({ok:false});state.rows=state.rows.filter(x=>x.id!==data.id);return Response.json({ok:true})}
    assert(row);if(state.ack==='wrong')return Response.json({ok:true,row:{...row,event_id:99}});
-   state.rows=[...state.rows.filter(x=>x.id!==row.id),row];if(state.readback==='failed')state.detail='failed';return Response.json({ok:true,row});
+   state.rows=[...state.rows.filter(x=>x.id!==row.id),row];if(state.readback==='failed')state.detail='failed';
+   if(kind==='expense.save'){
+    const digest=createHash('sha256').update(JSON.stringify(['ugt-expense-record-v1',data.operationId,data.eventId,data.label,data.category,data.amount,data.spentOn,data.note,data.evidenceType,data.evidenceReference])).digest('hex');
+    state.expenseWitness={ok:true,row,expenseRecordVersion:1,operationId:data.operationId,digest,replayed:false,evidence:{type:data.evidenceType,reference:data.evidenceReference,independentlyVerified:false}};
+    if(state.ack==='lost')return unavailable();return Response.json(state.expenseWitness);
+   }
+   return Response.json({ok:true,row});
   }
   if(u.pathname==='/api/admin/me')return Response.json({ok:true,scope,perms,email:'fixture@example.invalid'});
   if(u.pathname==='/api/admin/ops'){
@@ -58,11 +67,27 @@ for(const tab of ['Payouts','Expenses']){
   state.detail='ready';button(w,'Retry event records').click();await until(()=>button(w,newLabel(tab)),'confirmed detail missing');assert(text(w).includes('KES 0'));assert.equal(writes.length,0);
   const input=()=>w.document.querySelector(tab==='Expenses'?'input[placeholder="e.g. 20 bags of colour powder"]':'input[aria-label="Crew member name"]');
   const amount=()=>w.document.querySelector('input[type="number"]');change(w,input(),'Fixture item');change(w,amount(),123);await new Promise(r=>setTimeout(r,100));
+  if(tab==='Expenses'){
+   button(w,'Record expense').click();await new Promise(r=>setTimeout(r,100));assert.equal(writes.length,0,'missing provenance must not send');
+   change(w,w.document.querySelector('input[type="date"]'),'2026-12-31');
+   change(w,w.document.querySelector('#expense-evidence-type'),'cash_receipt');
+   change(w,w.document.querySelector('#expense-evidence-reference'),'Fixture receipt');
+   const note=w.document.querySelector('#expense-note');note.value='Fixture note';note.dispatchEvent(new w.Event('input',{bubbles:true}));
+   state.ack='wrong';button(w,'Record expense').click();await until(()=>text(w).includes('Write outcome unconfirmed'),'wrong expense ack accepted');
+   assert.equal(writes.length,1);const first=writes[0].data;assert(first.operationId);assert.equal(first.evidenceType,'cash_receipt');
+   const stored=JSON.parse(w.sessionStorage.getItem('ugt:event-finance:pending:expenses'));assert.equal(stored.operationId,first.operationId);assert(!JSON.stringify(stored).includes('Fixture receipt'));
+   change(w,amount(),124);button(w,'Retry same expense operation').click();await new Promise(r=>setTimeout(r,100));assert.equal(writes.length,1,'changed draft must not retry');
+   change(w,amount(),123);state.ack='lost';button(w,'Retry same expense operation').click();await until(()=>writes.length===2&&state.expenseWitness&&button(w,'Check pending operation')&&!button(w,'Check pending operation').disabled,'lost commit review not shown');
+   assert.equal(writes[1].data.operationId,first.operationId);assert.equal(state.rows.length,1);
+   button(w,'Check pending operation').click();await until(()=>button(w,'Record expense')&&!button(w,'Record expense').disabled,'explicit reconcile did not unlock');
+   assert.equal(writes.length,3);assert.equal(writes[2].kind,'expense.reconcile');assert.equal(writes[2].data.operationId,first.operationId);assert.equal(input().value,'');assert.equal(state.rows.length,1);assert.equal(w.sessionStorage.getItem('ugt:event-finance:pending:expenses'),null);
+  }else{
   state.ack='wrong';button(w,newLabel(tab)).click();await until(()=>text(w).includes('Write outcome unconfirmed'),'wrong acknowledgement accepted');assert.equal(writes.length,1);
   state.detail='ready';button(w,'Retry event records').click();await new Promise(r=>setTimeout(r,100));await until(()=>button(w,'Resolve unconfirmed attempt')&&button(w,newLabel(tab)),'review control absent');assert(button(w,newLabel(tab))?.disabled);assert.equal(input().value,'Fixture item');
   button(w,'Resolve unconfirmed attempt').click();await until(()=>!button(w,newLabel(tab)).disabled,'manual resolution did not unlock');
   state.ack='ready';state.readback='failed';button(w,newLabel(tab)).click();await until(()=>text(w).includes('Write outcome unconfirmed'),'ack without readback accepted');assert.equal(writes.length,2);
   state.detail='ready';state.readback='ready';button(w,'Retry event records').click();await until(()=>text(w).includes('Fixture item')&&!button(w,newLabel(tab)).disabled,'readback not verified');assert.equal(input().value,'');assert(text(w).includes('KES 123'));assert.equal(writes.length,2);
+  }
   if(tab==='Payouts'){state.ack='ready';button(w,'Record paid today').click();await until(()=>text(w).includes('Paid record locked'),'paid record not verified');assert(!button(w,'Record paid today'));assert(!button(w,'Del'));assert.equal(writes.length,3);assert(text(w).includes('Recorded as paid'));}
   assert.deepEqual(h.errors,[]);
  }finally{await w.happyDOM.close()}
