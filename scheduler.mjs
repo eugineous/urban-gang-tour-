@@ -15,7 +15,7 @@ const MAX_CODE_BODY_BYTES = 64*1024;
 const SKIP_CODES=new Set(['automation_not_configured','magazine_disabled','magazine_not_configured','email_not_configured','search_console_not_configured',
   // Historical classification exports remain compatible, not schedulable.
   'automation_disabled','news_scheduler_not_configured','news_mode_disabled']);
-const SAFE_CODES=new Set([...SKIP_CODES,'unauthorized','database_unavailable','job_failed','too_many_requests','email_outbox_unavailable','magazine_cron_failed','magazine_delivery_unavailable','search_console_failed','indexnow_failed','reconcile_failed','news_job_busy']);
+const SAFE_CODES=new Set([...SKIP_CODES,'unauthorized','database_unavailable','job_failed','too_many_requests','email_outbox_unavailable','magazine_cron_failed','magazine_delivery_unavailable','magazine_delivery_failed','search_console_failed','indexnow_failed','reconcile_failed','news_job_busy']);
 
 /**
  * Which work is due at this tick. Without a usable scheduledTime (a manual or
