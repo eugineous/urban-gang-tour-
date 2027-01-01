@@ -149,7 +149,7 @@ export async function readMessage(account,token,env,m){
  return plain(data.body.content);
 }
 const encoded=text=>Buffer.from(text).toString('base64');
-export async function deliver(env,account,token,{from,to,subject,html,text,reply,unsubscribe,key}){
+export async function deliver(env,account,token,{from,to,subject,html,text,reply,unsubscribe,key,fromName}){
  const send=api(account,token,env);
  const unsubscribeHeaders=unsubscribe?{'List-Unsubscribe':'<'+unsubscribe+'>','List-Unsubscribe-Post':'List-Unsubscribe=One-Click'}:{};
  if(account.provider==='resend'){
@@ -158,16 +158,16 @@ export async function deliver(env,account,token,{from,to,subject,html,text,reply
   if(!result.id)throw Error('uncertain');
  }else if(account.provider==='gmail'){
   const boundary=randomUUID();
-  const headers=['From: Urban Gang Tour <'+from+'>','To: '+to,'Subject: =?UTF-8?B?'+encoded(subject)+'?=','MIME-Version: 1.0','Content-Type: multipart/alternative; boundary="'+boundary+'"'];
-  if(reply?.messageId&&/^<[^<>\s]+>$/.test(reply.messageId))headers.push('In-Reply-To: '+reply.messageId,'References: '+reply.messageId);
+  const headers=['From: '+(fromName?'=?UTF-8?B?'+encoded(fromName)+'?=':'Urban Gang Tour')+' <'+from+'>','To: '+to,'Subject: =?UTF-8?B?'+encoded(subject)+'?=','MIME-Version: 1.0','Content-Type: multipart/alternative; boundary="'+boundary+'"'];
+  if(reply?.messageId&&/^<[^<>\s]+>$/.test(reply.messageId))headers.push('In-Reply-To: '+reply.messageId,'References: '+(Array.isArray(reply.references)&&reply.references.length<=21&&reply.references.every(x=>/^<[^<>\s]{1,400}>$/.test(x))?reply.references.join(' '):reply.messageId));
   for(const [k,v] of Object.entries(unsubscribeHeaders))headers.push(k+': '+v);
   for(const [type,value] of [['plain',text],['html',html]])headers.push('','--'+boundary,'Content-Type: text/'+type+'; charset=UTF-8','Content-Transfer-Encoding: base64','',encoded(value).match(/.{1,76}/g).join('\r\n'));
   headers.push('--'+boundary+'--','');
   const data=await send('/messages/send',{raw:Buffer.from(headers.join('\r\n')).toString('base64url'),threadId:reply?.thread});
-  if(!data.id)throw Error('uncertain');
+  if(typeof data.id!=='string'||!validProviderId(data.id)||fromName&&data.threadId!==reply?.thread)throw Error('uncertain');return {providerId:data.id,threadId:typeof data.threadId==='string'?data.threadId:null};
  }else if(account.provider==='zoho'){
   const result=await send('/accounts/'+account.accountId+'/messages'+(reply?'/'+encodeURIComponent(reply.id):''),{fromAddress:from,toAddress:to,subject,content:html,mailFormat:'html',...(reply?{action:'reply'}:{})});
-  if(Number(result.status?.code)!==200)throw Error('uncertain');
+  if(Number(result.status?.code)!==200)throw Error('uncertain');return {providerId:exactZohoId(result.data?.messageId)||null};
  }else{
   const message={subject,body:{contentType:'HTML',content:html},toRecipients:[{emailAddress:{address:to}}]};
   if(reply)await send('/messages/'+encodeURIComponent(reply.id)+'/reply',{message});
@@ -238,3 +238,65 @@ export async function readGmailThread(account,token,env,m){
  return {messages:rows,truncated:valid.length>40,excluded:d.messages.length-valid.length};
 }
 
+
+// Fail-closed provider proof for a narrow owner-authorized routine reply.
+function routineAddress(value){const raw=String(value||'').trim(),matches=addressesIn(raw);if(matches.length!==1||/[\r\n,;]/.test(raw.replace(/^[^<>]*<[^<>]+>$/,'')))return null;try{return address(raw.match(/<([^<>]+)>\s*$/)?.[1]||raw)}catch{return null}}
+function headerBag(rows){check(Array.isArray(rows),'Mail header evidence unavailable.');const map=new Map();for(const row of rows){check(typeof row?.name==='string'&&typeof row?.value==='string','Mail header evidence incomplete.');const k=row.name.toLowerCase();if(!map.has(k))map.set(k,[]);map.get(k).push(row.value);}return map;}
+const first=(h,key)=>h.get(key)?.length===1?h.get(key)[0]:'';
+const messageIdOK=x=>typeof x==='string'&&/^<[^<>\s]{1,400}>$/.test(x);
+function routineHeaderEvidence(h,account,m){
+ const from=first(h,'from'),to=first(h,'to'),subject=first(h,'subject'),messageId=first(h,'message-id'),sender=routineAddress(from),recipient=routineAddress(to);
+ check(sender&&recipient===account.email&&!account.addresses.includes(sender)&&sender===routineAddress(m.from)&&subject===m.subject&&messageIdOK(messageId),'Inbound sender, recipient, subject or message ID could not be verified.');
+ check(!h.has('cc')&&!h.has('bcc')&&(!h.has('reply-to')||routineAddress(first(h,'reply-to'))===sender),'Group or alternate reply address requires owner review.');
+ check(!/(?:no[._-]?reply|do[._-]?not[._-]?reply|mailer[._-]?daemon|postmaster|bounce|notifications?|automated|alerts?)@/i.test(sender),'Automated sender requires owner review.');
+ check(!['list-id','list-unsubscribe','list-post','x-auto-response-suppress','x-autoreply','x-autorespond','x-failed-recipients','resent-from','resent-to'].some(k=>h.has(k))&&(!h.has('auto-submitted')||first(h,'auto-submitted').toLowerCase()==='no')&&!/bulk|list|junk|auto_reply/i.test(first(h,'precedence'))&&first(h,'return-path')!=='<>','Automated, mailing-list or bounce message requires owner review.');
+ check(!/[\r\n]/.test(subject)&&subject.length>0&&subject.length<=150,'Subject requires owner review.');
+ const refs=first(h,'references').trim(),references=refs?refs.split(/\s+/):[];
+ check(references.length<=20&&references.every(messageIdOK),'Conversation references incomplete.');if(m.messageId)check(m.messageId===messageId,'Inbound Message-ID changed.');
+ const named=from.match(/^([\p{L}][\p{L} .'-]{1,50})\s*</u)?.[1]?.trim().split(/\s+/)[0],displayName=named&&/^[\p{L}]{2,24}$/u.test(named)?named:null;
+ return {sender,displayName,subject,messageId,inReplyTo:first(h,'in-reply-to'),references:[...new Set([...references,messageId])]};
+}
+function safeMime(node){if(!node||typeof node.mimeType!=='string'||node.filename||node.body?.attachmentId)return false;if(node.mimeType==='multipart/alternative')return Array.isArray(node.parts)&&node.parts.length>0&&node.parts.every(safeMime);return ['text/plain','text/html'].includes(node.mimeType)&&!(node.parts||[]).length;}
+const validProviderId=x=>typeof x==='string'&&/^[A-Za-z0-9_=+\/-]{1,512}$/.test(x);
+const exactZohoId=x=>typeof x==='string'&&/^\d+$/.test(x)?x:Number.isSafeInteger(x)&&x>=0?String(x):null;
+export async function verifyRoutineInbound(account,token,env,m){
+ check(['gmail','zoho'].includes(account.provider)&&account.addresses.includes(account.email)&&validProviderId(m.id)&&Number.isFinite(m.date)&&m.date>Date.now()-14*86400000&&m.date<=Date.now()+60000,'Recent exact inbound message required; older messages need review.');
+ const get=api(account,token,env);
+ if(account.provider==='gmail'){
+  check(validProviderId(m.thread),'Exact Gmail thread unavailable.');const thread=await get('/threads/'+encodeURIComponent(m.thread)+'?format=full');
+  check(thread.id===m.thread&&Array.isArray(thread.messages)&&thread.messages.length>0&&thread.messages.length<=40,'Gmail thread evidence incomplete.');const messages=thread.messages;
+  check(messages.every(r=>r.threadId===m.thread&&validProviderId(r.id)&&Array.isArray(r.labelIds)&&Number.isFinite(Number(r.internalDate))&&r.payload?.headers),'Gmail thread metadata incomplete.');
+  const target=messages.find(r=>r.id===m.id);check(target&&Number(target.internalDate)===m.date&&target.labelIds.includes('INBOX')&&!target.labelIds.some(l=>['SENT','DRAFT','SPAM','TRASH'].includes(l)),'Message is no longer a current inbound Inbox item.');
+  check(!messages.some(r=>r.id!==m.id&&(Number(r.internalDate)>=m.date||r.labelIds.includes('DRAFT'))),'There is a newer message, sent response or pending draft.');
+  check(safeMime(target.payload),'Attachments, forwarded or protected content requires owner review.');
+  const proof=routineHeaderEvidence(headerBag(target.payload.headers),account,m),body=part(target.payload,'text/plain')||plain(part(target.payload,'text/html'));check(body&&body.length<=1000,'Message text requires owner review.');
+  const previous=messages.filter(r=>r.id!==m.id).map(r=>({subject:header(r.payload.headers,'Subject'),body:safeMime(r.payload)?part(r.payload,'text/plain')||plain(part(r.payload,'text/html')):'',safe:safeMime(r.payload),sent:r.labelIds.includes('SENT')}));
+  const q=new URLSearchParams({q:'in:sent to:'+proof.sender+' after:'+Math.floor(m.date/1000),maxResults:'1'});const sent=await get('/messages?'+q);
+  check((Array.isArray(sent.messages)&&sent.messages.length===0||sent.messages===undefined&&sent.resultSizeEstimate===0)&&!sent.nextPageToken&&(!Number.isFinite(sent.resultSizeEstimate)||sent.resultSizeEstimate===0),'Sent-folder evidence indicates a reply or is incomplete.');
+  return {...proof,body,previous,reply:{id:m.id,thread:m.thread,messageId:proof.messageId,references:proof.references}};
+ }
+ check(/^\d+$/.test(m.id)&&/^\d+$/.test(m.folder)&&/^\d+$/.test(account.accountId),'Exact Zoho Inbox message unavailable.');
+ const base='/accounts/'+account.accountId,path=base+'/folders/'+m.folder+'/messages/'+m.id;
+ const [folders,details,headersResult,content]=await Promise.all([get(base+'/folders'),get(path+'/details'),get(path+'/header?raw=false'),get(path+'/content')]);
+ check(Array.isArray(folders.data)&&folders.data.some(f=>exactZohoId(f.folderId)===m.folder&&String(f.folderType||f.folderName).toLowerCase()==='inbox'),'Message is no longer a verified Zoho Inbox item.');
+ const d=details.data,rawHeaders=headersResult.data?.headerContent;
+ check(d&&exactZohoId(d.messageId)===m.id&&exactZohoId(d.folderId)===m.folder&&Number(d.receivedTime)===m.date&&String(d.status2)==='0'&&String(d.hasAttachment)==='0'&&String(d.hasInline).toLowerCase()==='false'&&d.subject===m.subject,'Zoho current message, unreplied status or attachment proof unavailable.');
+ check(rawHeaders&&typeof rawHeaders==='object'&&!Array.isArray(rawHeaders),'Zoho exact header evidence unavailable.');
+ const headerRows=[];for(const [name,values] of Object.entries(rawHeaders)){check(Array.isArray(values)&&values.every(v=>typeof v==='string'),'Zoho header evidence malformed.');for(const value of values)headerRows.push({name,value});}
+ const proof=routineHeaderEvidence(headerBag(headerRows),account,m);
+ check(routineAddress(d.fromAddress)===proof.sender&&routineAddress(decodeEntities(String(d.toAddress||'')))===account.email&&(!d.ccAddress||d.ccAddress==='Not Provided')&&(!d.bccAddress||d.bccAddress==='Not Provided'),'Zoho exact single-recipient evidence unavailable.');
+ const excluded=new Map(folders.data.filter(f=>['draft','drafts','spam','trash'].includes(String(f.folderType||f.folderName).toLowerCase())).map(f=>[exactZohoId(f.folderId),String(f.folderType||f.folderName)]));
+ let found=false,finished=false;const upper=Date.now();
+ for(let start=1;start<=21;start+=20){const params=new URLSearchParams({searchKey:'sender:'+proof.sender+'::or:to:'+proof.sender,start:String(start),limit:'20',includeto:'true',receivedTime:String(upper)});const result=await get(base+'/messages/search?'+params);check(Array.isArray(result.data)&&result.data.length<=20,'Zoho correspondent search unavailable.');
+  for(const row of result.data){const id=exactZohoId(row.messageId),folder=exactZohoId(row.folderId),at=Number(row.receivedTime||row.receivedtime||row.sentDateInGMT);check(id&&folder&&Number.isFinite(at)&&at>0,'Zoho correspondent metadata incomplete.');
+   if(excluded.has(folder)){check(!/draft/i.test(excluded.get(folder)),'A pending draft needs owner review.');continue;}
+   const sender=routineAddress(row.fromAddress),recipients=addressesIn(row.toAddress);check(sender&&recipients.length,'Zoho correspondent participants unavailable.');
+   if(id===m.id){check(folder===m.folder&&sender===proof.sender&&recipients.length===1&&recipients[0]===account.email&&String(row.status2)==='0','Zoho current reply evidence changed.');found=true;continue;}
+   if(at>=m.date&&(sender===proof.sender||account.addresses.includes(sender)&&recipients.includes(proof.sender)))check(false,'There is newer inbound or sent correspondence; review manually.');
+  }if(result.data.length<20){finished=true;break;}
+ }
+ check(found&&finished,'Zoho full bounded correspondent reconciliation unavailable.');
+ const body=typeof content.data?.content==='string'?plain(content.data.content):'';check(body&&body.length<=1000,'Message text requires owner review.');
+ check(!proof.inReplyTo&&!proof.references.slice(0,-1).length,'Zoho earlier thread context needs owner review.');
+ return {...proof,body,previous:[],reply:{id:m.id,messageId:proof.messageId,references:proof.references}};
+}
