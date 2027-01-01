@@ -112,3 +112,32 @@ describe('runScheduledTick',()=>{
   expect(mirror).not.toHaveBeenCalled();
  });
 });
+
+describe('bounded and explicit scheduled diagnostics',()=>{
+ it('never treats arbitrary lowercase identifiers or suffixes as safe machine codes',()=>{
+  expect(responseCode('{"error":"private_customer_reference_07"}')).toBeNull();
+  expect(responseCode('{"error":"random_not_configured"}')).toBeNull();
+  expect(classifyJobResult(503,'random_not_configured')).toBe('failed');
+  expect(responseCode('{"error":"database_unavailable"}')).toBe('database_unavailable');
+  expect(responseCode('{"error":"magazine_disabled"}')).toBe('magazine_disabled');
+  expect(responseCode('{"error":"database_unavailable","detail":"'+('x'.repeat(65536))+'"}')).toBeNull();
+ });
+ it.each(['known-size','streamed'])('cancels oversized %s error body, logs no private code and still finishes all jobs',async kind=>{
+  const cancel=vi.fn();let calls=0;
+  const transport=vi.fn(async(request:Request)=>{
+   calls++;
+   if(!request.url.endsWith('/payment-reconcile'))return Response.json({ok:true});
+   const body=new ReadableStream<Uint8Array>({start(c){c.enqueue(new TextEncoder().encode(kind==='known-size'?'{"error":"private_identifier"}':'x'.repeat(65537)))},cancel});
+   return new Response(body,{status:503,headers:kind==='known-size'?{'Content-Length':'65537'}:undefined});
+  });
+  await expect(runScheduledTick({scheduledTime:at(12,0)},{UGT_CRON_SECRET:'fixture-secret',WORKER_SELF_REFERENCE:{fetch:transport}},{waitUntil:vi.fn()})).rejects.toThrow('scheduled_job_failed');
+  expect(calls).toBe(SITE_JOBS.length);expect(cancel).toHaveBeenCalledTimes(1);
+  expect(console.warn).toHaveBeenCalledWith('[scheduled-job]','payment-reconcile','http_failure',503,'no_code');
+  expect(JSON.stringify((console.warn as any).mock.calls)).not.toMatch(/private_identifier|fixture-secret/);
+ });
+ it('does not mask a failed job or leak a body code shaped like a private reference',async()=>{
+  const fetch=vi.fn(async(request:Request)=>request.url.endsWith('/ticket-sweeper')?Response.json({error:'customer_123_not_configured'},{status:503}):Response.json({ok:true}));
+  await expect(runScheduledTick({scheduledTime:at(12,0)}, {UGT_CRON_SECRET:'fixture',WORKER_SELF_REFERENCE:{fetch}},{})).rejects.toThrow('scheduled_job_failed');
+  expect(console.warn).toHaveBeenCalledWith('[scheduled-job]','ticket-sweeper','http_failure',503,'no_code');
+ });
+});
