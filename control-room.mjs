@@ -354,6 +354,9 @@ export function protectControlRoom(live){
   const marketplaceApprovalResult=await retainedMarketplaceApproval(req,current,live,env,ctx);
   if(marketplaceApprovalResult instanceof Response)return marketplaceApprovalResult;
   if(marketplaceApprovalResult?.forward)req=marketplaceApprovalResult.forward;
+  const procurementResult=await retainedProcurement(req,current,live,env,ctx);
+  if(procurementResult instanceof Response)return procurementResult;
+  if(procurementResult?.forward)req=procurementResult.forward;
   // Raw admin cookies from legacy clients must never reach the application.
   const raw=req.headers.get('cookie')||'';
   if(current||/(?:^|;)\s*(?:ugt_admin|__Host-tour-staff|__Host-tour-pending)\s*=/i.test(raw)){
