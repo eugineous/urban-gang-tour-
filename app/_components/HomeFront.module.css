@@ -407,9 +407,9 @@
 .premiumHeroDescription nav svg{flex:none}
 .front:has(.premiumHero) :is(.premiumRail,.albums){width:calc(100% - clamp(24px,8vw,112px));max-width:1480px}
 .premiumRail{min-width:0}
-.premiumDiscoveryIntro{min-width:0;margin:0 0 clamp(24px,4vw,54px)}
+.premiumDiscoveryIntro{min-width:0;margin:0 0 12px}
 .premiumDiscoveryIntro .eyebrow{font-size:13px;font-weight:600;letter-spacing:.08em;color:#7a0750;margin:0 0 14px}
-.premiumDiscoveryIntro h2{font-family:var(--home-display,Inter,Arial,sans-serif);font-size:clamp(38px,6vw,88px);line-height:.98;font-weight:500;letter-spacing:-.056em;margin:0;color:#101010;max-width:18ch;text-wrap:balance}
+.premiumDiscoveryIntro h2{font-family:var(--home-display,Inter,Arial,sans-serif);font-size:clamp(38px,7.5vw,100px);line-height:.98;font-weight:500;letter-spacing:-.045em;margin:0;color:#101010;max-width:22ch;text-wrap:balance}
 .premiumDiscoveryIntro h2 span{color:#b50068}
 .premiumDiscoveryFilters .search{max-width:none;width:100%;height:auto;min-height:56px;margin-top:clamp(20px,3vw,36px);padding:5px 5px 5px 46px;border-radius:18px;border:1px solid #d6d5d5;background:white}
 .premiumDiscoveryFilters .searchButton{background:#111;border-radius:14px;color:white}
@@ -421,7 +421,8 @@
 .premiumDiscoveryFilters .chipCount{background:#1010100f}
 .premiumDiscoveryFilters .chip[data-active] .chipCount{background:#ffffff30}
 .premiumRail .sectionHead{align-items:center;margin-bottom:16px}
-.premiumRail .sectionHead h2,.front:has(.premiumHero) .albums .sectionHead h2{font-size:clamp(26px,3.2vw,46px);letter-spacing:-.04em;font-weight:600;margin:0}
+.premiumRail .sectionHead h2{font-size:clamp(22px,2.1vw,32px);letter-spacing:-.025em;font-weight:600;margin:0}
+.front:has(.premiumHero) .albums .sectionHead h2{font-size:clamp(26px,3.2vw,46px);letter-spacing:-.04em;font-weight:600;margin:0}
 .premiumRail .sectionHead .eyebrow{display:none}
 .premiumRail .headLink{color:#b50068}
 .premiumRail .railTrack{grid-auto-columns:minmax(210px,75%);gap:12px}
@@ -430,7 +431,7 @@
 .premiumRail .railTrack .railLink{position:relative;display:block;min-width:0;overflow:hidden;color:#fff;isolation:isolate;border-radius:18px;aspect-ratio:3/4;background:#161416}
 .premiumRail .railTrack .railPoster{position:absolute;inset:0;height:100%;width:100%;border-radius:0;aspect-ratio:auto;overflow:hidden;z-index:-2}
 .premiumRail .railTrack .railPoster img{object-fit:cover;filter:none}
-.premiumRail .railLink:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#090909dd 0%,#09090920 42%,#09090918 52%,#090909eb 100%);pointer-events:none}
+.premiumRail .railLink:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#090909ed 0%,#090909b8 28%,#09090918 51%,#090909b8 82%,#090909f5 100%);pointer-events:none}
 .premiumRail .railBody{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px;color:#fff}
 .premiumRail .railDate{align-self:flex-start;max-width:100%;background:#fff;border-radius:8px;padding:6px 10px;color:#141414;font-weight:700;font-size:12px;overflow-wrap:anywhere}
 .premiumRail .railName{color:#fff;font-size:clamp(19px,1.6vw,26px);font-weight:650;line-height:1.12;letter-spacing:-.02em;line-clamp:3;-webkit-line-clamp:3}
@@ -438,7 +439,7 @@
 .premiumRail .railBody:not(:has(.railMeta)) .railStatus{margin-top:auto}
 .premiumRail .railStatus{color:white;font-weight:700;font-size:14px}
 .premiumRail .railBody .countdown{align-self:flex-start;font-size:11px;min-height:22px;padding:4px 8px}
-.premiumRail .railLink:hover:after{background:linear-gradient(180deg,#090909ed,#09090924 40%,#0909091c 55%,#090909f4)}
+.premiumRail .railLink:hover:after{background:linear-gradient(180deg,#090909f5 0%,#090909c4 28%,#09090924 51%,#090909c4 82%,#090909fa 100%)}
 .premiumRail .railLink:focus-visible{outline-offset:-4px}
 .premiumRail .progress{padding:0 4px}
 .premiumRail .brandTile{background:#b50068}
@@ -447,7 +448,11 @@
 .front:has(.premiumHero) .albumType{color:#b50068;font-weight:600;text-transform:none;letter-spacing:0}
 .front:has(.premiumHero) .albumGrid h3{font-weight:600}
 @media(min-width:640px){.premiumRail .railTrack,.premiumRail .railTrack:is([data-count="1"],[data-count="2"],[data-count="3"]){grid-auto-columns:minmax(210px,42%)}}
-@media(min-width:1024px){.premiumRail .railTrack,.premiumRail .railTrack:is([data-count="1"],[data-count="2"],[data-count="3"]){grid-auto-columns:minmax(245px,calc((100% - 36px)/4.2))}}
+@media(min-width:1024px){
+ .front:has(.premiumHero) .premiumRail{width:calc(100% - 48px)}
+ .premiumDiscoveryFilters .search{min-height:52px;padding-block:3px}
+ .premiumRail .railTrack,.premiumRail .railTrack:is([data-count="1"],[data-count="2"],[data-count="3"]){grid-auto-columns:minmax(245px,calc((100% - 48px)/4.75))}
+}
 @media(max-width:800px){
  .premiumHero .premiumStage{min-height:clamp(500px,73svh,680px);padding:100px 22px 26px;border-radius:20px}
  .premiumHero .premiumStage button{top:90px;right:16px}
