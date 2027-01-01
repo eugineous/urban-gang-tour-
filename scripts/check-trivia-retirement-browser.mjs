@@ -7,7 +7,7 @@ import {chromium} from 'playwright';
 const {outputFiles}=await build({
  stdin:{resolveDir:process.cwd(),contents:`
   import {serveFanTrivia,withTriviaRetirement} from './fan-trivia-bridge.mjs';
-  const document=\`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>a{display:inline-flex}details{display:block}</style></head><body>
+  const document=\`<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>nav{display:flex;flex-wrap:wrap;gap:.5em}a{display:inline-flex}details{display:block}</style></head><body>
   <nav><a href="/play">TV trivia</a><a href="/admin/trivia">Staff trivia</a><a href="/events">Events</a><a href="/admin/mail">Mail Studio</a><a href="/my-tickets">My tickets</a></nav>
   <details open><summary>Play the quiz</summary><p><a href="/play">Play</a></p></details><details><summary>How can I book?</summary><a href="/book">Book</a></details>
   <aside class="fan-trivia-invite">Play now</aside><main><h1>Tour</h1><a href="/events/maoni-trivia-night">Third-party event named trivia</a></main></body></html>\`;
@@ -23,10 +23,10 @@ const mf=new Miniflare(convertV4MiniflareOptions({
 let browser;
 try{
  const base=await mf.ready;
- const retired=await mf.dispatchFetch(new URL('/api/trivia/answer',base),{method:'POST',body:'{}'});assert.equal(retired.status,410);assert.deepEqual(await retired.json(),{error:'retired'});
- const publicPage=await mf.dispatchFetch(new URL('/play',base));assert.equal(publicPage.status,410);
- const admin=await mf.dispatchFetch(new URL('/admin/trivia',base),{redirect:'manual'});assert.equal(admin.status,302);assert.equal(admin.headers.get('location'),'/admin?workspace=social');
- const membership=await mf.dispatchFetch(new URL('/_next/static/chunks/ugt-membership/member.js',base));assert.equal(await membership.text(),'fixture');
+ const retired=await mf.dispatchFetch(new URL('/api/trivia/answer',base).href,{method:'POST',body:'{}'});assert.equal(retired.status,410);assert.deepEqual(await retired.json(),{error:'retired'});
+ const publicPage=await mf.dispatchFetch(new URL('/play',base).href);assert.equal(publicPage.status,410);
+ const admin=await mf.dispatchFetch(new URL('/admin/trivia',base).href,{redirect:'manual'});assert.equal(admin.status,302);assert.equal(admin.headers.get('location'),'/admin?workspace=social');
+ const membership=await mf.dispatchFetch(new URL('/_next/static/chunks/ugt-membership/member.js',base).href);assert.equal(await membership.text(),'fixture');
  browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||undefined,args:['--no-sandbox']});
  for(const width of [320,390,768,1280]){
   const page=await browser.newPage({viewport:{width,height:780},isMobile:width<600,hasTouch:width<600});
