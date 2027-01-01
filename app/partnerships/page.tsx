@@ -40,7 +40,7 @@ export default function Page(){
     <Cards entries={[
       ['Institutional partner','Plan a programme with a school, campus or county.','/book?type=partnership&role=institution#booking-enquiry'],
       ['Community pilots','Review proposed projects and discuss a pilot.','/impact'],
-      ['Advertising','Explore paid placements and editorial boundaries.','/advertise'],
+      ['Brand promotion','Discuss a campaign, event or launch and agree on scope and usage rights.','/book?type=partnership&role=brand#booking-enquiry'],
     ]}/>
   </div>;
 }

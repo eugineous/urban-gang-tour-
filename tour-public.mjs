@@ -7,6 +7,7 @@ import {withHomeRenderer} from './home-renderer-routing.mjs';
 import {withGalleryRenderer} from './gallery-renderer-routing.mjs';
 import {withEventsRenderer} from './events-renderer-routing.mjs';
 import {withProgrammeRenderer} from './programme-renderer-routing.mjs';
+import {withServicesRenderer} from './services-renderer-routing.mjs';
 import {withTriviaRetirement,isRetiredTriviaPath} from './fan-trivia-bridge.mjs';
 
 const archives=/^\/(?:news|urban-news|newsroom|gallery\/urban-news|jobs|careers|blog|for-you|news-preferences|editorial-policy|ownership)(?:\/|$)|^\/(?:feed|news-sitemap)\.xml\/?$/;
@@ -91,7 +92,7 @@ function gateShell(path,head){
 }
 export function tourPublic(live,manifest,now=Date.now) {
  // Default-disabled release-specific service; retained paths and consent headers stay outermost.
- live=withGalleryRenderer(withEventsRenderer(withBookingRenderer(withHomeRenderer(withProgrammeRenderer(live)))));
+ live=withGalleryRenderer(withEventsRenderer(withBookingRenderer(withHomeRenderer(withServicesRenderer(withProgrammeRenderer(live))))));
  const retryAt=new Map();
  return withTriviaRetirement({
   ...live,
