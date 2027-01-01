@@ -1,0 +1,8 @@
+import assert from 'node:assert/strict';import {readFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
+const mod=await import(new URL('../.admin-client-build/ugt-legacy-admin-runtime.mjs',import.meta.url));const r={page:mod.legacyAdminPage,asset:mod.legacyAdminAsset};
+
+const source=await readFile(new URL('../admin-client/runtime.mjs',import.meta.url),'utf8');const tabs=JSON.parse(source.match(/verifiedTabs=new Set\((\[[^\]]+\])\)/)[1].replaceAll("'",'"'));
+const origin='https://urbangangtour.co.ke',owner='fixture@example.invalid',session={version:2,email:owner,token:'fixture-only'};
+const req=p=>new Request(origin+p);for(const tab of tabs){const path='/admin?tab='+encodeURIComponent(tab),p=r.page(req(path),session,owner,{});assert.equal(p.status,200,tab);assert.equal(p.headers.get('x-ugt-admin-renderer'),'direct-2daebd0583cf69c107b8');for(const denied of [null,{version:1,email:owner,token:'fixture-only'},{version:2,email:'other@example.invalid',token:'fixture-only'}])assert.equal(r.page(req(path),denied,owner,{}),null,tab);assert.equal(r.page(new Request('https://other.invalid'+path),session,owner,{}),null,tab);}
+for(const name of ['admin.js','admin.css']){const x=await r.asset(req('/api/control-room/admin-client/2daebd0583cf69c107b8/'+name));assert.equal(x.status,200);assert.equal(createHash('sha256').update(Buffer.from(await x.arrayBuffer())).digest('hex'),createHash('sha256').update(await readFile(new URL('../.admin-client-build/'+name,import.meta.url))).digest('hex'));}
+console.log('PASS exact staged owner rendering for',tabs.length,'tabs; denied scopes and origins; exact JS/CSS bytes');
