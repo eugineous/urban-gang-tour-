@@ -25,7 +25,8 @@ try{
  assert.equal((await invoke(read(),null)).status,401);assert.equal(opens,0);
  perms=[];assert.equal((await invoke(read())).status,403);assert.equal(opens,0);
  perms=['ops_checklists'];assert.equal((await invoke(post('checklist.template.save',{protocol:2,label:'Crew'},'https://example.invalid'))).status,403);assert.equal(opens,0);
- assert.equal(await invoke(post('other.kind',{hello:'world'})),null);assert.equal(opens,0);
+ const unrelated=JSON.stringify({kind:'other.kind',data:{hello:'world'}});const transferred=await invoke(post('other.kind',{hello:'world'}));assert.equal(await transferred.forward.text(),unrelated);assert.equal(opens,0);
+ assert.equal((await invoke(post('checklist.unknown',{}))).status,400);assert.equal(opens,0);
  const empty=await (await invoke(read())).json();assert.deepEqual(empty.rows,[]);
  assert.equal((await pg.query('SELECT * FROM ops_checklist_templates')).rows.length,0);
  const invalid=await invoke(post('checklist.template.save',{label:'Legacy'}));assert.equal(invalid.status,400);
