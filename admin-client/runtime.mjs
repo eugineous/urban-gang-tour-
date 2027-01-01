@@ -6,7 +6,7 @@ const csp="default-src 'self'; script-src 'self' https://accounts.google.com; st
 export function createLegacyAdminRuntime(payload,{defaultEnabled=false}={}){
  if(!payload||!/^[a-f0-9]{20}$/.test(payload.version)||typeof payload.js!=='string'||typeof payload.css!=='string')return {asset:()=>null,page:()=>null};
  const root='/api/control-room/admin-client/'+payload.version;
- const verifiedTabs=new Set(['Invoices','Event Operations','Budgeter','Merch Desk','Marketplace','Reviews','People','Traffic','Site & SEO','Connected Tools','Sessions','Dashboard','Documents','Magazine','Bookings','Orders','Website','Comms','Events','Products','Payouts','Expenses','Admins','Security','System','Gallery','Contacts']);
+ const verifiedTabs=new Set(['Invoices','Event Operations','Budgeter','Merch Desk','Marketplace','Reviews','People','Traffic','Site & SEO','Connected Tools','Sessions','Dashboard','Documents','Magazine','Bookings','Orders','Website','Comms','Events','Products','Payouts','Expenses','Admins','Security','System','Gallery','Contacts','Payments','Suppliers','Pipeline','Promos','Campaigns']);
  function asset(req){
   const path=new URL(req.url).pathname;
   const ext=path===root+'/admin.js'?'js':path===root+'/admin.css'?'css':null;
