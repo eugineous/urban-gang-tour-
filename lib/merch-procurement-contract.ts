@@ -1,6 +1,7 @@
 // Isomorphic procurement request contract. No provider or database access.
 export class ProcurementError extends Error {
- constructor(public code:string,public status=409){super(code);}
+ code:string;status:number;
+ constructor(code:string,status=409){super(code);this.code=code;this.status=status;}
 }
 export const procurementKinds=['merchQuote.save','merchQuote.delete','merchPurchaseOrder.save','merchPurchaseOrder.cancel','merchProcurement.reconcile'] as const;
 export type ProcurementKind=typeof procurementKinds[number];
