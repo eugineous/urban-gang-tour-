@@ -24,9 +24,20 @@ type Key=ReturnType<typeof parseFulfillmentKey>;
 const action='ops.merch.fulfillment.save';
 export const fulfillmentDigest=digest;
 const rowFields='order_id,status,assignee,handoff_method,reference,note,updated_at';
+const revisionSql=`to_char(updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
 
 function snapshot(orderStatus:string,f:any){
  return {orderStatus,status:f?.status??'new',assignee:f?.assignee??'',handoffMethod:f?.handoff_method??'',reference:f?.reference??'',note:f?.note??'',updatedAt:f?f.fulfillment_revision:null};
+}
+export function parseFulfillmentSnapshotOrder(id:unknown){return field(id,60,true)}
+export async function readFulfillmentSnapshot(client:Q,orderId:string){
+ const rows=(await client.query("SELECT o.id,o.status AS order_status,o.items,f.order_id,f.status,f.assignee,f.handoff_method,f.reference,f.note,to_char(f.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS fulfillment_revision FROM orders o LEFT JOIN merch_fulfillments f ON f.order_id=o.id WHERE o.id=$1",[orderId])).rows;
+ if(rows.length!==1||rows[0].id!==orderId||!['paid','fulfilled'].includes(rows[0].order_status))fail('paid_merch_order_not_found',404);
+ const r=rows[0],items=typeof r.items==='string'?JSON.parse(r.items):r.items;
+ if(!Array.isArray(items)||!items.length||items.some((i:any)=>typeof i?.id!=='string'||!i.id.trim())||!items.some((i:any)=>!i.id.startsWith('ticket:')))fail('paid_merch_order_not_found',404);
+ if(r.order_id!==null&&(r.order_id!==orderId||typeof r.fulfillment_revision!=='string'))fail('fulfillment_revision_unverified',503);
+ const observed=snapshot(r.order_status,r.order_id===null?null:r);
+ return {ok:true,fulfillmentSnapshotVersion:1,orderId,snapshot:observed,fingerprint:await digest(observed)};
 }
 const terminal=(s:string)=>['delivered','collected','cancelled'].includes(s);
 function who(actor:string){if(typeof actor!=='string'||!actor.trim()||actor==='admin')fail('fulfillment_actor_unverified',503);return actor.trim().toLowerCase()}
@@ -73,7 +84,7 @@ export async function recordFulfillment(client:Q,x:Input,actor:string){
   const items=typeof order.items==='string'?JSON.parse(order.items):order.items;
   if(!Array.isArray(items)||!items.length||items.some((i:any)=>typeof i?.id!=='string'||!i.id.trim()))return reject('invalid_merch_items');
   if(!items.some((i:any)=>!i.id.startsWith('ticket:')))return reject('paid_merch_order_not_found');
-  const existing=(await client.query('SELECT '+rowFields+',updated_at::text AS fulfillment_revision FROM merch_fulfillments WHERE order_id=$1 FOR UPDATE',[x.orderId])).rows[0];
+  const existing=(await client.query('SELECT '+rowFields+','+revisionSql+' AS fulfillment_revision FROM merch_fulfillments WHERE order_id=$1 FOR UPDATE',[x.orderId])).rows[0];
   const before=snapshot(order.status,existing);
   if(await digest(before)!==x.expectedFingerprint)return reject('fulfillment_stale_review');
   if(order.status==='fulfilled'||terminal(before.status))return reject('fulfillment_terminal_review');
