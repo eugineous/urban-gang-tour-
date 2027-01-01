@@ -1,15 +1,16 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
-import {existsSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 
-const enabled=existsSync('/usr/bin/chromium');let browser:Browser,script:string;
+const enabled=browserAvailable;let browser:Browser,script:string;
 beforeAll(async()=>{
  if(!enabled)return;
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from 'react';import {createRoot} from 'react-dom/client';import BuyBox from './app/marketplace/[eventId]/BuyBox';createRoot(document.getElementById('app')).render(<BuyBox eventId="mkt-fixture" tiers={[{name:'General',price:500,capacity:window.fixtureCapacity}]} sellable/>);`},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'},plugins:[{name:'navigation-fixture',setup(builder){
   builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));
   builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const useRouter=()=>({push:path=>history.pushState({},"",path)});export const usePathname=()=>location.pathname;'}));
- }}]});script=bundle.outputFiles[0].text;browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ }}]});script=bundle.outputFiles[0].text;browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
 },30000);
 afterAll(async()=>{await browser?.close()});
 async function open(options:{loseFirst?:boolean;saved?:boolean;capacity?:number|null}={}){

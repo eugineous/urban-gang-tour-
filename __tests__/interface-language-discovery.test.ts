@@ -1,9 +1,10 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {Children,createElement,isValidElement,type ReactNode} from 'react';
 import {renderToStaticMarkup,renderToString} from 'react-dom/server';
 import {expect,it,vi} from 'vitest';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
-import {existsSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 const selected=vi.hoisted(()=>({locale:'en'}));
 const authored=vi.hoisted(()=>({post:{slug:'original-story',section:'Original section',headline:'Original headline',description:'Original summary',author:'Original author',image:'/original.jpg',imageAlt:'Original alt',imageCaption:'AI illustration · Credit: Original artist',imageIllustration:'ai-generated',body:['## Original heading','Original **body** [Citation](https://example.com/source)','- Original one\n- Original two'],disclosure:'Original AI disclosure. This illustration is not a documentary photograph.',datePublished:'2026-10-26T21:30:00Z',dateModified:'2026-10-26T22:00:00Z'}}));
 vi.mock('@/app/_lib/blog',()=>({getBlogPosts:async()=>[authored.post],getBlogPost:async()=>authored.post,articleJsonLd:(post:unknown)=>post}));
@@ -126,7 +127,7 @@ it.each(INTERFACE_LOCALES)('preserves original article parsing, citations, photo
  if(locale!=='en')expect(calendar).not.toContain('>Download calendar reminder<');
 });
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('changes language in mounted photo/film/gallery/reels/transcript/share surfaces without resetting media or focus',async()=>{
+it.skipIf(!browserAvailable)('changes language in mounted photo/film/gallery/reels/transcript/share surfaces without resetting media or focus',async()=>{
  const calendarNow=new Date('2026-10-26T12:00:00.000Z');
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
   import React from 'react';import {createRoot} from 'react-dom/client';
@@ -150,7 +151,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('changes language in mounted photo/f
    <div id="calendar"><EventCalendar name="Original event" date="2026-10-27" venue="Original venue" url="http://127.0.0.1/event" start={null}/></div>
   </LanguageProvider>);
  `},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'},plugins:[{name:'local-navigation',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'local'}));builder.onLoad({filter:/.*/,namespace:'local'},()=>({contents:'export const usePathname=()=>"/gallery";'}));builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));}}]});
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const page=await browser.newPage();page.setDefaultTimeout(4000);let captionRequests=0;
   // Date only: retain real timers while exporting and comparing one DTSTAMP.
@@ -226,7 +227,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('changes language in mounted photo/f
  }finally{await browser.close()}
 },30000);
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('hydrates parsed directory/calendar SSR with text-only options and preserves real or unknown canonical filters through six locale switches',async()=>{
+it.skipIf(!browserAvailable)('hydrates parsed directory/calendar SSR with text-only options and preserves real or unknown canonical filters through six locale switches',async()=>{
  selected.locale='en';
  const markup=renderToString(createElement('main',null,
   createElement('section',{id:'directory'},createElement(EventDiscovery,{events:[hydrationEvent],initialNow:hydrationNow})),
@@ -250,7 +251,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('hydrates parsed directory/calendar 
   builder.onLoad({filter:/.*/,namespace:'local'},()=>({contents:'export const usePathname=()=>"/events";'}));
   builder.onLoad({filter:/\.css$/},args=>({contents:'export default '+JSON.stringify(css[args.path.split('/').at(-1)!]??{})+';',loader:'js'}));
  }}]});
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   for(const category of ['category-campus','category-unknown']){
    const page=await browser.newPage();page.setDefaultTimeout(4000);

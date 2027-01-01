@@ -1,18 +1,18 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {it,expect} from 'vitest';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
-import {existsSync} from 'node:fs';
 import {readFile} from 'node:fs/promises';
 import sharp from 'sharp';
 import {unzipSync} from 'fflate';
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('checks and exports 50 local images without uploading them',async()=>{
+it.skipIf(!browserAvailable)('checks and exports 50 local images without uploading them',async()=>{
   const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
     import {createRoot} from 'react-dom/client';
     import Cleaner from './app/admin/ImageCleaner';
     createRoot(document.getElementById('root')).render(<Cleaner/>);`},
     bundle:true,write:false,outfile:'test.js',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
-  const browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+  const browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
   try{
     const page=await browser.newPage({viewport:{width:320,height:640}});
     page.setDefaultTimeout(7000);

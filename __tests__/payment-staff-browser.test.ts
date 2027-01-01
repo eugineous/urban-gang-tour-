@@ -1,14 +1,15 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
-import {existsSync,readFileSync} from 'node:fs';
+import {readFileSync} from 'node:fs';
 let browser:Browser,script:string;
-const enabled=existsSync('/usr/bin/chromium');
+const enabled=browserAvailable;
 beforeAll(async()=>{
  if(!enabled)return;
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from 'react';import {createRoot} from 'react-dom/client';import Panel from './app/admin/EmailDeliveryPanel';createRoot(document.getElementById('app')).render(<Panel/>);`},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});
  script=bundle.outputFiles[0].text;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 },30000);
 afterAll(async()=>{await browser?.close();});
 it.skipIf(!enabled)('keeps concurrent staff views truthful, responsive and explicit about an unsuccessful email retry',async()=>{

@@ -1,3 +1,4 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {expect,it,vi} from 'vitest';
@@ -14,7 +15,6 @@ import {officialMerchProducts as merchProducts} from '@/data/official-merch';
 import {addCartItem} from '@/lib/client/live-cart';
 import {build} from 'esbuild';
 import {chromium} from 'playwright';
-import {existsSync} from 'node:fs';
 const selected=vi.hoisted(()=>({locale:'en' as InterfaceLocale}));
 vi.mock('next/navigation',async original=>({...await original<typeof import('next/navigation')>(),useRouter:()=>({push:vi.fn()})}));
 vi.mock('@/ui/i18n/LanguageProvider',async original=>({
@@ -52,7 +52,7 @@ it.each(INTERFACE_LOCALES)('localizes generated photo alt and gallery accessibil
  expect(authored).toContain('alt="Texte fourni · photograph 9"');expect(authored).toContain('lang="fr-FR"');expect(authored).toContain('src="/authored-original.webp"');
 });
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('switches generated photo labels and authored captions without resetting the selected open image, focus, zoom or requests',async()=>{
+it.skipIf(!browserAvailable)('switches generated photo labels and authored captions without resetting the selected open image, focus, zoom or requests',async()=>{
  const {commerceMessages}=await import('@/ui/i18n/catalogues/commerce');
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
   import React from 'react';import {createRoot} from 'react-dom/client';
@@ -69,7 +69,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('switches generated photo labels and
   builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/shop/original-product";'}));
   builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));
  }}]});
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(5000);
   const requests:string[]=[],unexpected:string[]=[];
@@ -143,7 +143,7 @@ it('provides complete commerce messages and honest preview warnings in all six l
  INTERFACE_LOCALES.forEach((locale,index)=>expect(formatMessage(commerceMessages,locale,'design.warning').text).toBe(warnings[index]));
 });
 
-it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled forms, live errors, approved quote and stored attempt through six languages without transaction or effect replay',async()=>{
+it.skipIf(!browserAvailable)('retains filled forms, live errors, approved quote and stored attempt through six languages without transaction or effect replay',async()=>{
  const {commerceMessages}=await import('@/ui/i18n/catalogues/commerce');
  const fixtureProduct={...product,price:1000,variants:[{label:'Original Blue / M',priceAdjustment:0,stock:10}]};
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
@@ -162,7 +162,7 @@ it.skipIf(!existsSync('/usr/bin/chromium'))('retains filled forms, live errors, 
   builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({contents:'export const usePathname=()=>"/checkout";export const useRouter=()=>({push:path=>history.pushState({},"",path)});'}));
   builder.onLoad({filter:/\.css$/},()=>({contents:'export default {};',loader:'js'}));
  }}]});
- const browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
  try{
   const context=await browser.newContext({serviceWorkers:'block'}),page=await context.newPage();page.setDefaultTimeout(5000);
   const posts:{path:string;body:unknown}[]=[],gets:string[]=[],unexpected:string[]=[];

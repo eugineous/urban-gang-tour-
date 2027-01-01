@@ -1,11 +1,11 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import QRCode from 'qrcode';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
-import {existsSync} from 'node:fs';
-const enabled=existsSync('/usr/bin/chromium');let browser:Browser,script:string;
+const enabled=browserAvailable;let browser:Browser,script:string;
 const code='TKT-AAAAAAAAAA-AAAA';
-beforeAll(async()=>{if(!enabled)return;const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from 'react';import {createRoot} from 'react-dom/client';import GateApp from './app/admin/gate/GateApp';createRoot(document.getElementById('app')).render(<GateApp/>);`},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});script=bundle.outputFiles[0].text;browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})},30000);
+beforeAll(async()=>{if(!enabled)return;const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from 'react';import {createRoot} from 'react-dom/client';import GateApp from './app/admin/gate/GateApp';createRoot(document.getElementById('app')).render(<GateApp/>);`},bundle:true,write:false,jsx:'automatic',define:{'process.env.NODE_ENV':'"production"'}});script=bundle.outputFiles[0].text;browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']})},30000);
 afterAll(async()=>{await browser?.close()});
 async function open(reply:{status?:number;body?:unknown;network?:boolean}={network:true},me=200,camera=false){
  const context=await browser.newContext({viewport:{width:320,height:640},serviceWorkers:'block',reducedMotion:'reduce'}),page=await context.newPage();let checks=0,status=me;const sent:unknown[]=[];

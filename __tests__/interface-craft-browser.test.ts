@@ -1,10 +1,11 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {beforeAll,afterAll,expect,it} from 'vitest';
 import {chromium,type Browser,type Page} from 'playwright';
 import {existsSync,readFileSync} from 'node:fs';
 import {build} from 'esbuild';
 type TestWindow=Window&{Craft?:{installOverlayOrigins:(doc:Document)=>()=>void};cleanup?:()=>void;removed?:HTMLElement};
-let browser:Browser,css:string,js='';const enabled=existsSync('/usr/bin/chromium');
-beforeAll(async()=>{if(!enabled)return;const layout=readFileSync('app/layout.tsx','utf8');css=[...layout.matchAll(/import '\.\/([^']+\.css)'/g)].map(m=>readFileSync('app/'+m[1],'utf8')).join('\n');if(existsSync('lib/client/overlay-origin.ts')){const result=await build({entryPoints:['lib/client/overlay-origin.ts'],bundle:true,write:false,format:'iife',globalName:'Craft'});js=result.outputFiles[0].text}browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']})},30000);
+let browser:Browser,css:string,js='';const enabled=browserAvailable;
+beforeAll(async()=>{if(!enabled)return;const layout=readFileSync('app/layout.tsx','utf8');css=[...layout.matchAll(/import '\.\/([^']+\.css)'/g)].map(m=>readFileSync('app/'+m[1],'utf8')).join('\n');if(existsSync('lib/client/overlay-origin.ts')){const result=await build({entryPoints:['lib/client/overlay-origin.ts'],bundle:true,write:false,format:'iife',globalName:'Craft'});js=result.outputFiles[0].text}browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']})},30000);
 afterAll(async()=>{await browser?.close()});
 function contrast(a:number[],b:number[]){const lum=(x:number[])=>x.map(v=>{const s=v/255;return s<=.04045?s/12.92:((s+.055)/1.055)**2.4}).reduce((n,v,i)=>n+v*[.2126,.7152,.0722][i],0);const x=lum(a),y=lum(b);return(Math.max(x,y)+.05)/(Math.min(x,y)+.05)}
 async function page(reduced=false){const p=await browser.newPage({viewport:{width:390,height:844},reducedMotion:reduced?'reduce':'no-preference'});await p.setContent('<style>'+css+'</style><main class="application-content" data-public-surface="editorial"><section class="page-intro"><h1>Book Urban Gang Tour</h1><p>A school show, campus concert or live hosting.</p></section><label>Email<input type="email"></label><button class="button">Request a quote</button><p class="price">KES 1,800</p></main>');return p}

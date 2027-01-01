@@ -1,10 +1,11 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser} from 'playwright';
-import {existsSync,mkdirSync,readFileSync} from 'node:fs';
+import {mkdirSync,readFileSync} from 'node:fs';
 import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
 
-const enabled=existsSync('/usr/bin/chromium');
+const enabled=browserAvailable;
 const orderId='ORD-PAYMENT-CONFIDENCE-LOCAL-FIXTURE';
 let browser:Browser,script:string,componentStyles:string;
 const styles=['globals','design','modern','refinements','mobile-experience','reconstruction','android-mobile','concise-media','interaction-foundations','international','responsive-continuation','premium-implementation','navigation'].map(name=>readFileSync(`app/${name}.css`,'utf8')).join('\n');
@@ -26,7 +27,7 @@ beforeAll(async()=>{
  });
  script=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text;
  componentStyles=bundle.outputFiles.find(file=>file.path.endsWith('.css'))?.text||'';
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+ browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
 },30000);
 afterAll(async()=>{await browser?.close()});
 

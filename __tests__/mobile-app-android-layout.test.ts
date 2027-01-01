@@ -1,12 +1,12 @@
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {afterAll,beforeAll,expect,it} from 'vitest';
 import {build} from 'esbuild';
 import {chromium,type Browser,type Page} from 'playwright';
 import {readFile} from 'node:fs/promises';
-import {existsSync} from 'node:fs';
 import {resolve,extname} from 'node:path';
 import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
 
-const executablePath=process.env.CHROMIUM_PATH||'/usr/bin/chromium',enabled=existsSync(executablePath);
+const executablePath=browserExecutable,enabled=browserAvailable;
 let browser:Browser,js:string,css:string;
 beforeAll(async()=>{
  if(!enabled)return;

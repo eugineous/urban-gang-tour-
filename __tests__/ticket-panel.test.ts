@@ -1,7 +1,7 @@
+import {browserExecutable} from './helpers/browser-executable';
 import {afterAll,beforeAll,describe,expect,it} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {existsSync} from 'node:fs';
 import {catalogueProblems} from '@/lib/i18n/messages';
 import {
   TicketPanel,ticketPanelMessages,tierLimit,stepQty,selectionSummary,isSoldOut,lowStock,startingPrice,checkoutHref,
@@ -142,7 +142,7 @@ describe('ticket panel markup',()=>{
 });
 
 // Browser contract (spec "Done when"): runs where a Chromium is available (CI).
-const executable=['/usr/bin/chromium',process.env.PLAYWRIGHT_CHROMIUM_PATH||''].find(path=>path&&existsSync(path));
+const executable=browserExecutable;
 describe.skipIf(!executable)('ticket panel in a browser',()=>{
   type Page=import('playwright').Page;type Browser=import('playwright').Browser;
   let browser:Browser,script='',css='';

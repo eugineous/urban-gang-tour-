@@ -1,10 +1,10 @@
+import {browserExecutable} from './helpers/browser-executable';
 import { chromium } from 'playwright';
-import { existsSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { GALLERY_COLLECTIONS } from '../data/gallery-collections';
 
 it('keeps completed visits searchable without presenting them as live inventory', async () => {
-  const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH || (existsSync('/usr/bin/chromium')?'/usr/bin/chromium':undefined),args:['--no-sandbox']});
+  const browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
   try {
     const page=await browser.newPage({viewport:{width:320,height:740}});
     await page.route('**/*',route=>route.request().resourceType()==='document'

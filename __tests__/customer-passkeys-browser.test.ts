@@ -1,3 +1,4 @@
+import {browserExecutable} from './helpers/browser-executable';
 /** Isolated UI network fixtures only; cryptographic verification lives in the PostgreSQL suite. */
 import {afterAll,beforeAll,describe,expect,it} from 'vitest';
 import {build} from 'esbuild';
@@ -25,7 +26,7 @@ async function fixture(mode:'signin'|'manager',settings:{unsupported?:boolean;ca
 const close=async(context:BrowserContext,page:Page)=>{await page.close();await context.close()};
 describe('passkey controls in an intercepted canonical-origin browser',()=>{
  beforeAll(async()=>{
-  browser=await chromium.launch({executablePath:process.env.CHROMIUM||'/usr/bin/chromium',headless:true,args:['--no-sandbox']});
+  browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox']});
   const bundle=await build({stdin:{contents:`import React from 'react';import {createRoot} from 'react-dom/client';import {PasskeySignIn,PasskeyManager} from './app/account/PasskeyControls';const root=createRoot(document.getElementById('root'));window.passkeySuccesses=0;window.mountPasskeys=mode=>root.render(mode==='signin'?<PasskeySignIn onSuccess={()=>window.passkeySuccesses++}/>:<PasskeyManager verified={true}/>);`,resolveDir:process.cwd(),loader:'tsx'},bundle:true,write:false,outfile:'passkey-fixture.js',platform:'browser',format:'iife',banner:{js:'var process={env:{NODE_ENV:"production"},browser:true};'},define:{'process.env.NODE_ENV':'"production"'}});
   script=bundle.outputFiles.find(file=>file.path.endsWith('.js'))!.text;css=bundle.outputFiles.find(file=>file.path.endsWith('.css'))!.text;
  },30000);
