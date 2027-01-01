@@ -22,7 +22,9 @@ async function testTab(tab,issued=null){
   if(u.pathname==='/api/admin/data'&&u.searchParams.get('view')==='worklist')return Response.json({ok:true,rows:[]});
   return Response.json({error:'fixture_unavailable'},{status:503});
  };
- w.eval(js);await new Promise(r=>setTimeout(r,tab==='Documents'?1400:600));
+ w.eval(js);
+ const expectedReady=()=>{const body=w.document.body.textContent||'';if(tab==='Sessions')return body.includes('The owner session registry is unavailable');if(tab==='Magazine')return body.includes('Buyer count unavailable');if(tab==='Documents')return body.includes('Document preview cannot access the database right now');return [...w.document.querySelectorAll('h1,h2')].some(e=>{const h=(e.textContent||'').toLowerCase();return h.includes((tab==='People'?'people':tab).toLowerCase())||h.includes(tab==='People'?'audience':tab.toLowerCase())})};
+ for(let n=0;n<180&&!expectedReady();n++)await new Promise(r=>setTimeout(r,30));
  const t=w.document.body.textContent||'';
  const headings=[...w.document.querySelectorAll('h1,h2')].map(e=>e.textContent);
  if(tab==='Sessions'){
