@@ -20,3 +20,38 @@ Base `dd6205e6376b66d9c1396f39fd80a2494c111a6d`. Only the exact two paths `/expe
 5. Dynamic public routes require validated read-only main adapters before use. Existing public feeds: /api/site-data/events exact allowed kind and ok:true/events DTO; /api/site-data/gallery bounded cursor+view and verified:true for published data (archive fallback must NOT be treated as current DB), /api/site-data/products ok:true/products. Candidate must not perform direct SQL or use user cookies; avoid shared synthetic-IP rate limit saturation and duplicate SSR fetches, preserve main rate guard/session/transaction quotas, surface unavailable data, validate DTO and size, and no generic proxy. Website content, SEO, ad inventory and Instagram dependency coverage remains open. Crew alternative: role-aware authorization before a dedicated compiled shell; no loosening owner-only gate, no raw credentials/secrets duplication or accessing real staff sessions in testing. Payments, accounts, receipt/check-in, all mutations, webhooks and scheduled handlers remain main forever until separately verified release.
 
 No production changes, resource creation, asset uploads, provider/billing changes, private records, new keys or real transactions.
+
+
+## Latest-main navigation rebase
+
+Source-only prototype rebase onto `a77388423a1e335af7d955c684253c1d96a743c3`.
+Programme cards, CTA, related links and links between the two programme
+pages select the repository's existing native `DocumentLink` in the
+release-prefixed build; ordinary main retains its existing Next Link.
+This is a server-component branch controlled by the validated build-time
+release ID. Native anchors do not prefetch or mount a Next Link client
+navigation handler.
+
+The actual latest-main shared header, cart, search, menus, notification
+actions, cookie policy links, campaign/ad links, footer, recent-event
+placements and mobile dock already use native anchors or native
+`DocumentLink`. The shell's Next navigation hooks are read-only pathname
+hooks; dynamic campaign and event links remain real anchors. Language,
+share, print, install, cookie and scroll controls retain their original
+behavior. Candidate-only exact programme paths now render the existing
+five-destination mobile dock (Events, Gallery, Home, Shop, Contact),
+with no falsely current entry. Normal main's eligibility is unchanged;
+the existing mobile safe-area and keyboard rules apply.
+
+Checks: `node scripts/check-programme-renderer-navigation.mjs`;
+`npx vitest run __tests__/programme-renderer-native-navigation.test.ts`;
+`node --test scripts/check-programme-renderer-routing.mjs`. Source/SSR
+checks are not hydrated browser proof. On a newly generated candidate,
+browser network inspection must show a new document navigation and no
+RSC/prefetch for shared links to another build (including keyboard,
+touch, modified clicks, menu, mobile dock, footer, search, campaign and
+event links). Keep old main and candidate static assets available.
+No actual new worker, route, credentials, binding or production deploy
+is authorized by this source prototype. Do not globally replace Next
+router internals or intercept all clicks: existing native control and
+modified-click semantics must remain intact.
