@@ -112,3 +112,17 @@ console.log('PASS unknown mutation lock survives same-tab history without persis
  }finally{await w.happyDOM.close()}
 }
 console.log('PASS paid confirmation cancellation, wrong paid ack and successful readback; failed deletion lock and successful pending-only deletion.');
+{
+ const h=fixture('Payouts'),{w,state,writes}=h;
+ try{
+  state.events='ready';state.detail='ready';
+  await until(()=>button(w,'Retry event list')||select(w),'event list');
+  if(!select(w))button(w,'Retry event list').click();await until(()=>select(w),'event selector');change(w,select(w),42);
+  await until(()=>button(w,'Add to payout list'),'payout form');
+  change(w,w.document.querySelector('input[aria-label="Crew member name"]'),'Fixture storage denied');change(w,w.document.querySelector('input[type="number"]'),250);
+  Object.defineProperty(w,'sessionStorage',{configurable:true,get(){throw Error('fixture denied storage')}});
+  state.ack='ready';button(w,'Add to payout list').click();await until(()=>text(w).includes('Cannot safely persist the payout operation'),'storage denial not shown');
+  assert.equal(writes.length,0);assert.equal(w.document.querySelector('input[aria-label="Crew member name"]').value,'Fixture storage denied');assert.deepEqual(h.errors,[]);
+ }finally{await w.happyDOM.close()}
+}
+console.log('PASS payout storage denial sends no request and preserves draft');

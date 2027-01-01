@@ -110,7 +110,8 @@ export function useVerifiedEventFinance(section:Section){
     before=fresh.data;
     if(!precondition(before)){current.current=before;setDetail(before);setDetailPhase('ready');setWarning('The selected record changed before the write. Review the current record before continuing.');return;}
    }
-   pending.current={match:null,onVerified};if(!expense)storeLock(id);
+   if(!expense&&!storeLock(id)){current.current=before;setDetail(before);setDetailPhase('ready');setWarning('Cannot safely persist the payout operation. No request sent.');return;}
+   pending.current={match:null,onVerified};
    const response=await opsPost(kind,payload);
    if(!mounted.current)return;
    const match=successful(response)?ack(response.data,id,before):null;
