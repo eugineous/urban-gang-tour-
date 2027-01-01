@@ -7,6 +7,7 @@ import {RenderedPage} from '@/app/_components/RenderedPage';
 import {JsonLd} from '@/app/_components/JsonLd';
 import {GALLERY_COLLECTIONS,galleryCollection,galleryEventDateLabel,galleryEventLocationLabel,isEventCollection} from '@/data/gallery-collections';
 import {GalleryCollectionView} from '@/ui/components/GalleryCollections';
+import {galleryRelease,privateGalleryProjection} from '@/lib/server/gallery-renderer-projection';
 import {SITE} from '@/lib/site';
 import {galleryJsonLd} from '@/lib/shared/media-schema';
 type Props={params:Promise<{slug:string}>};
@@ -24,7 +25,7 @@ async function lookup(slug:string):Promise<Found|null>{
  const owned=galleryCollection(slug);if(owned)return{title:owned.title,owned};
  const legacy=library.collections.find(c=>c.slug===slug);if(legacy)return{title:legacy.title,owned:undefined};
  if(!/^instagram-\d{5,40}(?:_\d{5,40})?$/.test(slug))return null;
- try{const archive=await readPublicInstagramArchive();const collection=instagramCatalog(archive).collections.find(c=>c.slug===slug);
+ try{const archive=galleryRelease?privateGalleryProjection().instagram:await readPublicInstagramArchive();if(!archive)throw Error('archive_unavailable');const collection=instagramCatalog(archive).collections.find(c=>c.slug===slug);
  return collection?{title:collection.title,owned:undefined,archive}:null;}catch{return {title:'Instagram archive temporarily unavailable',owned:undefined,unavailable:true}}
 }
 // "Photos & Videos" keeps a gallery title distinct from an event page that shares the collection's name.
@@ -53,7 +54,7 @@ export async function generateMetadata({params}:Props):Promise<Metadata>{
 }
 export default async function Page({params}:Props){
  const {slug}=await params;const found=await lookup(slug);if(!found)notFound();
- if(found.unavailable)return <section className="wrap section"><h1>Archive temporarily unavailable</h1><p>This imported album could not be checked right now. Please try again.</p><a href={`/gallery/${encodeURIComponent(slug)}`}>Retry</a> · <a href="/gallery">Back to gallery</a></section>;
+ if(found.unavailable)return <section className="wrap section" data-gallery-release={galleryRelease}><h1>Archive temporarily unavailable</h1><p>This imported album could not be checked right now. Please try again.</p><a href={`/gallery/${encodeURIComponent(slug)}`}>Retry</a> · <a href="/gallery">Back to gallery</a></section>;
  if(!found.owned){
   // Older media-library albums describe every photo and film they show (owner request, 3 Dec 2026).
   const {rows:assets,collection:legacy}=legacyRecord(slug,found);
@@ -62,7 +63,7 @@ export default async function Page({params}:Props){
   // Films remain fully available in the actual detail renderer.
   const ld=assets.length?galleryJsonLd({name:found.title,description:legacy?.description,url,
    images:assets.filter(a=>a.kind!=='video').map(a=>({src:a.src,caption:a.title,width:a.width,height:a.height}))}):null;
-  return <>{ld&&<JsonLd data={ld}/>}<RenderedPage pathName={'/gallery/'+slug} initialInstagramArchive={found.archive??undefined}/></>;
+  return <div data-gallery-release={galleryRelease}>{ld&&<JsonLd data={ld}/>}<RenderedPage pathName={'/gallery/'+slug} initialInstagramArchive={found.archive??undefined}/></div>;
  }
  const collection=found.owned;
  return <>
@@ -74,7 +75,7 @@ export default async function Page({params}:Props){
    primaryImageOfPage:{'@type':'ImageObject',url:absolute(collection.cover.src)},
   }}/>
 
-  <div className="public-page"><GalleryCollectionView collection={collection}/></div>
+  <div className="public-page" data-gallery-release={galleryRelease}><GalleryCollectionView collection={collection}/></div>
  </>;
 }
 export function generateStaticParams(){return [...new Set([...GALLERY_COLLECTIONS.map(c=>c.slug),...library.collections.map(c=>c.slug)])].map(slug=>({slug}))}

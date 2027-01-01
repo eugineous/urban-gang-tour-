@@ -2,6 +2,7 @@ import type { ExtraCollection } from '@/ui/components/GalleryCollections';
 import { instagramCatalog } from '@/lib/instagram-archive';
 import { publishedInstagramAssets } from '@/lib/instagram-public.mjs';
 import { readPublicInstagramArchive } from '@/lib/server/instagram-archive';
+import {galleryRelease,privateGalleryProjection} from '@/lib/server/gallery-renderer-projection';
 import type { LibraryVideo } from '@/lib/shared/video-library';
 
 /**
@@ -21,10 +22,10 @@ export async function instagramGallery(waitMs = INSTAGRAM_WAIT_MS): Promise<Inst
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<typeof TIMED_OUT>(resolve => { timer = setTimeout(() => resolve(TIMED_OUT), waitMs); });
   try {
-    const fetching = readPublicInstagramArchive();
+    const fetching = galleryRelease?Promise.resolve(privateGalleryProjection().instagram):readPublicInstagramArchive();
     fetching.catch(() => undefined); // a late rejection after the timeout must not go unhandled
     const archive = await Promise.race([fetching, timeout]);
-    if (archive === TIMED_OUT) return EMPTY;
+    if (archive === TIMED_OUT || !archive) return EMPTY;
     const { media, collections } = instagramCatalog(archive);
     const extra = collections.flatMap(collection => {
       const cover = media.find(item => item.id === collection.coverId);

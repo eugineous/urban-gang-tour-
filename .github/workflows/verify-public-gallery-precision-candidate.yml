@@ -1,0 +1,41 @@
+name: Gallery private candidate checks
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'app/gallery/**'
+      - 'gallery-renderer*'
+      - 'gallery-projection.mjs'
+      - '.github/workflows/verify-public-gallery-precision-candidate.yml'
+  push:
+    branches: ['dot/public-gallery-precision-20270101']
+permissions:
+  contents: read
+jobs:
+  candidate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --no-cache __tests__/gallery-chronology.test.ts __tests__/gallery-school-discovery.test.ts __tests__/gallery-private-renderer.test.ts __tests__/published-gallery.test.ts __tests__/r2-gallery-collections.test.ts __tests__/tour-outreach.test.ts __tests__/gallery-retirement.test.ts __tests__/public-sitemap.test.ts
+      - run: npx tsc --noEmit
+      - name: Build credential-free renderer
+        env:
+          NEXT_PUBLIC_UGT_GALLERY_RENDERER_RELEASE: 1da1fbb84b2ca7f884e50
+        run: |
+          npm run cf:build
+          mkdir -p .open-next/gallery-assets/_next
+          cp -a .open-next/assets/_next/static .open-next/gallery-assets/_next/
+          npx wrangler deploy --config wrangler.gallery-renderer.toml --dry-run --outdir .open-next/gallery-output
+          test -f .open-next/gallery-output/gallery-renderer.js
+          sha256sum .open-next/gallery-output/gallery-renderer.js
+          du -b .open-next/gallery-output/gallery-renderer.js
+          gzip -c .open-next/gallery-output/gallery-renderer.js | wc -c
+          node scripts/check-gallery-worker.mjs

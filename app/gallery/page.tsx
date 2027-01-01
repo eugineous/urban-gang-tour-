@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import Link from '@/ui/components/DocumentLink';
-import { metadataForPathDynamic } from '@/app/_lib/seo';
+import { metadataForPath, metadataForPathDynamic } from '@/app/_lib/seo';
 import { structuredDataForPath } from '@/app/_lib/jsonld';
 import { JsonLd } from '@/app/_components/JsonLd';
 import { SITE } from '@/lib/site';
+import TourPhotoStream from '@/app/_components/TourPhotoStream';
+import {galleryRelease,privateGalleryProjection} from '@/lib/server/gallery-renderer-projection';
 import PublishedGallery from '@/app/_components/PublishedGallery';
 import ManagedFilms from '@/app/_components/ManagedFilms';
 import { photoCursor,publishedMediaWindow } from '@/lib/server/gallery-window';
@@ -54,7 +56,7 @@ function viewOf(value: string | string[] | undefined): GalleryType {
 }
 
 export async function generateMetadata({ searchParams }: Props): Promise<Metadata> {
-  const base = await metadataForPathDynamic(PATH);
+  const base = galleryRelease?metadataForPath(PATH):await metadataForPathDynamic(PATH);
   const type = viewOf((await searchParams).type);
   if (type === 'all') return base;
   const view = VIEW_META[type], url = `${SITE.domain}${PATH}?type=${type}`;
@@ -116,7 +118,7 @@ export default async function Page({ searchParams }: Props) {
   try{photoCursor(after)}catch{validCursor=false}
   const [instagram, filmPage]=await Promise.all([
     instagramGallery(),
-    type==='videos'&&validCursor?publishedMediaWindow(after,term,'films').catch(()=>null):Promise.resolve(null),
+    type==='videos'&&validCursor?(galleryRelease?Promise.resolve(privateGalleryProjection().films):publishedMediaWindow(after,term,'films').catch(()=>null)):Promise.resolve(null),
   ]);
   const managed=filmPage?.photos||[];
   const base="/gallery?type=videos"+(term?"&q="+encodeURIComponent(term):"");
@@ -159,7 +161,7 @@ export default async function Page({ searchParams }: Props) {
   ];
 
   const heading = filter?.label||(type === 'all' ? 'Gallery' : VIEW_META[type].label);
-  const photoFeed=!albumOnly&&(type==='all'||type==='photos')&&validCursor?await PublishedGallery({only:'photos',after,term}):null;
+  const photoFeed=!albumOnly&&(type==='all'||type==='photos')&&validCursor?(galleryRelease?<TourPhotoStream first={privateGalleryProjection().photos} initialAfter={after} initialTerm={term}/>:await PublishedGallery({only:'photos',after,term})):null;
 
   return (
     <>
@@ -176,7 +178,7 @@ export default async function Page({ searchParams }: Props) {
           } : {}),
         },
       ]} />
-      <div className={`public-page ${styles.page}`}>
+      <div className={`public-page ${styles.page}`} data-gallery-release={galleryRelease}>
         <nav className={`wrap ${styles.crumbs}`} aria-label="Breadcrumb">
           <Link href="/">Home</Link><span aria-hidden="true">/</span>
           {type === 'all' ? <span aria-current="page">Gallery</span> : <><Link href={PATH}>Gallery</Link><span aria-hidden="true">/</span><span aria-current="page">{heading}</span></>}
