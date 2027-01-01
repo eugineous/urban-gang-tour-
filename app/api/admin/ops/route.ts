@@ -866,7 +866,8 @@ export async function POST(req: Request) {
         const operationId=input?.operationId??parseSupplierKey(d);
         pool=db();if(!pool)return bad("db_not_configured",503);
         client=await pool.connect();
-        return NextResponse.json(input?await recordSupplier(client,input,adminActor(req)):await reconcileSupplier(client,operationId,adminActor(req)));
+        const result=input?await recordSupplier(client,input,adminActor(req)):await reconcileSupplier(client,operationId,adminActor(req));
+        return NextResponse.json(result,{status:result.ok?200:409});
       }catch(error){
         if(error instanceof SupplierRecordError)return bad(error.code,error.status);
         return bad("supplier_outcome_unconfirmed_review_same_operation",503);
