@@ -23,7 +23,10 @@ const post=(body,role='allowed',from=origin)=>mf.dispatchFetch(origin+'/api/admi
 try{
  assert.equal((await get('none')).status,401);assert.equal((await get('denied')).status,403);
  assert.deepEqual(await (await get('allowed')).json(),{ok:true,rows:[]});
- const old=JSON.stringify({kind:'checklist.item.toggle',data:{id:1}});assert.equal((await post(old)).status,400);assert.equal((await post(old,'allowed','https://example.invalid')).status,403);
+ const old=JSON.stringify({kind:'checklist.item.toggle',data:{id:1}});assert.equal((await post(old)).status,400);
+ for(const path of ['/api/admin/ops/','/api/admin/ops//','/api/admin/%6fps','/api/admin/ops%2f','/api//admin/ops','/api/admin/%256fps'])assert.equal((await mf.dispatchFetch(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json','X-Fixture-Role':'allowed'},body:old})).status,400,path);
+ assert.deepEqual(await (await mf.dispatchFetch(origin+'/api/admin/ops/?view=checklist_templates',{headers:{'X-Fixture-Role':'allowed'}})).json(),{ok:true,rows:[]});
+ assert.equal((await mf.dispatchFetch(origin+'/api/admin/ops/?view=checklist_templates',{method:'HEAD'})).status,405);assert.equal((await post(old,'allowed','https://example.invalid')).status,403);
  const other=' { "kind":"tourEvent.save", "data": {"label":"Nairobi 😎", "note":"'+ 'x'.repeat(1024*900)+'" } } ';
  const forwarded=await (await post(other)).json();assert.equal(forwarded.forward,other);assert.equal(forwarded.contentType,'application/json');assert.equal(forwarded.url,origin+'/api/admin/ops');assert.equal(forwarded.method,'POST');assert.equal(forwarded.role,'allowed');
  const deniedForward=await (await post(other,'denied')).json();assert.equal(deniedForward.role,'denied');assert.equal(deniedForward.forward,other);
@@ -33,5 +36,8 @@ try{
  assert.equal((await post('{"kind":"checklist.unknown","data":{}}')).status,400);
  assert.equal((await post('{invalid')).status,400);
  assert.equal((await post(JSON.stringify({kind:['checklist.item.toggle'],data:{id:1}}))).status,400);
+ for(const kind of [' checklist.item.toggle','checklist.item.toggle ','checklist.item.toggle'+'x'.repeat(80),' '.repeat(80)+'checklist.item.toggle'])assert.equal((await post(JSON.stringify({kind,data:{}}))).status,400);
+ assert.equal((await mf.dispatchFetch(origin+'/api/admin/ops?view=%20checklist_templates%20',{headers:{'X-Fixture-Role':'allowed'}})).status,400);
+ assert.deepEqual(await (await mf.dispatchFetch(origin+'/api/admin/ops?view=%63hecklist_templates',{headers:{'X-Fixture-Role':'allowed'}})).json(),{ok:true,rows:[]});
  console.log('Exact wrangler compiled module Workerd fixture passed, SHA '+createHash('sha256').update(artifact).digest('hex'));
 }finally{await mf.dispose()}
