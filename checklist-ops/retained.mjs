@@ -4,22 +4,22 @@
 import {Pool as NeonPool} from '@neondatabase/serverless';
 import {Pool as PostgresPool} from 'pg';
 import {supabaseConfig} from '../lib/server/supabase-postgres.ts';
-import {applyChecklistMutation} from '../lib/server/checklist-mutations.ts';
+import {applyChecklistMutation} from '../lib/checklist-mutations-core.ts';
 
 const kinds=new Set(['checklist.template.save','checklist.template.delete','checklist.init','checklist.item.add','checklist.item.toggle','checklist.item.delete']);
 const headers={'Cache-Control':'private, no-store','Cloudflare-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(data,status=200)=>Response.json(data,{status,headers});
 const isOrigin=origin=>['https://urbangangtour.co.ke','https://www.urbangangtour.co.ke'].includes(origin);
 const maxBody=1024*1024;
-async function readClone(req){
+async function readBounded(req){
  try{
   if(Number(req.headers.get('content-length'))>maxBody)return {error:'request_too_large',status:413};
-  const reader=req.clone().body?.getReader();
+  const reader=req.body?.getReader();
   if(!reader)return {error:'invalid_json',status:400};
   let total=0;const chunks=[];
   for(;;){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>maxBody){void reader.cancel();return {error:'request_too_large',status:413}}chunks.push(value)}
   const all=new Uint8Array(total);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length}
-  return {body:JSON.parse(new TextDecoder().decode(all))};
+  return {body:JSON.parse(new TextDecoder().decode(all)),bytes:all};
  }catch{return {error:'invalid_json',status:400}}
 }
 const openPool=env=>{
@@ -47,12 +47,13 @@ export async function retainedChecklist(req,current,live,env,ctx,dependencies={}
  let body=null;
  if(!reading){
   if(req.method!=='POST')return null;
-  const parsed=await readClone(req);
+  const parsed=await readBounded(req);
   // Never let an unreadable/malformed/oversized mutation reach the old API,
   // where the checklist kind cannot safely be excluded.
   if(parsed.error)return reply({error:parsed.error},parsed.status);
   body=parsed.body;
-  if(!kinds.has(body?.kind))return null;
+  if(typeof body?.kind==='string'&&body.kind.startsWith('checklist.')&&!kinds.has(body.kind))return reply({error:'invalid_checklist_kind'},400);
+  if(!kinds.has(body?.kind))return {forward:new Request(req,{body:parsed.bytes})};
  }
  if(!isOrigin(url.origin))return reply({error:'origin'},403);
  if(!reading&&req.headers.get('origin')!==url.origin)return reply({error:'bad_origin'},403);
