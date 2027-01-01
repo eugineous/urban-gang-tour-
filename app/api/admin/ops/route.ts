@@ -20,7 +20,6 @@ import {
   createNumberedDocument,
   DocType,
   LEAD_STAGES,
-  DEFAULT_CHECKLIST_TEMPLATE,
 } from "@/lib/server/ops";
 import { docTotals, DocLine } from "@/lib/ops/budget-calc";
 import {
@@ -44,6 +43,7 @@ import { bumpEventPublicTruth } from "@/lib/server/public-cache";
 import { changeEventStatus, parseEventStatusChange,EventPublicationError } from '@/lib/server/admin-event-status';
 import { EMPTY_PARTNER,parsePartnerDetails,isPartnerDraft,normalizePosterUrl,partnerPublicationError,partnerPublicationIssues } from '@/lib/partner-events';
 import {categoryId as isEventCategoryId} from '@/lib/event-categories';
+import {mutateChecklist} from '@/lib/server/checklist-mutations';
 import {ensureEventCategorySchema} from '@/lib/server/event-categories';
 
 // UGT Ops Suite API. One route, view-based GET + kind-based POST, mirroring
@@ -517,21 +517,8 @@ export async function GET(req: Request) {
         });
       }
       case "checklist_templates": {
-        const existing = await q(
-          `SELECT * FROM ops_checklist_templates ORDER BY sort, id`,
-        );
-        if (existing.length)
-          return NextResponse.json({ ok: true, rows: existing });
-        // First run: seed the master template so the tool is usable immediately.
-        for (let i = 0; i < DEFAULT_CHECKLIST_TEMPLATE.length; i++) {
-          await q(
-            `INSERT INTO ops_checklist_templates (label, sort) VALUES ($1,$2)`,
-            [DEFAULT_CHECKLIST_TEMPLATE[i], i],
-          );
-        }
-        const rows = await q(
-          `SELECT * FROM ops_checklist_templates ORDER BY sort, id`,
-        );
+        // Reading must never create records, including intentionally empty templates.
+        const rows = await q(`SELECT * FROM ops_checklist_templates ORDER BY sort, id`);
         return NextResponse.json({ ok: true, rows });
       }
       case "suppliers": {
@@ -1287,93 +1274,17 @@ export async function POST(req: Request) {
       }
 
       // ---- Checklists ----
-      case "checklist.template.save": {
-        const id = intOrNull(d.id);
-        const label = s(d.label, 300);
-        if (!label) return bad("missing_label");
-        let row;
-        if (id)
-          row = await q(
-            `UPDATE ops_checklist_templates SET label=$1 WHERE id=$2 RETURNING *`,
-            [label, id],
-          );
-        else {
-          const m = await q<{ next: string }>(
-            `SELECT COALESCE(MAX(sort),0)+1 AS next FROM ops_checklist_templates`,
-          );
-          row = await q(
-            `INSERT INTO ops_checklist_templates (label, sort) VALUES ($1,$2) RETURNING *`,
-            [label, Number(m[0].next)],
-          );
-        }
-        await opsAudit("ops.checklist.template.save", { id: row[0]?.id });
-        return NextResponse.json({ ok: true, row: row[0] });
-      }
-      case "checklist.template.delete": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        await q(`DELETE FROM ops_checklist_templates WHERE id=$1`, [id]);
-        await opsAudit("ops.checklist.template.delete", { id });
-        return NextResponse.json({ ok: true });
-      }
-      case "checklist.init": {
-        // Copy the master template onto an event (only items it doesn't have yet).
-        const eventId = intOrNull(d.eventId);
-        if (!eventId) return bad("missing_eventId");
-        const tpl = await q<any>(
-          `SELECT label, sort FROM ops_checklist_templates ORDER BY sort, id`,
-        );
-        const existing = await q<any>(
-          `SELECT label FROM ops_checklist_items WHERE event_id=$1`,
-          [eventId],
-        );
-        const have = new Set(existing.map((r: any) => r.label));
-        let added = 0;
-        for (const t of tpl) {
-          if (have.has(t.label)) continue;
-          await q(
-            `INSERT INTO ops_checklist_items (event_id, label, sort) VALUES ($1,$2,$3)`,
-            [eventId, t.label, t.sort],
-          );
-          added++;
-        }
-        await opsAudit("ops.checklist.init", { eventId, added });
-        return NextResponse.json({ ok: true, added });
-      }
-      case "checklist.item.add": {
-        const eventId = intOrNull(d.eventId);
-        const label = s(d.label, 300);
-        if (!eventId || !label) return bad("missing_fields");
-        const m = await q<{ next: string }>(
-          `SELECT COALESCE(MAX(sort),0)+1 AS next FROM ops_checklist_items WHERE event_id=$1`,
-          [eventId],
-        );
-        const row = await q(
-          `INSERT INTO ops_checklist_items (event_id, label, sort) VALUES ($1,$2,$3) RETURNING *`,
-          [eventId, label, Number(m[0].next)],
-        );
-        await opsAudit("ops.checklist.item.add", { eventId, id: row[0]?.id });
-        return NextResponse.json({ ok: true, row: row[0] });
-      }
-      case "checklist.item.toggle": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        const row = await q(
-          `UPDATE ops_checklist_items SET done_at = CASE WHEN done_at IS NULL THEN now() ELSE NULL END WHERE id=$1 RETURNING *`,
-          [id],
-        );
-        await opsAudit("ops.checklist.item.toggle", {
-          id,
-          done: !!row[0]?.done_at,
-        });
-        return NextResponse.json({ ok: true, row: row[0] });
-      }
+      case "checklist.template.save":
+      case "checklist.template.delete":
+      case "checklist.init":
+      case "checklist.item.add":
+      case "checklist.item.toggle":
       case "checklist.item.delete": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        await q(`DELETE FROM ops_checklist_items WHERE id=$1`, [id]);
-        await opsAudit("ops.checklist.item.delete", { id });
-        return NextResponse.json({ ok: true });
+        // Existing clients must supply the observed state and intended state;
+        // never re-run an uncertain toggle or overwrite another operator's edit.
+        const result = await mutateChecklist(kind, d, adminActor(req));
+        if (!result.ok) return bad(result.error, result.status);
+        return NextResponse.json(result.data);
       }
 
       // ---- Leads (booking pipeline) ----
