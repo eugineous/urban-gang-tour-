@@ -107,6 +107,13 @@ export async function recordProcurement(client:Client,x:ProcurementInput,actor:s
    if(expected.supplierId!==order.supplierId||expected.productId!==order.productId||expected.quoteId!==order.quoteId||expected.quantity!==order.quantity)return reject('production_order_relationship_locked');
    if(expected.reference&&expected.reference!==order.reference||!order.note.startsWith(expected.note))return reject('production_order_history_preserved');
    if(order.status!==expected.status&&order.status!=='cancelled'&&orderStates.indexOf(order.status as any)!==orderStates.indexOf(expected.status as any)+1)return reject('production_order_invalid_transition');
+   if(expected.status==='draft'&&order.status==='approved'){
+    const now=(await client.query("SELECT to_char(now() AT TIME ZONE 'Africa/Nairobi','YYYY-MM-DD') AS date")).rows[0]?.date;
+    if(typeof now!=='string')fail('procurement_date_unverified',503);
+    if(supplier.status!=='active')return reject('supplier_not_active');
+    if(actualQuote.validUntil&&actualQuote.validUntil<now)return reject('quote_expired_record_a_current_quote');
+    if(actualQuote.minimumQuantity!==null&&order.quantity<actualQuote.minimumQuantity)return reject('quantity_below_verified_quote_minimum');
+   }
    if(order.status==='received'&&(!order.reference||!await receiptProof(client,order.productId,order.reference,order.quantity,orderId)))return reject('receipt_reference_unverified_or_used');
   }
   const vals=[order.supplierId,order.quoteId,order.productId,order.status,order.quantity,order.reference,order.note];
