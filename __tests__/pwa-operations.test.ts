@@ -97,11 +97,14 @@ describe('PWA privacy and deliberate updates', () => {
   });
 
   it('only stores public assets and keeps its runtime cache bounded', async () => {
-    const app = worker();
+    const unknown = worker();
+    await unknown.request('/assets/unknown-size.png');
+    expect(unknown.entries.size).toBe(0);
+    const app = worker({response:new Response('public asset',{headers:{'Content-Length':'12'}})});
     await app.request('/unknown-export.json');
     expect(app.entries.size).toBe(0);
     for (let i = 0; i < 85; i++) await app.request(`/assets/photo-${i}.png`);
-    expect(app.entries.size).toBeLessThanOrEqual(80);
+    expect(app.entries.size).toBeLessThanOrEqual(48);
     expect(app.entries.has('https://urbangangtour.co.ke/assets/photo-84.png')).toBe(true);
   });
 
