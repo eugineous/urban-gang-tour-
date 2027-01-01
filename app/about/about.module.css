@@ -44,6 +44,11 @@
 .planningActions{display:flex;flex-wrap:wrap;gap:8px;align-self:center}
 .faqs details{border-bottom:1px solid var(--about-line);padding:14px 0}.faqs summary{cursor:pointer;min-height:44px;font-weight:650}
 @media(min-width:600px){.hosts{grid-template-columns:repeat(2,minmax(0,1fr))}.service{padding:22px;min-height:210px}.work{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(min-width:900px){.hero{grid-template-columns:1fr 1fr}.heroMedia{aspect-ratio:auto;min-height:520px}.story{grid-template-columns:1fr 1.5fr;gap:44px}.services{grid-template-columns:repeat(4,minmax(0,1fr))}.host{grid-template-columns:1fr .85fr}.hostPhoto{aspect-ratio:4/5}.hostBody{align-self:end}.planning{grid-template-columns:1.7fr 1fr}}
+@media(min-width:900px){.hero{grid-template-columns:1fr 1fr}.heroMedia{aspect-ratio:auto;min-height:520px}.story{grid-template-columns:1fr 1.5fr;gap:44px}.services{grid-template-columns:repeat(4,minmax(0,1fr))}.host{grid-template-columns:1fr .85fr}.hostPhoto{aspect-ratio:4/5}.hostBody{align-self:center}.planning{grid-template-columns:1.7fr 1fr}}
 @media(max-width:359px){.services{grid-template-columns:minmax(0,1fr)}.service{min-height:150px}.heroMedia{min-height:200px}.intro h1{font-size:43px}.actions>a{width:100%}}
 @media(prefers-reduced-motion:no-preference){.service,.host,.workCard{transition:transform .16s ease}.service:hover,.host:hover,.workCard:hover{transform:translateY(-3px)}}
+
+/* The shared desktop navigation is fixed; match the home route's clearance. */
+@media(min-width:1024px){:global(html:not([data-phone-viewport=wide])) .about{padding-top:calc(128px + var(--breaking-h,0px))}}
+@media(max-width:599px){:global(#main-content) .intro h1{font-size:clamp(43px,12.4vw,56px);line-height:.96;max-width:11ch}.hostBody{padding:13px}.host h3{font-size:18px}.host p{font-size:12px}}
+@media(min-width:360px) and (max-width:599px){.hosts{grid-template-columns:repeat(2,minmax(0,1fr))}.hostPhoto{aspect-ratio:4/5}.hostBody h3{gap:5px}.hostBody h3 span{font-size:14px}}

@@ -23,7 +23,7 @@ const services = [
   { title:'Production', body:'Running orders, sound checks, stage coordination, photography and video.', href:'/experiences/production', tag:'03', color:'blue' },
   { title:'Brand partnerships', body:'Work with us on a programme, activation or youth-focused event.', href:'/partnerships', tag:'04', color:'white' },
 ] as const;
-const albums = ['uon-mr-miss-2022','tibs-campus','tecno-uon'].flatMap(slug => {
+const albums = ['machakos-campus','tibs-campus','tecno-uon'].flatMap(slug => {
   const album = galleryCollection(slug);
   return album ? [album] : [];
 });
@@ -80,7 +80,7 @@ export default async function Page() {
           <div className={styles.workImage}><FallbackImage src={cover.display} original={cover.src} srcSet={cover.srcSet||undefined} sizes="(max-width:700px) 92vw, 32vw" alt="" width={cover.width} height={cover.height} loading="lazy" decoding="async" style={{objectPosition:cover.objectPosition}}/></div>
           <div className={styles.workBody}><span>{category} · Archive</span><h3>{title} <span aria-hidden>↗</span></h3></div>
         </a>)}</div>
-        <div className={styles.actions}><a href="/our-work" className={styles.textLink}>More of our work ↗</a><a href="/tour-stops" className={styles.textLink}>Tour timeline ↗</a></div>
+        <div className={styles.actions}><a href="/our-work" className={styles.textLink}>More of our work ↗</a><a href="/tour-stops" className={styles.textLink}>Tour events ↗</a></div>
       </section>
 
       <section className={styles.planning} aria-labelledby="programme-brief">
