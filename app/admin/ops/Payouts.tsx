@@ -68,7 +68,7 @@ export default function Payouts() {
     try{
       const op=await payoutOperation("payout.save",draft);
       await mutate("payout.save",op.data,(d,id,before)=>versionedPayout(d,op.requestId)&&sameId(d?.id,d?.row?.id)&&sameId(id,eventId)&&(d.replayed||!before.payouts.some((r:any)=>sameId(r.id,d.row.id)))&&exact(d.row)?(v)=>v.payouts.some((p:any)=>sameId(p.id,d.row.id)&&exact(p)):null,()=>{op.done();clearDraft()});
-    }catch{say("Unable to retain a safe payout operation key. No new submission attempted; review records before continuing.");}
+    }catch{say("Unable to confirm the payout operation. Review records before continuing.");}
   };
   const selectEvent=(id:number|null)=>{
     if(id===eventId)return;
