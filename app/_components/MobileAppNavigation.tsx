@@ -8,7 +8,9 @@ import styles from './MobileAppNavigation.module.css';
 
 export function MobileAppNavigation({path}:{path:string;newsMode?:boolean}){
  const t=useMessages(shellMessages);
- if(DOCK_EXCLUDED.test(path)||!/^\/(?:events|gallery(?:\/[^/]+)?|shop|about|book|contact|contact-us|apply)?\/?$/.test(path))return null;
+ // These only exist in the private namespaced candidate, with all destinations native.
+ const candidateProgramme=!!process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE&&['/experiences','/experiences/schools'].includes(path);
+ if(DOCK_EXCLUDED.test(path)||(!candidateProgramme&&!/^\/(?:events|gallery(?:\/[^/]+)?|shop|about|book|contact|contact-us|apply)?\/?$/.test(path)))return null;
 
  const inSection=(...routes:string[])=>routes.some(route=>isNavigationCurrent(path,route));
  const entries=[
