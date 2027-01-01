@@ -1,0 +1,22 @@
+name: Post-activation grouped public smoke
+on:
+  push:
+    branches: [dot/postactivation-public-smoke-run-20270102]
+permissions:
+  contents: read
+jobs:
+  anonymous-browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Actual anonymous production public route smoke
+        run: node scripts/check-postactivation-grouped-public.mjs
