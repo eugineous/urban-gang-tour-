@@ -77,7 +77,7 @@ function harness(tab,scope='super_admin',perms=[]){
   change(w,name(),'Fixture new name');f.mode.ack='lost';button(w,'Retry same supplier operation').click();
   await until(()=>f.writes.length===2&&f.state.witness&&button(w,'Check pending supplier operation')&&!button(w,'Check pending supplier operation').disabled,'lost commit');
   assert.equal(f.writes[1].data.operationId,first.operationId);assert.equal(f.state.suppliers.length,1);
-  w.history.pushState(null,'','?tab=Dashboard');w.dispatchEvent(new w.PopStateEvent('popstate'));await until(()=>!contains(w,'A previous supplier change'),'leave suppliers');
+  w.history.pushState(null,'','?tab=Payouts');w.dispatchEvent(new w.PopStateEvent('popstate'));await until(()=>!contains(w,'A previous supplier change'),'leave suppliers');
   w.history.pushState(null,'','?tab=Suppliers');w.dispatchEvent(new w.PopStateEvent('popstate'));
   await until(()=>button(w,'Check pending supplier operation')&&!button(w,'Check pending supplier operation').disabled,'pending supplier remount');
   assert.equal(f.writes.length,2);assert(!name());
@@ -103,8 +103,8 @@ function harness(tab,scope='super_admin',perms=[]){
   change(w,w.document.querySelector('input[placeholder="e.g. Sauti Sound Systems"]'),'Storage refusal fixture');
   // Override this window's storage API only; a marker that cannot be
   // persisted must prevent the mutation before network dispatch.
-  const storage=w.sessionStorage;
-  Object.defineProperty(storage,'setItem',{value:()=>{throw Error('synthetic storage denial');},configurable:true});
+  Object.defineProperty(w,'sessionStorage',{configurable:true,get(){throw Error('synthetic storage denial')}});
+  await new Promise(r=>setTimeout(r,100));
   button(w,'Save supplier').click();
   await until(()=>contains(w,'Cannot safely persist this operation'),'storage refusal not shown');
   assert.equal(f.writes.length,0);assert.equal(f.state.suppliers[0].name,supplier.name);
