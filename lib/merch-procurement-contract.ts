@@ -10,7 +10,7 @@ const fail=(code:string,status=400):never=>{throw new ProcurementError(code,stat
 const str=(v:any,max:number,required=false)=>typeof v==='string'&&v.length<=max&&(!required||!!v.trim())&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v)?v:fail('invalid_procurement_field');
 const int=(v:any,min=1,max=2147483647)=>typeof v==='number'&&Number.isSafeInteger(v)&&v>=min&&v<=max?v:fail('invalid_procurement_number');
 const optInt=(v:any,min=0)=>v===null?null:int(v,min);
-const id=(v:any)=>{const s=typeof v==='number'&&Number.isSafeInteger(v)?String(v):v;if(typeof s!=='string'||!/^\d{1,18}$/.test(s)||s==='0'||s[0]==='0')return fail('invalid_procurement_id');return s as string};
+const id=(v:any)=>{const s=typeof v==='bigint'||typeof v==='number'&&Number.isSafeInteger(v)?String(v):v;if(typeof s!=='string'||!/^\d{1,18}$/.test(s)||s==='0'||s[0]==='0')return fail('invalid_procurement_id');return s as string};
 const date=(v:any)=>{if(v===null||v==='')return null;if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(v))return fail('invalid_quote_date');const d=new Date(v+'T00:00:00Z');if(!Number.isFinite(d.valueOf())||d.toISOString().slice(0,10)!==v)return fail('invalid_quote_date');return v as string};
 const time=(v:any)=>{if(typeof v!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(v)||!Number.isFinite(Date.parse(v))||new Date(v).toISOString()!==v)return fail('invalid_order_revision');return v as string};
 const uuid=(v:any)=>typeof v==='string'&&/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(v)?v:fail('procurement_operation_key_required');
