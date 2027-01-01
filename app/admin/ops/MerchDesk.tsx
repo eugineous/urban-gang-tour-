@@ -99,6 +99,7 @@ type Fulfillment = {
   reference: string;
   note: string;
   updated_at: string | null;
+  fulfillment_revision: string | null;
 };
 type Variant = {
   id: number;
@@ -743,6 +744,7 @@ export default function MerchDesk() {
     if (!fulfillmentEdit?.orderId) return;
     if(!fulfillmentStorageReady)return say("Fulfilment recovery storage unavailable.");
     const {orderId,status,assignee,handoffMethod,reference,note,reportedOn,expected}=fulfillmentEdit;
+    if(expected.updatedAt===undefined||(!expected.orderStatus||!expected.status))return say("Fulfilment revision is unavailable; refresh the source before recording.");
     const needsEvidence=["dispatched","delivered","collected","cancelled"].includes(status);
     if(needsEvidence&&(!assignee.trim()||!reference.trim()||!reportedOn||status==="cancelled"&&!note.trim()))return say("Enter actual reported date, staff and handover or exception evidence.");
     if(status==="collected"&&handoffMethod!=="collection"||["dispatched","delivered"].includes(status)&&!["delivery","courier","other"].includes(handoffMethod))return say("Choose the actual handover method.");
@@ -1648,7 +1650,7 @@ export default function MerchDesk() {
                             setFulfillmentEdit({
                               orderId: f.order_id,
                               reportedOn:"",
-                              expected:{orderStatus:f.order_status,status:f.status,assignee:f.assignee,handoffMethod:f.handoff_method,reference:f.reference,note:f.note,updatedAt:f.updated_at===null?null:new Date(f.updated_at).toISOString()},
+                              expected:{orderStatus:f.order_status,status:f.status,assignee:f.assignee,handoffMethod:f.handoff_method,reference:f.reference,note:f.note,updatedAt:f.fulfillment_revision},
                               status: f.status,
                               assignee: f.assignee,
                               handoffMethod: f.handoff_method,
