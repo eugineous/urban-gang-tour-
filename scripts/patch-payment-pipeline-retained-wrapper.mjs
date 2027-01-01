@@ -1,0 +1,20 @@
+// Offline staging only; no networking or deployment.
+import assert from 'node:assert/strict';
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+const [input,output]=process.argv.slice(2);
+assert(input&&output&&input!==output,'Supply exact live wrapper and distinct output.');
+const before=await readFile(input,'utf8');
+const hash=text=>createHash('sha256').update(text).digest('hex');
+assert.equal(hash(before),'4f8bf9ca23a6ba45f2f1e9545defad60f39e72eac714feff598954ae930bbb2f');
+const a="import {retainedChecklist} from './ugt-checklist-retained-runtime.mjs';\n";
+const b="  if(checklistResult?.forward)req=checklistResult.forward;\n";
+const ia="import {retainedPayment} from './ugt-payment-retained-runtime.mjs';\nimport {retainedPipelinePromo} from './ugt-pipeline-promo-retained-runtime.mjs';\n";
+const ib="  const paymentResult=await retainedPayment(req,current,live,env,ctx);\n  if(paymentResult instanceof Response)return paymentResult;\n  if(paymentResult?.forward)req=paymentResult.forward;\n  const pipelinePromoResult=await retainedPipelinePromo(req,current,live,env,ctx);\n  if(pipelinePromoResult instanceof Response)return pipelinePromoResult;\n  if(pipelinePromoResult?.forward)req=pipelinePromoResult.forward;\n";
+assert.equal(before.split(a).length,2);assert.equal(before.split(b).length,2);
+assert(!before.includes(ia)&&!before.includes(ib));
+const after=before.replace(a,a+ia).replace(b,b+ib);
+assert.equal(after.replace(ia,'').replace(ib,''),before);
+assert.equal(hash(after),'6136f8dafbc4b971f12da18e2ee0a90ceb34aa9bc15e79cdbdc70beaf8e775bb');
+await writeFile(output,after,{flag:'wx'});
+console.log(JSON.stringify({before:hash(before),after:hash(after),reverseExact:true}));
