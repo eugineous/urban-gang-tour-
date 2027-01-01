@@ -11,7 +11,7 @@ try{for(const width of [320,390,768,1280]){
  page.on('pageerror',e=>errors.push(e.message));page.on('dialog',d=>d.accept());
  await page.route('**/*',async route=>{const u=new URL(route.request().url());if(u.pathname==='/admin/ai-ops')return route.fulfill({headers:Object.fromEntries(response.headers),body:html});
  if(u.pathname!=='/admin/ai-ops/action')return route.abort();const d=route.request().postDataJSON();calls.push(d);let body;
- if(d.action==='state')body={accounts:[],socialAvailable:true,socialAccounts:[account],config:{mailboxes:[],socialAccounts:[{...account,canReply:true}],connected:true},audit:[],work:[{...work,status}]};
+ if(d.action==='state')body={accessRevision:'fixture-access',workflowRevision:'fixture-workflow',accounts:[],mailAvailable:true,socialAvailable:true,socialAccounts:[account],config:{mailboxes:[],socialAccounts:[{...account,canReply:true}],connected:true},audit:[],work:[{...work,status}]};
  else if(d.action==='social_review_publication')body={item:work,job};
  else if(d.action==='social_approve_publication'){assert.equal(d.confirm,true);status='scheduled';body={job}}
  else return route.fulfill({status:400,contentType:'application/json',body:'{"error":"Unexpected fixture action"}'});

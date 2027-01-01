@@ -48,7 +48,7 @@ try{
  assert.equal((await post('/api/ai-ops/mcp',{jsonrpc:'2.0',id:1,method:'tools/list'})).status,401);
  assert.equal((await post('/admin/ai-ops/action',{action:'state'},{...ownerHeaders,'X-Fixture-Role':'staff'})).status,403);
  assert.equal((await post('/admin/ai-ops/action',{action:'state'},{...ownerHeaders,Origin:'https://invalid.example'})).status,403);
- const enabled=ok(await o('activate',{socialAccounts:[{id:aid,canReply:true}]}));assert.equal(enabled.active,true);
+ const initial=ok(await o('state'));const enabled=ok(await o('configure_access',{enabled:true,expectedRevision:initial.accessRevision,expectedWorkflowRevision:initial.workflowRevision,mailboxes:[],socialAccounts:[{id:aid,provider:'facebook',profile:'ugt',username:'UGT fixture',canReply:true}],financeLedger:false,workflows:{checks:false,share:false,socialTriage:false,mailbox:null}}));assert.equal(enabled.active,true);assert.equal(enabled.permissionsChanged,true);
  const redirect_uri='https://chatgpt.com/connector_platform_oauth_redirect',resource=origin+'/api/ai-ops/mcp',code_verifier='x'.repeat(43),code_challenge=createHash('sha256').update(code_verifier).digest('base64url');
  const reg=await post('/api/ai-ops/oauth/register',{redirect_uris:[redirect_uri]});assert.equal(reg.status,201);
  const {client_id}=reg.body,args={client_id,redirect_uri,resource,response_type:'code',state:'fixture',code_challenge_method:'S256',code_challenge,scope:'ugt.operations'};
@@ -57,7 +57,7 @@ try{
  const mcp=async(method,params)=>post('/api/ai-ops/mcp',{jsonrpc:'2.0',id:1,method,params},{Authorization:'Bearer '+access_token});
  const call=async(name,args={})=>{const r=ok(await mcp('tools/call',{name,arguments:args})).result;assert.equal(r.isError,false,JSON.stringify(r));return JSON.parse(r.content[0].text)};
  const listed=ok(await mcp('tools/list')).result.tools.map(t=>t.name);assert(listed.includes('social_queue_publication'));assert(!listed.includes('social_approve_publication'));
- assert.deepEqual((await call('social_accounts')).accounts.map(x=>[x.id,x.connected]),[[aid,true]]);
+ assert.deepEqual((await call('social_accounts')).accounts.map(x=>[x.id,x.connected]),[[aid,true]]);const authorised=ok(await o('state'));const monitoring=ok(await o('configure_access',{enabled:true,expectedRevision:authorised.accessRevision,expectedWorkflowRevision:authorised.workflowRevision,mailboxes:[],socialAccounts:[{id:aid,provider:'facebook',profile:'ugt',username:'UGT fixture',canReply:true}],financeLedger:false,workflows:{checks:false,share:true,socialTriage:false,mailbox:null}}));assert.equal(monitoring.permissionsChanged,false);assert.equal(monitoring.connected,true);
  const inbox=await call('social_inbox',{account_id:aid}),thread=await call('social_thread',{account_id:aid,ref:inbox.rows[0].ref});assert(thread.reply);
  const review=await call('social_review_reply',{account_id:aid,kind:'message',ref:thread.reply,text:'Thank you!'});assert.equal(sends,0);
  const sent=await call('social_send_reply',{account_id:aid,kind:'message',ticket:review.ticket,confirm:true});assert.equal(sent.status,'accepted');assert.equal(sent.providerReplyId,'fixture-accepted');
@@ -70,6 +70,6 @@ try{
  assert.notEqual((await o('social_approve_publication',{id:draft.id,confirm:false})).status,200);
  const approved=ok(await o('social_approve_publication',{id:draft.id,confirm:true}));assert.equal(approved.job.status,'queued');
  assert.equal(ok(await social('schedule-list')).jobs[0].id,approved.job.id);assert.equal(providerCalls.length,before);
- ok(await o('revoke'));assert.equal((await mcp('tools/list')).status,401);assert.equal(sends,1);
+ const end=ok(await o('state'));ok(await o('configure_access',{enabled:false,expectedRevision:end.accessRevision}));assert.equal((await mcp('tools/list')).status,401);assert.equal(sends,1);
  console.log('PASS actual Workerd AI Operations/Social gateways, private OAuth, separate Durable Objects, Meta DM receipt/dedupe, owner-only exact schedule and revocation; simulated providers only.');
 }finally{await mf.dispose()}

@@ -32,7 +32,7 @@ function validArgument(value,rule){
  return typeof value===rule.type&&(!rule.maxLength||value.length<=rule.maxLength)&&(!rule.enum||rule.enum.includes(value))&&(!Object.hasOwn(rule,'const')||value===rule.const);
 }
 const supportedProtocols=['2025-11-25','2025-06-18','2025-03-26'];
-export const opsLink=`function opsShortcut(){const nav=document.querySelector('.cr-sidebar nav');const owner=nav?.querySelector('a[href="/admin/trivia"],a[href*="tab=Inbox"]');if(!owner||nav.querySelector('a[href="/admin/ai-ops"]'))return;const link=document.createElement('a');link.href='/admin/ai-ops';link.className='cr-nav-item';link.textContent='AI Operations';owner.after(link)}opsShortcut();`;
+export const opsLink=`function opsShortcut(){const nav=document.querySelector('.cr-sidebar nav');const owner=nav?.querySelector('a[href="/admin/mail"],a[href="/admin/trivia"],a[href*="tab=Inbox"]');if(!owner||nav.querySelector('a[href="/admin/ai-ops"]'))return;const link=document.createElement('a');link.href='/admin/ai-ops';link.className='cr-nav-item';link.textContent='AI Operations';owner.after(link)}opsShortcut();`;
 export async function handleOps(req,current,live,env,ctx){
  const url=new URL(req.url),path=url.pathname.replace(/\/+$/,''),origin=url.origin;
  if(!['https://urbangangtour.co.ke','https://www.urbangangtour.co.ke'].includes(origin))return json({error:'Official website required'},403);
@@ -110,7 +110,7 @@ export async function handleOps(req,current,live,env,ctx){
    const figures=await companyTotals(view=>live.fetch(new Request(origin+'/api/admin/data?view='+view,{headers:{Cookie:'ugt_admin='+current.token}}),env,ctx));
    return call({action:'snapshot',owner:true,figures});
   }
-  if(!['workflow','state','activate','revoke','review','approve','send_next','dismiss','finance_grant','social_review_publication','social_approve_publication'].includes(input.action))return json({error:'Unknown action'},400);
+  if(!['workflow','state','configure_access','activate','revoke','review','approve','send_next','dismiss','finance_grant','social_review_publication','social_approve_publication'].includes(input.action))return json({error:'Unknown action'},400);
   return call({...input,owner:true,session:mac(env.SESSION_SECRET,'ai-ops-session:'+current.id)});
  }catch{return json({error:'AI Operations unavailable. Check connection.'},503)}
 }
