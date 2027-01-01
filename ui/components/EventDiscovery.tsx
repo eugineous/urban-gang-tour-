@@ -3,7 +3,7 @@ import {MessageText} from '@/ui/i18n/MessageText';
 import {discoveryMessages} from '@/ui/i18n/catalogues/discovery';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 
-import {useEffect, useRef, useState, type MouseEvent} from 'react';
+import {useEffect, useRef, useState, type MouseEvent,type FormEvent} from 'react';
 import {CalendarBlank, CaretDown, MagnifyingGlass, Rows, SquaresFour, X} from '@phosphor-icons/react';
 import Link from './DocumentLink';
 import {useUrlFilters} from './useUrlFilters';
@@ -137,20 +137,52 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true, initi
     event.preventDefault();
     updateFilters({...patch, period:'upcoming'});
   }
-  const card=(event:OwnedEvent) => <EventPosterCard key={String(event.id)} event={event} now={now} availabilityCurrent={refreshState==='current'}/>;
+  const card=(event:OwnedEvent) => <EventPosterCard key={String(event.id)} event={event} now={now} availabilityCurrent={refreshState==='current'} directory={filters.layout==='grid'}/>;
+  function archiveGrid(rows:OwnedEvent[]){
+    // Groups use only confirmed public dates; undated records stay explicitly undated.
+    const groups=new Map<string,OwnedEvent[]>();
+    for(const row of rows){
+      const year=ownedEventPresentation(row,now).dateTime?.slice(0,4)||'';
+      groups.set(year,[...(groups.get(year)||[]),row]);
+    }
+    return Array.from(groups,([year,group])=><section key={year||'undated'} className={styles.yearGroup} data-event-year={year||'undated'}>
+      <header className={styles.yearHeading}><h3>{year||t('events.undated')}</h3><span>{t('events.count',{count:group.length})}</span></header>
+      <div className={styles.eventGrid} data-layout={filters.layout}>{group.map(card)}</div>
+    </section>);
+  }
+  const periodHref=(period:string)=> {
+    const query=new URLSearchParams(Object.entries({...filters,period}).filter(([key,value])=>value&&value!==EVENT_FILTER_DEFAULTS[key]));
+    return '/events'+(query.size?'?'+query.toString():'');
+  };
+  function choosePeriod(event:MouseEvent<HTMLAnchorElement>, period:string) {
+    if(!filtersReady || event.defaultPrevented || event.button!==0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault(); updateFilters({period});
+  }
+  function submitSearch(event:FormEvent<HTMLFormElement>){
+    if(!filtersReady)return; // keep the native GET form available before hydration
+    event.preventDefault();
+    const q=String(new FormData(event.currentTarget).get('q')||'').slice(0,200);
+    updateFilters({q});
+  }
 
   return <div className={styles.experience} data-event-directory="owned" data-filters-ready={filtersReady}>
     <div className={styles.page}>
       <section className={styles.intro} aria-labelledby="events-title">
+        <p className={styles.eyebrow}>Urban Gang Tour</p>
         <h1 id="events-title"><MessageText catalogue={discoveryMessages} message="events.title"/></h1>
-        <div className={styles.search}>
+        <form className={styles.search} action="/events" method="get" role="search" aria-label={t("events.search")} onSubmit={submitSearch}>
           <MagnifyingGlass size={24} weight="regular" aria-hidden="true"/>
           <label className={styles.srOnly} htmlFor="event-search"><MessageText catalogue={discoveryMessages} message="events.search"/></label>
-          <input id="event-search" type="search" disabled={!filtersReady} value={filters.q} onChange={event => updateFilters({q:event.target.value.slice(0,200)}, true)} placeholder={t("events.search")} autoComplete="off"/>
-          {filters.q && <button type="button" onClick={() => updateFilters({q:''}, true)} aria-label={t("events.clearSearch")}><X size={20} aria-hidden="true"/></button>}
-        </div>
+          <input id="event-search" name="q" type="search" value={filters.q} onChange={event => updateFilters({q:event.target.value.slice(0,200)}, true)} placeholder={t("events.search")} autoComplete="off"/>
+          {filters.q && <button type="button" disabled={!filtersReady} onClick={() => updateFilters({q:''}, true)} aria-label={t("events.clearSearch")}><X size={20} aria-hidden="true"/></button>}
+          {Object.entries(filters).filter(([key,value])=>key!=='q' && value!==EVENT_FILTER_DEFAULTS[key]).map(([key,value])=><input key={key} type="hidden" name={key} value={value}/>)}
+          <button className={styles.searchSubmit} type="submit" aria-label={t("events.search")}><MagnifyingGlass size={20} weight="bold" aria-hidden="true"/></button>
+        </form>
         <nav className={styles.chips} aria-label={t('events.category')} data-event-categories="">
           <ul>{chips.map(chip => <li key={chip.id}><a href={chip.href} aria-current={chip.active ? 'page' : undefined} data-chip={chip.id} onClick={event => choose(event, chip.patch)}>{chip.label}</a></li>)}</ul>
+        </nav>
+        <nav className={styles.periods} aria-label={t('events.dates')}>
+          <ul>{(['upcoming','past','all'] as const).map(period=><li key={period}><a href={periodHref(period)} aria-current={filters.period===period?'page':undefined} onClick={event=>choosePeriod(event,period)}>{t('events.'+period as 'events.upcoming'|'events.past'|'events.all')}</a></li>)}</ul>
         </nav>
       </section>
 
@@ -159,7 +191,7 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true, initi
 
       <section className={styles.directory} aria-labelledby="explore-events-title">
         <div className={styles.sectionHeading}>
-          <h2 id="explore-events-title"><MessageText catalogue={discoveryMessages} message={archiveOnly || unavailable ? 'events.past' : 'events.upcoming'}/></h2>
+          <h2 id="explore-events-title"><MessageText catalogue={discoveryMessages} message={archiveOnly ? 'events.past' : pastOnly || unavailable ? 'events.explore' : 'events.upcoming'}/></h2>
           <div className={styles.layoutControls} role="group" aria-label={t("events.layout")}>
             <Link className={styles.calendarLink} href="/tour-stops" aria-label={t("events.openCalendar")} title={t("events.calendar")}><CalendarBlank size={22} aria-hidden="true"/></Link>
             <button type="button" disabled={!filtersReady} aria-label={t("events.grid")} aria-pressed={filters.layout==='grid'} onClick={() => updateFilters({layout:'grid'})}><SquaresFour size={22} weight="regular" aria-hidden="true"/></button>
@@ -167,7 +199,7 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true, initi
           </div>
         </div>
         {!unavailable && <div className={styles.resultSummary}><p role="status" aria-live="polite">{showingRecent?t('events.recentInstead'):t(filters.q.trim()?'events.matching':'events.count',{count:summaryCount,query:filters.q.trim()})}</p>{(modified || filters.period!=='upcoming') && <button type="button" disabled={!filtersReady} onClick={reset}><MessageText catalogue={discoveryMessages} message="events.reset"/></button>}</div>}
-        {shown.length>0 && <div className={styles.eventGrid} data-layout={filters.layout}>{shown.map(card)}</div>}
+        {shown.length>0 && (archiveOnly?archiveGrid(shown):<div className={styles.eventGrid} data-layout={filters.layout}>{shown.map(card)}</div>)}
         {showEmpty && <div className={styles.empty}>
           <h3>{t(unavailable?'events.unavailable':modified?'events.noMatch':'events.noUpcoming')}</h3>
           <p>{t(unavailable?'events.retryContact':'events.archiveFilters')}</p>
@@ -178,9 +210,9 @@ export function EventDiscovery({events, initialNow=0, initialCurrent=true, initi
 
       {!filters.q && <SponsorTile sponsor={sponsor} id="events-sponsor-label"/>}
 
-      {past.length>0 && <details className={styles.past} open={pastOpen} data-past-events="">
+      {past.length>0 && <details className={styles.past} open={pastOpen} data-past-events="" data-recent-fallback={pastOnly||undefined}>
         <summary><span className={styles.pastTitle}><MessageText catalogue={discoveryMessages} message="events.past"/></span><span className={styles.pastCount}>{t('events.count',{count:past.length})}</span><CaretDown className={styles.caret} size={20} aria-hidden="true"/></summary>
-        <div className={styles.eventGrid} data-layout={filters.layout}>{past.slice(0, pastLimit).map(card)}</div>
+        {archiveGrid(past.slice(0, pastLimit))}
         {past.length>pastLimit && <div className={styles.more}><button type="button" onClick={() => setPastPagination({key:filterKey,limit:pastLimit+12})}><MessageText catalogue={discoveryMessages} message="events.more"/> <span>{t('events.moreCount',{count:past.length-pastLimit})}</span></button></div>}
       </details>}
 

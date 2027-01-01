@@ -56,7 +56,7 @@ export function eventCardPrice(event:OwnedEvent, now:number, availabilityCurrent
   return view.sellable ? 'View ticket options' : view.label;
 }
 
-export function EventPosterCard({event, now, availabilityCurrent=true, featured=false}:{event:OwnedEvent;now:number;availabilityCurrent?:boolean;featured?:boolean}) {
+export function EventPosterCard({event, now, availabilityCurrent=true, featured=false,directory=false}:{event:OwnedEvent;now:number;availabilityCurrent?:boolean;featured?:boolean;directory?:boolean}) {
   const {locale}=useInterfaceLanguage(),t=useMessages(discoveryMessages);
   const view=ownedEventPresentation(event, now);
   const image=normalizePosterUrl(text(event.image));
@@ -74,7 +74,7 @@ export function EventPosterCard({event, now, availabilityCurrent=true, featured=
   // The poster sits whole (contain) in a fixed 4:5 rounded frame over a small
   // blurred copy of itself, so poster text is never cropped and no card shows
   // letterbox bars. Copy sits under the frame, never on top of the artwork.
-  const card=<Link href={view.href} className={styles.card} data-featured={featured || undefined} data-has-artwork={hasImage} aria-label={name+' — '+t(action)}>
+  const card=<Link href={view.href} className={styles.card} data-featured={featured || undefined} data-directory={directory||undefined} data-has-artwork={hasImage} aria-label={name+' — '+t(action)}>
     <div className={styles.frame}>
       {hasImage && <img className={styles.backdrop} src={cfImage(image,64)} alt="" aria-hidden="true" loading="lazy" decoding="async" onError={event => {event.currentTarget.hidden=true}}/>}
       {hasImage && <FallbackImage key={image} className={styles.poster} src={cfImage(image,480)} srcSet={cfSrcSetWidths(image,POSTER_WIDTHS)} sizes={featured?POSTER_SIZES_FEATURED:POSTER_SIZES} original={image} alt={t('card.image',{name})} width={600} height={750} loading={featured?'eager':'lazy'} decoding="async" onFallback={() => setFailedImage(image)}/>}

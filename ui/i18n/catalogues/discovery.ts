@@ -22,6 +22,7 @@ const rows = [
  ['events.list','List view','Mwonekano wa orodha','Vue en liste','列表视图','Список','Vista de lista'],
  ['events.dates','Event dates','Tarehe za matukio','Dates des événements','活动日期','Даты событий','Fechas de eventos'],
  ['events.upcoming','Upcoming','Yanayokuja','À venir','即将举行','Предстоящие','Próximos'],
+ ['events.undated','Date not listed','Tarehe haijaorodheshwa','Date non indiquée','日期未列出','Дата не указана','Fecha no indicada'],
  ['events.past','Past events','Matukio yaliyopita','Événements passés','往期活动','Прошедшие события','Eventos anteriores'],
  ['events.all','All events','Matukio yote','Tous les événements','全部活动','Все события','Todos los eventos'],
  ['events.type','Event type','Aina ya tukio','Type d’événement','活动类型','Тип события','Tipo de evento'],
