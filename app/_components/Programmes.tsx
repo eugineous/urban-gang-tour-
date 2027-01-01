@@ -1,9 +1,13 @@
 import {SchoolActions} from './SchoolActions';
 import {HOME_PRESENTERS} from './HomeFrontData';
 import studio from './Studio.module.css';
-import Link from 'next/link';
+import NextLink from 'next/link';
 import {experiences,impact,enquiry} from '@/lib/programmes';
 import s from './Programmes.module.css';
+
+// Candidate programme builds cannot share RSC module identities with old main.
+// Keep every programme-component link a document navigation in that build.
+const Link=process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE?'a' as const:NextLink;
 
 type Entry = readonly [string,string,string];
 const divisions:Entry[]=[
