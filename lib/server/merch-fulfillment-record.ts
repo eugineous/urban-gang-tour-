@@ -39,7 +39,7 @@ async function lookup(client:Q,k:Key,actor:string){
   if(!['fulfillment_stale_review','paid_merch_order_not_found','fulfillment_terminal_review','fulfillment_regression_review','handoff_preference_mismatch','fulfillment_date_in_future','invalid_merch_items'].includes(a.reason))fail('fulfillment_history_unverified');
   return {ok:true,fulfillmentOperationVersion:1,requestId:k.requestId,digest:k.digest,result:'rejected',reason:a.reason,replayed:true};
  }
- if(a.result!=='recorded'||!a.eventId)fail('fulfillment_history_unverified');
+ if(a.result!=='recorded'||!a.eventId||!['paid','fulfilled'].includes(a.orderStatus)||a.evidenceVerification!=='operator_reported_not_provider_verified')fail('fulfillment_history_unverified');
  const event=(await client.query('SELECT id,order_id,status,note,actor FROM merch_fulfillment_events WHERE id=$1 AND order_id=$2',[a.eventId,k.orderId])).rows;
  if(event.length!==1||event[0].actor!==actor||event[0].status!==a.status)fail('fulfillment_history_unverified');
  let input:Input;
@@ -80,7 +80,7 @@ export async function recordFulfillment(client:Q,x:Input,actor:string){
   const progress=['new','in_production','picking','packed','dispatch_ready','dispatched'];
   if(before.status==='dispatched'&&!['dispatched','delivered'].includes(x.status)||progress.includes(x.status)&&progress.indexOf(x.status)<progress.indexOf(before.status))return reject('fulfillment_regression_review');
   const preference=(await client.query('SELECT method FROM order_delivery_preferences WHERE order_id=$1',[x.orderId])).rows[0]?.method;
-  if(['dispatched','delivered','collected'].includes(x.status)&&((preference==='collection'&&x.handoffMethod!=='collection')||(preference==='delivery'&&x.handoffMethod==='collection')))return reject('handoff_preference_mismatch');
+  if(['dispatched','delivered','collected'].includes(x.status)&&((['pickup','collection'].includes(preference)&&x.handoffMethod!=='collection')||(preference==='delivery'&&x.handoffMethod==='collection')))return reject('handoff_preference_mismatch');
   if(x.reportedOn){const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Nairobi',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());const today=['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-');if(x.reportedOn>today)return reject('fulfillment_date_in_future')}
   const saved=(await client.query("INSERT INTO merch_fulfillments(order_id,status,assignee,handoff_method,reference,note) VALUES($1,$2,$3,$4,$5,$6) ON CONFLICT(order_id) DO UPDATE SET status=EXCLUDED.status,assignee=EXCLUDED.assignee,handoff_method=EXCLUDED.handoff_method,reference=EXCLUDED.reference,note=EXCLUDED.note,updated_at=now() RETURNING "+rowFields,[x.orderId,x.status,x.assignee,x.handoffMethod,x.reference,x.note])).rows;
   if(saved.length!==1)fail('fulfillment_write_unverified',503);
