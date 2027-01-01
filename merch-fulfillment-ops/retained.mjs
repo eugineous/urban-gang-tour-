@@ -3,7 +3,7 @@
 import {Pool as NeonPool} from '@neondatabase/serverless';
 import {Pool as PostgresPool} from 'pg';
 import {supabaseConfig} from '../lib/server/supabase-postgres.ts';
-import {parseFulfillment,parseFulfillmentKey,recordFulfillment,reconcileFulfillment,FulfillmentError} from '../lib/server/merch-fulfillment-record.ts';
+import {parseFulfillment,parseFulfillmentKey,recordFulfillment,reconcileFulfillment,FulfillmentError,parseFulfillmentSnapshotOrder,readFulfillmentSnapshot} from '../lib/server/merch-fulfillment-record.ts';
 
 const headers={'Cache-Control':'private, no-store','Cloudflare-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -42,8 +42,9 @@ async function verifyFulfillmentRole(req,current,live,env,ctx){
  }catch{return 503}
 }
 export async function retainedFulfillment(req,current,live,env,ctx,dependencies={}){
- if(req.method!=='POST')return null;
  const url=new URL(req.url),normalized=url.pathname.replace(/\/+$/,'');
+ const revisionRead=req.method==='GET'&&url.searchParams.getAll('view').some(v=>v.trim()==='merchFulfillmentSnapshot');
+ if(req.method!=='POST'&&!revisionRead)return null;
  if(normalized!==canonical){
   let candidate=url.pathname;
   for(let n=0;n<3;n++){
@@ -51,6 +52,16 @@ export async function retainedFulfillment(req,current,live,env,ctx,dependencies=
    try{const decoded=decodeURIComponent(candidate);if(decoded===candidate)break;candidate=decoded}catch{break}
   }
   return null;
+ }
+ if(revisionRead){
+  if(url.searchParams.getAll('view').length!==1||url.searchParams.get('view')!=='merchFulfillmentSnapshot'||url.searchParams.getAll('orderId').length!==1)return reply({error:'invalid_fulfillment_snapshot_request'},400);
+  if(!allowedOrigins.includes(url.origin))return reply({error:'bad_origin'},403);
+  const access=await verifyFulfillmentRole(req,current,live,env,ctx);
+  if(access!==200)return reply({error:access===401?'unauthorized':access===403?'forbidden':'session_unavailable'},access);
+  let orderId;try{orderId=parseFulfillmentSnapshotOrder(url.searchParams.get('orderId'))}catch(error){return error instanceof FulfillmentError?reply({error:error.code},error.status):reply({error:'invalid_fulfillment_snapshot_request'},400)}
+  let pool;try{pool=(dependencies.openPool??openPool)(env);return reply(await readFulfillmentSnapshot(pool,orderId))}
+  catch(error){if(error instanceof FulfillmentError)return reply({error:error.code},error.status);return reply({error:'fulfillment_revision_unavailable'},503)}
+  finally{if(pool)await pool.end().catch(()=>{})}
  }
  const parsed=await readBounded(req);
  if(parsed.error)return reply({error:parsed.error},parsed.status);
