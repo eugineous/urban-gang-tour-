@@ -20,7 +20,8 @@ html:has(.site-header [data-breaking-id]){--breaking-h:44px}
 .site-header .cart-link[aria-current=page]{border-color:var(--action);color:var(--action)}
 .site-header .menu-toggle{width:44px;padding:10px}
 .menu-toggle .mobile-menu-icon{display:block;flex:none}
-.menu-toggle .mobile-menu-label{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.menu-toggle .mobile-menu-label{position:absolute;inset:0 auto auto 0;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap}
+/* The icon is decorative; keep the clipped text in the accessibility tree. */
 .site-header :is(.cart-link,.tickets-link):hover{background:#f3e1eb}
 .site-header :is(a,button):focus-visible,dialog.menu-panel :is(a,button):focus-visible{outline:3px solid #087b98;outline-offset:3px}
 .header-rolling-label{position:relative;display:block;overflow:hidden;perspective:180px;height:1.4em}
@@ -170,7 +171,6 @@ html[data-phone-viewport="wide"] .menu-groups nav a{font-size:18px}
  .site-header[data-public-surface] :is(.mobile-search,.cart-link)[aria-current=page]{
   border-color:#c375a4;background:#fae8f2;color:var(--action);
  }
- .site-header .mobile-menu-label{display:none}
  .site-header .mobile-search{grid-column:4;grid-row:1}
  .site-header .cart-link{grid-column:5;grid-row:1}
  .site-header .start-link,.site-header .tickets-link,.site-header .desktop-nav{display:none}
