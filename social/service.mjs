@@ -1,5 +1,6 @@
 import {shoutActions,shoutService,shoutSources,shoutClassify,retainShoutout} from './shout-outs.mjs';
 import {deskActions,conversationDesk} from './conversation-desk.mjs';
+import {unansweredPrefix,unansweredBudgetPrefix,unansweredPausePrefix,signedInboundReceipt,retainUnanswered,unansweredQueue} from './unanswered-queue.mjs';
 import {mac,seal,unseal} from '../control-approval.mjs';
 import {randomUUID,randomBytes,timingSafeEqual} from 'node:crypto';
 
@@ -192,7 +193,7 @@ async function runScheduled(storage,env){
 }
 export async function socialAlarm(storage,env){
  let next=env?await runScheduled(storage,env):Infinity;
- for(const prefix of ['nonce:','review:','dispatch:','budget:','facebook-select:','webhook-inbox:','shout:scan-cursor:'])for(const [key,row] of await storage.list({prefix})){
+ for(const prefix of ['nonce:','review:','dispatch:','budget:','facebook-select:','webhook-inbox:',unansweredPrefix,unansweredBudgetPrefix,unansweredPausePrefix,'shout:scan-cursor:'])for(const [key,row] of await storage.list({prefix})){
   if(row.until<=Date.now())await storage.delete(key);else next=Math.min(next,row.until);
  }
  if(Number.isFinite(next)){const scheduled=await storage.getAlarm();await storage.setAlarm(Math.min(next,scheduled||Infinity));}
@@ -224,12 +225,13 @@ export async function socialWebhook(storage,request,env){
  let data;try{data=JSON.parse(raw.toString('utf8'))}catch{return hookReply('Invalid JSON',400)}
  if(data.object!==(p==='facebook'?'page':'instagram')||!Array.isArray(data.entry))return hookReply('OK');
  const accounts=[...(await storage.list({prefix:'account:',limit:100})).values()].map(r=>unseal(key,r.box)).filter(a=>providerOf(a)===p&&a.expires>Date.now());
- const byAccount=new Map(),requests=new Map(),stamp=Date.now(),shoutAllowed=new Set(shoutSources(accounts).filter(s=>s.account).map(s=>s.account.id));
+ const byAccount=new Map(),requests=new Map(),receipts=new Map(),stamp=Date.now(),shoutAllowed=new Set(shoutSources(accounts).filter(s=>s.account).map(s=>s.account.id));
  const own=(a,x)=>[a.userId,a.scopedId].filter(Boolean).includes(String(x));
  const record=(a,kind,eventId)=>{if(typeof eventId!=='string'||eventId.length>512||!eventId)return;const rows=byAccount.get(a.id)||[];if(rows.length>=100)return;rows.push({digest:mac(key,p+':'+a.id+':'+kind+':'+eventId),kind,at:stamp});byAccount.set(a.id,rows)};
  for(const entry of data.entry.slice(0,100)){const a=accounts.find(a=>own(a,entry?.id));if(!a)continue;
   for(const e of (Array.isArray(entry.messaging)?entry.messaging:[]).slice(0,100))if(e?.message?.mid&&!e.message.is_echo&&own(a,e.recipient?.id)&&typeof e.sender?.id==='string'&&!own(a,e.sender?.id)){
    record(a,'message',e.message.mid);
+   const receipt=signedInboundReceipt(a,e,stamp);if(receipt){const list=receipts.get(a.id)||[];if(list.length<100)list.push(receipt);receipts.set(a.id,list);}
    if(shoutAllowed.has(a.id)&&typeof e.message.text==='string'&&Number.isFinite(e.timestamp)&&!e.message.attachments?.length){const list=requests.get(a.id)||[];if(list.length<100)list.push({id:e.message.mid,at:e.timestamp,name:e.sender?.name||e.sender?.username||null,text:e.message.text,toIds:[e.recipient.id]});requests.set(a.id,list);}
   }
   for(const c of (Array.isArray(entry.changes)?entry.changes:[]).slice(0,100)){const v=c?.value;if(!v||own(a,v.from?.id))continue;if((p==='instagram'&&c.field==='comments')||(p==='facebook'&&c.field==='feed'&&v.item==='comment'&&v.verb==='add')){
@@ -241,9 +243,9 @@ export async function socialWebhook(storage,request,env){
  }
  await storage.transaction(async tx=>{
   const current=await get(tx,'webhook-config:'+p);if(current?.tokenHash!==hook.tokenHash)return;
-  for(const [accountId,rows] of byAccount){const a=await get(tx,'account:'+accountId);if(!a||providerOf(a)!==p||a.expires<=stamp)continue;const original=accounts.find(x=>x.id===accountId);if(original?.profile===a.profile&&original?.userId===a.userId&&original?.username===a.username&&shoutAllowed.has(a.id))for(const m of requests.get(accountId)||[])await retainShoutout(tx,{get,put,mac,key},a,m);const name='webhook-inbox:'+accountId,prior=(await get(tx,name)||[]).filter(r=>r.at>stamp-7*day),seen=new Set(prior.map(r=>r.digest)),fresh=rows.filter(r=>{if(seen.has(r.digest))return false;seen.add(r.digest);return true});if(fresh.length)await put(tx,name,[...fresh,...prior].slice(0,100),stamp+7*day);}
+  for(const [accountId,rows] of byAccount){const a=await get(tx,'account:'+accountId);if(!a||providerOf(a)!==p||a.expires<=stamp)continue;const original=accounts.find(x=>x.id===accountId);if(original?.profile===a.profile&&original?.userId===a.userId&&original?.username===a.username&&String(original?.scopedId||'')===String(a.scopedId||'')&&(receipts.get(accountId)||[]).length)await retainUnanswered(tx,{get,put,mac,key},a,receipts.get(accountId),stamp);if(original?.profile===a.profile&&original?.userId===a.userId&&original?.username===a.username&&shoutAllowed.has(a.id))for(const m of requests.get(accountId)||[])await retainShoutout(tx,{get,put,mac,key},a,m);const name='webhook-inbox:'+accountId,prior=(await get(tx,name)||[]).filter(r=>r.at>stamp-7*day),seen=new Set(prior.map(r=>r.digest)),fresh=rows.filter(r=>{if(seen.has(r.digest))return false;seen.add(r.digest);return true});if(fresh.length)await put(tx,name,[...fresh,...prior].slice(0,100),stamp+7*day);}
  });
- if(byAccount.size){const alarm=await storage.getAlarm();if(!alarm||alarm>stamp+7*day)await storage.setAlarm(stamp+7*day)}
+ if(byAccount.size){const when=receipts.size?stamp+day:stamp+7*day,alarm=await storage.getAlarm();if(!alarm||alarm>when)await storage.setAlarm(when)}
  return hookReply('OK');
 }
 export async function socialAction(storage,env,d){
@@ -348,6 +350,11 @@ export async function socialAction(storage,env,d){
   const rest=[...(thread.next?[thread.next]:[]),...refs.slice(1)];return {loaded:thread.messages.length,cursor:rest.length||next?{refs:rest,next}:null};
  }});
  if(deskActions.includes(d.action))return conversationDesk(d,deskHandlers);
+ if(d.action==='unanswered'){
+  check(d.allowedAccount===d.id&&['facebook','instagram'].includes(d.allowedProvider)&&['personal','ugt'].includes(d.allowedProfile),'Choose the exact authorised operator reply account.');
+  const a=await account(d.id);check(a.expires>Date.now(),'Account authorization expired.');
+  return unansweredQueue(d,a,{storage,get,put,mac,key,check,accountView,accountGraph,listMessages,eligible,recordedDm:(a,m)=>get(storage,'dispatch:'+mac(key,a.id+':'+m.id)),reference,alarm});
+ }
  if(d.action==='triage'){
   // Internal scheduler only: owner-selected grant must remain exact. Never send,
   // renew tokens, reveal provider IDs or copy incoming message bodies here.
@@ -518,7 +525,7 @@ export async function socialAction(storage,env,d){
   return {ok:true};
  }
  if(d.action==='disconnect'){
-  const a=await account(d.id);check(d.confirm===true,'Confirm removal.');await storage.transaction(async tx=>{await tx.delete('account:'+a.id);await tx.delete('webhook-inbox:'+a.id)});return {ok:true};
+  const a=await account(d.id);check(d.confirm===true,'Confirm removal.');await storage.transaction(async tx=>{await tx.delete('account:'+a.id);await tx.delete('webhook-inbox:'+a.id);await tx.delete(unansweredPrefix+a.id)});return {ok:true};
  }
  if(d.action==='schedule-review'){
   check(Array.isArray(d.targets)&&d.targets.length>=1&&d.targets.length<=8,'Choose one to eight connected accounts.');
