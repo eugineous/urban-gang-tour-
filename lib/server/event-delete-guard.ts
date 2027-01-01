@@ -34,7 +34,7 @@ const constraintSql=`WITH expected(name) AS (VALUES
 // zero rows match, so inspect every guarded relation, not just the parent.
 const relationSafetySql=`WITH expected(name) AS (VALUES
  ('ops_events'),('ops_budgets'),('ops_documents'),('ops_payments'),
- ('ops_crew_payouts'),('ops_expenses'),('ops_checklist_items'),('ops_leads')),
+ ('ops_crew_payouts'),('ops_expenses'),('ops_checklist_items'),('ops_leads'),('audit_log')),
  relations AS (SELECT c.oid,c.relkind FROM expected e JOIN pg_class c ON c.oid=to_regclass(e.name))
  SELECT (SELECT count(*)::int FROM relations WHERE relkind='r') AS ordinary_count,
  EXISTS(SELECT 1 FROM pg_inherits i JOIN relations r ON i.inhparent=r.oid OR i.inhrelid=r.oid) AS inheritance_ambiguous,
@@ -62,14 +62,14 @@ export async function deleteUnusedEvent(client:QueryClient,id:number,actor:strin
  await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
  try{
   await client.query("SET LOCAL lock_timeout = '3s'");
-  await client.query('LOCK TABLE ops_events,ops_budgets,ops_documents,ops_payments,ops_crew_payouts,ops_expenses,ops_checklist_items,ops_leads IN SHARE ROW EXCLUSIVE MODE');
+  await client.query('LOCK TABLE ops_events,ops_budgets,ops_documents,ops_payments,ops_crew_payouts,ops_expenses,ops_checklist_items,ops_leads,audit_log IN SHARE ROW EXCLUSIVE MODE');
   const event=(await client.query<{id:number}>('SELECT id FROM ops_events WHERE id=$1 FOR UPDATE',[id])).rows;
   if(event.length!==1||Number(event[0].id)!==id)throw new EventDeleteError('event_absent_review_history',404);
   const constraints=(await client.query<{actual_count:number;verified_count:number}>(constraintSql)).rows;
   if(constraints.length!==1||Number(constraints[0].actual_count)!==7||Number(constraints[0].verified_count)!==7)
    throw new EventDeleteError('event_history_constraints_unverified',503);
   const safety=(await client.query<{ordinary_count:number;inheritance_ambiguous:boolean;trigger_ambiguous:boolean;rewrite_ambiguous:boolean}>(relationSafetySql)).rows;
-  if(safety.length!==1||Number(safety[0].ordinary_count)!==8||safety[0].inheritance_ambiguous!==false||safety[0].trigger_ambiguous!==false||safety[0].rewrite_ambiguous!==false)
+  if(safety.length!==1||Number(safety[0].ordinary_count)!==9||safety[0].inheritance_ambiguous!==false||safety[0].trigger_ambiguous!==false||safety[0].rewrite_ambiguous!==false)
    throw new EventDeleteError('event_history_side_effects_unverified',503);
   const history=(await client.query<{protected:boolean}>(historySql,[id])).rows;
   if(history.length!==1||typeof history[0].protected!=='boolean')throw new EventDeleteError('event_history_unverified',503);
