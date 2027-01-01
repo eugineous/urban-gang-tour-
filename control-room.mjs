@@ -23,6 +23,7 @@ import {retainedPayout} from './payout-ops/retained.mjs';
 import {retainedExpense} from './expense-ops/retained.mjs';
 import {retainedSupplier} from './supplier-ops/retained.mjs';
 import {retainedStock} from './merch-stock-ops/retained.mjs';
+import {retainedFulfillment} from './merch-fulfillment-ops/retained.mjs';
 import {retainedProcurement} from './merch-procurement-ops/retained.mjs';
 import {retainedMarketplaceApproval} from './marketplace-approval-ops/retained.mjs';
 import {normalizeTodaySalesResponse} from './control-workspaces/today-sales-compat.mjs';
@@ -351,6 +352,9 @@ export function protectControlRoom(live){
   const stockResult=await retainedStock(req,current,live,env,ctx);
   if(stockResult instanceof Response)return stockResult;
   if(stockResult?.forward)req=stockResult.forward;
+  const fulfillmentResult=await retainedFulfillment(req,current,live,env,ctx);
+  if(fulfillmentResult instanceof Response)return fulfillmentResult;
+  if(fulfillmentResult?.forward)req=fulfillmentResult.forward;
   const marketplaceApprovalResult=await retainedMarketplaceApproval(req,current,live,env,ctx);
   if(marketplaceApprovalResult instanceof Response)return marketplaceApprovalResult;
   if(marketplaceApprovalResult?.forward)req=marketplaceApprovalResult.forward;
