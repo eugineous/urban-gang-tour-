@@ -1,3 +1,4 @@
+import {schoolPhotoMainBoundary} from './school-photos/main-boundary.mjs';
 import {legacyAdminAsset,legacyAdminPage} from './admin-client/runtime.mjs';
 import {handleFinanceWorkspaceSummary} from './control-workspaces/finance-summary.mjs';
 import {salesSummaryRequest,salesSummary} from './commerce-workspaces/dashboard.mjs';
@@ -212,6 +213,7 @@ export function protectControlRoom(live){
     else current={...current,token:ownerToken(env,current.email),exp:durable.expires};
    }
   }
+  const schoolPhotoResult=await schoolPhotoMainBoundary(req,current,owner,live,env,ctx);if(schoolPhotoResult)return schoolPhotoResult;
   const sessionsResult=ownerSessionManagement(req,current,owner);if(sessionsResult)return sessionsResult;
   if(path==='/api/control-room/workspace-nav.js'&&req.method==='GET')return new Response(workspaceNavigationScript(),{headers:{...headers,'Content-Type':'application/javascript'}});
   if(path==='/api/control-approval/activity.js'&&req.method==='GET')return new Response(activityScript,{headers:{...headers,'Content-Type':'application/javascript'}});

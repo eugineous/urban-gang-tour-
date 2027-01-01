@@ -1,102 +1,122 @@
-# Restricted school photo delivery — review-only pilot
-**Not deployed, no real photos or grants, no production database changes.**
-The public gallery remains independent. A public recap must contain only an
-independently approved public asset; joining this restricted programme never
-makes an image searchable or publicly downloadable.
+# Restricted photos within Gallery — owner and MAIN integration review
+**Supersedes the earlier standalone portal prototype in PR327.** Do not merge
+or activate that prototype alone. Gallery is the only public destination;
+this source candidate does not add a public navigation item or a second
+School Photos page. Public independently approved photo downloads are
+unrestricted by this private capability.
 
-## Existing infrastructure audit
-`lib/server/media.ts` validates an explicit prefix allowlist; the existing
-`app/media/[...path]/route.ts` calls mediaKey first, then checks gallery
-publication from PostgreSQL and fails closed without that read. Never use
-gallery/mediaPut or a public CDN/image resizer for restricted objects.
-`UGT_MEDIA` already supplies durable KV object bytes; KV is not the grant
-authority (eventual consistency). The proposed opaque prefix
-`school-restricted-v1/<album>/<asset>/<thumbnail|original>` is not included
-in mediaKey's allowlist. PostgreSQL via the existing q() adapter is the
-authoritative live grant/session/assignment/approval/revocation database.
-No new namespace, vendor, paid service, or automatic schema initializer.
-Before activation, exact deployed old renderer and Worker routes must be
-audited to confirm every public /media, upload, ASSETS, sitemap, workers.dev,
-cache, image-resizer and service-worker route rejects the new prefix.
+## Exact current architecture and integration
+- Public canonical school album `/gallery/<slug>` remains the normal Gallery.
+  `app/gallery/RestrictedSchoolAlbum.tsx` supplies compact, in-place
+  school-code unlock, list, enlarge, previous/next/back and Save links only
+  when verified available. `useVerifiedRestrictedAvailability(slug,knownSchoolAlbum)`
+  defaults false and makes a credentials-omitted no-store public projection
+  read only for a known school album. It does not expose private IDs or
+  record counts. Gallery agent must mount within the existing overlay/direct
+  album only. No changes to Gallery page, public gallery data, or PR324.
+- JSON-only MAIN backing API:
+  GET /school-photos/availability/<slug>, GET /school-photos/album/<slug>,
+  POST /school-photos/session/<slug>, POST /school-photos/logout,
+  GET/HEAD /school-photos/asset/<opaque-id>/{thumbnail,view,download}.
+  Bare /school-photos is 404, no standalone public HTML. Availability true
+  requires explicit `public_unlock_entry=true` approval, approved unexpired
+  nonrevoked album and at least one approved nonwithdrawn asset. Failed/
+  unknown reads default false or honest 503. The code and session scope are
+  bound to the exact canonical slug in PostgreSQL.
+- Source Next route `app/school-photos/[[...path]]/route.js` uses existing
+  q()/hasDb() and UGT_MEDIA binding via OpenNext context with no schema init.
+  Default disabled unless UGT_SCHOOL_PHOTOS_ENABLED=true,
+  UGT_SCHOOL_PHOTOS_SCHEMA_VERIFIED=v1 and dedicated SCHOOL_PHOTO_SECRET
+  (32+ characters), verified provider and existing KV binding. No new paid
+  resource. Never enable until all activation checks below pass.
+- Internal owner desk `/admin/school-photos` is accessed from the existing
+  Gallery/Media admin only after integration. No top-level public/control
+  navigation item. `school-photos/main-boundary.mjs` is hooked into exact
+  base control-room.mjs after the existing durable v2 owner session check
+  and before other routes/raw-cookie handling. Requires current.version=2
+  and exact owner email; strips all browser-supplied cookies and bearer,
+  forwards only existing verified ugt_admin bridge in-process to MAIN.
+  Source Next admin route re-checks verifyAdminSession/isSuperAdmin and
+  exact adminActor against CONTROL_ROOM_APPROVER. Crew, password-only,
+  raw-cookie/unauthenticated requests denied. The shared patch is exact
+  reversible with full SHA guard; do not blindly apply to changed live
+  retained source.
+- Owner desk reads verified bounded approved album/asset/grant state and
+  shows private digest-checked thumbnail for selection, explicit permission
+  confirmation, expiry 24h/48h/7d max, one-time code and real local QR,
+  list grants status and explicit revoke/withdraw. Atomic issue request
+  HMAC unique constraint prevents accidental native form re-submit; no raw
+  code stored or shown again. QR defaults to canonical Gallery URL WITHOUT
+  bearer; school privately distributes individual code separately.
+  Optional invitation fragment supported only through separate
+  UGT_SCHOOL_PHOTO_FRAGMENT_VERIFIED=true after actual renderer/analytics
+  review proves early hash removal; keep false for first release. No code
+  appears in URL query, logs, storage, public markup or public sitemap.
+- Existing `lib/server/media.ts` rejects unknown prefix; public
+  `app/media/[...path]/route.ts` uses mediaKey then authoritative gallery
+  publication. Restricted opaque UGT_MEDIA prefix
+  school-restricted-v1/<album>/<asset>/{thumbnail,original} is NOT accepted
+  by public mediaKey. MAIN boundary also denies that public /media prefix.
+  Verify actual deployed retained routes, workers.dev, CDN/image resizers,
+  service worker, sitemap, assets, renderer forwarding and caches before
+  activation. No cross-worker credential or private object forwarding.
 
-## School handoff and owner approval
-1. Owner checks school/guardian permission for the **restricted intended
-   recipient/channel** and exact asset, separate from any permission to publish.
-   Record opaque evidence reference in private approval records, not student
-   names or personal identifiers in this public-facing subsystem. School
-   coordinator determines eligible recipient(s) and authorized photo subset.
-2. Process each approved image into sanitized delivery derivatives before
-   storage. The shared public-download companion is in separate review PR326 head 67b2d629 as
-   `stampSchoolPhoto(bytes,mime,{title,creator,copyrightHolder,source})`
-   in lib/server/school-photo-download.ts. Restricted source attribution is
-   exact official `https://urbangangtour.co.ke/school-photos` only, never an
-   access URL, secret, storage key or student identity. Verify actual creator/
-   rightsholder; strip EXIF/GPS/XMP/IPTC/private text, preserve pixel dimensions,
-   write approved attribution only. Reject malformed/animated/orientation
-   issues requiring unsafe transformation. Do not store raw camera originals
-   in the restricted delivery prefix. The name "original" here means the
-   approved full-resolution stamped derivative, not raw original. Both
-   variants ≤1 MiB and SHA-256 recorded on approval; runtime verifies bytes
-   against approved digest. No real import performed. Companion dependency,
-   ingestion verification and storage budget are preconditions, not claimed
-   integrated in this branch.
-3. Owner-only `createSchoolPhotoOwnerReview` is the review interface:
-   explicit enabled gate + caller's verified per-operation owner authority,
-   specific approved asset IDs (one album, 1–500), expiry up to 7 days and
-   no later than album expiry. Atomic SQL grants precisely these assets,
-   returns code only after durable verified acknowledgement. One independent
-   100-bit 20-character code for each approved recipient handoff (no shared
-   classroom password). Print grouped code or QR encoding returned
-   fragment-only URL, distributed privately by school coordinator. This is
-   possession-based authorization, not proof of student identity; forwarded
-   unused codes may be used by a recipient. Do not issue on a public post or
-   say screenshots/downloaded copies can be recalled.
-4. Single-use redemption stores only HMAC of code and new session token, in
-   one SQL statement. 30-minute scoped Secure HttpOnly SameSite Strict
-   cookie, no student signup, no query token. QR fragment autofills only,
-   then immediately clears fragment; visitor deliberately submits. An
-   expired, consumed, lost, or forwarded code cannot be reused: owner
-   revokes prior grant and issues a fresh one after authorized school
-   handoff. No code recovery or raw-code logging.
-5. Owner review operations revoke a grant or withdraw an asset via verified
-   permission, future asset/thumb/download access denied immediately by DB
-   check. Every object read rechecks after KV fetch; in-flight or previously
-   saved files cannot be recalled. Session logout also revokes session.
+## Owner permission + ingestion
+School/guardian permission must explicitly cover restricted recipient/channel
+and each photo. Independent approval is needed before any public recap.
+Record opaque approval evidence reference and verified canonical school slug;
+never student names/phone numbers in this subsystem. Explicit consent to show
+generic unlock in public album is separate `public_unlock_entry` flag,
+default false; owner must verify it before issuance. Per approved recipient
+one 100-bit code, not a shared class password. Possession is authorization,
+not proof of individual identity. Forwarded unused codes may be redeemed;
+school coordinator distributes privately. Code single-use, expires ≤7 days;
+session cookie 30 minutes, Secure HttpOnly Strict path /school-photos.
+PostgreSQL grants, assignments, album/asset approvals, withdrawal and expiry
+checked on every direct view/thumb/download/HEAD; after KV read recheck
+before bytes, approved digest equality, no range/ETag cache, no error leakage.
+Revoke or withdraw stops future requests; saved copies cannot be recalled.
 
-## Candidate boundaries
-All routes live under /school-photos to narrow cookie Path. Standalone
-delivery handler not wired into Worker, production gate defaults false.
-POST session/logout exact same origin; body bounded 256 bytes + 5s.
-Per-network minute HMAC bucket (existing PostgreSQL, no raw IP persisted),
-120 attempts/minute, missing guard fails closed. Review bounded retention
-and existing shared DO strict network policy before activation; no rate
-maintenance job installed. All responses private/no-store/noindex/nofollow,
-no external scripts, restrictive CSP, no query strings, no public asset
-URL, no ETag/range cache, no personal details. HTML sets same-origin referrer
-policy to preserve ordinary form Origin headers without disclosing anything
-externally; image/error responses use no-referrer. Only approved opaque asset id
-and generic label appear in UI; direct URL, HEAD, range, old cookie all
-re-authorize before bytes. No alternate provider/fallback, no raw error logs.
+`school-photos/ingestion-preflight.mjs` is deliberately dry-run: requires
+explicit permission, exact canonical `https://urbangangtour.co.ke/gallery/<verified-slug>`
+attribution, real independently verified creator/rightsholder, title free
+of personal identifiers, two valid static image variants ≤1MiB. Inject the
+separately reviewed PR326 `stampSchoolPhoto` and verified dimension reader,
+reject dimension change, prepare private keys + digests + reserved-byte count.
+"original" means sanitized approved full-resolution delivery derivative,
+never raw camera file. PR326 stamp must accept exact canonical Gallery slug
+without query/fragment before actual new contract passes. Previous standalone
+source proof used old /school-photos source; not claimed as current integrated
+ingestion. After companion PR, test actual metadata function and independent
+pixel dimensions across JPEG/PNG/WebP. No direct raw upload or fallback.
 
-## Evidence and outstanding gates
-Node synthetic tests run real candidate handler with mocked authorization,
-bytes and bounded rate policy. Exact schema and SQL queries additionally ran
-in disposable PGlite 0.3.14: cross-album assignment is rejected atomically,
-code is single-use, assigned asset only, withdrawal/revocation/expiry and
-120/min counter enforced. No live provider is contacted. Owner callback only a mock;
-real Control Room authority, migrations and verified existing provider
-schema permissions require separate review, no live schema init.
-Browser fixture uses a disposable loopback HTTPS server with one synthetic
-PNG, and blocks every external request. Chromium Pixel 7/iPhone 13 device
-profiles are not actual iOS Safari. First hosted run passed Node but failed
-wrong-code form navigation. Corrected HTML referrer policy preserves strict
-same-origin form POST. Local Chromium 158.0.8127.0 then passed both mobile
-profiles: clean direct URL denial, QR fragment removal, wrong code, native
-form 303 and actual Secure HttpOnly cookie, photo decoded and downloaded,
-revoked/expired direct asset denied. Hosted CI run 53161781480 passed all three proof steps (Node, actual
-PGlite, Chromium). Preview capture then exposed same-document QR hash
-navigation; a narrow hashchange handler fix passed both local mobile
-profiles again. The final exact source must pass its own hosted run. No paid services, external emails, permissions,
-grant generation with real data, or production deployment. Do not expose a
-public generic download button or advertise student access as enabled until
-explicit owner approval, metadata ingestion and all integrated gates pass.
+Storage ingestion write/approval UI is still intentionally absent; it must use
+existing media-budget verified 500MiB/100 writes-day application ceiling,
+reserve each private derivative before KV put, confirm digest/size/readback
+before marking approved DB row, fail closed on unknown result, reconcile
+orphans without blind deletion. No auto schema init or provider writes.
+Only previously reviewed, processed and stored assets are eligible in owner
+desk. Actual school grant issuance remains disabled until approved migration,
+backup/restore and quota verification, reviewed bounded rate retention, exact
+trusted real owner session tests, explicit evidence, ingestion and withdrawal
+workflow, private renderer and actual MAIN Worker tests, Gallery agent mount,
+headed Android/iOS Safari verification, and owner UI approval.
+
+## Proof
+12/12 synthetic Node tests, actual disposable PGlite 0.3.14 schema SQL
+including exact slug scope, explicit availability default false, selected
+asset subset and atomic issue request dedupe, single-use redemption, revoke,
+withdraw and expiry; real Chromium 158.0.8127.0 localhost HTTPS Pixel7 and
+iPhone13 viewport tests with no external requests: public recap link
+remains, unknown school unlock hidden, wrong code denies, correct code
+in-place Gallery image enlargement, previous/back, actual image decode
+and actual download, revoked/expired access denied. Actual separate owner
+browser test using same PGlite, real qrcode PNG and two separate browser
+sessions (owner and student): nonowner denied, owner sees approved thumbnail,
+explicit code issuance, canonical QR no bearer by default, duplicate native
+form resubmit blocked, student sees selected asset only, revoke blocks
+existing student session. Synthetic data only. iPhone Chromium profile
+is not actual Safari. UI preview files supplied separately; old standalone
+portal previews obsolete. Source Next routes syntax checked; full Next build,
+actual Workerd integrated release and real provider schema not verified.
+No real grants, photos, messages, schema init, external charges or deployment.
