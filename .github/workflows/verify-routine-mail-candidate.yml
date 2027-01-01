@@ -1,0 +1,35 @@
+name: Verify narrow inbound routine mail replies
+on:
+  push:
+    branches:
+      - dot/routine-inbound-mail-20270101
+permissions:
+  contents: read
+concurrency:
+  group: ugt-routine-mail-candidate
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - name: Offline exact provider, receipt, scope and existing regressions
+        run: node --test scripts/check-routine-mail.mjs scripts/check-ai-access-atomic.mjs scripts/check-mail-history.mjs scripts/check-compact-mail-record.mjs scripts/check-ai-ops.mjs
+      - name: Reproduce candidate runtime
+        run: |
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx esbuild --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-runtime.mjs
+          sha256sum /tmp/ugt-ai-ops-runtime.mjs
+      - name: Owner access and Mail Studio Chromium checks
+        run: |
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node --input-type=module -e "import {chromium} from 'playwright';console.log(chromium.executablePath())")"
+          node scripts/check-ai-access-ui.mjs
+          node scripts/check-mail-studio-layout.mjs
+      - run: echo "Candidate only; no real provider request or production deployment."
