@@ -13,7 +13,7 @@ const entry=`
   const deps={openPool:()=>({connect:async()=>({query:async(sql,args)=>{if(sql.startsWith('SELECT * FROM ops_checklist_templates'))return {rows:[]};if(sql==='BEGIN'||sql==='ROLLBACK'||sql.startsWith('SELECT pg_advisory'))return{rows:[]};throw Error('Unexpected fixture SQL')},release(){}}),end:async()=>{}})};
   const result=await retainedChecklist(req,current,live,env,ctx,deps);
   if(result instanceof Response)return result;
-  if(result?.forward){const body=await result.forward.text();return Response.json({forward:body,contentType:result.forward.headers.get('content-type'),url:result.forward.url});}
+  if(result?.forward){const body=await result.forward.text();return Response.json({forward:body,contentType:result.forward.headers.get('content-type'),url:result.forward.url,method:result.forward.method,role:result.forward.headers.get('X-Fixture-Role')});}
   return new Response('unrelated request');
  }};
 `;
@@ -25,10 +25,13 @@ try{
  assert.deepEqual(await (await get('allowed')).json(),{ok:true,rows:[]});
  const old=JSON.stringify({kind:'checklist.item.toggle',data:{id:1}});assert.equal((await post(old)).status,400);assert.equal((await post(old,'allowed','https://example.invalid')).status,403);
  const other=' { "kind":"tourEvent.save", "data": {"label":"Nairobi 😎", "note":"'+ 'x'.repeat(1024*900)+'" } } ';
- const forwarded=await (await post(other)).json();assert.equal(forwarded.forward,other);assert.equal(forwarded.contentType,'application/json');assert.equal(forwarded.url,origin+'/api/admin/ops');
+ const forwarded=await (await post(other)).json();assert.equal(forwarded.forward,other);assert.equal(forwarded.contentType,'application/json');assert.equal(forwarded.url,origin+'/api/admin/ops');assert.equal(forwarded.method,'POST');assert.equal(forwarded.role,'allowed');
+ const deniedForward=await (await post(other,'denied')).json();assert.equal(deniedForward.role,'denied');assert.equal(deniedForward.forward,other);
+ assert.equal(await (await mf.dispatchFetch(origin+'/api/admin/ops?view=events')).text(),'unrelated request');
  assert.equal((await post('{"kind":"other.kind","data":"'+ 'x'.repeat(1024*1024)+'"}')).status,413);
  assert.equal((await post('{"kind":"other.kind","kind":"checklist.item.toggle","data":{"id":1}}')).status,400);
  assert.equal((await post('{"kind":"checklist.unknown","data":{}}')).status,400);
  assert.equal((await post('{invalid')).status,400);
+ assert.equal((await post(JSON.stringify({kind:['checklist.item.toggle'],data:{id:1}}))).status,400);
  console.log('Exact wrangler compiled module Workerd fixture passed, SHA '+createHash('sha256').update(artifact).digest('hex'));
 }finally{await mf.dispose()}
