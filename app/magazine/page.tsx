@@ -41,7 +41,7 @@ export default async function MagazinePage(){
       <p className={styles.price}>{formatKes(issue.priceKes)}</p>
      </div>
     </li>})}
-   </ul>:<div className={styles.empty}><p>The first issue lands on the 1st of the month. Until then, catch up on <a href="/news">Urban News</a>.</p></div>}
+   </ul>:<div className={styles.empty}><p>No issue is available here right now. Check back soon, or explore our <a href="/gallery?type=videos">tour films</a>.</p></div>}
    <p className={styles.credit} style={{marginTop:24}}>Already bought an issue? <a href="/magazine/library">Open your magazine library</a>.</p>
   </div>
  </>;
