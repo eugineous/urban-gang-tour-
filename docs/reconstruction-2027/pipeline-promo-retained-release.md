@@ -1,6 +1,8 @@
 # Pipeline and Promos retained operations guard
 
-This candidate must be built and exercised against the exact retained module before deployment. It is not evidence of a production mutation.
+Final strict candidate built by the coordinating agent and exercised against the exact retained modules with the checklist and payment dispatcher chain. It is not evidence of a production mutation.
+
+Exact module SHA-256: `794528a207b4eccb4299e2c2f636e5727d808186ebc7f05c1bd10c630ac9e92b`. Deterministic gzip SHA-256: `915ab70c5ece80001b8ce16c63457a61f5e11cb10c0b4743e3624f51e71cd228`. The branch contains the exact compressed artifact `pipeline-promo-ops/retained-runtime.mjs.gz.b64`, whose base64 text was re-fetched and matched byte for byte. Verify the decoded raw SHA before use; rerun the chained fixture if either preceding dispatcher changes.
 
 ## Guarded scope
 - Only the `leads` and `promos` GET views and six exact `lead.*`/`promo.*` mutations are intercepted.
