@@ -17,7 +17,7 @@ try{
  `);
  let opens=0,perms=['ops_pipeline'];
  const who={email:'fixture@example.invalid',token:'fixture-token'};
- const live={fetch:async req=>{assert.equal(req.headers.get('cookie'),'ugt_admin=fixture-token');assert.equal(new URL(req.url).pathname,'/api/admin/me');return Response.json({ok:true,email:who.email,scope:'staff',perms})}};
+ const live={fetch:async req=>{assert.equal(req.headers.get('cookie'),'ugt_admin=fixture-token');assert.equal(new URL(req.url).pathname,'/api/admin/me');return Response.json({ok:true,email:who.email,scope:'crew_admin',perms})}};
  const deps={openPool:()=>{opens++;return {connect:async()=>({query:(...args)=>pg.query(...args),release(){}}),end:async()=>{}}}};
  const invoke=async(req,current=who)=>{
   const first=await retainedChecklist(req,current,live,{},null,{openPool:()=>{throw Error('Unexpected checklist database access')}});
