@@ -319,7 +319,8 @@ export function protectControlRoom(live){
   if(path==='/admin'&&req.method==='GET'&&(!current||url.searchParams.get('signin')==='1'))return loginPage(env);
   if(['/api/admin/google','/api/admin/login'].includes(path)&&req.method!=='DELETE')return reply({error:'approval_required'},403);
   const checklistResult=await retainedChecklist(req,current,live,env,ctx);
-  if(checklistResult)return checklistResult;
+  if(checklistResult instanceof Response)return checklistResult;
+  if(checklistResult?.forward)req=checklistResult.forward;
   // Raw admin cookies from legacy clients must never reach the application.
   const raw=req.headers.get('cookie')||'';
   if(current||/(?:^|;)\s*(?:ugt_admin|__Host-tour-staff|__Host-tour-pending)\s*=/i.test(raw)){
