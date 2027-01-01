@@ -4,7 +4,7 @@ import {transform} from 'esbuild';
 const {PGlite}=await import(process.env.UGT_PGLITE_MODULE||'@electric-sql/pglite');
 // Test the exact exported SQL and mutation logic without loading any production
 // database driver. The unused db() entry point is deliberately unavailable.
-const src=await readFile(new URL('../lib/server/checklist-mutations.ts',import.meta.url),'utf8');
+const src=await readFile(new URL('../lib/checklist-mutations-core.ts',import.meta.url),'utf8');
 const {code}=await transform(src.replace("import { db } from './db';","const db=()=>{throw Error('Live databases prohibited in fixture')};"),{loader:'ts',format:'esm'});
 const {applyChecklistMutation}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
 const route=await readFile(new URL('../app/api/admin/ops/route.ts',import.meta.url),'utf8');
