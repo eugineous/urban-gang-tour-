@@ -3,8 +3,8 @@ import {readFile} from 'node:fs/promises';
 const {Window}=await import(process.env.UGT_HAPPY_DOM_MODULE||'happy-dom');
 const js=await readFile(process.argv[2]||'.admin-client-build/admin.js','utf8');
 const origin='https://urbangangtour.co.ke';
-const lead={id:1,name:'Synthetic Lead',org:'Fixture School',phone:'',email:'',note:'',stage:'new',lost_reason:'',event_id:null,updated_at:'2026-12-20T08:00:00Z'};
-const promo={id:2,name:'Synthetic Promo',promo_type:'percent',discount:10,product_ids:[],starts_on:null,ends_on:null,banner_text:'',code:'',max_uses:null,uses:0,active:false};
+const lead={revision:'a'.repeat(32),id:1,name:'Synthetic Lead',org:'Fixture School',phone:'',email:'',note:'',stage:'new',lost_reason:'',event_id:null,updated_at:'2026-12-20T08:00:00Z'};
+const promo={revision:'b'.repeat(32),id:2,name:'Synthetic Promo',promo_type:'percent',discount:10,product_ids:[],starts_on:null,ends_on:null,banner_text:'',code:'',max_uses:null,uses:0,active:false};
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 async function until(predicate,message){for(let i=0;i<50;i++){if(predicate())return;await wait(50)}assert.fail(message)}
 async function start(tab,{scope='super_admin',perms=[],state='empty'}={}){
@@ -19,12 +19,13 @@ async function start(tab,{scope='super_admin',perms=[],state='empty'}={}){
   if(u.pathname==='/api/admin/me')return Response.json({ok:true,scope,perms,email:'fixture@example.invalid'});
   if(u.pathname==='/api/admin/ops'&&method==='GET'&&u.searchParams.get('view')===view){
    if(mode.state==='failed')return Response.json({error:'fixture_unavailable'},{status:503});
-   if(mode.state==='malformed')return Response.json({ok:true,rows:null});
-   return Response.json({ok:true,rows:mode.state==='row'?(mode.stale?rows.map(r=>({...r,name:'Updated elsewhere'})):rows):[]});
+   if(mode.state==='malformed')return Response.json({ok:true,complete:true,rows:null});
+   if(mode.state==='incomplete')return Response.json({ok:true,complete:false,rows});
+   return Response.json({ok:true,complete:true,rows:mode.state==='row'?(mode.stale?rows.map(r=>({...r,name:'Updated elsewhere'})):rows):[]});
   }
   if(u.pathname==='/api/admin/ops'&&method==='POST'){
-   if(tab==='Pipeline'){assert.equal(body.kind,'lead.move');assert.equal(body.data.id,1);assert.equal(body.data.stage,'contacted');if(!mode.uncertain)rows=[{...lead,stage:'contacted'}];return Response.json({ok:true,row:{...lead,stage:'contacted'}});}
-   assert.equal(body.kind,'promo.delete');assert.equal(body.data.id,2);if(!mode.uncertain)rows=[];return Response.json({ok:true});
+   if(tab==='Pipeline'){assert.equal(body.kind,'lead.move');assert.equal(body.data.id,1);assert.equal(body.data.stage,'contacted');assert.equal(body.data.expectedRevision,lead.revision);if(!mode.uncertain)rows=[{...lead,stage:'contacted',revision:'c'.repeat(32)}];return Response.json({ok:true,row:{...lead,stage:'contacted',revision:'c'.repeat(32)}});}
+   assert.equal(body.kind,'promo.delete');assert.equal(body.data.id,2);assert.equal(body.data.expectedRevision,promo.revision);if(!mode.uncertain)rows=[];return Response.json({ok:true,id:promo.id,revision:promo.revision});
   }
   if(method!=='GET')throw Error('Unexpected synthetic mutation '+u.pathname);
   return Response.json({ok:true,rows:[]});
@@ -40,6 +41,8 @@ for(const tab of ['Pipeline','Promos']){
  await until(()=>f.text().includes(noun+' records unavailable'),'failed '+tab+' read');
  assert(!f.text().includes(empty));assert(f.button(create)?.disabled);
  f.mode.state='malformed';f.button(retry).click();await until(()=>f.text().includes(noun+' records unavailable'),'malformed read fail closed');
+ assert(f.button(create)?.disabled);assert(!f.text().includes(empty));
+ f.mode.state='incomplete';f.button(retry).click();await until(()=>f.text().includes(noun+' records unavailable'),'incomplete read fail closed');
  assert(f.button(create)?.disabled);assert(!f.text().includes(empty));
  f.mode.state='empty';f.button(retry).click();await until(()=>f.text().includes(empty),'verified empty '+tab);
  assert(!f.button(create).disabled);assert(f.calls.every(c=>c.method==='GET'));await f.finish();
