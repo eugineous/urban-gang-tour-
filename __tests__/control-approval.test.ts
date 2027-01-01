@@ -113,6 +113,16 @@ it('fails closed when durable owner session creation is unavailable; an approval
  setOwnerStorageAvailable(true);
  expect((await approve('verify',{method:'mail',code:code()},pending)).status).toBe(401);
 });
+it('rejects invalid activity without refreshing the idle clock',async()=>{
+ const {start,approve,code,call}=setup();
+ const pending=await cookies(await start());
+ const session=await cookies(await approve('verify',{method:'mail',code:code()},pending));
+ vi.advanceTimersByTime(OWNER_IDLE_MS/2);
+ expect((await call('/api/control-approval/activity',{},session,'https://invalid.test',{'X-UGT-Activity':'1'})).status).toBe(403);
+ expect((await call('/api/control-approval/activity',{},session)).status).toBe(403);
+ vi.advanceTimersByTime(OWNER_IDLE_MS/2);
+ expect((await call('/api/admin/me',undefined,session)).status).toBe(401);
+});
 it('only valid same-origin activity extends idle; it never extends the hard owner limit',async()=>{
  const {start,approve,code,call,setOwnerStorageAvailable}=setup();
  const pending=await cookies(await start());
