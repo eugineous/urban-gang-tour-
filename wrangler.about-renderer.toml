@@ -1,0 +1,11 @@
+name = "urban-gang-tour-about-prototype"
+main = "about-renderer.mjs"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat", "cache_option_enabled"]
+workers_dev = false
+preview_urls = false
+[assets]
+directory = ".open-next/about-assets"
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = true
