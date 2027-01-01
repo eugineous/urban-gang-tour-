@@ -1,3 +1,4 @@
+import {parseStock,parseStockKey,recordStock,reconcileStock,StockRecordError} from '@/lib/server/merch-stock-record';
 import {pipelinePromoKinds,pipelinePromoViews,pipelinePromoLike,readPipelinePromo,applyPipelinePromo} from '@/lib/server/pipeline-promo-core';
 import {isRetiredColorBlastProduct} from '@/data/official-merch';
 import {ensureProductPresentationSchema,productPresentation,isProductImageUrl} from '@/lib/server/product-presentation';
@@ -703,6 +704,7 @@ const KIND_PERM: Record<string, string> = {
   "merchQuote.save": "ops_merch",
   "merchQuote.delete": "ops_merch",
   "merchInventory.record": "ops_merch",
+  "merchInventory.reconcile": "ops_merch",
   "merchFulfillment.save": "ops_merch",
   "merchVariant.save": "ops_merch",
   "merchVariant.delete": "ops_merch",
@@ -747,6 +749,7 @@ export async function POST(req: Request) {
   if((kind.startsWith("payout.")||String(body?.kind??"").trim().startsWith("payout."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!payoutKind(kind)))return bad("invalid_payout_kind");
   if((kind.startsWith("payment.")||String(body?.kind??"").trim().startsWith("payment."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!["payment.record","payment.delete"].includes(kind)))return bad("invalid_payment_kind");
   if((pipelinePromoLike(kind)||pipelinePromoLike(String(body?.kind??"")))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!pipelinePromoKinds.has(kind)))return bad("invalid_kind");
+  if((["merchInventory.record","merchInventory.reconcile"].includes(kind)||["merchInventory.record","merchInventory.reconcile"].includes(String(body?.kind??"").trim()))&&body?.kind!==kind)return bad("invalid_stock_kind");
   const d = body?.data ?? {};
 
   if (SUPER_ADMIN_ONLY_KINDS.has(kind)) {
@@ -871,6 +874,23 @@ export async function POST(req: Request) {
       }catch(error){
         if(error instanceof SupplierRecordError)return bad(error.code,error.status);
         return bad("supplier_outcome_unconfirmed_review_same_operation",503);
+      }finally{
+        client?.release();if(pool)await pool.end().catch(()=>{});
+      }
+    }
+    if(kind==="merchInventory.record"||kind==="merchInventory.reconcile"){
+      if(!hasPerm(req,"ops_merch"))return bad("forbidden",403);
+      let pool:ReturnType<typeof db>=null;
+      let client:Awaited<ReturnType<NonNullable<ReturnType<typeof db>>["connect"]>>|undefined;
+      try{
+        const input=kind==="merchInventory.record"?parseStock(d):null;
+        const key=input?null:parseStockKey(d);
+        pool=db();if(!pool)return bad("db_not_configured",503);
+        client=await pool.connect();
+        return NextResponse.json(input?await recordStock(client,input,adminActor(req)):await reconcileStock(client,key!,adminActor(req)));
+      }catch(error){
+        if(error instanceof StockRecordError)return bad(error.code,error.status);
+        return bad("stock_outcome_unconfirmed_review_history",503);
       }finally{
         client?.release();if(pool)await pool.end().catch(()=>{});
       }
@@ -1729,91 +1749,6 @@ export async function POST(req: Request) {
         if (!row.length) return bad("not_found", 404);
         await opsAudit("ops.merch.quote.delete", { id });
         return NextResponse.json({ ok: true });
-      }
-      case "merchInventory.record": {
-        const productId = s(d.productId, 60);
-        const variantId = intOrNull(d.variantId);
-        const moveType = s(d.moveType, 30);
-        const quantity = intOrNull(d.quantity);
-        const reorderPoint = intOrNull(d.reorderPoint);
-        const positive = new Set(["opening", "received", "return"]);
-        const negative = new Set(["event_sale", "damage"]);
-        if (!productId || !quantity || quantity <= 0 || quantity > 100000)
-          return bad("invalid_stock_quantity");
-        if (!positive.has(moveType) && !negative.has(moveType))
-          return bad("invalid_stock_movement");
-        if (
-          reorderPoint !== null &&
-          (reorderPoint < 0 || reorderPoint > 100000)
-        )
-          return bad("invalid_reorder_point");
-        const product = await q<{ id: string; inventory_tracked: boolean; made_to_order:boolean }>(`SELECT id, inventory_tracked, made_to_order FROM products WHERE id=$1`, [
-          productId,
-        ]);
-        if (!product.length) return bad("unknown_product", 404);
-        if(product[0].made_to_order)return bad("made_to_order_has_no_ready_stock",409);
-        if (variantId !== null) {
-          const variant = await q(
-            `SELECT id FROM merch_variants WHERE id=$1 AND product_id=$2`,
-            [variantId, productId],
-          );
-          if (!variant.length) return bad("variant_product_mismatch", 400);
-        }
-        const signedQuantity = negative.has(moveType) ? -quantity : quantity;
-        if (negative.has(moveType)) {
-          // A manual deduction is a confirmed physical event, so do not let
-          // it create a fictional negative starting count. Paid online sales
-          // are recorded separately by the payment callback to preserve the
-          // real order ledger even if a later reconciliation finds a gap.
-          if (!product[0].inventory_tracked)
-            return bad("stock_not_tracked_record_opening_or_receipt_first", 409);
-          const productBalance = await q<{ on_hand: number }>(
-            `SELECT COALESCE(SUM(quantity),0)::int AS on_hand
-             FROM merch_inventory_moves WHERE product_id=$1`,
-            [productId],
-          );
-          if (Number(productBalance[0]?.on_hand || 0) < quantity)
-            return bad("insufficient_inventory", 409);
-          if (variantId !== null) {
-            const variantBalance = await q<{
-              movement_count: number;
-              on_hand: number;
-            }>(
-              `SELECT COUNT(*)::int AS movement_count, COALESCE(SUM(quantity),0)::int AS on_hand
-               FROM merch_inventory_moves WHERE variant_id=$1`,
-              [variantId],
-            );
-            if (!Number(variantBalance[0]?.movement_count || 0))
-              return bad("variant_stock_not_tracked", 409);
-            if (Number(variantBalance[0]?.on_hand || 0) < quantity)
-              return bad("variant_out_of_stock", 409);
-          }
-        }
-        const row = await q(
-          `INSERT INTO merch_inventory_moves (product_id, variant_id, quantity, move_type, note, reference)
-           VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-          [
-            productId,
-            variantId,
-            signedQuantity,
-            moveType,
-            s(d.note, 1000),
-            s(d.reference, 120),
-          ],
-        );
-        await q(
-          `UPDATE products SET inventory_tracked=true,
-           reorder_point=COALESCE($2, reorder_point), updated_at=now() WHERE id=$1`,
-          [productId, reorderPoint],
-        );
-        await opsAudit("ops.merch.inventory.record", {
-          id: row[0]?.id,
-          productId,
-          variantId,
-          moveType,
-          quantity: signedQuantity,
-        });
-        return NextResponse.json({ ok: true, row: row[0] });
       }
       case "merchFulfillment.save": {
         const orderId = s(d.orderId, 60);
