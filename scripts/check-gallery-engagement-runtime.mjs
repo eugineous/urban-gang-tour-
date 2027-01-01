@@ -34,7 +34,7 @@ export default {async fetch(req){
 }};
 `;
 const mf=new Miniflare(convertV4MiniflareOptions({name:'gallery-engagement-check',modules:[{type:'ESModule',path:'entry.mjs',contents:entry},{type:'ESModule',path:'runtime.mjs',contents:runtime}],compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled'],outboundService:async()=>{throw Error('No external network allowed')}}));
-const host='https://urbangangtour.co.ke';const request=(p,opts)=>mf.dispatchFetch(host+p,opts);
+const host='https://urbangangtour.co.ke';const request=(p,opts)=>mf.dispatchFetch(host+p,{...opts,redirect:'manual'});
 try{
  let r=await request('/api/site-data/gallery-engagement?id=42');assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'});
  r=await request('/api/site-data/gallery-engagement?id=11');assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:false});

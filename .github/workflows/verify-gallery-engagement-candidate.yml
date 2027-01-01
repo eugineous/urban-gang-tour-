@@ -57,5 +57,6 @@ jobs:
           name: gallery-engagement-runtime
           path: /tmp/ugt-gallery-engagement-runtime/ugt-gallery-engagement-runtime.mjs
           retention-days: 5
+      - run: npx tsc --noEmit -p gallery-engagement/tsconfig.json
       - run: npx tsc --noEmit
       - run: echo "Candidate only; synthetic database; no real provider actions or production migration."

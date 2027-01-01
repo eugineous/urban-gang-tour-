@@ -46,7 +46,7 @@ const PNG=new Uint8Array([137,80,78,71,13,10,26,10]);
 function pngChunk(tag:string,payload:Uint8Array){const body=concat([ascii(tag),payload]);return concat([be(payload.length),body,be(crc32(body))])}
 function png(b:Uint8Array,xmp:Uint8Array){
  if(!eq(b.subarray(0,8),PNG))throw Error('invalid_png');
- const out=[PNG];let p=8,ihdr=false,idat=false,segments=0;
+ const out:Uint8Array[]=[PNG];let p=8,ihdr=false,idat=false,segments=0;
  while(p+12<=b.length){
   if(++segments>512)throw Error('photo_structure_limit');
   const n=view(b).getUint32(p),end=p+n+12;if(n>MAX_SCHOOL_PHOTO_BYTES||end>b.length)throw Error('invalid_png_chunk');
