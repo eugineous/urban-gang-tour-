@@ -1,5 +1,6 @@
 'use client';
 import {useEffect, useRef, useState} from 'react';
+import {createPortal} from 'react-dom';
 import {usePathname} from 'next/navigation';
 import {CONSENT_EVENT,hasConsentChoice,hasOptionalConsent,hasOptionalReportingConsent, setOptionalConsent} from '@/lib/client/consent';
 import {metaAccepted,saveMetaChoice,syncMetaPageView} from '@/lib/client/meta-pixel';
@@ -65,7 +66,11 @@ export function CookieConsent() {
   // Render also checks eligibility: route changes must hide a previous panel
   // before effects run. Deliberate preferences belong only to their opener's page.
   if (!show || (manualPath !== null ? manualPath !== pathname : !automaticAllowed)) return null;
-  return <aside className={styles.banner} data-privacy-preferences aria-label={t('consent.label')}>
+  // Automatic home choices sit below the reel. Settings opened from the
+  // footer must stay within reach even when the reader has scrolled away.
+  const slot=pathname==='/'&&manualPath===null&&!cleanup&&typeof document!=='undefined'
+    ?document.getElementById('home-privacy-slot'):null;
+  const notice=<aside className={slot?styles.inline:styles.banner} data-privacy-preferences aria-label={t('consent.label')}>
     <div><strong>{t('consent.title')}</strong><button className={styles.close} type="button" onClick={close} aria-label={t('consent.close')}>×</button></div>
     {cleanup ? <><p role="status">{t('consent.cleanup')}</p><div className={styles.actions}><button type="button" onClick={()=>location.reload()}>{t('consent.reload')}</button><button type="button" onClick={()=>setShow(false)}>{t('consent.keepBrowsing')}</button></div></> : <>
       <p>{t('consent.disclosure',{services:optionalServices?t('consent.services',{names:optionalServices}):''})}</p>
@@ -73,6 +78,7 @@ export function CookieConsent() {
       <details><summary>{t('consent.cookiePolicy')} · {t('consent.privacyPolicy')}</summary><p className={styles.links}><a href="/cookie-policy">{t('consent.cookiePolicy')}</a><a href="/privacy-policy">{t('consent.privacyPolicy')}</a><span>{t('consent.revisit')}</span></p></details>
     </>}
   </aside>;
+  return slot?createPortal(notice,slot):notice;
 }
 
 export function PrivacyPreferencesButton() {

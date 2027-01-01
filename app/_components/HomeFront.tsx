@@ -161,6 +161,7 @@ export default async function HomeFront(_props:{newsMode?:boolean}={}){
   const facts=homeHeroFacts(events.rows,now,events.current);
   return <div className={styles.front} data-home-front data-home-release={verified?process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE:undefined}>
     <HomeHero compact hasUpcoming={rail.mode==='upcoming'} featured={null} now={now} current={events.current}/>
+    <div id="home-privacy-slot"/>
     <HomeUpcoming rail={rail} now={now} current={events.current} facts={facts}/>
     <TourAlbums/>
     <OpportunityRoutes/>

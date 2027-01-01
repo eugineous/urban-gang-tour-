@@ -47,6 +47,25 @@ try{
   assert(await action.isVisible());
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+width);
   if(width<=430)assert.equal(await page.locator('[data-mobile-app-navigation] a[aria-current=page]').count(),1);
+  const notice=page.locator('#home-privacy-slot [data-privacy-preferences]');
+  await notice.waitFor({timeout:5000});
+  assert(await notice.evaluate(el=>{
+   const box=el.getBoundingClientRect();
+   return getComputedStyle(el).position==='static'&&
+    [...document.querySelectorAll('nav[aria-label="Start here"] a')].every(a=>a.getBoundingClientRect().bottom<=box.top)
+    &&box.bottom<=document.querySelector('#home-search').getBoundingClientRect().top;
+  }),'privacy notice must not cover hero links or search');
+  const options=notice.getByRole('button',{name:/^(Accept|Reject)$/});
+  assert.equal(await options.count(),2);
+  for(const option of await options.all())assert((await option.boundingBox()).height>=44);
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ugt-consent')),null);
+  await notice.getByRole('button',{name:'Reject',exact:true}).click();
+  assert.equal(await page.evaluate(()=>localStorage.getItem('ugt-consent')),'no');
+  await page.getByRole('button',{name:'Cookie settings',exact:true}).click({timeout:6000});
+  const manual=page.locator('[data-privacy-preferences]');
+  assert.equal(await manual.evaluate(el=>getComputedStyle(el).position),'fixed');
+  await manual.getByRole('button',{name:'Reject',exact:true}).click();
+  await page.evaluate(()=>scrollTo(0,0));
   const href=await action.getAttribute('href');
   await action.focus();await page.keyboard.press('Enter');
   await page.waitForURL(origin+href,{timeout:6000});

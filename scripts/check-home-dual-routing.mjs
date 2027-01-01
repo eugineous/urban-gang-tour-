@@ -20,3 +20,14 @@ test('prefix collision cannot hijack assets or documents',async()=>{const e={...
 test('nonhome, private origin and mutation go to main',async()=>{assert.equal(await (await app.fetch(req('/admin'),env)).text(),'main /admin 1');assert.equal(await (await app.fetch(req('/',{method:'POST'}),env)).text(),'main / 1');assert.equal(await (await app.fetch(new Request('https://example.org/'),env)).text(),'main / ')});
 test('HEAD returns no body and correct generation',async()=>{const r=await app.fetch(req('/',{method:'HEAD'}),{...env,UGT_HOME_RENDERER_NEXT_ENABLED:'true'});assert.equal(r.headers.get('x-ugt-home-renderer'),next);assert.equal(await r.text(),'')});
 test('Free-plan activation requires only the new service binding (no new variables)',async()=>{const {UGT_HOME_RENDERER_NEXT_RELEASE:a,UGT_HOME_RENDERER_NEXT_ENABLED:b,...e}=env;assert.equal((await app.fetch(req('/'),e)).headers.get('x-ugt-home-renderer'),next);assert.equal(await (await app.fetch(req(homePrefix(old)+'/_next/static/chunks/a.js'),e)).text(),old);assert.equal(await (await app.fetch(req(homePrefix(next)+'/_next/static/chunks/a.js'),e)).text(),next)});
+
+test('current document and fallback retain all three static generations',async()=>{
+ const current='c4330fc566015038b3de';
+ const e={...env,UGT_HOME_RENDERER_NEXT_ENABLED:'true',HOME_RENDERER_CURRENT:service(current)};
+ assert.equal((await app.fetch(req('/'),e)).headers.get('x-ugt-home-renderer'),current);
+ for(const id of [old,next,current]){
+  assert.equal(await (await app.fetch(req(homePrefix(id)+'/_next/static/chunks/a.js'),e)).text(),id);
+ }
+ e.HOME_RENDERER_CURRENT=service(current,true);
+ assert.equal((await app.fetch(req('/'),e)).headers.get('x-ugt-home-renderer'),next);
+});

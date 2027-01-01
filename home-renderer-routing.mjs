@@ -6,6 +6,9 @@ import {boundedText,homeProjection} from './home-projection.mjs';
 // uses the existing configuration; this immutable candidate uses one service binding.
 const deployedNextHomeRelease='4ed72b88912f2b37f9da';
 const deployedNextHomeEnabled=true;
+// Promote the current document independently of every pinned asset path.
+const currentHomeRelease='c4330fc566015038b3de';
+const currentHomeEnabled=true;
 const flight=['rsc','next-router-state-tree','next-router-prefetch','next-router-segment-prefetch','next-url'];
 const origins=new Set(['https://urbangangtour.co.ke','https://www.urbangangtour.co.ke']);
 const eligible=(req,url)=>['GET','HEAD'].includes(req.method)&&origins.has(url.origin)&&!url.username&&!url.password;
@@ -53,7 +56,10 @@ export function withHomeRenderer(live){
    {id,prefix,service:env.HOME_RENDERER,enabled:env.UGT_HOME_RENDERER_ENABLED==='true'},
    {id:nextId,prefix:nextPrefix,service:env.HOME_RENDERER_NEXT,enabled:env.UGT_HOME_RENDERER_NEXT_ENABLED===undefined?deployedNextHomeEnabled:env.UGT_HOME_RENDERER_NEXT_ENABLED==='true'},
   ];
-  // Retain both asset generations even while document activation is disabled.
+  if(env.HOME_RENDERER_CURRENT&&!generations.some(g=>g.id===currentHomeRelease)){
+   generations.push({id:currentHomeRelease,prefix:homePrefix(currentHomeRelease),service:env.HOME_RENDERER_CURRENT,enabled:currentHomeEnabled});
+  }
+  // Retain all asset generations even while document activation is disabled.
   const assetGeneration=generations.find(g=>g.prefix&&url.pathname.startsWith(g.prefix+'/_next/static/'));
   if(assetGeneration)return asset(assetGeneration.service,req,url.pathname);
   if(url.pathname!=='/')return live.fetch(req,env,ctx);

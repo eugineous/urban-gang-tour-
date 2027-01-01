@@ -24,3 +24,32 @@
 .banner .close{border:0;color:inherit}
 .banner p{margin-top:0}
 @media(max-height:520px){.banner{max-height:42dvh}}
+
+/* The first visit notice participates in normal reading and tab order. */
+.inline {
+  box-sizing:border-box;
+  margin:12px auto 0;
+  width:min(100% - 24px, 1120px);
+  padding:10px 16px 8px;
+  border:1px solid #ebdbe4;
+  border-radius:18px;
+  color:#251a21;
+  background:#fff;
+  font:400 14px/1.5 Inter,Arial,sans-serif;
+  letter-spacing:normal;
+  overflow-wrap:anywhere;
+}
+.inline>div:first-child{display:flex;justify-content:space-between;align-items:center}
+.inline strong{font-size:16px}
+.inline .close{border:0;color:inherit}
+.inline p{margin:0 0 12px;color:#564951}
+.inline .actions button{color:#900053;border:1px solid #b50068;background:white;border-radius:24px}
+.inline .actions button:hover{background:#fff1f8}
+.inline summary{display:list-item;min-height:44px;padding:12px 0 4px;color:#740448;font-size:13px;cursor:pointer;box-sizing:border-box}
+.inline :focus-visible{outline:3px solid #97005b;outline-offset:3px}
+@media(min-width:840px){
+ .inline{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,30%);column-gap:30px;padding-inline:24px}
+ .inline>div:first-child,.inline details{grid-column:1/-1}
+ .inline .actions{align-self:center}
+ .inline p{margin-bottom:0}
+}
