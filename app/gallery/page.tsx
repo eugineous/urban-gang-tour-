@@ -7,11 +7,13 @@ import { SITE } from '@/lib/site';
 import PublishedGallery from '@/app/_components/PublishedGallery';
 import ManagedFilms from '@/app/_components/ManagedFilms';
 import { photoCursor,publishedMediaWindow } from '@/lib/server/gallery-window';
-import { GALLERY_COLLECTIONS, galleryCollectionsByCategory, type GalleryCollection } from '@/data/gallery-collections';
+import { GALLERY_COLLECTIONS, galleryCollectionsByCategory, chronologicalCollections, galleryEventDateLabel, galleryEventLocationLabel, isEventCollection, type GalleryCollection } from '@/data/gallery-collections';
 import type { ExtraCollection } from '@/ui/components/GalleryCollections';
 import GalleryArtwork from './GalleryArtwork';
+import GalleryEntryLightbox from './GalleryEntryLightbox';
+import GalleryVideoOverlay from './GalleryVideoOverlay';
 import {
-  byNewest, featuredVideo, galleryType, isReel, libraryVideos,
+  byNewest, featuredVideo, galleryType, isReel, libraryVideos, formatVideoDate,
   VIDEO_CATEGORIES, type GalleryType, type LibraryVideo,
 } from '@/lib/shared/video-library';
 import { instagramGallery } from './instagram-collections';
@@ -77,11 +79,13 @@ function VideoGrid({ videos, reels = false }: { videos: readonly LibraryVideo[];
  * collection record. No new archive photograph is promoted into a cover. */
 function CollectionGrid({ collections, extra = [] }: { collections: readonly GalleryCollection[]; extra?: readonly ExtraCollection[] }) {
   const card=(collection:GalleryCollection|ExtraCollection)=>{
-    return <Link key={collection.slug} className={styles.archiveCard} href={`/gallery/${collection.slug}`} data-archive-link={collection.slug}>
+    const content=<>
       <span className={styles.archivePhoto}><GalleryArtwork title={collection.title} category={collection.category} src={collection.cover.display} srcSet={collection.cover.srcSet} originalSrc={collection.cover.src} width={collection.cover.width} height={collection.cover.height} alt={collection.cover.alt} position={collection.cover.objectPosition}/></span>
       <span className={styles.archiveText}><small lang="en-KE">Archive · {collection.category}</small><strong lang="en-KE">{collection.title}</strong>
+        {'description' in collection&&isEventCollection(collection)&&<><span className={styles.eventFacts}>{galleryEventDateLabel(collection)}<br/>{galleryEventLocationLabel(collection)}</span><span className={styles.eventDescription}>{collection.description}</span></>}
         <span className={styles.archiveAction}>Open album <span aria-hidden="true">↗</span></span></span>
-    </Link>;
+    </>;
+    return collection.images?.length?<GalleryEntryLightbox key={collection.slug} collection={{...collection,images:collection.images}} className={styles.archiveCard}>{content}</GalleryEntryLightbox>:<Link key={collection.slug} className={styles.archiveCard} href={`/gallery/${collection.slug}`} data-archive-link={collection.slug}>{content}</Link>;
   };
   return <div className={styles.collectionGrid}>{collections.map(card)}{extra.map(card)}</div>;
 }
@@ -136,7 +140,9 @@ export default async function Page({ searchParams }: Props) {
   const groups = galleryCollectionsByCategory().map(group=>({...group,collections:group.collections.filter(matchesAlbum)})).filter(group=>group.collections.length>0);
   const instagramAlbums=instagram.collections.filter(matchesAlbum);
   const eventGroups = groups.filter(group => EVENT_CATEGORIES.has(group.category));
-  const eventCollections = eventGroups.flatMap(group => group.collections);
+  const eventCollections = chronologicalCollections(eventGroups.flatMap(group => group.collections));
+  const newestEvents=chronologicalCollections(GALLERY_COLLECTIONS.filter(c=>isEventCollection(c)&&!!c.date)).slice(0,2);
+  const datedUploads=videos.filter(v=>!!formatVideoDate(v.date)&&(v.origin.startsWith('youtube:')||v.origin==='instagram-archive')).slice(0,2);
 
 
   const chips: Array<{ type: GalleryType; label: string; count?: number }> = [
@@ -184,13 +190,20 @@ export default async function Page({ searchParams }: Props) {
           </ul>
         </header>
 
+        {!albumTerm&&<section className={`wrap ${styles.latest}`} aria-labelledby="gallery-latest">
+          <header className={styles.latestHeading}><span className={styles.eyebrow}>Recently recorded</span><h2 id="gallery-latest">Latest</h2><p>Publication dates and event dates are shown separately.</p></header>
+          <div className={styles.latestLanes}>
+          {type!=='videos'&&<section aria-labelledby="gallery-latest-events"><h3 id="gallery-latest-events">Latest recorded events</h3><p>Based on the dates in the event archive, not the photograph upload dates.</p><CollectionGrid collections={newestEvents}/></section>}
+          {(type==='all'||type==='videos')&&<section aria-labelledby="gallery-latest-uploads"><h3 id="gallery-latest-uploads">Latest dated uploads</h3><p>Only source-dated YouTube or Instagram publications. Other upload dates are not recorded.</p><div className={styles.latestUploads}>{datedUploads.map(v=><GalleryVideoOverlay key={v.id} video={v} className={styles.latestUpload} ariaLabel={'Watch '+v.title}><span className={styles.uploadCover}><GalleryArtwork title={v.title} category="Published film" src={v.poster} width={v.width} height={v.height}/></span><span><small>Published {formatVideoDate(v.date)}</small><strong>{v.title}</strong><span aria-hidden="true">Watch film ↗</span></span></GalleryVideoOverlay>)}</div></section>}
+          </div>
+        </section>}
         {(type==='all'||type==='photos') && (validCursor?photoFeed:<p className={styles.empty} role="status">Invalid page link. <a href="/gallery?type=photos">Back to photos</a></p>)}
 
         {(type === 'all' || type === 'videos') && featured && <section className="wrap" aria-label="Featured film"><VideoCard video={featured} featured episode={featured === episode ? undefined : episode}/></section>}
 
         {type === 'all' && <>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-films">
-            <SectionHead id="gallery-latest-films" title="Latest films" more={{ href: `${PATH}?type=videos`, label: 'All videos' }}/>
+            <SectionHead id="gallery-latest-films" title="Archive films" more={{ href: `${PATH}?type=videos`, label: 'All videos' }}/>
             <VideoGrid videos={films.slice(0, 4)}/>
           </section>
           {reels.length > 0 && <section className={`wrap ${styles.section}`} aria-labelledby="gallery-latest-reels">
@@ -203,7 +216,7 @@ export default async function Page({ searchParams }: Props) {
             {albumTerm&&eventCollections.length===0&&GALLERY_COLLECTIONS.filter(c=>!EVENT_CATEGORIES.has(c.category)&&matchesAlbum(c)).length===0&&instagramAlbums.length===0&&<p role="status" className={styles.empty}>No archive albums match this filter.</p>}
           </section>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-events-preview">
-            <SectionHead id="gallery-events-preview" title="Event archive" more={{ href: `${PATH}?type=events`, label: 'All event galleries' }}/>
+            <SectionHead id="gallery-events-preview" title="Event archive" note="Newest dated events first; undated records are at the end." more={{ href: `${PATH}?type=events`, label: 'All event galleries' }}/>
             <CollectionGrid collections={eventCollections}/>
           </section>
           <section className={`wrap ${styles.section}`} aria-labelledby="gallery-photos-preview">
@@ -243,13 +256,8 @@ export default async function Page({ searchParams }: Props) {
 
         {type === 'photos' && <>
           <section id="gallery-archive" className={`wrap ${styles.section}`} aria-label="Archive albums"><SectionHead id="gallery-archive-title" title="Archive albums" note="Older albums are listed separately from newly published photographs."/><AlbumSearch type={type} term={albumTerm}/>{albumTerm&&groups.length===0&&instagramAlbums.length===0&&<p className={styles.empty} role="status">No archive albums match this filter.</p>}</section>
-          {groups.map(group => {
-            const id = 'gallery-photos-' + group.category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-            return <section key={group.category} className={`wrap ${styles.section}`} aria-labelledby={id}>
-              <SectionHead id={id} title={group.category}/>
-              <CollectionGrid collections={group.collections}/>
-            </section>;
-          })}
+          {eventCollections.length>0&&<section className={`wrap ${styles.section}`} aria-labelledby="gallery-photo-events"><SectionHead id="gallery-photo-events" title="Event archive" note="Newest dated events first; undated records are at the end."/><CollectionGrid collections={eventCollections}/></section>}
+          {groups.filter(group=>!EVENT_CATEGORIES.has(group.category)).map(group=>{const id='gallery-photos-'+group.category.toLowerCase().replace(/[^a-z0-9]+/g,'-');return <section key={group.category} className={`wrap ${styles.section}`} aria-labelledby={id}><SectionHead id={id} title={group.category}/><CollectionGrid collections={group.collections}/></section>})}
           {instagramAlbums.length > 0 && <section className={`wrap ${styles.section}`} aria-labelledby="gallery-photos-instagram">
             <SectionHead id="gallery-photos-instagram" title="Instagram"/>
             <CollectionGrid collections={[]} extra={instagramAlbums}/>
@@ -258,13 +266,7 @@ export default async function Page({ searchParams }: Props) {
 
         {type === 'events' && <>
           <section id="gallery-archive" className={`wrap ${styles.section}`} aria-label="Event archives"><SectionHead id="gallery-archive-title" title="Event archive" note="Existing event albums; newly published photographs appear in Photos."/><AlbumSearch type={type} term={albumTerm}/>{albumTerm&&eventGroups.length===0&&<p className={styles.empty} role="status">No archive albums match this filter.</p>}</section>
-          {eventGroups.map(group => {
-            const id = 'gallery-events-' + group.category.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-            return <section key={group.category} className={`wrap ${styles.section}`} aria-labelledby={id}>
-              <SectionHead id={id} title={group.category} note={`${group.collections.length} event${group.collections.length === 1 ? '' : 's'}`}/>
-              <CollectionGrid collections={group.collections}/>
-            </section>;
-          })}
+          <section className={`wrap ${styles.section}`} aria-labelledby="gallery-event-records"><SectionHead id="gallery-event-records" title="All event galleries" note="Newest dated events first; undated records are at the end."/><CollectionGrid collections={eventCollections}/></section>
           <p className={`wrap ${styles.section}`}><Link className={styles.more} href="/events">Upcoming events and tickets →</Link></p>
         </>}
         <aside className={`wrap ${styles.bottomCallout}`}><div><p>Urban Gang Tour</p><h2>See what’s next.</h2><p>Explore upcoming events and ticket availability.</p></div><Link href="/events">Browse events ↗</Link></aside>

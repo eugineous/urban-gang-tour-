@@ -33,6 +33,7 @@ export async function instagramGallery(waitMs = INSTAGRAM_WAIT_MS): Promise<Inst
       const src = cover.kind === 'video' ? cover.poster || '/assets/ugt-logo.png' : cover.src;
       return [{
         slug: collection.slug, title: collection.title, category: collection.category,
+        images:items.filter(item=>item.kind==='photograph').map(item=>({id:item.id,src:item.src,display:item.src,srcSet:'',width:item.width,height:item.height,alt:item.title||collection.title,caption:item.title||collection.title,kind:'photograph' as const,objectPosition:'50% 50%'})),
         photos: items.filter(item => item.kind !== 'video').length, films: items.filter(item => item.kind === 'video').length,
         cover: { id: cover.id, src, display: src, srcSet: '', width: cover.width, height: cover.height, alt: collection.title, caption: collection.title, kind: 'photograph' as const, objectPosition: '50% 50%' },
       }];

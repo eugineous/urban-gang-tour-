@@ -94,7 +94,7 @@ export default function TourPhotoStream({first,initialAfter=null,initialTerm=''}
  },[page.next,batches,failed,busy,query]);
 
  return <section className={'wrap section '+styles.stream} aria-labelledby="latest-published-photos" data-photo-state={busy?'loading':failed?'unavailable':page.photos.length?'ready':'empty'}>
-  <h2 ref={heading} tabIndex={-1} id="latest-published-photos">{t('latestPublished')}</h2>
+  <h2 ref={heading} tabIndex={-1} id="latest-published-photos">{t('publishedPhotos')}</h2>
   <p className={styles.explanation}>{t('publishedPhotoExplanation')}</p>
   <form role="search" method="get" action="/gallery#latest-published-photos" onSubmit={e=>{
     e.preventDefault();

@@ -6,6 +6,7 @@ import { hasDb, q } from '@/lib/server/db';
 import { PUBLIC_EVENT_STATUSES } from '@/lib/server/event-lifecycle';
 import {publicPartnerDetails} from '@/lib/partner-events';
 import {retiredColorBlastIds} from '@/data/official-merch';
+import {GALLERY_COLLECTIONS} from '@/data/gallery-collections';
 import {WELCOME_LANGUAGES} from '@/lib/welcome-languages';
 
 // Product and ticket URLs are owner-managed database records. The sitemap
@@ -90,7 +91,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  const newPages = [...programmePaths,...publicDesignRoutes.filter(path=>!['/the-gang','/editorial-policy','/corrections','/ownership'].includes(path)),'/ticketing','/app',...Object.keys(WELCOME_LANGUAGES).map(code=>'/welcome/'+code)].map(path=>({url:SITE.domain+(path==='/'?'':path),changeFrequency:'monthly' as const,priority:0.6}));
+  const actualGalleryPaths=GALLERY_COLLECTIONS.map(c=>'/gallery/'+c.slug);
+  const newPages = [...programmePaths,...actualGalleryPaths,...publicDesignRoutes.filter(path=>!['/the-gang','/editorial-policy','/corrections','/ownership','/gallery/school-gathirimu','/gallery/school-mlolongo-mixed'].includes(path)),'/ticketing','/app',...Object.keys(WELCOME_LANGUAGES).map(code=>'/welcome/'+code)].map(path=>({url:SITE.domain+(path==='/'?'':path),changeFrequency:'monthly' as const,priority:0.6}));
   // Keep redirecting directory aliases out of discovery; the actual destinations remain.
   // The Worker also filters this set for retained older builds.
   const aliases=new Set(['/the-gang','/gang','/shop/available','/experience','/tour','/clients','/work-with-us','/apply','/contact','/contact-us','/portfolio','/tour-stops','/support']);
