@@ -81,6 +81,9 @@ export async function reconcileExpense(client:QueryClient,key:Key,actor:string){
 }
 export async function recordExpense(client:QueryClient,input:Input,actor:string){
  const verifiedActor=actorEmail(actor);
+ const parts=new Intl.DateTimeFormat('en-CA',{timeZone:'Africa/Nairobi',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+ const today=['year','month','day'].map(k=>parts.find(p=>p.type===k)?.value).join('-');
+ if(input.spentOn>today)return fail('expense_date_in_future',400);
  return locked(client,input,async()=>{
   const previous=await lookup(client,input,verifiedActor,input);
   if(previous)return previous;
