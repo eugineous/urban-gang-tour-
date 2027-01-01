@@ -111,6 +111,7 @@ await import('./check-payout-guard-compiled-ui.mjs');
   await until(()=>button(w,'Record expense'),'expense form');
   change(w,w.document.querySelector('input[placeholder="e.g. 20 bags of colour powder"]'),'Fixture storage denied');change(w,w.document.querySelector('input[type="number"]'),125);change(w,w.document.querySelector('input[type="date"]'),'2026-12-31');change(w,w.document.querySelector('#expense-evidence-type'),'cash_receipt');change(w,w.document.querySelector('#expense-evidence-reference'),'Fixture receipt');
   Object.defineProperty(w,'sessionStorage',{configurable:true,get(){throw Error('fixture denied storage')}});
+  await new Promise(r=>setTimeout(r,100));
   state.ack='ready';button(w,'Record expense').click();await until(()=>text(w).includes('Cannot safely persist the expense operation'),'expense storage denial not shown');
   assert.equal(writes.length,0);assert.equal(w.document.querySelector('#expense-evidence-reference').value,'Fixture receipt');assert.deepEqual(h.errors,[]);
  }finally{await w.happyDOM.close()}

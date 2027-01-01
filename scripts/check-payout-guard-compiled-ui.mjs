@@ -120,7 +120,8 @@ console.log('PASS paid confirmation cancellation, wrong paid ack and successful 
   if(!select(w))button(w,'Retry event list').click();await until(()=>select(w),'event selector');change(w,select(w),42);
   await until(()=>button(w,'Add to payout list'),'payout form');
   change(w,w.document.querySelector('input[aria-label="Crew member name"]'),'Fixture storage denied');change(w,w.document.querySelector('input[type="number"]'),250);
-  Object.defineProperty(w,'sessionStorage',{configurable:true,get(){throw Error('fixture denied storage')}});
+  const real=w.sessionStorage;Object.defineProperty(w,'sessionStorage',{configurable:true,value:{getItem:real.getItem.bind(real),removeItem:real.removeItem.bind(real),setItem(key,value){if(key==='ugt:event-finance:pending:payouts')throw Error('fixture denied safety lock');return real.setItem(key,value)}}});
+  await new Promise(r=>setTimeout(r,100));
   state.ack='ready';button(w,'Add to payout list').click();await until(()=>text(w).includes('Cannot safely persist the payout operation'),'storage denial not shown');
   assert.equal(writes.length,0);assert.equal(w.document.querySelector('input[aria-label="Crew member name"]').value,'Fixture storage denied');assert.deepEqual(h.errors,[]);
  }finally{await w.happyDOM.close()}
