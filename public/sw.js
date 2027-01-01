@@ -1,4 +1,4 @@
-const CACHE = 'ugt-tour-shell-v18';
+const CACHE = 'ugt-tour-shell-v19';
 const RUNTIME = `${CACHE}-runtime`;
 const MAX_RUNTIME_ENTRIES = 48;
 const MAX_RUNTIME_BYTES = 2 * 1024 * 1024;
@@ -38,6 +38,7 @@ function isCompiledResponse(response, pathname) {
   if (!response?.ok || response.redirected || response.headers.get('Content-Length') === '0') return false;
   const type = response.headers.get('Content-Type') || '';
   if (/\.m?js$/.test(pathname)) return /^(?:text|application)\/(?:x-)?(?:java|ecma)script(?:\s*;|$)/i.test(type);
+  if (/\.woff2?$/.test(pathname)) return /^(?:font\/woff2?|application\/font-woff)(?:\s*;|$)/i.test(type);
   if (pathname.endsWith('.css')) return /^text\/css(?:\s*;|$)/i.test(type);
   return true;
 }
@@ -78,8 +79,10 @@ self.addEventListener('fetch', (event) => {
     );
     return;
   }
-  // Immutable compiled assets: cache-first
-  if (url.pathname.startsWith('/_next/static/')) {
+  // Only compiled output under a pinned public release may reuse this cache.
+  // Keep the full generation in the key so an open tab can finish loading.
+  const pinned = /^\/(?:_ugt_(?:home|book)_r|__ugt_r_)[a-f0-9]{20}\/_next\/static\/.+\.(?:m?js|css|woff2?)$/.test(url.pathname);
+  if (url.pathname.startsWith('/_next/static/') || (pinned && !url.search)) {
     event.respondWith((async () => {
       const hit = await cached(request);
       if (isCompiledResponse(hit,url.pathname)) return hit;

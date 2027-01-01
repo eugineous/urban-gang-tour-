@@ -58,6 +58,16 @@ describe('deployed runtime updates', () => {
     expect(result.text).toBe('old runtime');
     expect(result.fetched).toHaveLength(0);
   });
+  it('isolates pinned home, programme and booking bundles from documents and unversioned routes',async()=>{
+    for(const prefix of ['/_ugt_home_r','/_ugt_book_r','/__ugt_r_']){
+      const path=prefix+'78d0a307c5b1a8140087/_next/static/chunks/page.js';
+      expect((await request(path,true)).text).toBe('old runtime');
+      for(const invalid of [path+'?token=test',path.replace('/_next/static','/status'),path.replace('78d0','INVALID'),path.replace('.js','.html')]){
+        expect((await request(invalid)).text).toBe('');
+      }
+      expect((await request(path,false,true)).text).toBe('');
+    }
+  });
   it('keeps membership payment and status pages on the network',async()=>{
     for(const path of ['/membership','/membership/success?ref=fixture']){
       const result=await request(path,true,false,'navigate');
