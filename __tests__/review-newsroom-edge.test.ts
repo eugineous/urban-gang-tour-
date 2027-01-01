@@ -77,12 +77,15 @@ describe('#25 brief pages get real HTTP status',()=>{
  });
 });
 
-describe('#9/#22 scheduled snapshot mirror reports why it failed',()=>{
- it('logs the actual error message',async()=>{
+describe('retired scheduled snapshot mirror',()=>{
+ it('never fetches, writes or logs retired snapshot work even with old flags',async()=>{
   const warn=vi.spyOn(console,'warn').mockImplementation(()=>{});
-  vi.stubGlobal('fetch',async()=>new Response('down',{status:500}));
-  await worker.scheduled({}, {URBAN_NEWS_ENABLED:'true',UGT_MEDIA:{put:vi.fn()}});
-  expect(warn).toHaveBeenCalledWith('[scheduled-job] public-news-snapshot unavailable','news_edition_unavailable');
-  warn.mockRestore();
+  try{
+   const external=vi.fn(async()=>new Response('private detail',{status:500})),put=vi.fn();
+   vi.stubGlobal('fetch',external);
+   await worker.scheduled({}, {URBAN_NEWS_ENABLED:'true',GH_DISPATCH_TOKEN:'fixture-token',UGT_MEDIA:{put}});
+   expect(external).not.toHaveBeenCalled();expect(put).not.toHaveBeenCalled();
+   expect(warn).not.toHaveBeenCalled();
+  }finally{warn.mockRestore()}
  });
 });

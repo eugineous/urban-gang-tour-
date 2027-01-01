@@ -70,3 +70,28 @@ describe('POST /api/internal/cron/magazine',()=>{
   vi.unstubAllEnvs();
  });
 });
+
+describe('honest scheduled magazine delivery state',()=>{
+ it('does not convert an unreadable paid-delivery queue into zero successful counts',async()=>{
+  state.emails.mockRejectedValueOnce(Error('private_purchase_detail'));
+  const dispatch=vi.fn(),load=vi.fn(sources);
+  const result=await runMagazineCron(FIRST,{dispatch,sources:load});
+  expect(result).toEqual({ok:false,error:'magazine_delivery_unavailable',due:null,build:'not_due',emails:null});
+  expect(dispatch).not.toHaveBeenCalled();expect(load).not.toHaveBeenCalled();expect(state.emails).toHaveBeenCalledOnce();
+ });
+ it('retains verified counts while making any failed delivery observable',async()=>{
+  state.emails.mockResolvedValueOnce({sent:2,failed:1});
+  expect(await runMagazineCron(FIRST)).toEqual({ok:false,error:'magazine_delivery_failed',due:null,build:'not_due',emails:{sent:2,failed:1}});
+ });
+ it('reports 503 with no-store and a safe code on delivery queue failure',async()=>{
+  vi.stubEnv('UGT_CRON_SECRET','fixture-secret-not-real');vi.stubEnv('UGT_MAGAZINE_ENABLED','true');
+  try{
+   state.emails.mockRejectedValueOnce(Error('private_purchase_detail'));
+   const request=new Request('https://urbangangtour.co.ke/api/internal/cron/magazine',{method:'POST',headers:{'x-ugt-cron':'fixture-secret-not-real'}});
+   const response=await POST(request);
+   expect(response.status).toBe(503);expect(response.headers.get('Cache-Control')).toContain('no-store');
+   expect(await response.json()).toEqual({ok:false,error:'magazine_delivery_unavailable',due:null,build:'not_due',emails:null});
+   expect(state.issues.size).toBe(0);
+  }finally{vi.unstubAllEnvs()}
+ });
+});
