@@ -32,3 +32,11 @@ export async function supplierDraftDigest(d:any){
 export function exactSupplierDraft(row:any,d:any){
  return validRow(row)&&(d.id===null||row.id===d.id)&&row.name===d.name&&row.category===d.category&&row.phone===d.phone&&row.email===d.email&&row.address===d.address&&row.default_rate===d.defaultRate&&row.notes===d.notes&&row.last_used_at===d.lastUsedAt;
 }
+export function supplierTerminalRefusal(r:Result,operation:SupplierOperation){
+ const d=r.data;
+ return r.status===409&&d?.ok===false&&d.supplierRecordVersion===1&&d.operationId===operation.operationId&&d.digest===operation.digest&&d.rejected===true&&d.reason==='supplier_changed_or_missing'&&operation.id!==null&&d.id===operation.id;
+}
+export function validSupplierDraft(d:any){
+ const text=(v:any,max:number,required=false)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u0008\u000b-\u001f\u007f]/.test(v)&&(!required||!!v.trim());
+ return !!d&&typeof d.operationId==='string'&&uuid.test(d.operationId)&&(d.id===null?d.expectedRevision===null:positive(d.id)&&typeof d.expectedRevision==='string'&&hex.test(d.expectedRevision))&&text(d.name,200,true)&&['PA','Printing','Catering','Staging','Security','Other'].includes(d.category)&&text(d.phone,40)&&text(d.email,200)&&text(d.address,300)&&text(d.notes,2000)&&typeof d.defaultRate==='number'&&Number.isSafeInteger(d.defaultRate)&&d.defaultRate>=0&&d.defaultRate<=2147483647&&(d.lastUsedAt===null||date(d.lastUsedAt)&&!d.lastUsedAt.startsWith('0000'));
+}
