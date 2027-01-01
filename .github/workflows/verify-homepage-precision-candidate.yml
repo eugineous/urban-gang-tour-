@@ -26,8 +26,9 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Verify final source tests and types
         run: |
-          npx vitest run --no-cache __tests__/home-discovery.test.ts __tests__/r3-home-front.test.ts __tests__/homepage-energy.test.ts __tests__/homepage-front-door.test.ts __tests__/home-motion.test.ts __tests__/home-sections-recovery.test.ts
-          npx tsc --noEmit
+          # Unconfigured SSR unit fixture; actual release-mode context is tested by Workerd below.
+          env -u NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE npx vitest run --no-cache __tests__/home-discovery.test.ts __tests__/r3-home-front.test.ts __tests__/homepage-energy.test.ts __tests__/homepage-front-door.test.ts __tests__/home-motion.test.ts __tests__/home-sections-recovery.test.ts
+          env -u NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE npx tsc --noEmit
       - name: Build private homepage candidate without deploying
         run: |
           npm run build
