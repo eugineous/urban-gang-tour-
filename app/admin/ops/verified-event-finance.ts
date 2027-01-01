@@ -97,7 +97,8 @@ export function useVerifiedEventFinance(section:Section){
  const mutate=useCallback(async(kind:string,payload:any,ack:(data:any,id:number,before:any)=>Match|null,onVerified=()=>{},precondition?:Match,expenseDigest?:string)=>{
   const id=eventRef.current;
   const expense=section==='expenses'&&kind==='expense.save';
-  const replay=expense&&!!pending.current&&expenseRef.current?.operationId===payload.operationId&&expenseRef.current.digest===expenseDigest;
+  const existingExpense=expenseRef.current;
+  const replay=expense&&!!pending.current&&existingExpense!==null&&existingExpense.operationId===payload.operationId&&existingExpense.digest===expenseDigest;
   if(id===null||!current.current||flight.current||pending.current&&!replay||!validDetail(current.current,id,section))return;
   if(expense){const lock={id,operationId:payload.operationId,digest:expenseDigest};if(!validExpenseLock(lock)||!storeLock(id,lock)){setWarning('Cannot safely persist the expense operation. No request sent.');return;}expenseRef.current=lock;setExpenseOperation(lock);}
   let before=current.current;flight.current=true;setBusy(true);setWarning('');current.current=null;setDetailPhase('loading');
@@ -117,6 +118,9 @@ export function useVerifiedEventFinance(section:Section){
    if(!match)setUncertain(true);
    await read(id);
    if(pending.current)setUncertain(true);
+  }catch{
+   if(expense){pending.current={match:null,onVerified};setUncertain(true);setWarning('Expense outcome unconfirmed. Retain this operation and reconcile before changes.');await read(id);}
+   else throw Error('Finance write outcome unconfirmed');
   }finally{
    flight.current=false;if(mounted.current)setBusy(false);
   }
@@ -132,7 +136,8 @@ export function useVerifiedEventFinance(section:Section){
    if(match)pending.current={match,onVerified};
    else setWarning(response.status===404?'No matching record confirmed yet. Retry only this same operation, never a new one.':'Expense operation outcome remains unconfirmed.');
    await read(id);
-  }finally{flight.current=false;if(mounted.current)setBusy(false);}
+  }catch{setWarning('Expense operation outcome remains unconfirmed.');}
+  finally{flight.current=false;if(mounted.current)setBusy(false);}
  },[read,section]);
  return {events,eventsPhase,reloadEvents,eventId,detail,detailPhase,load,retry,resolve,busy,uncertain,mutate,warning,expenseOperation,reconcileExpenseOperation};
 }
