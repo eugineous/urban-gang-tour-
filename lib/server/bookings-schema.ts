@@ -15,5 +15,9 @@ export async function ensureBookingsSchema() {
   await q(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS event_brief TEXT DEFAULT ''`);
   await q(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS source TEXT DEFAULT 'site'`);
   await q(`ALTER TABLE bookings ADD COLUMN IF NOT EXISTS calendly_event_uri TEXT DEFAULT ''`);
+  // These existing columns are part of the retained booking backend contract.
+  await q("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS venue TEXT DEFAULT ''");
+  await q("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS county TEXT DEFAULT ''");
+  await q("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS budget_range TEXT DEFAULT ''");
   ensured = true;
 }
