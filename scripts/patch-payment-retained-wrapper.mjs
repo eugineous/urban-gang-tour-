@@ -1,0 +1,20 @@
+// Offline staging only. Never deploy automatically from this script.
+import {readFile,writeFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
+import assert from 'node:assert/strict';
+const [input,output]=process.argv.slice(2);
+if(!input||!output||input===output)throw Error('Supply exact extracted live wrapper and a distinct output path.');
+const before=await readFile(input,'utf8');
+const hash=s=>createHash('sha256').update(s).digest('hex');
+const expectedBefore='4f8bf9ca23a6ba45f2f1e9545defad60f39e72eac714feff598954ae930bbb2f';
+assert.equal(hash(before),expectedBefore,'Live wrapper changed; abort and re-audit production.');
+const existingImport="import {retainedChecklist} from './ugt-checklist-retained-runtime.mjs';\n";
+const existingForward="  if(checklistResult?.forward)req=checklistResult.forward;\n";
+const addImport="import {retainedPayment} from './ugt-payment-retained-runtime.mjs';\n";
+const addForward="  const paymentResult=await retainedPayment(req,current,live,env,ctx);\n  if(paymentResult instanceof Response)return paymentResult;\n  if(paymentResult?.forward)req=paymentResult.forward;\n";
+assert.equal(before.split(existingImport).length,2);assert.equal(before.split(existingForward).length,2);
+assert(!before.includes(addImport)&&!before.includes(addForward));
+const after=before.replace(existingImport,existingImport+addImport).replace(existingForward,existingForward+addForward);
+assert.equal(after.replace(addImport,'').replace(addForward,''),before);
+await writeFile(output,after,{flag:'wx'});
+console.log(JSON.stringify({before:hash(before),after:hash(after),reverseExact:true,charsBefore:before.length,charsAfter:after.length}));
