@@ -179,3 +179,25 @@ describe('page order',()=>{
     expect((html.match(/loading="eager"/g)||[]).length).toBe(0);
   });
 });
+
+describe('UGT editorial entrance',()=>{
+  it('renders the homepage with original host photos and useful native public routes',()=>{
+    const html=renderToStaticMarkup(createElement(HomeHero,{compact:true,hasUpcoming:true,featured:null,now,current:true}));
+    expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
+    expect(html).toContain('data-tour-stage');
+    for(const [name,path] of [['Eugine Micah','/assets/team/eugine.jpg'],['Lucy Ogunde','/assets/team/lucy.jpg']]){
+      expect(html).toContain('src="'+path+'"');
+      expect(html).toContain('alt="'+name+'"');
+    }
+    for(const path of ['/events','/book','/gallery','/shop','/experiences'])expect(html).toContain('href="'+path+'"');
+    expect(html).toContain('See upcoming events');
+    expect(html).toContain('aria-label="Play highlights"');
+    expect(html).not.toMatch(/<video[^>]*autoPlay/i);
+    expect(html).not.toContain('data-home-proof');
+  });
+  it('chooses the gallery without claiming upcoming events on unavailable inventory',()=>{
+    const html=renderToStaticMarkup(createElement(HomeHero,{compact:true,hasUpcoming:false,featured:null,now,current:false}));
+    expect(html).toContain('Browse the gallery');
+    expect(html).not.toContain('See upcoming events');
+  });
+});
