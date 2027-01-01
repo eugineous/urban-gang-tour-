@@ -7,6 +7,7 @@ export type DeliveryStatus={
 };
 type Order={id:string;status?:string|null;items?:unknown;email?:string|null;ticket_fulfillment_status?:string|null};
 type EffectRow={effect:string;status:string};
+type DeliveryEvidence={effects:EffectRow[]|null;tickets:{count:number|string}[]|null;email:{status:string}[]|null};
 
 function ticketCount(items:unknown):number|null{
  try{
@@ -26,12 +27,12 @@ function ticketCount(items:unknown):number|null{
 
 /** Read-only and deliberately conservative: neither this poll nor a missing
  * historical table may mint documents, create jobs or imply delivery. */
-export async function orderDeliveryStatus(order:Order):Promise<DeliveryStatus>{
+export async function orderDeliveryStatus(order:Order,evidence?:DeliveryEvidence):Promise<DeliveryStatus>{
  const result:DeliveryStatus={tickets:'unknown',email:'unknown'};
  if(!isConfirmedPayment(order.status))return result;
  const expected=ticketCount(order.items);
  const needsEmail=!!String(order.email||'').trim();
- const [effects,tickets,email]=await Promise.all([
+ const [effects,tickets,email]=evidence?[evidence.effects,evidence.tickets,evidence.email]:await Promise.all([
   needsEmail||expected!==null&&expected>0?q<EffectRow>('SELECT effect,status FROM payment_effect_outbox WHERE order_id=$1',[order.id]).catch(()=>null):Promise.resolve(null),
   expected!==null&&expected>0?q<{count:number|string}>('SELECT COUNT(*)::int AS count FROM tickets WHERE order_id=$1 AND voided_at IS NULL',[order.id]).catch(()=>null):Promise.resolve(null),
   needsEmail?q<{status:string}>("SELECT status FROM email_delivery_outbox WHERE order_id=$1 AND delivery='payment' ORDER BY created_at DESC LIMIT 1",[order.id]).catch(()=>null):Promise.resolve(null),
