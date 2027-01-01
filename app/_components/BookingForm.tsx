@@ -8,19 +8,30 @@ import {formsMessages,type CustomerIssue,factoryIssue} from '@/ui/i18n/catalogue
 import {useEffect,useRef,useState} from 'react';
 import {fetchWithTimeout} from '@/lib/client/fetch-with-timeout';
 import {bookingTypeForIntent} from '@/lib/booking-intent';
+import {BOOKING_DRAFT_TTL,type BookingDraft,type BookingAttempt,readBookingDraft,saveBookingDraft,clearBookingDraft,readBookingAttempt,saveBookingAttempt,clearBookingAttempt,prepareBookingAttempt,firstAttemptRejected,validDraftExpiry} from '@/lib/client/booking-draft';
 import {programmes} from '@/lib/programmes';
 
 import {roles,services} from '@/lib/shared/opportunity';
 const enquiryEmail='mailto:admin@urbangangtour.co.ke?subject=Urban%20Gang%20Tour%20enquiry';
 const fields=[['position','Your role'],['county','County'],['audience','Target audience'],['contribution','Expected contribution'],['period','Preferred period'],['budget','Budget, if known'],['document','Restricted document link, if available']] as const;
 const types=[['School Booking','School event'],['Campus Rave','Campus Rave · Campus event'],['Mega Event','Live or public event'],['Media','Hosts or brand campaign'],['Sponsorship','Sponsorship'],['Partnership','Partnership'],['Join the Crew','Join the crew']];
+const emptyBooking=():BookingDraft=>({scope:'',season:'',position:'',county:'',audience:'',contribution:'',period:'',budget:'',document:'',role:'',name:'',org:'',email:'',phone:'',type:'School Booking',eventBrief:'',message:'',preferredDate:'',expectedAttendance:'',schoolContactConfirmed:false});
+function bookingStorage(){try{return sessionStorage}catch{return null}}
+function applyBookingIntent(f:BookingDraft){
+ const q=new URLSearchParams(location.search),type=bookingTypeForIntent(q.get('type')||'');
+ if(!type)return f;
+ const chosen=programmes.find(p=>p[0]===q.get('programme')&&p[2]===q.get('type'));
+ const role=roles.find(([key])=>key===q.get('role'))?.[1];
+ return {...f,type,scope:type===f.type?f.scope:'',season:type==='School Booking'&&q.get('season')==='2027'?'2027':'',role:role||(!chosen&&type===f.type?f.role:''),eventBrief:chosen?.[5]||(q.get('type')==='commercial'?'Brand activations':q.get('type')==='hosts'?'Event hosts':!role&&type===f.type?f.eventBrief:'')};
+}
 export function BookingForm(){
  const t=useMessages(formsMessages);
  const m=useMessages(marketingMessages);
  const shell=useMessages(shellMessages);
-  const [form,setForm]=useState({scope:'',season:'',position:'',county:'',audience:'',contribution:'',period:'',budget:'',document:'',role:'',name:'',org:'',email:'',phone:'',type:'School Booking',eventBrief:'',message:'',preferredDate:'',expectedAttendance:'',schoolContactConfirmed:false});
+  const [form,setForm]=useState<BookingDraft>(emptyBooking);
   const [ready,setReady]=useState(false);
-  const [busy,setBusy]=useState(false),[error,setError]=useState<CustomerIssue|null>(null),[id,setId]=useState(''),[statusToken,setStatusToken]=useState('');const request=useRef(''),pending=useRef(false);
+  const [busy,setBusy]=useState(false),[error,setError]=useState<CustomerIssue|null>(null),[id,setId]=useState(''),[statusToken,setStatusToken]=useState('');const request=useRef<BookingAttempt|null>(null),pending=useRef(false),consent=useRef<HTMLInputElement|null>(null);
+  const [expires,setExpires]=useState(0),[unconfirmed,setUnconfirmed]=useState(false),[expired,setExpired]=useState(false);
   const confirmation=useRef<HTMLDivElement|null>(null);
   useEffect(()=>{if(id)confirmation.current?.focus()},[id]);
   useEffect(()=>{
@@ -31,12 +42,38 @@ export function BookingForm(){
      setId(saved.id);setStatusToken(saved.privateStatus?'private':'');setReady(true);return;
     }
    }catch{}
-   try{request.current=sessionStorage.getItem('ugt-booking-request-id')||'';const draft=JSON.parse(sessionStorage.getItem('ugt-booking-draft')||'null');if(draft&&typeof draft==='object')setForm(f=>({...f,...Object.fromEntries(Object.entries(draft).filter(([k,v])=>Object.hasOwn(f,k)&&k!=='schoolContactConfirmed'&&typeof v===typeof f[k as keyof typeof f]))}));}catch{}const q=new URLSearchParams(location.search),type=bookingTypeForIntent(q.get('type')||'');if(type)setForm(f=>{
-    const chosen=programmes.find(p=>p[0]===q.get('programme')&&p[2]===q.get('type'));
-    const role=roles.find(([key])=>key===q.get('role'))?.[1];
-    return {...f,type,scope:type===f.type?f.scope:'',season:type==='School Booking'&&q.get('season')==='2027'?'2027':'',role:role||(!chosen&&type===f.type?f.role:''),eventBrief:chosen?.[5]||(q.get('type')==='commercial'?'Brand activations':q.get('type')==='hosts'?'Event hosts':!role&&type===f.type?f.eventBrief:'')};
-  });setReady(true)},[]);
-  function update(field:string,value:string|boolean,brief=''){setForm(f=>{const next={...f,[field]:value,...(field==='type'?{eventBrief:brief,scope:'',role:'',season:'',schoolContactConfirmed:false}:{})};try{sessionStorage.setItem('ugt-booking-draft',JSON.stringify({...next,schoolContactConfirmed:false}))}catch{}return next})}
+   const storage=bookingStorage();
+   request.current=readBookingAttempt(storage);setUnconfirmed(!!request.current);
+   const saved=readBookingDraft(storage,Date.now());
+   setForm(applyBookingIntent({...emptyBooking(),...saved?.draft,schoolContactConfirmed:false}));
+   if(saved)setExpires(saved.expires);
+   setReady(true);
+  },[]);
+  useEffect(()=>{
+   if(!expires||busy)return;
+   const check=()=>{
+    if(validDraftExpiry(expires,Date.now()))return;
+    clearBookingDraft(bookingStorage());setExpires(0);setForm(applyBookingIntent(emptyBooking()));setError(null);setExpired(true);
+    if(consent.current)consent.current.checked=false;
+   };
+   check();const timer=window.setTimeout(check,Math.max(0,expires-Date.now()));
+   window.addEventListener('pageshow',check);document.addEventListener('visibilitychange',check);
+   return()=>{window.clearTimeout(timer);window.removeEventListener('pageshow',check);document.removeEventListener('visibilitychange',check)};
+  },[expires,busy]);
+  function storeDraft(value:BookingDraft){
+   const until=Date.now()+BOOKING_DRAFT_TTL;
+   saveBookingDraft(bookingStorage(),value,until);setExpires(until);setExpired(false);
+  }
+  function update(field:string,value:string|boolean,brief=''){
+   const next={...form,[field]:value,...(field==='type'?{eventBrief:brief,scope:'',role:'',season:'',schoolContactConfirmed:false}:{})};
+   setForm(next);storeDraft(next);
+  }
+  function clearDraft(){
+   if(pending.current)return;
+   clearBookingDraft(bookingStorage());setForm(applyBookingIntent(emptyBooking()));setExpires(0);setExpired(false);setError(null);
+   if(consent.current)consent.current.checked=false;
+   // An unconfirmed submission can still exist on the server. Clearing PII is not permission for another request.
+  }
   const partner=form.type==='Partnership';
   const options=programmes.filter(p=>bookingTypeForIntent(p[2])===form.type);
   const {scope,season,position,county,audience,contribution,period,budget,document:link,role,...booking}=form;
@@ -48,26 +85,34 @@ export function BookingForm(){
     ...(partner&&!referral?fields.map(([key,label])=>form[key]?.trim()?label+' — '+form[key].trim():''):[])].filter(Boolean).join(' | ');
   function startAnother(){
    try{history.replaceState({...history.state,tourBooking:null},'')}catch{}
-   location.reload();
+   clearBookingDraft(bookingStorage());clearBookingAttempt(bookingStorage());location.reload();
   }
   async function submit(e:React.FormEvent<HTMLFormElement>){
    e.preventDefault();
    if(pending.current||id||brief.length>1000)return;
+   const privacyAccepted=new FormData(e.currentTarget).has('privacyAccepted');
+   if(!privacyAccepted||(school&&!form.schoolContactConfirmed))return;
+   const payload={...booking,privacyAccepted,phone:referral?'':form.phone,eventBrief:brief,preferredDate:!referral&&form.preferredDate||undefined,expectedAttendance:!referral&&form.expectedAttendance?Number(form.expectedAttendance):undefined};
    pending.current=true;setBusy(true);setError(null);
    try{
-    if(!request.current)request.current=crypto.randomUUID();
-    try{sessionStorage.setItem('ugt-booking-request-id',request.current)}catch{}
+    const hadAttempt=!!request.current;
+    const attempt=await prepareBookingAttempt(request.current,JSON.stringify(payload));
+    if(!attempt){setError({key:'copy.a_request_with_this_saved_reference_has_different_details_contact_us'});return}
+    request.current=attempt;saveBookingAttempt(bookingStorage(),attempt);setUnconfirmed(true);storeDraft(form);
     const r=await fetchWithTimeout('/api/bookings',{
      method:'POST',headers:{'Content-Type':'application/json','X-Booking-Receipt':'private'},
-     body:JSON.stringify({...booking,privacyAccepted:new FormData(e.currentTarget).has('privacyAccepted'),phone:referral?'':form.phone,eventBrief:brief,preferredDate:!referral&&form.preferredDate||undefined,expectedAttendance:!referral&&form.expectedAttendance?Number(form.expectedAttendance):undefined,requestId:request.current})
+     body:JSON.stringify({...payload,requestId:attempt.requestId})
     });
     const d=await r.json();
     if(r.ok&&d.ok===true&&typeof d.id==='string'&&/^B-[A-Z0-9]{16,48}$/.test(d.id)){
      setId(d.id);setStatusToken(d.privateStatus===true?'private':d.statusToken||'');
      // History belongs to this entry. Never persist a token or the submitted brief here.
      try{history.replaceState({...history.state,tourBooking:{id:d.id,privateStatus:d.privateStatus===true,at:Date.now(),path:location.pathname+location.search}},'')}catch{}
-     try{sessionStorage.removeItem('ugt-booking-draft');sessionStorage.removeItem('ugt-booking-request-id')}catch{}
-    }else setError(d.error==='request_details_changed'?{key:'copy.a_request_with_this_saved_reference_has_different_details_contact_us'}:{key:'copy.we_could_not_save_your_request_your_details_are_kept_please'});
+     clearBookingDraft(bookingStorage());clearBookingAttempt(bookingStorage());request.current=null;setUnconfirmed(false);setExpires(0);setForm(emptyBooking());
+    }else{
+     if(!hadAttempt&&firstAttemptRejected(r.status,d.error)){request.current=null;clearBookingAttempt(bookingStorage());setUnconfirmed(false)}
+     setError(d.error==='request_details_changed'?{key:'copy.a_request_with_this_saved_reference_has_different_details_contact_us'}:{key:'copy.we_could_not_save_your_request_your_details_are_kept_please'});
+    }
    }catch{setError({key:'copy.connection_interrupted_your_details_are_kept_retry_to_send_the_same'})}
    finally{setBusy(false);pending.current=false}
   }
@@ -130,5 +175,5 @@ export function BookingForm(){
     {brief.length>1000&&<p role="alert">Shorten the optional details by {brief.length-1000} characters before sending.</p>}
     <label>{t("copy.your_name")}<input name="name" required minLength={2} maxLength={100} autoComplete="name" value={form.name} onChange={e=>update('name',e.target.value)}/></label><label>{referral?'School you want to introduce':partner?'Organisation':form.type==='School Booking'?t("copy.school_or_institution"):t("copy.organization_optional")}<input name="org" required={partner||form.type==='School Booking'} maxLength={100} autoComplete="organization" value={form.org} onChange={e=>update('org',e.target.value)}/></label><label>{t("copy.email")}<input name="email" required type="email" maxLength={254} autoComplete="email" value={form.email} onChange={e=>update('email',e.target.value)}/></label><label>{referral?"How can you introduce us?":partner?"What would you like to achieve?":t("copy.tell_us_about_your_event")}<textarea name="message" required minLength={10} maxLength={3000} rows={3} placeholder={partner?hint||"Describe the community need and your idea":t("copy.event_type_audience_venue_and_preferred_date")} value={form.message} onChange={e=>update('message',e.target.value)}/></label>
     {!referral&&<details className="booking-extras"><summary>{t("copy.add_a_phone_number_date_or_audience_size")} <small>{t("copy.optional")}</small></summary><div><label>{t("copy.phone_optional")}<input name="phone" type="tel" autoComplete="tel" maxLength={20} value={form.phone} onChange={e=>update('phone',e.target.value)}/></label><label>{t("copy.preferred_date_optional")}<input name="preferredDate" type="date" value={form.preferredDate} onChange={e=>update('preferredDate',e.target.value)}/></label><label>{t("copy.expected_audience_optional")}<input name="expectedAttendance" type="number" min={1} max={500000} value={form.expectedAttendance} onChange={e=>update('expectedAttendance',e.target.value)}/></label></div></details>}
-    {form.type==='School Booking'&&<p>Include your county, preferred term, approximate attendance and learning goal. Leave out student names, contact details, photos and health information.</p>}{form.type==='School Booking'&&<label className="checkbox"><input required type="checkbox" checked={form.schoolContactConfirmed} onChange={e=>update('schoolContactConfirmed',e.target.checked)}/><span>{t("copy.i_am_an_adult_authorized_to_arrange_this_school_event")}</span></label>}<label className="checkbox"><input required type="checkbox" name="privacyAccepted"/><span>{t("copy.i_agree_to_the")} <a href="/privacy-policy">{t("copy.privacy_policy")}</a> {t("copy.for_handling_this_enquiry")}</span></label>{error&&<div className="modern-alert" role="alert">{error?t(error.key,error.values):null} <a href={enquiryEmail}>Email admin@urbangangtour.co.ke</a></div>}<button type="submit" className="button" disabled={!ready||busy||brief.length>1000}>{busy?t("copy.sending_your_brief"):partner?(referral?'Offer an introduction':'Send brief'):t("copy.request_my_event_quote")}</button><p className="modern-muted">{t("copy.we_ll_discuss_availability_and_costs_with_you_sending_this_form")}</p></form>}</div></section>;
+    {form.type==='School Booking'&&<p>Include your county, preferred term, approximate attendance and learning goal. Leave out student names, contact details, photos and health information.</p>}{form.type==='School Booking'&&<label className="checkbox"><input required type="checkbox" checked={form.schoolContactConfirmed} onChange={e=>update('schoolContactConfirmed',e.target.checked)}/><span>{t("copy.i_am_an_adult_authorized_to_arrange_this_school_event")}</span></label>}<label className="checkbox"><input ref={consent} required type="checkbox" name="privacyAccepted"/><span>{t("copy.i_agree_to_the")} <a href="/privacy-policy">{t("copy.privacy_policy")}</a> {t("copy.for_handling_this_enquiry")}</span></label><p className="modern-muted">Draft details stay in this tab for up to 30 minutes after your last edit. Consent is never saved.</p>{expired&&<p role="status">Your draft expired and was cleared.</p>}{unconfirmed&&<p role="status">A previous request has not been confirmed. Retry the same details only; contact the team before starting another request.</p>}{!!expires&&!busy&&<button type="button" className="text-link" onClick={clearDraft}>{shell("contact.clearDraft")}</button>}{error&&<div className="modern-alert" role="alert">{error?t(error.key,error.values):null} <a href={enquiryEmail}>Email admin@urbangangtour.co.ke</a></div>}<button type="submit" className="button" disabled={!ready||busy||brief.length>1000}>{busy?t("copy.sending_your_brief"):partner?(referral?'Offer an introduction':'Send brief'):t("copy.request_my_event_quote")}</button><p className="modern-muted">{t("copy.we_ll_discuss_availability_and_costs_with_you_sending_this_form")}</p></form>}</div></section>;
 }
