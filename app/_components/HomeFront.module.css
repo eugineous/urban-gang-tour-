@@ -420,7 +420,6 @@
 .editorialTape b{color:#ffdc41}
 .editorialShowreel{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:8px;margin-top:8px}
 .editorialShowreel .editorialFilm{margin:0;min-height:clamp(220px,34vw,480px);padding:clamp(20px,3vw,38px);border-radius:0 0 0 24px}
-.editorialFilm>*{z-index:auto}
 .editorialFilm button{bottom:18px;left:auto;right:18px;top:auto;z-index:1}
 .filmLabel{display:grid;gap:6px;padding-right:52px;max-width:100%}
 .filmLabel span{font-size:12px;font-weight:800;letter-spacing:.14em;color:#ffdc41}
@@ -457,4 +456,4 @@
  .editorialHosts{animation-delay:.08s}
  @keyframes editorialIn{from{opacity:.65;transform:translateY(10px)}to{opacity:1;transform:none}}
 }
-@media(prefers-reduced-motion:reduce){.editorialHero *{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion: reduce){.editorialHero *{animation:none!important;transition:none!important}}
