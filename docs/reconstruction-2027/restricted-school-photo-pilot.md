@@ -26,7 +26,7 @@ cache, image-resizer and service-worker route rejects the new prefix.
    names or personal identifiers in this public-facing subsystem. School
    coordinator determines eligible recipient(s) and authorized photo subset.
 2. Process each approved image into sanitized delivery derivatives before
-   storage. The shared public-download companion is being implemented as
+   storage. The shared public-download companion is in separate review PR326 head 67b2d629 as
    `stampSchoolPhoto(bytes,mime,{title,creator,copyrightHolder,source})`
    in lib/server/school-photo-download.ts. Restricted source attribution is
    exact official `https://urbangangtour.co.ke/school-photos` only, never an
@@ -72,21 +72,28 @@ Per-network minute HMAC bucket (existing PostgreSQL, no raw IP persisted),
 and existing shared DO strict network policy before activation; no rate
 maintenance job installed. All responses private/no-store/noindex/nofollow,
 no external scripts, restrictive CSP, no query strings, no public asset
-URL, no ETag/range cache, no personal details. Only approved opaque asset id
+URL, no ETag/range cache, no personal details. HTML sets same-origin referrer
+policy to preserve ordinary form Origin headers without disclosing anything
+externally; image/error responses use no-referrer. Only approved opaque asset id
 and generic label appear in UI; direct URL, HEAD, range, old cookie all
 re-authorize before bytes. No alternate provider/fallback, no raw error logs.
 
 ## Evidence and outstanding gates
 Node synthetic tests run real candidate handler with mocked authorization,
-bytes and bounded rate policy; SQL tests verify exact parameterized queries
-and joins, not actual database execution. Owner callback only a mock;
+bytes and bounded rate policy. Exact schema and SQL queries additionally ran
+in disposable PGlite 0.3.14: cross-album assignment is rejected atomically,
+code is single-use, assigned asset only, withdrawal/revocation/expiry and
+120/min counter enforced. No live provider is contacted. Owner callback only a mock;
 real Control Room authority, migrations and verified existing provider
 schema permissions require separate review, no live schema init.
-Browser fixture uses synthetic image and intercepts every request on
-Pixel 7/iPhone 13 Chromium device profiles (not actual iOS Safari).
-Local Playwright browser binary absent after environment reset; official
-CDN download returned 403. Hosted synthetic browser CI supplied, no claim
-of passing until verified. No paid services, external emails, permissions,
+Browser fixture uses a disposable loopback HTTPS server with one synthetic
+PNG, and blocks every external request. Chromium Pixel 7/iPhone 13 device
+profiles are not actual iOS Safari. First hosted run passed Node but failed
+wrong-code form navigation. Corrected HTML referrer policy preserves strict
+same-origin form POST. Local Chromium 158.0.8127.0 then passed both mobile
+profiles: clean direct URL denial, QR fragment removal, wrong code, native
+form 303 and actual Secure HttpOnly cookie, photo decoded and downloaded,
+revoked/expired direct asset denied. Hosted CI rerun is still separate. No paid services, external emails, permissions,
 grant generation with real data, or production deployment. Do not expose a
 public generic download button or advertise student access as enabled until
 explicit owner approval, metadata ingestion and all integrated gates pass.
