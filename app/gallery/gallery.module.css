@@ -68,3 +68,37 @@
  .section{margin-top:var(--space-6,40px)}
  .play{width:48px;height:48px;margin:-24px 0 0 -24px}
 }
+
+/* Gallery entry only: original UGT editorial hierarchy and compact discovery. */
+.page{background:#f5f5f3;color:#171717}
+.page :global(.wrap){width:min(calc(100% - 48px),1480px);max-width:none;margin-inline:auto}
+.intro{padding-block:42px 28px}
+.intro h1{font-size:clamp(54px,9vw,112px);line-height:.98;letter-spacing:-.065em;font-weight:500;margin:12px 0 18px}
+.intro p{max-width:650px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:24px 0 0;padding:0;list-style:none}
+.chip{min-height:48px;padding:10px 21px;border-radius:999px;border:1px solid #c8c4c7;color:#151515;background:#fff;display:flex;align-items:center;justify-content:center;font-weight:600}
+.chip[aria-current=page]{background:#121212;color:#fff;border-color:#121212}
+.chip:hover,.chip:focus-visible{border-color:#a50060}
+.section{margin-block:38px 0}
+.sectionHead h2{font-size:clamp(24px,3.2vw,38px);font-weight:500;letter-spacing:-.035em}
+.collectionGrid,.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.archiveCard{min-height:156px;border-radius:18px;background:#fff;border:1px solid #dedbdd;display:flex;flex-direction:column;overflow:hidden;color:inherit;text-decoration:none}
+.archiveCard:hover,.archiveCard:focus-visible{outline:2px solid #b90067;outline-offset:2px}
+.archiveText{display:flex;flex:1;flex-direction:column;padding:18px;gap:10px}
+.archiveText small{font-size:11px;color:#7b365f;font-weight:650}
+.archiveText strong{font-size:clamp(15px,2vw,22px);line-height:1.1;letter-spacing:-.025em;font-weight:600;overflow-wrap:anywhere}
+.archiveAction{display:flex;align-items:center;justify-content:space-between;margin-top:auto;font-size:12px;font-weight:650}
+.archivePhoto{display:block;aspect-ratio:16/9;overflow:hidden}
+.archivePhoto img{width:100%;height:100%;object-fit:cover}
+.neutralFilm{display:flex;flex-direction:column;justify-content:flex-end;position:absolute;inset:0;padding:16px;font-size:clamp(24px,4vw,56px);letter-spacing:-.06em;font-weight:600;color:#ef9ecb;background:#27101e}
+.neutralFilm>span{font-size:12px;letter-spacing:0;font-weight:500;color:#fff}
+.albumSearch{display:flex!important;flex-direction:row!important;gap:8px;max-width:620px;margin:16px 0}
+.albumSearch input[type=search]{flex:1;min-width:0;margin:0;height:48px;border:1px solid #c3bdc1;border-radius:14px;padding:0 14px;background:white;color:#171717}
+.albumSearch button{border:0;border-radius:14px;background:#171717;color:white;padding:0 16px;min-height:48px;font-weight:600}
+.srOnly{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.bottomCallout{display:flex;justify-content:space-between;align-items:center;gap:24px;background:#141414;color:white;padding:32px;border-radius:24px;margin-block:52px 60px}
+.bottomCallout h2{font-size:clamp(32px,5vw,64px);font-weight:500;letter-spacing:-.045em;margin:8px 0}
+.bottomCallout p{margin:0;color:#eee}
+.bottomCallout a{border-radius:999px;background:#c60073;color:white;font-weight:650;padding:15px 22px;min-height:48px;white-space:nowrap}
+@media(max-width:1000px){.collectionGrid,.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:640px){.page :global(.wrap){width:calc(100% - 28px)}.intro{padding-block:24px 14px}.collectionGrid,.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.archiveText{padding:13px}.archiveCard{min-height:140px}.chip{padding:9px 13px}.section{margin-top:30px}.bottomCallout{align-items:flex-start;flex-direction:column;padding:22px}.albumSearch button{padding-inline:10px;font-size:13px}}

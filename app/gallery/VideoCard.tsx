@@ -15,7 +15,7 @@ function PlayIcon() {
 }
 
 type CardVideo = Omit<LibraryVideo,'date'> & {date?:string};
-export function VideoCard({video, featured = false, eager = false, episode}:{video:CardVideo;featured?:boolean;eager?:boolean;episode?:LibraryVideo}) {
+export function VideoCard({video, featured = false, eager = false, episode, preview = "image"}:{video:CardVideo;featured?:boolean;eager?:boolean;episode?:LibraryVideo;preview?:"image"|"neutral"}) {
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
   const captions = useMediaCaptions(video.origin === 'media-library' ? video.id : undefined, playing);
@@ -50,9 +50,9 @@ export function VideoCard({video, featured = false, eager = false, episode}:{vid
         ? s.type === 'youtube'
           ? <iframe src={youtubeEmbed(s.id)} title={video.title} allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowFullScreen referrerPolicy="strict-origin-when-cross-origin"/>
           // A tap is the visitor's own play request, so the file may start with sound.
-          : <video src={s.src} poster={video.poster} controls autoPlay playsInline preload="none" aria-label={video.title} onError={() => setFailed(true)}><VideoCaptionTrack captions={captions}/></video>
+          : <video src={s.src} poster={preview==="image"?video.poster:undefined} controls autoPlay playsInline preload="none" aria-label={video.title} onError={() => setFailed(true)}><VideoCaptionTrack captions={captions}/></video>
         : <a className={styles.frameLink} href={videoHref(video)} onClick={start} aria-label={`Play ${video.title}${duration ? ` (${duration})` : ''}`} {...(s.type === 'youtube' ? {rel: 'noopener noreferrer'} : {})}>
-            <img src={poster} alt="" width={w} height={h} loading={eager ? 'eager' : 'lazy'} decoding="async" {...(eager ? {fetchPriority: 'high' as const} : {})}/>
+            {preview==="neutral"?<span className={styles.neutralFilm} aria-hidden="true">UGT <span>Film archive</span></span>:<img src={poster} alt="" width={w} height={h} loading={eager ? 'eager' : 'lazy'} decoding="async" {...(eager ? {fetchPriority: 'high' as const} : {})}/>}
             <span className={styles.source} aria-hidden="true">{label}</span>
             <span className={styles.play} aria-hidden="true"><PlayIcon/></span>
             {duration && <span className={styles.badge} aria-hidden="true">{duration}</span>}

@@ -3,6 +3,8 @@ import {defineCatalogue} from '@/lib/i18n/messages';
 const rows = [
  ['previousPhotos','Previous photos','Picha zilizotangulia','Photos précédentes','上一组照片','Предыдущие фото','Fotos anteriores'],
  ['findPhotos','Search','Tafuta','Chercher','搜索','Найти','Buscar'],
+ ['noPublishedPhotos','No photographs are published in this feed yet.','Bado hakuna picha zilizochapishwa hapa.','Aucune photo publiée ici pour le moment.','此动态尚未发布照片。','В этой ленте пока нет опубликованных фотографий.','Todavía no hay fotografías publicadas en este espacio.'],
+ ['publishedPhotoExplanation','Browse newly published photographs. Older albums are listed separately.','Tazama picha mpya zilizochapishwa. Albamu za zamani zimeorodheshwa kando.','Parcourez les photos récemment publiées. Les anciens albums sont listés séparément.','浏览新发布的照片。旧相册另列。','Новые опубликованные фотографии. Старые альбомы перечислены отдельно.','Explora las fotografías recién publicadas. Los álbumes anteriores se muestran por separado.'],
  ['noPhotos','No matching photos.','Hakuna picha zinazolingana.','Aucune photo trouvée.','没有匹配的照片。','Нет подходящих фотографий.','No hay fotos coincidentes.'],
  ['photosUnavailable','Photos could not load.','Picha hazikupakiwa.','Chargement impossible.','无法加载照片。','Не удалось загрузить фото.','No se pudieron cargar las fotos.'],
  ['home','Home','Mwanzo','Accueil','首页','Главная','Inicio'],

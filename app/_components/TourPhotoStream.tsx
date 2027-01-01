@@ -13,12 +13,22 @@ type Load={term:string;after:Cursor;move:'search'|'append'|'next'|'back'};
 const empty:Page={photos:[],next:null};
 const initial:Load={term:'',after:null,move:'search'};
 const batchesPerGroup=3;
+function validPage(data:Page,after:Cursor){
+ const cursor=data.next;
+ return Array.isArray(data.photos)&&data.photos.length<=40&&
+  data.photos.every(row=>row&&typeof row.id==='string'&&/^\d{1,10}$/.test(row.id)&&typeof row.url==='string'&&
+   (/^\/(?!\/)/.test(row.url)||/^https:\/\//.test(row.url))&&
+   [row.caption,row.category,row.altText].every(value=>typeof value==='string'))&&
+  new Set(data.photos.map(row=>row.id)).size===data.photos.length&&
+  (cursor===null||(typeof cursor==='string'&&/^(-?\d{1,10}):([1-9]\d{0,9})$/.test(cursor)&&cursor!==after&&data.photos.length>0));
+}
 
 export default function TourPhotoStream({first,initialAfter=null,initialTerm=''}:{first:Page|null;initialAfter?:Cursor;initialTerm?:string}){
  const t=useMessages(mediaMessages);
- const [page,setPage]=useState(first??empty);
+ const verifiedFirst=first&&validPage(first,initialAfter)?first:null;
+ const [page,setPage]=useState(verifiedFirst??empty);
  const [query,setQuery]=useState(initialTerm);
- const [failed,setFailed]=useState<Load|null>(first?null:{...initial,term:initialTerm,after:initialAfter});
+ const [failed,setFailed]=useState<Load|null>(verifiedFirst?null:{...initial,term:initialTerm,after:initialAfter});
  const [busy,setBusy]=useState(false);
  const [batches,setBatches]=useState(1);
  // Keep navigation cursors, never a second copy of earlier photos or captions.
@@ -47,8 +57,7 @@ export default function TourPhotoStream({first,initialAfter=null,initialTerm=''}
      const response=await fetchWithTimeout('/api/site-data/gallery?'+params,{signal:controller.signal,cache:'no-store',referrerPolicy:'no-referrer'});
      if(!response.ok)throw Error();
      const data=await response.json() as Page;
-     if(!Array.isArray(data.photos)||data.photos.length>40||
-       !(data.next===null||(typeof data.next==='string'&&data.next!==after&&data.photos.length>0)))throw Error();
+     if((data as Page & {ok?:boolean;verified?:boolean}).ok!==true||(data as Page & {verified?:boolean}).verified!==true||!validPage(data,after))throw Error();
      if(controller.signal.aborted)return;
      if(move==='append'){
        setPage(previous=>{
@@ -84,8 +93,9 @@ export default function TourPhotoStream({first,initialAfter=null,initialTerm=''}
    return ()=>{disposed=true;observer.disconnect()};
  },[page.next,batches,failed,busy,query]);
 
- return <section className={'wrap section '+styles.stream} aria-labelledby="latest-published-photos">
-  <h2 ref={heading} tabIndex={-1} id="latest-published-photos">{t('latestPhotos')}</h2>
+ return <section className={'wrap section '+styles.stream} aria-labelledby="latest-published-photos" data-photo-state={busy?'loading':failed?'unavailable':page.photos.length?'ready':'empty'}>
+  <h2 ref={heading} tabIndex={-1} id="latest-published-photos">{t('latestPublished')}</h2>
+  <p className={styles.explanation}>{t('publishedPhotoExplanation')}</p>
   <form role="search" method="get" action="/gallery#latest-published-photos" onSubmit={e=>{
     e.preventDefault();
     const term=String(new FormData(e.currentTarget).get('q')||'').trim();
@@ -98,7 +108,7 @@ export default function TourPhotoStream({first,initialAfter=null,initialTerm=''}
   {initialAfter&&starts.length===1&&<a href={"/gallery?type=photos"+(query?"&q="+encodeURIComponent(query):"")+"#latest-published-photos"}>{t('previousPhotos')}</a>}
   {starts.length>1&&<button type="button" disabled={busy} onClick={()=>void load({term:query,after:starts[starts.length-2],move:'back'})}>{t('previousPhotos')}</button>}
   {page.photos.length>0&&<PhotoGallery key={attempt} photos={page.photos} showCategories={false}/>}
-  <p role="status">{busy?t('loadingPhoto'):failed?t('photosUnavailable'):!page.photos.length?t('noPhotos'):''}</p>
+  <p role="status" className={!page.photos.length?styles.emptyPanel:undefined}>{busy?t('loadingPhoto'):failed?t('photosUnavailable'):!page.photos.length?t(query.trim()?'noPhotos':'noPublishedPhotos'):''}</p>
   <noscript>{page.next&&<a href={"/gallery?type=photos"+(query?"&q="+encodeURIComponent(query):"")+"&after="+encodeURIComponent(page.next)+"#latest-published-photos"}>{t('morePhotos')}</a>}</noscript>
   {(failed||page.next)&&<button ref={marker} type="button" disabled={busy} onClick={()=>void load(failed??{term:query,after:page.next,move:batches>=batchesPerGroup?'next':'append'})}>{t(failed?'retry':'morePhotos')}</button>}
  </section>;
