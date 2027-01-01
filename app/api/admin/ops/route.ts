@@ -6,6 +6,7 @@ import {validateMerchFulfillment,isCompletedMerchFulfillment} from '@/lib/shared
 import { NextResponse, after } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { q, db, hasDb } from "@/lib/server/db";
+import { parseManualPayment, recordManualPayment, PaymentRecordError } from "@/lib/server/manual-payment";
 import {
   isAdmin,
   isSuperAdmin,
@@ -107,14 +108,6 @@ function documentLines(raw: unknown): DocLine[] | null {
     return null;
   const total = docTotals(lines).total;
   return Number.isSafeInteger(total) && total > 0 ? lines : null;
-}
-
-async function paidForInvoice(invoiceId: number): Promise<number> {
-  const r = await q<{ paid: string }>(
-    `SELECT COALESCE(SUM(amount),0) AS paid FROM ops_payments WHERE invoice_id=$1`,
-    [invoiceId],
-  );
-  return Number(r[0]?.paid || 0);
 }
 
 function hasAnyPerm(req: Request, keys: string[]): boolean {
@@ -770,10 +763,11 @@ export async function POST(req: Request) {
     // and checklist. Keep this irreversible operation with the owner.
     if (!isSuperAdmin(req)) return bad("forbidden", 403);
   } else if (kind === "payment.record") {
-    // Recorded from both the Payments tab (event deposits) and the
-    // Invoices tab (paying down an invoice) - either perm may call it.
-    if (!hasAnyPerm(req, ["ops_payments", "ops_invoices"]))
-      return bad("forbidden", 403);
+    // Invoice settlement and event deposits require their owning permission,
+    // not merely access to either workspace. Invalid targets fail closed.
+    const invoiceTarget=d.invoiceId!==undefined&&d.invoiceId!==null&&d.invoiceId!=="";
+    if (!hasPerm(req, invoiceTarget?"ops_invoices":"ops_payments"))
+      return bad("forbidden",403);
   } else if (
     kind === "contact.save" ||
     kind === "contact.delete" ||
@@ -1045,98 +1039,26 @@ export async function POST(req: Request) {
 
       // ---- Payments ----
       case "payment.record": {
-        const amount = positiveAmount(d.amount);
-        if (!amount) return bad("bad_amount");
-        const invoiceId = intOrNull(d.invoiceId);
-        let eventId = intOrNull(d.eventId);
-        let receipt: { id: number; doc_number: string } | null = null;
-        let newStatus: string | null = null;
-        if (invoiceId) {
-          const inv = await q<any>(
-            `SELECT * FROM ops_documents WHERE id=$1 AND doc_type='invoice'`,
-            [invoiceId],
-          );
-          if (!inv.length) return bad("invoice_not_found", 404);
-          if (inv[0].status === "draft") return bad("issue_invoice_before_recording_payment", 409);
-          if (eventId && inv[0].event_id && eventId !== inv[0].event_id)
-            return bad("invoice_event_mismatch", 409);
-          if (!eventId) eventId = inv[0].event_id;
-          const lines: DocLine[] =
-            typeof inv[0].lines === "string"
-              ? JSON.parse(inv[0].lines)
-              : inv[0].lines || [];
-          const total = docTotals(lines).total;
-          const paid = await paidForInvoice(invoiceId);
-          if (!Number.isSafeInteger(total) || total < 1 || amount > total - paid)
-            return bad("payment_exceeds_invoice_balance", 409);
+        let input;
+        const now=new Date();
+        try{input=parseManualPayment(d,now)}
+        catch(error){if(error instanceof PaymentRecordError)return bad(error.code,error.status);throw error;}
+        const pool=db();
+        if(!pool)return bad("db_not_configured",503);
+        let client;
+        try{
+          client=await pool.connect();
+          const result=await recordManualPayment(client,input,adminActor(req),now);
+          return NextResponse.json(result);
+        }catch(error){
+          if(error instanceof PaymentRecordError)return bad(error.code,error.status);
+          // Connection or COMMIT uncertainty is not evidence of failure.
+          // Do not expose SQL/credentials, retry automatically, or use another DB.
+          return bad("payment_outcome_unconfirmed_reconcile_reference",503);
+        }finally{
+          client?.release();
+          await pool.end().catch(()=>{});
         }
-        if (!eventId) return bad("missing_eventId");
-        const methods = new Set(["mpesa", "bank", "cash", "cheque", "other"]);
-        const method = s(d.method || "mpesa", 30).toLowerCase();
-        if (!methods.has(method)) return bad("invalid_payment_method");
-        const pay = await q(
-          `INSERT INTO ops_payments (event_id, invoice_id, amount, paid_on, method, reference) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-          [
-            eventId,
-            invoiceId,
-            amount,
-            dateOrNull(d.paidOn) || new Date().toISOString().slice(0, 10),
-            method,
-            s(d.reference, 100),
-          ],
-        );
-        if (invoiceId) {
-          const inv = (
-            await q<any>(`SELECT * FROM ops_documents WHERE id=$1`, [invoiceId])
-          )[0];
-          const lines: DocLine[] =
-            typeof inv.lines === "string"
-              ? JSON.parse(inv.lines)
-              : inv.lines || [];
-          const total = docTotals(lines).total;
-          const paid = await paidForInvoice(invoiceId);
-          newStatus = paid >= total ? "paid" : "part-paid";
-          await q(
-            `UPDATE ops_documents SET status=$1, updated_at=now() WHERE id=$2`,
-            [newStatus, invoiceId],
-          );
-          if (newStatus === "paid") {
-            // Full balance settled: auto-issue a receipt referencing the invoice.
-            receipt = await createNumberedDocument("receipt", {
-              eventId,
-              sourceBudgetId: null,
-              invoiceId,
-              billTo:
-                typeof inv.bill_to === "string"
-                  ? JSON.parse(inv.bill_to)
-                  : inv.bill_to || {},
-              lines: [
-                {
-                  label: `Payment received - invoice ${inv.doc_number}`,
-                  qty: 1,
-                  amount: total,
-                },
-              ],
-              paymentTerms: "",
-              dueDate: null,
-              payDetails: "",
-              notes: `Settles invoice ${inv.doc_number} in full.`,
-              status: "issued",
-            });
-          }
-        }
-        await opsAudit("ops.payment.record", {
-          id: pay[0].id,
-          amount,
-          invoiceId,
-          receipt: receipt?.doc_number || null,
-        });
-        return NextResponse.json({
-          ok: true,
-          row: pay[0],
-          invoiceStatus: newStatus,
-          receipt,
-        });
       }
       case "payment.delete": {
         return bad("payment_records_are_immutable", 409);
