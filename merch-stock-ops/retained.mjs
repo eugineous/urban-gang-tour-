@@ -3,7 +3,7 @@
 import {Pool as NeonPool} from '@neondatabase/serverless';
 import {Pool as PostgresPool} from 'pg';
 import {supabaseConfig} from '../lib/server/supabase-postgres.ts';
-import {parseStock,recordStock,StockRecordError} from '../lib/server/merch-stock-record.ts';
+import {parseStock,parseStockKey,recordStock,reconcileStock,StockRecordError} from '../lib/server/merch-stock-record.ts';
 
 const headers={'Cache-Control':'private, no-store','Cloudflare-CDN-Cache-Control':'no-store','X-Content-Type-Options':'nosniff'};
 const reply=(data,status=200)=>Response.json(data,{status,headers});
@@ -20,7 +20,7 @@ async function readBounded(req){
   return {body:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(bytes)),bytes};
  }catch{return {error:'invalid_json',status:400}}
 }
-const stockKind=kind=>kind==='merchInventory.record';
+const stockKind=kind=>['merchInventory.record','merchInventory.reconcile'].includes(kind);
 function openPool(env){
  const provider=env.DATABASE_PROVIDER||'neon';
  if(provider==='supabase'&&env.SUPABASE_DB_URL)return new PostgresPool(supabaseConfig(env.SUPABASE_DB_URL));
@@ -58,17 +58,17 @@ export async function retainedStock(req,current,live,env,ctx,dependencies={}){
  // Old handler coerces String(...). Never let malformed aliases fall through.
  if(typeof body?.kind!=='string')return reply({error:'invalid_kind'},400);
  const legacyKind=body.kind.slice(0,60);
- if((stockKind(legacyKind)||stockKind(body.kind.trim()))&&body.kind!=='merchInventory.record')return reply({error:'invalid_stock_kind'},400);
+ if((stockKind(legacyKind)||stockKind(body.kind.trim()))&&!stockKind(body.kind))return reply({error:'invalid_stock_kind'},400);
  if(!stockKind(body.kind))return {forward:new Request(req,{body:parsed.bytes})};
  if(!allowedOrigins.includes(url.origin)||req.headers.get('origin')!==url.origin)return reply({error:'bad_origin'},403);
  const access=await verifyStockRole(req,current,live,env,ctx);
  if(access!==200)return reply({error:access===401?'unauthorized':access===403?'forbidden':'session_unavailable'},access);
  let input;
- try{input=parseStock(body.data)}catch(error){return error instanceof StockRecordError?reply({error:error.code},error.status):reply({error:'invalid_stock_record'},400)}
+ try{input=body.kind==='merchInventory.record'?parseStock(body.data):parseStockKey(body.data)}catch(error){return error instanceof StockRecordError?reply({error:error.code},error.status):reply({error:'invalid_stock_record'},400)}
  let pool,client;
  try{
   pool=(dependencies.openPool??openPool)(env);client=await pool.connect();
-  return reply(await recordStock(client,input,current.email));
+  return reply(body.kind==='merchInventory.record'?await recordStock(client,input,current.email):await reconcileStock(client,input,current.email));
  }catch(error){
   if(error instanceof StockRecordError)return reply({error:error.code},error.status);
   return reply({error:'stock_outcome_unconfirmed_review_history'},503);
