@@ -8,6 +8,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { q, db, hasDb } from "@/lib/server/db";
 import { parseManualPayment, recordManualPayment, PaymentRecordError } from "@/lib/server/manual-payment";
 import { deleteUnusedEvent, parseEventDeleteId, EventDeleteError } from "@/lib/server/event-delete-guard";
+import { parseExpense, parseExpenseKey, recordExpense, reconcileExpense, ExpenseRecordError } from "@/lib/server/expense-record";
 import {
   isAdmin,
   isSuperAdmin,
@@ -667,6 +668,7 @@ const KIND_PERM: Record<string, string> = {
   "payout.togglePaid": "ops_payouts",
   "payout.delete": "ops_payouts",
   "expense.save": "ops_expenses",
+  "expense.reconcile": "ops_expenses",
   "expense.delete": "ops_expenses",
   "checklist.template.save": "ops_checklists",
   "checklist.template.delete": "ops_checklists",
@@ -730,6 +732,7 @@ export async function POST(req: Request) {
     return bad("invalid_json");
   }
   const kind = s(body?.kind, 60);
+  if((kind.startsWith("expense.")||String(body?.kind??"").trim().startsWith("expense."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!["expense.save","expense.reconcile","expense.delete"].includes(kind)))return bad("invalid_expense_kind");
   if((kind==="event.delete"||String(body?.kind??"").trim()==="event.delete")&&body?.kind!=="event.delete")return bad("invalid_event_delete_kind");
   if((kind.startsWith("payment.")||String(body?.kind??"").trim().startsWith("payment."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!["payment.record","payment.delete"].includes(kind)))return bad("invalid_payment_kind");
   if((pipelinePromoLike(kind)||pipelinePromoLike(String(body?.kind??"")))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!pipelinePromoKinds.has(kind)))return bad("invalid_kind");
@@ -803,6 +806,24 @@ export async function POST(req: Request) {
       }catch(error){
         if(error instanceof EventDeleteError)return bad(error.code,error.status);
         return bad("event_delete_outcome_unconfirmed_review_history",503);
+      }finally{
+        client?.release();if(pool)await pool.end().catch(()=>{});
+      }
+    }
+    if(kind==="expense.save"||kind==="expense.reconcile"||kind==="expense.delete"){
+      if(!hasPerm(req,"ops_expenses"))return bad("forbidden",403);
+      if(kind==="expense.delete")return bad("expense_records_are_immutable",409);
+      let pool:ReturnType<typeof db>=null;
+      let client:Awaited<ReturnType<NonNullable<ReturnType<typeof db>>["connect"]>>|undefined;
+      try{
+        const input=kind==="expense.save"?parseExpense(d):null;
+        const key=input??parseExpenseKey(d);
+        pool=db();if(!pool)return bad("db_not_configured",503);
+        client=await pool.connect();
+        return NextResponse.json(input?await recordExpense(client,input,adminActor(req)):await reconcileExpense(client,key,adminActor(req)));
+      }catch(error){
+        if(error instanceof ExpenseRecordError)return bad(error.code,error.status);
+        return bad("expense_outcome_unconfirmed_review_same_operation",503);
       }finally{
         client?.release();if(pool)await pool.end().catch(()=>{});
       }
@@ -1173,35 +1194,6 @@ export async function POST(req: Request) {
         if (!deleted.length) return bad("paid_payout_is_immutable", 409);
         await opsAudit("ops.payout.delete", { id });
         return NextResponse.json({ ok: true });
-      }
-
-      // ---- Expenses ----
-      case "expense.save": {
-        const id = intOrNull(d.id);
-        const eventId = intOrNull(d.eventId);
-        const label = s(d.label, 300);
-        if (!label) return bad("missing_label");
-        if (!id && !eventId) return bad("missing_eventId");
-        if (id) return bad("expense_records_are_immutable", 409);
-        const expenseAmount = positiveAmount(d.amount);
-        if (!expenseAmount) return bad("bad_amount");
-        const fields = [
-          label,
-          s(d.category || "general", 100),
-          expenseAmount,
-          dateOrNull(d.spentOn) || new Date().toISOString().slice(0, 10),
-          s(d.note, 500),
-        ];
-        let row;
-        row = await q(
-          `INSERT INTO ops_expenses (event_id, label, category, amount, spent_on, note) VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
-          [eventId, ...fields],
-        );
-        await opsAudit("ops.expense.save", { id: row[0]?.id, label });
-        return NextResponse.json({ ok: true, row: row[0] });
-      }
-      case "expense.delete": {
-        return bad("expense_records_are_immutable", 409);
       }
 
       // ---- Checklists ----
