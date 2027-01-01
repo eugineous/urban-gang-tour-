@@ -1,0 +1,80 @@
+{
+  "scope": "Exact independent retained Worker restore dry-run; category already live, do not replay category anchors. Re-pin after any Worker changes.",
+  "baselineVersion": "d1f70db4-59dc-4b54-86b1-4d3f1abaf196",
+  "restore": {
+    "name": "restore",
+    "before": "16a96a4b3b4dcd0dffb094f42ce18a32ef8c9ef050b0cde7a3cc25f67e705831",
+    "after": "523caab8efa9effff632b554f41c254fa753057f3419c1d6740b85afd2531dc1",
+    "length": 26813255,
+    "counts": [
+      1,
+      1,
+      1
+    ],
+    "replacements": [
+      {
+        "old": "\"product.delete\": \"products\", \"merchSupplier.save\":",
+        "new": "\"product.delete\": \"products\", \"product.restore\": \"products\", \"merchSupplier.save\":",
+        "count": 1
+      },
+      {
+        "old": "SELECT * FROM products ORDER BY active DESC, id",
+        "new": "SELECT products.*, updated_at::text AS revision FROM products ORDER BY active DESC, id",
+        "count": 1
+      },
+      {
+        "old": "case \"product.delete\": {",
+        "new": "case \"product.restore\": {\n                  if(!e2||typeof e2!==\"object\"||Array.isArray(e2)||Object.keys(e2).some(k=>![\"id\",\"expectedRevision\"].includes(k)))return F(\"unexpected_product_field\");\n                  if(typeof e2.id!==\"string\"||!e2.id||e2.id.length>60)return F(\"missing_id\");\n                  if(typeof e2.expectedRevision!==\"string\"||!e2.expectedRevision||e2.expectedRevision.length>100)return F(\"invalid_product_revision\");\n                  const id=e2.id;\n                  if([\"cb-oversized-tee\",\"cb-hoodie\",\"cb-crewneck\",\"cb-baby-tee\",\"cb-jersey\",\"cb-snapback\",\"cb-bucket-hat\",\"cb-beanie\",\"cb-tote\",\"cb-crossbody\",\"cb-gym-sack\",\"cb-lanyard\",\"cb-wristbands\",\"cb-stickers\",\"cb-bottle\",\"cb-pin-badge\",\"cb-keychain\",\"cb-photocards\",\"cb-poster\",\"cb-bandana\",\"cb-bookmark\",\"cb-notepad\",\"cb-tattoo-sheet\",\"cb-hand-fan\"].includes(id))return F(\"product_collection_retired\",409);\n                  const row=await (0,d.q)(\"UPDATE products SET active=true, updated_at=now() WHERE id=$1 AND active=false AND updated_at::text=$2 RETURNING id, active, updated_at::text AS revision\",[id,e2.expectedRevision]);\n                  if(!row.length)return F(\"product_changed\",409);\n                  await (0,m.el)(\"ops.product.restore\",{id});\n                  (0,j.after)(()=> (0,s.jB)([\"/shop\"]));\n                  return j.NextResponse.json({ok:true,row:row[0]});\n                }\n                case \"product.delete\": {",
+        "count": 1
+      }
+    ],
+    "retiredIds": [
+      "cb-oversized-tee",
+      "cb-hoodie",
+      "cb-crewneck",
+      "cb-baby-tee",
+      "cb-jersey",
+      "cb-snapback",
+      "cb-bucket-hat",
+      "cb-beanie",
+      "cb-tote",
+      "cb-crossbody",
+      "cb-gym-sack",
+      "cb-lanyard",
+      "cb-wristbands",
+      "cb-stickers",
+      "cb-bottle",
+      "cb-pin-badge",
+      "cb-keychain",
+      "cb-photocards",
+      "cb-poster",
+      "cb-bandana",
+      "cb-bookmark",
+      "cb-notepad",
+      "cb-tattoo-sheet",
+      "cb-hand-fan"
+    ]
+  },
+  "category": {
+    "name": "category",
+    "before": "bf3af6267de06c95ef88fbfbf8eeabb918bb770eca73977d4c778bf6481e5501",
+    "after": "5af523f8f67e6a69dcf7200549a1b9f670472b3a2e38f0adaedd9bcdee9ea576",
+    "length": 26805586,
+    "counts": [
+      1,
+      1
+    ],
+    "replacements": [
+      {
+        "old": "partner_details, previous_start_at, created_at, updated_at::text AS updated_at\", c4 = b3.searchParams.get(\"kind\")",
+        "new": "partner_details, previous_start_at, created_at, updated_at::text AS updated_at, to_jsonb(tour_events)->>'category_id' AS category_id, to_jsonb(tour_events) ? 'category_id' AS category_known\", c4 = b3.searchParams.get(\"kind\")",
+        "count": 1
+      },
+      {
+        "old": "return j.NextResponse.json({ ok: true, rows: e3 });\n                }\n                case \"products\": {",
+        "new": "return j.NextResponse.json({ ok: true, rows: e3.map(({category_known,category_id,...row})=>category_known===true?{...row,category_id}:row) });\n                }\n                case \"products\": {",
+        "count": 1
+      }
+    ]
+  }
+}
