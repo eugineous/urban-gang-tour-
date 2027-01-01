@@ -166,3 +166,26 @@ test('direct social and mail history are owner-scoped, epoch-bound, and replies 
  await assert.rejects(s.call(token,'social_send_reply',{account_id:b.id,kind:'message',ticket:review.ticket,confirm:true}),/authorised social/);
  await s.owner('revoke');assert.equal((await s.call(token,'social_accounts')).denied,true)
 });
+
+test('OAuth consent discloses exact per-mailbox routine sending opt-in; legacy and nonread grants stay disabled',async()=>{
+ const calls=[];
+ let config={mailboxes:[{from:'owner@example.test',canRead:true,canRoutineReply:true},{from:'admin@example.test',canRead:true},{from:'draft@example.test',canRead:false,canRoutineReply:true},{from:'bad<name>@example.test',canRead:true,canRoutineReply:'true'}],socialAccounts:[]};
+ const e={...env,UGT_RATE_LIMITER:{idFromName:x=>x,get:()=>({fetch:async(_,p)=>{calls.push(JSON.parse(p.body));return Response.json({config})}})}};
+ const live={fetch:async()=>Response.json({ok:true,scope:'super_admin',email:env.CONTROL_ROOM_APPROVER})};
+ const req=()=>new Request('https://urbangangtour.co.ke/api/ai-ops/oauth/authorize?redirect_uri=https%3A%2F%2Fchatgpt.com%2Fconnector_platform_oauth_redirect');
+ const current={email:env.CONTROL_ROOM_APPROVER,token:'fixture',id:'fixture'};
+ const result=await handleOps(req(),current,live,e,{});
+ assert.equal(result.status,200);assert.match(result.headers.get('Cache-Control'),/no-store/);
+ const html=await result.text();
+ assert.match(html,/owner@example.test \(read, draft and routine inbound reply sending enabled\)/);
+ assert.match(html,/admin@example.test \(read and draft; routine sending disabled\)/);
+ assert.match(html,/draft@example.test \(draft only; routine sending disabled\)/);
+ assert.match(html,/bad&lt;name&gt;@example.test \(read and draft; routine sending disabled\)/);
+ assert.match(html,/07:00 and 20:00 EAT/);assert.match(html,/All other outgoing email.*requires separate owner approval/);
+ assert.match(html,/never send bulk mail or retry uncertain delivery/);
+ assert.equal((html.match(/routine inbound reply sending enabled/g)||[]).length,1);
+ assert.deepEqual(calls.map(c=>c.action),['state']);
+ config={mailboxes:[],socialAccounts:[]};
+ const empty=await (await handleOps(req(),current,live,e,{})).text();assert.match(empty,/Authorised mailboxes: None\./);
+ const anonymous=await (await handleOps(req(),null,live,e,{})).text();assert.doesNotMatch(anonymous,/owner@example.test|routine inbound reply sending enabled/);
+});
