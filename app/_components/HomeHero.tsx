@@ -74,6 +74,8 @@ function HeroSearch({queries}:{queries:readonly string[]}){
   </form>;
 }
 
+function EditorialArrow(){return <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false"><path d="M5 19 19 5M5 5h14v14"/></svg>}
+function EditorialSpark(){return <svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" focusable="false"><path d="M12 2v20M2 12h20M5 5l14 14M19 5 5 19"/></svg>}
 export default function HomeHero({compact,hasUpcoming=false,featured,now,current,chips=[],proof=[],queries=[]}:{compact?:boolean;hasUpcoming?:boolean;featured:HomeHeroEvent|null;now:number;current:boolean;chips?:HomeHeroChip[];proof?:HomeHeroProof[];queries?:readonly string[]}){
   const shownProof=proof.filter(item=>Number.isSafeInteger(item.value)&&item.value>0);
   // The public entrance is a poster-led experience. Owned presenter photographs
@@ -81,16 +83,16 @@ export default function HomeHero({compact,hasUpcoming=false,featured,now,current
   if(compact)return <section className={styles.editorialHero} data-section="hero" data-home-front-hero data-tour-stage aria-labelledby="home-front-title">
     <div className={styles.editorialTop}>
       <div className={styles.editorialCopy}>
-        <p className={styles.editorialKicker}><span aria-hidden="true">✳</span> URBAN GANG TOUR / KENYA</p>
+        <p className={styles.editorialKicker}><span aria-hidden="true"><EditorialSpark/></span> URBAN GANG TOUR / KENYA</p>
         <h1 id="home-front-title" className={styles.editorialTitle}>Live shows <span>across Kenya</span></h1>
         <p className={styles.editorialSummary}>Student talent shows. Campus concerts. Brand launches. Real stages, real energy.</p>
         <nav className={styles.editorialActions} aria-label="Start here">
-          <Link href="/events">Explore events <span aria-hidden="true">↗</span></Link>
-          <Link href="/book">Book the tour <span aria-hidden="true">↗</span></Link>
+          <Link href="/events">Explore events <span aria-hidden="true"><EditorialArrow/></span></Link>
+          <Link href="/book">Book the tour <span aria-hidden="true"><EditorialArrow/></span></Link>
         </nav>
         <nav className={styles.editorialQuick} aria-label="More to explore">
-          <Link href="/gallery">Gallery <span aria-hidden="true">↗</span></Link>
-          <Link href="/shop">Shop <span aria-hidden="true">↗</span></Link>
+          <Link href="/gallery">Gallery <span aria-hidden="true"><EditorialArrow/></span></Link>
+          <Link href="/shop">Shop <span aria-hidden="true"><EditorialArrow/></span></Link>
         </nav>
       </div>
       <div className={styles.editorialHosts} aria-label="Meet the hosts">
@@ -99,14 +101,14 @@ export default function HomeHero({compact,hasUpcoming=false,featured,now,current
           <img src={host.image} alt={host.name} width={host.width} height={host.height} decoding="async" />
           <figcaption><span>HOST / 0{index+1}</span><strong>{host.name}</strong></figcaption>
         </figure>)}</div>
-        <span className={styles.hostStamp} aria-hidden="true">UGT <b>↗</b></span>
+        <span className={styles.hostStamp} aria-hidden="true">UGT <b><EditorialArrow/></b></span>
       </div>
     </div>
     <div className={styles.editorialFoot}>
-      <div className={styles.editorialTape} aria-hidden="true"><span>HIGH SCHOOL</span><b>✳</b><span>CAMPUS</span><b>✳</b><span>LIVE CULTURE</span></div>
+      <div className={styles.editorialTape} aria-hidden="true"><span>HIGH SCHOOL</span><b><EditorialSpark/></b><span>CAMPUS</span><b><EditorialSpark/></b><span>LIVE CULTURE</span></div>
       <div className={styles.editorialShowreel}>
         <div className={`${s.stage} ${styles.editorialFilm}`}><CampusMoment/><div className={styles.filmLabel}><span>FROM THE TOUR</span><strong>See it in action.</strong></div></div>
-        <div className={styles.filmAside}><p>01 / THE EXPERIENCE</p><strong>The stage is yours.</strong><Link href="/experiences">Discover our experiences <span aria-hidden="true">↗</span></Link><Link href={hasUpcoming?'/events':'/gallery'}>{hasUpcoming?'See upcoming events':'Browse the gallery'} <span aria-hidden="true">↗</span></Link></div>
+        <div className={styles.filmAside}><p>01 / THE EXPERIENCE</p><strong>The stage is yours.</strong><Link href="/experiences">Discover our experiences <span aria-hidden="true"><EditorialArrow/></span></Link><Link href={hasUpcoming?'/events':'/gallery'}>{hasUpcoming?'See upcoming events':'Browse the gallery'} <span aria-hidden="true"><EditorialArrow/></span></Link></div>
       </div>
     </div>
   </section>;
