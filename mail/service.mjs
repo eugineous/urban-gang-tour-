@@ -1,3 +1,4 @@
+import {routineActions,routineMailAction,routineRecordedKey,manualReplyKey,routineRfcKey,manualRfcKey} from './routine-reply.mjs';
 import {randomUUID} from 'node:crypto';
 import {mac,seal,unseal} from '../control-approval.mjs';
 import {addZohoAlias,config,grant,identify,deliver,inbox,localSender,readMessage,correspondentHistory,readGmailThread} from './providers.mjs';
@@ -10,7 +11,7 @@ const expire=(storage,when)=>storage.getAlarm().then(old=>!old||old>when?storage
 export async function mailAlarm(storage){
  await storage.transaction(async tx=>{
   let next=Infinity;
-  for(const prefix of ['job:','nonce:','count:']){
+  for(const prefix of ['job:','nonce:','count:','reply-source:','reply-rfc:']){
    for(const [key,row] of await tx.list({prefix})){
     if(row.until<=Date.now())await tx.delete(key);
     else next=Math.min(next,row.until);
@@ -25,7 +26,7 @@ export function optOutEmail(key,value){
 }
 const accountView=({id,email,addresses,provider})=>({id,email,addresses,provider});
 const participantText=x=>Array.isArray(x)?x.map(participantText).filter(Boolean).join(', ').slice(0,2000):x&&typeof x==='object'?String(x.address||x.email||x.mailId||'').slice(0,350):String(x||'').slice(0,2000);
-const summary=job=>({id:job.id,subject:job.subject,from:job.from,created:job.created,entries:job.entries,theme:job.theme,group:job.group});
+const summary=job=>({id:job.id,subject:job.subject,from:job.from,created:job.created,entries:job.entries,theme:job.theme,group:job.group,...(job.routine?{routine:true,actor:'Dot routine reply'}:{})});
 export async function mailAction(storage,env,data){
  const {action,session,origin}=data;
  const key=mac(env.SESSION_SECRET,'mail-v1:'+env.CONTROL_ROOM_APPROVER.trim().toLowerCase());
@@ -187,6 +188,7 @@ export async function mailAction(storage,env,data){
   });
   return result.access_token;
  };
+ if(routineActions.includes(action))return routineMailAction(data,{storage,env,key,get,put,account,access,style,bannerId,summary,expire,dispatchLease,dispatchInterval,week});
  if(action==='state'){
   const boxes=(await list('box:',12)).filter(a=>['gmail','zoho'].includes(a.provider));
   const jobs=(await list('job:',30)).sort((a,b)=>b.created-a.created);
@@ -333,6 +335,7 @@ export async function mailAction(storage,env,data){
   check(draft.expires>Date.now()&&draft.session===session,'Review this message again before sending.');
   const a=await account(draft.account);check(a.addresses.includes(draft.from));
   const job=await storage.transaction(async tx=>{
+   if(draft.reply?.id){const auto=await get(tx,routineRecordedKey(key,draft.account,draft.reply.id)),rfc=routineRfcKey(key,draft.reply.messageId),other=rfc?await get(tx,rfc):null;check(![auto,other].some(x=>x&&['pending','accepted','unknown','sending'].includes(x.status)),'A routine reply attempt already exists. Check Sent before another reply.');}
    const found=await get(tx,'job:'+draft.id);
    if(found)return found;
    const dedupe='nonce:'+mac(key,JSON.stringify([draft.from,draft.subject,draft.body,draft.entries.map(e=>e.email).sort()]));
@@ -344,6 +347,7 @@ export async function mailAction(storage,env,data){
    await put(tx,countKey,count+draft.entries.length,Date.now()+172800000);
    await put(tx,dedupe,draft.id,Date.now()+(draft.group?week:900000));
    await put(tx,'job:'+draft.id,draft,draft.created+week);
+   if(draft.reply?.id){await put(tx,manualReplyKey(key,draft.account,draft.reply.id),{jobId:draft.id,blocked:true},Date.now()+14*86400000);const rfc=manualRfcKey(key,draft.reply.messageId);if(rfc)await put(tx,rfc,{blocked:true},Date.now()+14*86400000);}
    return draft;
   });
   await expire(storage,Date.now()+901000);
@@ -362,6 +366,7 @@ export async function mailAction(storage,env,data){
     if(Date.now()-pending.at<dispatchLease)return {job,retryAfterMs:Math.max(250,dispatchLease-(Date.now()-pending.at))};
     pending.status='unknown';
    }
+   if(job.reply?.id&&!job.routine){const auto=await get(tx,routineRecordedKey(key,job.account,job.reply.id)),rfc=routineRfcKey(key,job.reply.messageId),other=rfc?await get(tx,rfc):null;check(![auto,other].some(x=>x&&['pending','accepted','unknown','sending'].includes(x.status)),'A routine reply attempt already exists. Check Sent before another reply.');}
    for(const entry of job.entries){
     if(entry.status!=='ready')continue;
     if(job.group&&await tx.get(suppression(entry.email))){entry.status='unsubscribed';continue}
