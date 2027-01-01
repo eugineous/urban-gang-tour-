@@ -16,7 +16,7 @@ async function readBounded(req){
   let total=0;const chunks=[];
   for(;;){const {value,done}=await reader.read();if(done)break;total+=value.length;if(total>maxBody){void reader.cancel();return {error:'request_too_large',status:413}}chunks.push(value)}
   const all=new Uint8Array(total);let offset=0;for(const chunk of chunks){all.set(chunk,offset);offset+=chunk.length}
-  return {body:JSON.parse(new TextDecoder().decode(all)),bytes:all};
+  return {body:JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(all)),bytes:all};
  }catch{return {error:'invalid_json',status:400}}
 }
 const openPool=env=>{
@@ -33,7 +33,7 @@ async function verifyRole(req,current,live,env,ctx,permission){
   if(!r.ok)return r.status===401?401:r.status===403?403:503;
   const d=await r.json();
   if(d?.ok!==true||typeof d.email!=='string'||d.email.toLowerCase()!==current.email.toLowerCase())return 503;
-  if(d.scope==='super_admin'||Array.isArray(d.perms)&&d.perms.includes(permission))return 200;
+  if(d.scope==='super_admin'||d.scope==='crew_admin'&&Array.isArray(d.perms)&&d.perms.includes(permission))return 200;
   return 403;
  }catch{return 503}
 }
