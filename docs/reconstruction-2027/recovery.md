@@ -6,6 +6,30 @@ The public site can serve album and programme pages without the transaction data
 
 Run `bash scripts/check-postgres-restore-guard.sh` for local CLI-safety fixtures (no database contacted). Run `bash scripts/check-postgres-recovery.sh` as a non-root user with PostgreSQL 17 client and server tools and OpenSSL available. The script clears PostgreSQL environment settings, creates an isolated cluster with no TCP listener and uses synthetic records. It checks encrypted backup, refusal to overwrite an archive, restore into a new database, order value, ticket associations, permission data and the order sequence. It removes its temporary cluster and test certificate after the run. Never use that disposable key for a real backup.
 
+## Secure source and destination preparation
+
+The authenticated provider SQL console can establish point-in-time database metadata and selected aggregate counts. It does not export a complete independently restorable archive. The provider snapshot and a successful live catalogue response are likewise not substitutes for that archive. Record only an evidence status in the repository; keep database counts, access details and recovery artifacts in approved private operational storage.
+
+Use the owner-approved trusted computer or isolated recovery environment, not an application Worker, browser clipboard, public repository, or chat as a credential transfer channel. Keep source, original restore and candidate restore as distinct named services in the libpq connection service file, with their passwords in the owner-only PostgreSQL password file (0600 on UNIX; owner-only filesystem access on Windows). The owner should provision the service profiles using approved secret handling directly on the selected computer. Do not put passwords/URIs into arguments, shell history, logs or environment variables. Example profile shape (all placeholders, no real values):
+
+```ini
+[ugt_source]
+host=SOURCE_DIRECT_HOST
+port=5432
+dbname=SOURCE_DB_NAME
+user=SOURCE_READ_ONLY_ROLE
+sslmode=verify-full
+sslrootcert=/private/source-trusted-ca.pem
+```
+
+Keep the password outside this profile. Use the provider's direct, non-pooled endpoint, authenticated TLS and approved CA, including the target Aiven project CA. Check the target host/database/role identity and PostgreSQL major version separately. The source role must have complete visibility across all required schemas, tables, partition children and sequences, without RLS silently filtering rows, and should not have write privileges. Do not change existing source roles, reset production credentials, broaden runtime access or bypass RLS to make an incomplete export pass. A permissions or certificate failure blocks recovery. The source role must be explicitly approved; if no appropriate role is available, arrange owner-approved access rather than borrowing credentials from the application.
+
+Use the PostgreSQL tool versions supported by both sides: for this PG17 to PG18 move, verify the PG18 client suite, rehearse and confirm the actual versions before selecting a toolchain. A dump may be taken using a source-compatible client, but a newer source cannot be exported by an older client. Preserve the original encrypted archive and do not silently discard provider-specific extensions or DDL that fails on the target. A fresh Aiven database may be created on the existing approved free service after documenting the endpoint and target; if provider-created objects prevent the strict restore guard from accepting it, stop and review the discrepancy, not weaken the guard or drop objects. Verify storage, extension availability/version, provider roles and explicit effective application grants separately. See [Neon export documentation](https://neon.com/faqs/download-database-backup-locally), [PostgreSQL service files](https://www.postgresql.org/docs/18/libpq-pgservice.html), [Aiven migration](https://aiven.io/docs/products/postgresql/howto/migrate-pg-dump-restore) and [Aiven TLS verification](https://aiven.io/docs/platform/concepts/tls-ssl-certificates).
+
+Keep the archive, recovery certificate and private key separate; place restore temporary files and comparison fingerprints on owner-restricted encrypted local storage (explicitly configure a suitable `TMPDIR` before running the scripts). The restore script temporarily decrypts the archive into a local file; permissions and later deletion are not a substitute for encryption at rest. Verify the recipient certificate fingerprint and retain the decryption key independently of the archive. Record a cryptographic checksum of the encrypted archive, archive size, timestamp, chosen database and tool versions privately; never print an archive listing or source data to a public log. Refuse any command if the endpoint, identity, access, storage or recovery key cannot be verified.
+
+A provider snapshot time, fresh aggregate count and an independently started dump can refer to different database states. For exact source/target comparisons, use a verified immutable snapshot restored into an isolated source copy at the same recovery point. If only the live source is available, obtain a coordinated approved write freeze for the final consistent inventory and dump, or use a reviewed exported PostgreSQL snapshot workflow with a shared transaction snapshot. The current scripts do not yet coordinate `pg_export_snapshot` and `pg_dump --snapshot`; do not claim that separate executions on a changing source are consistent. Sequences are not MVCC snapshots: keep writers idle and verify sequence state at final freeze. Two copies restored from one archive establish restore reproducibility, not independently that the export contains all source data. A cross-major-version fingerprint discrepancy can reflect expression formatting, but it must be investigated and reconciled explicitly, never ignored.
+
 ## Recovering actual records
 
 1. Identify the existing primary, its last successful backup and its recovery point. Keep all candidate copies and the current Worker bindings unchanged. Avoid database migrations during a capacity outage. Never seed a second production database with demo data.
