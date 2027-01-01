@@ -216,6 +216,7 @@ it.skipIf(!enabled)('restores usable purchase controls after browser Back withou
   await page.waitForFunction(()=>window.fixturePageRestored===true||(window.fixturePageRestored===false&&(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward'));
   const lifecycle=await page.evaluate(()=>({persisted:window.fixturePageRestored,entry:(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type}));
   expect(lifecycle.persisted===true||lifecycle.entry==='back_forward').toBe(true);
+  console.info('Product native Back lifecycle:',lifecycle.persisted?'persisted BFCache':'fresh back_forward document');
   await page.waitForFunction(()=>document.querySelector('.product-purchase')?.getAttribute('aria-busy')==='false');
   expect(await page.getByRole('button',{name:labels.en,exact:true}).isEnabled()).toBe(true);
   expect(await page.locator('.product-purchase button[type="submit"]').isEnabled()).toBe(true);
