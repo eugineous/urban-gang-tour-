@@ -1,0 +1,32 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {createRequire} from 'node:module';
+import {sqlSchoolPhotoAuthority,sqlSchoolPhotoRate} from '../school-photos/authority.mjs';
+const require=createRequire(import.meta.url);
+const {PGlite}=require(process.env.PGLITE_MODULE||'@electric-sql/pglite');
+const db=new PGlite();
+const q=async(sql,params=[])=> (await db.query(sql,params)).rows;
+const opaque=n=>n.repeat(32),hash=n=>n.repeat(64);
+const album=opaque('a'),otherAlbum=opaque('b'),a=opaque('c'),b=opaque('d'),other=opaque('e');
+const grant=opaque('f'),code=hash('a'),session=hash('b'),expires=new Date(Date.now()+86400000).toISOString();
+try{
+ await db.exec(await readFile(new URL('../school-photos/schema-review.sql',import.meta.url),'utf8'));
+ for(const id of [album,otherAlbum])await q("INSERT INTO school_photo_album(id,approval,approval_evidence_ref,expires_at) VALUES($1,'approved','synthetic-evidence',$2)",[id,expires]);
+ for(const [id,owner] of [[a,album],[b,album],[other,otherAlbum]])await q("INSERT INTO school_photo_asset(id,album_id,approval,approval_evidence_ref,thumb_key,original_key,thumb_sha256,original_sha256,thumb_mime,original_mime) VALUES($1,$2,'approved','synthetic-evidence',$3,$4,$5,$5,'image/jpeg','image/jpeg')",[id,owner,'school-restricted-v1/'+owner+'/'+id+'/thumbnail','school-restricted-v1/'+owner+'/'+id+'/original',hash('c')]);
+ const authority=sqlSchoolPhotoAuthority(q);
+ assert.equal(await authority.issue({id:grant,album,codeHash:code,assetIds:[a,other],expiresAt:expires}),null);
+ assert.equal((await q('SELECT count(*)::int AS n FROM school_photo_grant'))[0].n,0);
+ const issued=await authority.issue({id:grant,album,codeHash:code,assetIds:[a],expiresAt:expires});
+ assert.equal(issued.id,grant);assert.equal(Number(issued.assigned),1);
+ assert.equal(await authority.redeem(hash('d'),session),false);assert.equal(await authority.redeem(code,session),true);assert.equal(await authority.redeem(code,hash('e')),false);
+ assert.deepEqual(await authority.list(session),[{id:a}]);
+ assert.equal((await authority.asset(session,a,'thumbnail')).key,'school-restricted-v1/'+album+'/'+a+'/thumbnail');
+ assert.equal(await authority.asset(session,b,'original'),null);assert.equal(await authority.asset(session,other,'original'),null);
+ assert.equal(await authority.revokeAsset(a),true);assert.deepEqual(await authority.list(session),[]);assert.equal(await authority.asset(session,a,'original'),null);
+ await q('UPDATE school_photo_asset SET withdrawn_at=NULL WHERE id=$1',[a]);
+ assert.equal(await authority.revokeGrant(grant),true);assert.equal(await authority.list(session),null);
+ const g2='1'.repeat(32),s2=hash('f');assert.ok(await authority.issue({id:g2,album,codeHash:hash('1'),assetIds:[a],expiresAt:expires}));assert.ok(await authority.redeem(hash('1'),s2));
+ await q("UPDATE school_photo_session SET expires_at=now()-interval '1 second' WHERE hash=$1",[s2]);assert.equal(await authority.asset(s2,a,'original'),null);
+ const rate=sqlSchoolPhotoRate(q);for(let i=1;i<=121;i++)assert.equal(await rate.take(hash('2'),10),i<=120);
+ console.log('Actual embedded PostgreSQL: schema, grant subset rejection/atomic redemption, asset assignment, withdrawal, expiry/revocation, and 120/min bounded counter passed.');
+}finally{await db.close();}

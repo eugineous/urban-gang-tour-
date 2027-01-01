@@ -1,0 +1,28 @@
+name: Verify restricted school photo pilot
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'school-photos/**'
+      - 'scripts/check-school-photo-*.mjs'
+      - '.github/workflows/verify-restricted-school-photo-pilot.yml'
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/check-school-photo-delivery.mjs
+      - name: Install isolated Playwright test browser
+        run: |
+          npm install --prefix "$RUNNER_TEMP/school-photo" playwright@1.61.1 @electric-sql/pglite@0.3.14
+          "$RUNNER_TEMP/school-photo/node_modules/.bin/playwright" install --with-deps chromium
+      - name: Disposable PostgreSQL authorization proof
+        run: PGLITE_MODULE="$RUNNER_TEMP/school-photo/node_modules/@electric-sql/pglite" node scripts/check-school-photo-postgres.mjs
+      - name: Synthetic Android and iPhone viewport checks
+        run: PLAYWRIGHT_MODULE="$RUNNER_TEMP/school-photo/node_modules/playwright" node scripts/check-school-photo-browser.mjs
