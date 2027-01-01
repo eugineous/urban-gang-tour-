@@ -229,9 +229,32 @@ export default function MerchDesk() {
   const readSequence = useRef(0);
   const mutation = useRef(false);
   const readReady = useRef(false);
-  const [stockPending,setStockPending]=useState<string|null>(null);
+  type StockKey={requestId:string;productId:string;digest:string};
+  const [stockPending,setStockPending]=useState<StockKey|null>(null);
+  const [stockStorageReady,setStockStorageReady]=useState(false);
   const stockLockKey='ugt.merch.stock.pending.v1';
-  useEffect(()=>{try{setStockPending(localStorage.getItem(stockLockKey));}catch{setStockPending('storage-unavailable');}},[]);
+  const parseKey=(raw:string|null):StockKey|null=>{
+    if(raw===null)return null;
+    const k=JSON.parse(raw);
+    if(typeof k?.requestId!=="string"||!(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(k.requestId))||typeof k.productId!=="string"||!k.productId||typeof k.digest!=="string"||!(/^[\da-f]{64}$/.test(k.digest)))throw Error("Invalid recovery key");
+    return {requestId:k.requestId,productId:k.productId,digest:k.digest};
+  };
+  useEffect(()=>{try{setStockPending(parseKey(localStorage.getItem(stockLockKey)));setStockStorageReady(true);}catch{setStockStorageReady(false);}},[]);
+  const clearConfirmedStock=(key:StockKey)=>{
+    try{const stored=parseKey(localStorage.getItem(stockLockKey));if(!stored||stored.requestId!==key.requestId||stored.digest!==key.digest||stored.productId!==key.productId)throw Error("Recovery key changed");localStorage.removeItem(stockLockKey);setStockPending(null);return true;}catch{setStockStorageReady(false);say("Unable to verify and clear recovery storage.");return false;}
+  };
+  const confirmedResult=(data:any,key:StockKey)=>data?.ok===true&&data.stockOperationVersion===1&&data.requestId===key.requestId&&data.digest===key.digest&&((data.result==="recorded"&&data.row?.id!=null&&data.row.product_id===key.productId)||(data.result==="rejected"&&data.row===null&&typeof data.reason==="string"));
+  const reconcilePendingStock=async()=>{
+    if(!stockPending||mutation.current||!stockStorageReady)return;
+    mutation.current=true;setBusy(true);
+    try{
+      const {status,data}=await opsPost("merchInventory.reconcile",stockPending);
+      if(status===200&&confirmedResult(data,stockPending)&&clearConfirmedStock(stockPending)){
+        say(data.result==="recorded"?"Existing stock movement confirmed":"Stock operation durably rejected: "+data.reason);setStockEdit(null);await reload();
+      }else say("Outcome still unconfirmed. Re-enter the exact original draft to retry the same operation, or reconcile again.");
+    }catch{say("Outcome still unconfirmed. No new movement submitted.");}
+    finally{mutation.current=false;setBusy(false);}
+  };
 
 
   const reload = useCallback(async () => {
@@ -307,7 +330,8 @@ export default function MerchDesk() {
       {readState === "ready" ? "Merchandise records verified." : hasSnapshot ? "Last verified merchandise data is stale. Saving is disabled until refreshed." : "Merchandise records are not verified yet."}
       {readState === "loading" ? " Loading…" : readState === "error" ? " " + readError : ""}
       <button style={btnSmall} disabled={busy || readState === "loading"} onClick={reload}>Refresh merchandise</button>
-      {stockPending&&<div role="alert">Stock operation not confirmed. Review movement history before recording again. Operation: {stockPending}. <button style={btnSmall} disabled={busy||readState!=="ready"} onClick={()=>{if(window.confirm("I reviewed the existing records and confirmed whether the previous stock movement was recorded. Clear this hold?")){try{localStorage.removeItem(stockLockKey);setStockPending(null);setStockEdit(null);}catch{say("Unable to clear records hold");}}}}>Clear hold after review</button></div>}
+      {!stockStorageReady&&<div role="alert">Stock recovery storage is unavailable; new movements are disabled.</div>}
+      {stockPending&&<div role="alert">Stock operation not confirmed: {stockPending.requestId}. Only reconcile or retry the exact original movement, never create a new operation. <button style={btnSmall} disabled={busy||!stockStorageReady} onClick={reconcilePendingStock}>Reconcile stock operation</button></div>}
     </div>
   );
   const mutate = async (kind: string, payload: object, success: () => void) => {
@@ -596,26 +620,30 @@ export default function MerchDesk() {
       say("Choose a product and enter the verified quantity");
       return;
     }
-    if(stockPending)return say("Review the previous stock movement before continuing.");
+    if(!stockStorageReady)return say("Stock recovery storage is unavailable.");
     const p=products.find(p=>p.id===stockEdit.productId),v=stockEdit.variantId===null?null:variants.find(v=>Number(v.id)===stockEdit.variantId&&v.product_id===stockEdit.productId);
     if(!p||stockEdit.variantId!==null&&!v)return say("Refresh the stock record and choose the product again.");
     const expected={tracked:p.inventory_tracked,madeToOrder:p.made_to_order,active:p.active,reorderPoint:p.reorder_point,count:Number(p.inventory_move_count),balance:Number(p.inventory_on_hand),variant:v?{active:v.active,count:Number(v.inventory_move_count),balance:Number(v.inventory_on_hand)}:null};
-    if(!window.confirm("Record this verified physical movement? Current product stock: "+expected.balance+". Quantity: "+stockEdit.quantity+"."))return;
-    let requestId:string;
+    let key:StockKey,payload:any;
+    mutation.current=true;setBusy(true);
     try{
-      if(localStorage.getItem(stockLockKey)){setStockPending(localStorage.getItem(stockLockKey));return;}
-      requestId=crypto.randomUUID();localStorage.setItem(stockLockKey,requestId);
-    }catch{return say("Stock recording requires available recovery storage.");}
-    setStockPending(requestId); mutation.current=true;setBusy(true);
-    try{
-      const {status,data}=await opsPost("merchInventory.record",{...stockEdit,expected,requestId});
-      if(status===200&&data?.ok===true&&data.stockOperationVersion===1&&data.requestId===requestId&&data.row?.id!=null&&data.row.product_id===stockEdit.productId&&String(data.row.variant_id)===String(stockEdit.variantId)&&Number(data.row.quantity)===(["event_sale","damage"].includes(stockEdit.moveType)?-stockEdit.quantity:stockEdit.quantity)&&data.row.move_type===stockEdit.moveType&&data.row.note===stockEdit.note&&data.row.reference===stockEdit.reference){
-        try{localStorage.removeItem(stockLockKey);setStockPending(null);}catch{/* leave hold */}say("Stock movement recorded and confirmed");setStockEdit(null);
-      }else if(status>=400&&status<500&&typeof data?.error==="string"&&["stock_changed_review_required","invalid_stock_number","invalid_stock_field","unknown_product","variant_product_mismatch","made_to_order_has_no_ready_stock","stock_not_tracked_record_opening_or_receipt_first","insufficient_inventory","variant_out_of_stock","stock_operation_conflict","invalid_stock_snapshot","invalid_stock_movement","forbidden","unauthorized","bad_origin"].includes(data.error)){
-        try{localStorage.removeItem(stockLockKey);setStockPending(null);}catch{/* leave hold */}say("Stock not recorded: "+data.error+". Review current records.");
-      }else say("Stock outcome unconfirmed. Review movement history before retrying.");
-      await reload();
-    }catch{say("Stock outcome unconfirmed. Review movement history before retrying.");}
+      const pending=parseKey(localStorage.getItem(stockLockKey));
+      if(stockPending&&(!pending||pending.requestId!==stockPending.requestId||pending.digest!==stockPending.digest))throw Error("Recovery key changed");
+      const requestId=pending?.requestId??crypto.randomUUID();
+      payload={requestId,productId:stockEdit.productId,variantId:stockEdit.variantId,moveType:stockEdit.moveType,quantity:stockEdit.quantity,reorderPoint:stockEdit.reorderPoint,note:stockEdit.note,reference:stockEdit.reference,expected};
+      const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(payload)))),n=>n.toString(16).padStart(2,'0')).join('');
+      key={requestId,productId:payload.productId,digest};
+      if(pending&&(pending.digest!==digest||pending.productId!==key.productId)){setStockPending(pending);return say("Draft does not exactly match the pending operation. Reconcile it; no new write submitted.");}
+      if(!window.confirm((pending?"Retry the exact existing stock operation? ":"Record this verified physical movement? ")+"Current stock: "+expected.balance+". Quantity: "+stockEdit.quantity+"."))return;
+      localStorage.setItem(stockLockKey,JSON.stringify(key));
+      const witness=parseKey(localStorage.getItem(stockLockKey));
+      if(!witness||witness.requestId!==key.requestId||witness.digest!==key.digest)throw Error("Recovery key not retained");
+      setStockPending(key);
+      const {status,data}=await opsPost("merchInventory.record",payload);
+      if(status===200&&confirmedResult(data,key)&&clearConfirmedStock(key)){
+        say(data.result==="recorded"?"Stock movement recorded and confirmed":"Stock operation durably rejected: "+data.reason);setStockEdit(null);await reload();
+      }else say("Stock outcome unconfirmed. Reconcile or explicitly retry the exact operation.");
+    }catch{say("Stock outcome or recovery storage unconfirmed. No automatic retry.");}
     finally{mutation.current=false;setBusy(false);}
   };
 
@@ -834,7 +862,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy || readState !== "ready" || !!stockPending}
+          busy={busy || readState !== "ready" || !stockStorageReady}
           save={saveStock}
           cancel={() => setStockEdit(null)}
         />
