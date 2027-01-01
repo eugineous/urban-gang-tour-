@@ -24,9 +24,9 @@ type Key=ReturnType<typeof parseFulfillmentKey>;
 const action='ops.merch.fulfillment.save';
 export const fulfillmentDigest=digest;
 const rowFields='order_id,status,assignee,handoff_method,reference,note,updated_at';
-const iso=(x:any)=>x===null?null:new Date(x).toISOString();
+
 function snapshot(orderStatus:string,f:any){
- return {orderStatus,status:f?.status??'new',assignee:f?.assignee??'',handoffMethod:f?.handoff_method??'',reference:f?.reference??'',note:f?.note??'',updatedAt:f?iso(f.updated_at):null};
+ return {orderStatus,status:f?.status??'new',assignee:f?.assignee??'',handoffMethod:f?.handoff_method??'',reference:f?.reference??'',note:f?.note??'',updatedAt:f?f.fulfillment_revision:null};
 }
 const terminal=(s:string)=>['delivered','collected','cancelled'].includes(s);
 function who(actor:string){if(typeof actor!=='string'||!actor.trim()||actor==='admin')fail('fulfillment_actor_unverified',503);return actor.trim().toLowerCase()}
@@ -73,7 +73,7 @@ export async function recordFulfillment(client:Q,x:Input,actor:string){
   const items=typeof order.items==='string'?JSON.parse(order.items):order.items;
   if(!Array.isArray(items)||!items.length||items.some((i:any)=>typeof i?.id!=='string'||!i.id.trim()))return reject('invalid_merch_items');
   if(!items.some((i:any)=>!i.id.startsWith('ticket:')))return reject('paid_merch_order_not_found');
-  const existing=(await client.query('SELECT '+rowFields+' FROM merch_fulfillments WHERE order_id=$1 FOR UPDATE',[x.orderId])).rows[0];
+  const existing=(await client.query('SELECT '+rowFields+',updated_at::text AS fulfillment_revision FROM merch_fulfillments WHERE order_id=$1 FOR UPDATE',[x.orderId])).rows[0];
   const before=snapshot(order.status,existing);
   if(await digest(before)!==x.expectedFingerprint)return reject('fulfillment_stale_review');
   if(order.status==='fulfilled'||terminal(before.status))return reject('fulfillment_terminal_review');
