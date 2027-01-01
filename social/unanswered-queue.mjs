@@ -3,7 +3,7 @@
 // No webhook message body, name, media URL or attachment is retained here.
 export const unansweredPrefix='unanswered-inbox:',
  unansweredBudgetPrefix='unanswered-budget:',unansweredPausePrefix='unanswered-pause:';
-const DAY=86400000, MAX_ROWS=100, MAX_LOOKUPS=3, MAX_PER_DAY=60, MAX_TRIES=8;
+const DAY=86400000, MAX_ROWS=100, MAX_LOOKUPS=4, MAX_PER_DAY=104, MAX_TRIES=8;
 const providerId=x=>typeof x==='string'&&/^[A-Za-z0-9_.:+/=\-]{1,512}$/.test(x);
 const senderId=x=>typeof x==='string'&&/^\d{1,40}$/.test(x);
 const currentWindow=(at,now)=>Number.isFinite(at)&&at<=now+60000&&now-at<DAY;

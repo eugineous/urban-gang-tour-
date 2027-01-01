@@ -53,8 +53,8 @@ test('provider reconciliation rejects wrong parties, old history, prior attempts
  assert.equal((await resolveReceipt(a,row,{...h,accountGraph:async()=>({data:[{id:'conv',is_owner:false}]})},now)).status,'pending-provider');
  assert.equal((await resolveReceipt(a,row,{...h,eligible:()=>false},now)).status,'manual-review');
 });
-test('provider polls claim at most three receipts, concurrent poll does not duplicate claims and throttle is retained',async()=>{
- const f=await fixture();await f.post(Array.from({length:3},(_,i)=>f.event(String(90000+i),'msg'+i,f.now+i)));
+test('provider polls claim at most four receipts, concurrent poll does not duplicate claims and throttle is retained',async()=>{
+ const f=await fixture();await f.post(Array.from({length:4},(_,i)=>f.event(String(90000+i),'msg'+i,f.now+i)));
  const before=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;return Response.json({error:{code:4,message:'rate limit'}},{status:429,headers:{'Retry-After':'120'}})};
- try{let r=await Promise.all([f.act('unanswered',f.scoped),f.act('unanswered',f.scoped)]);assert.equal(calls,1);assert.equal(r[0].counts.pending,3);assert.equal((await f.act('unanswered',f.scoped)).rows.length,0);assert.equal(calls,1);}finally{globalThis.fetch=before}
+ try{let r=await Promise.all([f.act('unanswered',f.scoped),f.act('unanswered',f.scoped)]);assert.equal(calls,1);assert.equal(r[0].counts.pending,4);assert.equal((await f.act('unanswered',f.scoped)).rows.length,0);assert.equal(calls,1);}finally{globalThis.fetch=before}
 });

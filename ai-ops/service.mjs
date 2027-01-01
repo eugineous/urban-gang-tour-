@@ -408,7 +408,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
    await storage.transaction(async tx=>{await current(tx);await reserveOperatorSocialAttempt(tx,get,put,selected.id,'reads')});
    result=await social({...scoped,action:'unanswered'});
    await current(storage);
-   if(result.account?.id!==selected.id||result.account?.provider!==selected.provider||result.account?.profile!==selected.profile||result.account?.username!==selected.username||result.coverage!=='signed-webhook-receipts-only'||!Array.isArray(result.rows)||result.rows.length>3)fail('Social account permission or queue response changed.');
+   if(result.account?.id!==selected.id||result.account?.provider!==selected.provider||result.account?.profile!==selected.profile||result.account?.username!==selected.username||result.coverage!=='signed-webhook-receipts-only'||!Array.isArray(result.rows)||result.rows.length>4)fail('Social account permission or queue response changed.');
    if(result.rows.length)await audit(tool,selected.id);return result;
   }
   if(tool==='social_queue_publication'){
