@@ -34,15 +34,30 @@ it.skipIf(!browserAvailable)('routes public briefs to a reviewed, private opport
   let firstAttempt=true;
   const saved:Record<string,string>[]=[];
   const leads:{kind:string;data:{partnership:unknown}}[]=[];
+  let leadReads=0;
+  let leadRows:Record<string,unknown>[]=[];
   await page.route('**/*',route=>{
-   const req=route.request(),path=new URL(req.url()).pathname;
+   const req=route.request(),url=new URL(req.url()),path=url.pathname;
    if(path==='/book')return route.fulfill({contentType:'text/html',body:'<div id="app"></div>'});
    if(path==='/api/bookings'&&firstAttempt){
     firstAttempt=false;
     return route.fulfill({status:503,json:{error:'booking_unavailable'}});
    }
    if(path==='/api/bookings'){saved.push(req.postDataJSON());return route.fulfill({json:{ok:true,id:'B-TESTONLY2027TOUR01'}})}
-   if(path==='/api/admin/ops'&&req.method()==='POST')leads.push(req.postDataJSON());
+   if(path==='/api/admin/ops'&&req.method()==='GET'&&url.searchParams.get('view')==='leads'){
+    leadReads++;
+    // An incomplete response is not an empty verified pipeline. Require the
+    // real editor to block until the user retries the complete read.
+    return route.fulfill({json:leadReads===1?{ok:true,rows:[]}:{ok:true,rows:leadRows,complete:true}});
+   }
+   if(path==='/api/admin/ops'&&req.method()==='POST'){
+    const request=req.postDataJSON();leads.push(request);
+    expect(request.kind).toBe('lead.save');
+    const {data:d}=request,plan=parsePlan(d.partnership);expect(plan).not.toBeNull();
+    const row={id:101,revision:'a'.repeat(32),name:d.name,org:d.org,phone:d.phone,email:d.email,note:d.note,stage:'new',lost_reason:'',event_id:null,updated_at:'2027-01-01T00:00:00Z',partnership:plan};
+    leadRows=[row];
+    return route.fulfill({json:{ok:true,row}});
+   }
    return route.fulfill({json:{ok:true,rows:[],replies:[]}});
   });
   for(const role of ['referral','agency']){
@@ -74,10 +89,18 @@ it.skipIf(!browserAvailable)('routes public briefs to a reviewed, private opport
   expect(saved[1]).not.toHaveProperty('scope');
   await page.evaluate(row=>Reflect.get(window,'desk')(row),{...saved[1],id:'B-TESTONLY2027TOUR01',event_brief:saved[1].eventBrief,status:'new',created_at:'2026-12-01'});
   await page.getByText('Review in pipeline',{exact:false}).click();
-  await page.getByText('Prepare lead').click();
+  await page.getByText('Lead records unavailable.',{exact:false}).waitFor();
+  expect(await page.getByRole('button',{name:'Prepare lead'}).count()).toBe(0);
+  expect(leads).toHaveLength(0);
+  await page.getByRole('button',{name:'Retry leads'}).click();
+  await page.getByRole('button',{name:'Prepare lead'}).click();
   expect(leads).toHaveLength(0);
   await page.getByText('Save lead',{exact:true}).click();
   await expect.poll(()=>leads.length).toBe(1);
+  await page.getByRole('button',{name:'Open linked lead'}).waitFor();
+  await page.getByText('Saved and verified.',{exact:false}).waitFor();
+  expect(leadReads).toBeGreaterThanOrEqual(4);
+  expect(leads).toHaveLength(1);
   expect(leads[0].kind).toBe('lead.save');
   expect(parsePlan(leads[0].data.partnership)).toMatchObject({related:'B-TESTONLY2027TOUR01',programme:'Agency production'});
   expect(JSON.stringify(leads)).not.toContain('private meeting');
