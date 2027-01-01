@@ -133,11 +133,7 @@ export function BookingForm(){
     <a href="https://wa.me/254799886247">WhatsApp</a>
     <a href="mailto:admin@urbangangtour.co.ke">{shell('contact.email')}</a>
   </address>
-  <details className={styles.process}>
-    <summary>{shell('contact.formTitle')}</summary>
-    <ContactForm id="direct-enquiry"/>
-  </details>
-  {!id&&!partner&&<details className={styles.process}><summary>{t('copy.booking_enquiry')}</summary><nav className={styles.offers} aria-label={t('copy.booking_enquiry')}>
+  {!id&&!partner&&<details open className={styles.process}><summary>{t('copy.booking_enquiry')}</summary><nav className={styles.offers} aria-label={t('copy.booking_enquiry')}>
     <a href="#booking-enquiry" onClick={()=>update('type',campus?'Campus Rave':'School Booking')}><strong>{m('tour.book')}</strong><span>{m('experience.school.text')}</span></a>
     <a href="#booking-enquiry" onClick={()=>update('type','Media','Event hosts')}><strong>{m('tour.hosts')}</strong><span>Eugine Micah &amp; Lucy Ogunde</span></a>
     <a href="#booking-enquiry" onClick={()=>update('type','Mega Event','Event production')}><strong>Event production</strong><span>Full coordination, talent or coverage</span></a>
@@ -149,6 +145,10 @@ export function BookingForm(){
     <p lang="en-KE">{example.programme}</p>
     <a href={'/gallery/'+example.slug}>{m('tour.recap')} · {example.title} →</a>
   </details>}
+  <details className={styles.process}>
+    <summary>{shell('contact.formTitle')}</summary>
+    <ContactForm id="direct-enquiry"/>
+  </details>
   <details className={styles.process}><summary>{t('copy.get_a_quote')}</summary><ol className="booking-steps"><li><strong>{t("copy.send_your_details")}</strong><span>{t("copy.audience_venue_and_preferred_date")}</span></li><li><strong>{t("copy.get_a_quote")}</strong><span>{t("copy.we_confirm_availability_services_and_costs")}</span></li><li><strong>{t("copy.confirm_the_booking")}</strong><span>{t("copy.agree_the_scope_and_payment_before_the_date_is_reserved")}</span></li></ol><a className="text-link" href="/our-work">{t("copy.view_past_work")}</a></details></div>
   <div id="booking-enquiry" tabIndex={-1}>{id?<div ref={confirmation} tabIndex={-1} className="modern-card booking-confirmation" role="status"><p className="eyebrow">{t("copy.request_received")}</p><h2>{t("copy.let_s_plan_the_next_step")}</h2><p>{t("copy.your_reference")} <strong>{id}</strong></p><p>{t("copy.the_team_will_contact_you_using_the_details_you_provided_your")}</p>{statusToken&&<a className="button" href={statusToken==='private'?"/book/status?ref="+encodeURIComponent(id):"/book/status?token="+encodeURIComponent(statusToken)}>{t("copy.check_your_enquiry_progress")}</a>}<button type="button" className="text-link" onClick={startAnother}>{t("copy.new_enquiry")}</button><a className="text-link" href="/">{t("copy.back_to_the_tour")}</a></div>:<form method="post" inert={!ready||busy} className="modern-form booking2-form" onSubmit={submit} aria-busy={busy}><h2>{partner&&role?role:season?'2027 school enquiry':t("copy.what_are_you_planning")}</h2><p className="modern-muted">{t("copy.no_payment_is_needed_to_send_an_enquiry")} For urgent requests, <a href={enquiryEmail} style={{textDecoration:'underline'}}>email the team directly</a>. A reference number confirms we’ve received your form.</p><label>{t("copy.event_type")}<select value={form.type} onChange={e=>update('type',e.target.value)}>{types.map(([value,label])=><option key={value} value={value}>{t(factoryIssue(label).key)}</option>)}</select></label>
     {!referral&&form.type!=='Media'&&options.length>0&&<label>Programme<select name="programme" value={form.eventBrief} onChange={e=>update('eventBrief',e.target.value)}>

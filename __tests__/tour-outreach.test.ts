@@ -48,6 +48,7 @@ it('keeps sponsor enquiries and funding details separate from the vendor applica
 it('presents tour, hosts, brand and programme choices before the adult school enquiry', () => {
   const html = renderToStaticMarkup(createElement(BookingForm));
   const intro = html.split('<form')[0];
+  expect(intro).toMatch(/<details open=""[^>]*><summary>Booking enquiry<\/summary>/);
   for (const label of ['Book the tour','Book the hosts','Brand activations','Eugine Micah','Lucy Ogunde','Sample programme','/gallery/school-loreto'])
     expect(intro).toContain(label);
   expect(html).toContain('I am an adult');

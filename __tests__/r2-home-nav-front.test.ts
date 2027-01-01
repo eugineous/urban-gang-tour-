@@ -116,7 +116,7 @@ describe('home sections',()=>{
     // Small owned headshots, not the full-size library duo photos, and never eager.
     for(const host of HOME_PRESENTERS){
       expect(host.image).toMatch(/^\/assets\/team\/(?:eugine|lucy)\.jpg$/);
-      expect(existsSync('public'+host.image)).toBe(true);
+      expect(existsSync(host.image.slice(1))).toBe(true);
       // Served through the resizer (about 14KB instead of the ~60KB original).
       const tag=html.match(/<img[^>]*>/g)!.find(img=>img.includes('src="'+cfImage(host.image,120)+'"'))!;
       expect(tag).toContain('loading="lazy"');expect(tag).toContain('object-position:'+host.objectPosition);
