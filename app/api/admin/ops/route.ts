@@ -375,7 +375,7 @@ export async function GET(req: Request) {
         // event_date::text — plain 'YYYY-MM-DD' for the admin form's <input
         // type="date">, never a local-midnight Date object that would print
         // wrong (see lib/server/db.ts's note on pg's DATE parser).
-        const cols = `id, slug, kind, name, event_date::text AS event_date, date_label, event_time, venue, city, accent, status, priority, image, description, tiers, logo, testimonial, recovery, partner_details, previous_start_at, created_at, updated_at::text AS updated_at`;
+        const cols = `id, slug, kind, name, event_date::text AS event_date, date_label, event_time, venue, city, accent, status, priority, image, description, tiers, logo, testimonial, recovery, partner_details, previous_start_at, created_at, updated_at::text AS updated_at, to_jsonb(tour_events)->>'category_id' AS category_id, to_jsonb(tour_events) ? 'category_id' AS category_known`;
         const kindFilter = url.searchParams.get("kind");
         const rows = kindFilter
           ? await q(
@@ -385,7 +385,9 @@ export async function GET(req: Request) {
           : await q(
               `SELECT ${cols} FROM tour_events ORDER BY kind, priority DESC, event_date ASC NULLS LAST`,
             );
-        return NextResponse.json({ ok: true, rows });
+        // Older schemas may lack category_id; omit the field rather than falsely
+        // reporting an unassigned category. The editor preserves unknown assignments.
+        return NextResponse.json({ ok: true, rows: rows.map(({category_known,category_id,...row})=>category_known===true?{...row,category_id}:row) });
       }
       case "products": {
         await ensureProductPresentationSchema();
