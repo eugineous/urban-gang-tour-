@@ -56,7 +56,7 @@ async function lookup(client:QueryClient,key:Key,actor:string,input?:Input){
  let replay:Input;
  try{replay=parseExpense({...key,label:r.label,category:r.category,amount:Number(r.amount),spentOn:r.spent_on,note:r.note,evidenceType:a.evidenceType,evidenceReference:a.evidenceReference})}catch{return fail('expense_operation_requires_reconciliation')}
  if(digest(replay)!==a.digest||input&&digest(input)!==a.digest)return fail('expense_operation_requires_reconciliation');
- return {ok:true,expenseRecordVersion:1,operationId:key.operationId,replayed:true,row:r,evidence:{type:replay.evidenceType,reference:replay.evidenceReference,independentlyVerified:false}};
+ return {ok:true,expenseRecordVersion:1,operationId:key.operationId,digest:a.digest,replayed:true,row:r,evidence:{type:replay.evidenceType,reference:replay.evidenceReference,independentlyVerified:false}};
 }
 async function locked<T>(client:QueryClient,key:Key,action:()=>Promise<T>):Promise<T>{
  await client.query('BEGIN ISOLATION LEVEL READ COMMITTED');
