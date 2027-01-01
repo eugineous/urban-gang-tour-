@@ -44,7 +44,7 @@ try{
    await context.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
    const page=await context.newPage();page.setDefaultTimeout(8000);
    const clean=await page.goto(origin+root+'/asset/'+asset+'/download');assert.equal(clean.status(),404);assert.equal(reads,0);
-   await page.goto(origin+root+'#'+code);const input=page.locator('#school-code');assert.equal(await input.inputValue(),code);assert.equal(new URL(page.url()).hash,'');
+   await page.goto(origin+root);await page.goto(origin+root+'#'+code);const input=page.locator('#school-code');await page.waitForFunction(expected=>document.querySelector('#school-code')?.value===expected,code);assert.equal(await input.inputValue(),code);assert.equal(new URL(page.url()).hash,'');
    await input.fill('A'.repeat(20));await page.getByRole('button',{name:'Open my photo collection'}).click();await page.getByRole('alert').waitFor();assert.equal(reads,0);
    await page.locator('#school-code').fill(code);await page.getByRole('button',{name:'Open my photo collection'}).click();await page.getByRole('heading',{name:'Your school photo collection'}).waitFor();
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);

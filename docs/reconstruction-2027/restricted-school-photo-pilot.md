@@ -93,7 +93,10 @@ wrong-code form navigation. Corrected HTML referrer policy preserves strict
 same-origin form POST. Local Chromium 158.0.8127.0 then passed both mobile
 profiles: clean direct URL denial, QR fragment removal, wrong code, native
 form 303 and actual Secure HttpOnly cookie, photo decoded and downloaded,
-revoked/expired direct asset denied. Hosted CI rerun is still separate. No paid services, external emails, permissions,
+revoked/expired direct asset denied. Hosted CI run 53161781480 passed all three proof steps (Node, actual
+PGlite, Chromium). Preview capture then exposed same-document QR hash
+navigation; a narrow hashchange handler fix passed both local mobile
+profiles again. The final exact source must pass its own hosted run. No paid services, external emails, permissions,
 grant generation with real data, or production deployment. Do not expose a
 public generic download button or advertise student access as enabled until
 explicit owner approval, metadata ingestion and all integrated gates pass.
