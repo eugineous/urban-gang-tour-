@@ -6,6 +6,7 @@
 // tax, payment fees and unsaved costs may still change the final result.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {parseProcurement,parseProcurementKey,procurementDigest,procurementSame,quoteSnapshot,orderSnapshot,type ProcurementKey} from "@/lib/merch-procurement-contract";
 import {
   OC,
   card,
@@ -175,6 +176,7 @@ const EMPTY_VARIANT = {
   active: true,
 };
 const EMPTY_PURCHASE_ORDER = {
+  expected: null as ReturnType<typeof orderSnapshot> | null,
   id: null as number | null,
   supplierId: null as number | null,
   quoteId: null as number | null,
@@ -232,6 +234,53 @@ export default function MerchDesk() {
   type StockKey={requestId:string;productId:string;digest:string};
   const [stockPending,setStockPending]=useState<StockKey|null>(null);
   const [stockStorageReady,setStockStorageReady]=useState(false);
+  const procurementMarker='ugt.merch.procurement.pending.v1';
+  const [procurementPending,setProcurementPending]=useState<ProcurementKey|null>(null);
+  const [procurementStorageReady,setProcurementStorageReady]=useState(false);
+  const procurementMounted=useRef(false);
+  const getProcurementMarker=()=>{const raw=sessionStorage.getItem(procurementMarker);return raw===null?null:parseProcurementKey(JSON.parse(raw));};
+  useEffect(()=>{procurementMounted.current=true;try{setProcurementPending(getProcurementMarker());setProcurementStorageReady(true)}catch{setProcurementStorageReady(false)}return()=>{procurementMounted.current=false}},[]);
+  const clearProcurement=(key:ProcurementKey)=>{
+    if(!procurementMounted.current)return false;
+    try{if(!procurementSame(getProcurementMarker(),key))throw Error("Recovery key changed");sessionStorage.removeItem(procurementMarker);setProcurementPending(null);return true}catch{setProcurementStorageReady(false);say("Unable to verify procurement recovery storage.");return false}
+  };
+  const checkProcurement=(data:any,key:ProcurementKey)=>data?.ok===true&&data.procurementVersion===1&&data.requestId===key.requestId&&data.digest===key.digest&&data.kind===key.kind&&((data.result==='recorded'&&data.row?.id!=null)||(data.result==='rejected'&&data.row===null&&typeof data.reason==='string'));
+  const finishProcurement=async(data:any,key:ProcurementKey,success?:()=>void)=>{
+    if(!procurementMounted.current)return;
+    if(!checkProcurement(data,key)||!clearProcurement(key)){say("Outcome unconfirmed. Reconcile or retry only the exact original draft.");return;}
+    if(data.result==='recorded'){say("Procurement record confirmed.");if(success)success();else{setQuoteEdit(null);setPurchaseOrderEdit(null)}}
+    else say("Procurement request rejected: "+data.reason+". Review before creating a new operation.");
+    await reload();
+  };
+  const reconcileProcurementRecord=async()=>{
+    if(!procurementPending||!procurementStorageReady||mutation.current)return;
+    mutation.current=true;setBusy(true);
+    try{const key=getProcurementMarker();if(!key||!procurementSame(key,procurementPending))throw Error("Recovery key changed");const {status,data}=await opsPost('merchProcurement.reconcile',key);if(status===200)await finishProcurement(data,key);else say("Procurement outcome unconfirmed. Retry only the exact original request.")}
+    catch{say("Procurement outcome unconfirmed. No new request sent.")}
+    finally{mutation.current=false;setBusy(false)}
+  };
+  const mutateProcurement=async(kind:string,draft:object,success:()=>void)=>{
+    if(readState!=='ready'||!readReady.current||mutation.current)return;
+    if(!procurementStorageReady)return say("Procurement recovery storage unavailable; no request sent.");
+    mutation.current=true;setBusy(true);
+    try{
+      const previous=getProcurementMarker();
+      if(procurementPending&&!procurementSame(previous,procurementPending))throw Error("Recovery key changed");
+      const raw={...draft,requestId:previous?.requestId??crypto.randomUUID()};
+      const canonical=parseProcurement(kind,raw);
+      const digest=await procurementDigest(canonical);
+      if(!procurementMounted.current)return;
+      const key=parseProcurementKey({requestId:raw.requestId,digest,kind});
+      if(previous&&!procurementSame(previous,key))return say("An earlier request is unconfirmed. Restore its exact draft or reconcile it first.");
+      if(!procurementSame(getProcurementMarker(),previous))throw Error("Recovery key changed");
+      sessionStorage.setItem(procurementMarker,JSON.stringify(key));setProcurementPending(key);
+      if(!procurementSame(getProcurementMarker(),key)||!procurementMounted.current)throw Error("Recovery key changed");
+      const {status,data}=await opsPost(kind,raw);
+      if(status===200)await finishProcurement(data,key,success);
+      else say("Procurement outcome unconfirmed: "+(data.error||status)+". Reconcile or retry exact original draft.");
+    }catch(error){say(error instanceof Error?error.message:"Procurement request not confirmed.")}
+    finally{mutation.current=false;setBusy(false)}
+  };
   const stockLockKey='ugt.merch.stock.pending.v1';
   const parseKey=(raw:string|null):StockKey|null=>{
     if(raw===null)return null;
@@ -330,6 +379,8 @@ export default function MerchDesk() {
       {readState === "ready" ? "Merchandise records verified." : hasSnapshot ? "Last verified merchandise data is stale. Saving is disabled until refreshed." : "Merchandise records are not verified yet."}
       {readState === "loading" ? " Loading…" : readState === "error" ? " " + readError : ""}
       <button style={btnSmall} disabled={busy || readState === "loading"} onClick={reload}>Refresh merchandise</button>
+      {!procurementStorageReady&&<div role="alert">Procurement recovery storage unavailable; quote and production mutations are disabled.</div>}
+      {procurementPending&&<div role="alert">Procurement request not confirmed: {procurementPending.requestId}. Reconcile or retry the exact original draft only. <button style={btnSmall} disabled={busy||!procurementStorageReady} onClick={reconcileProcurementRecord}>Reconcile procurement</button></div>}
       {!stockStorageReady&&<div role="alert">Stock recovery storage is unavailable; new movements are disabled.</div>}
       {stockPending&&<div role="alert">Stock operation not confirmed: {stockPending.requestId}. Only reconcile or retry the exact original movement, never create a new operation. <button style={btnSmall} disabled={busy||!stockStorageReady} onClick={reconcilePendingStock}>Reconcile stock operation</button></div>}
     </div>
@@ -359,7 +410,7 @@ export default function MerchDesk() {
       say("Choose a supplier and product");
       return;
     }
-    await mutate("merchQuote.save", quoteEdit, () => { say("Quote saved"); setQuoteEdit(null); });
+    await mutateProcurement("merchQuote.save", quoteEdit, () => { setQuoteEdit(null); });
   };
 
   const saveVariant = async () => {
@@ -383,7 +434,7 @@ export default function MerchDesk() {
       say("Choose the verified supplier quote and quantity");
       return;
     }
-    await mutate("merchPurchaseOrder.save", purchaseOrderEdit, () => { say("Production order saved"); setPurchaseOrderEdit(null); });
+    try{const quote=quotes.find(q=>Number(q.id)===purchaseOrderEdit.quoteId);if(!quote)return say("Refresh and choose the verified quote.");await mutateProcurement("merchPurchaseOrder.save",{...purchaseOrderEdit,quote:quoteSnapshot(quote)},()=>setPurchaseOrderEdit(null));}catch{say("Quote history could not be verified. No request sent.");}
   };
 
   if (!hasSnapshot) return <div style={card}><Toast msg={toast} /><h3 style={h3}>MERCHANDISE</h3>{readNotice}</div>;
@@ -455,7 +506,7 @@ export default function MerchDesk() {
 
   if (purchaseOrderEdit) {
     const productionLocked =
-      purchaseOrderEdit.id !== null && purchaseOrderEdit.status !== "draft";
+      purchaseOrderEdit.id !== null;
     const compatibleQuotes = quotes.filter(
       (q) =>
         q.supplier_id === purchaseOrderEdit.supplierId &&
@@ -470,7 +521,7 @@ export default function MerchDesk() {
           Link one verified supplier quote to a production instruction. This
           does not approve payment, delivery or stock. Record received units as
           a separate verified stock movement. To close an order as received,
-          use the same verified reference on that stock receipt.
+          use the same unique audited receipt reference and exact quantity. New orders begin as drafts and advance one production stage at a time. Existing linked fields and recorded notes are preserved.
         </p>
         <div
           style={{
@@ -552,6 +603,7 @@ export default function MerchDesk() {
           </div>
           <NumberField
             title="Verified quantity *"
+            exact
             value={purchaseOrderEdit.quantity}
             set={(quantity) =>
               setPurchaseOrderEdit({ ...purchaseOrderEdit, quantity })
@@ -602,7 +654,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy || readState !== "ready"}
+          busy={busy || readState !== "ready" || !procurementStorageReady || !!purchaseOrderEdit.expected&&["received","cancelled"].includes(purchaseOrderEdit.expected.status)}
           save={savePurchaseOrder}
           cancel={() => setPurchaseOrderEdit(null)}
         />
@@ -970,10 +1022,10 @@ export default function MerchDesk() {
         <Toast msg={toast} />
         {readNotice}
         <h3 style={h3}>
-          {quoteEdit.id ? "EDIT SUPPLIER QUOTE" : "NEW SUPPLIER QUOTE"}
+          NEW SUPPLIER QUOTE
         </h3>
         <p style={{ fontSize: 12, color: "#666", marginTop: 0 }}>
-          Record a real written or verbal quote. Blank cost fields stay unknown,
+          Record a real written or verbal quote, including its actual source in the note. Existing quotes are retained unchanged. Blank cost fields stay unknown,
           not zero.
         </p>
         <div
@@ -1032,6 +1084,7 @@ export default function MerchDesk() {
           />
           <NumberField
             title="Minimum quantity"
+            exact
             value={quoteEdit.minimumQuantity}
             set={(minimumQuantity) =>
               setQuoteEdit({ ...quoteEdit, minimumQuantity })
@@ -1039,11 +1092,13 @@ export default function MerchDesk() {
           />
           <NumberField
             title="Unit cost, KES"
+            exact
             value={quoteEdit.unitCost}
             set={(unitCost) => setQuoteEdit({ ...quoteEdit, unitCost })}
           />
           <NumberField
             title="One-off setup cost, KES"
+            exact
             value={quoteEdit.setupCost}
             set={(setupCost) => setQuoteEdit({ ...quoteEdit, setupCost })}
           />
@@ -1071,7 +1126,7 @@ export default function MerchDesk() {
           />
         </div>
         <Actions
-          busy={busy || readState !== "ready"}
+          busy={busy || readState !== "ready" || !procurementStorageReady}
           save={saveQuote}
           cancel={() => setQuoteEdit(null)}
         />
@@ -1402,6 +1457,7 @@ export default function MerchDesk() {
                           onClick={() =>
                             setPurchaseOrderEdit({
                               id: po.id,
+                              expected: orderSnapshot(po),
                               supplierId: po.supplier_id,
                               quoteId: po.quote_id,
                               productId: po.product_id || "",
@@ -1421,7 +1477,7 @@ export default function MerchDesk() {
                             onClick={async () => {
                               if (readState !== "ready" || !readReady.current || mutation.current) return;
                               if (!confirm("Cancel this production order?")) return;
-                              await mutate("merchPurchaseOrder.cancel", { id: po.id }, () => say("Production order cancelled"));
+                              try{await mutateProcurement("merchPurchaseOrder.cancel", {expected:orderSnapshot(po)}, () => {});}catch{say("Production order could not be verified.");}
                             }}
                           >
                             Cancel
@@ -1817,45 +1873,8 @@ export default function MerchDesk() {
                     <td style={td}>{fmtDate(q.valid_until)}</td>
                     <td style={td}>
                       <div style={{ display: "flex", gap: 5 }}>
-                        {Number(q.purchase_order_count || 0) > 0 ? (
-                          <Chip text="used in production, retained" />
-                        ) : (
-                          <>
-                            <button
-                              style={btnSmall}
-                              onClick={() =>
-                                setQuoteEdit({
-                                  id: q.id,
-                                  supplierId: q.supplier_id,
-                                  productId: q.product_id || "",
-                                  productionMethod: q.production_method,
-                                  minimumQuantity: q.minimum_quantity,
-                                  unitCost: q.unit_cost,
-                                  setupCost: q.setup_cost,
-                                  validUntil: fmtDate(q.valid_until),
-                                  note: q.note,
-                                })
-                              }
-                            >
-                              Edit
-                            </button>
-                            <button
-                              style={{
-                                ...btnSmall,
-                                background: "#111",
-                                color: "#fff",
-                              }}
-                              disabled={busy || readState !== "ready"}
-                              onClick={async () => {
-                                if (readState !== "ready" || !readReady.current || mutation.current) return;
-                                if (!confirm("Delete this quote?")) return;
-                                await mutate("merchQuote.delete", { id: q.id }, () => say("Quote deleted"));
-                              }}
-                            >
-                              Del
-                            </button>
-                          </>
-                        )}
+                        <Chip text={Number(q.purchase_order_count||0)>0?"used in production, retained":"historical quote, retained"} />
+                        <button style={btnSmall} disabled={busy||readState!=="ready"} onClick={()=>setQuoteEdit({id:null,supplierId:q.supplier_id,productId:q.product_id||"",productionMethod:q.production_method,minimumQuantity:q.minimum_quantity,unitCost:q.unit_cost,setupCost:q.setup_cost,validUntil:fmtDate(q.valid_until),note:q.note})}>Record replacement</button>
                       </div>
                     </td>
                   </tr>
@@ -1906,11 +1925,13 @@ function NumberField({
   value,
   set,
   disabled,
+  exact,
 }: {
   title: string;
   value: number | null;
   set: (value: number | null) => void;
   disabled?: boolean;
+  exact?: boolean;
 }) {
   return (
     <div>
@@ -1921,7 +1942,7 @@ function NumberField({
         min={0}
         disabled={disabled}
         value={value ?? ""}
-        onChange={(e) => set(optionalNumber(e.target.value))}
+        onChange={(e) => set(exact?(e.target.value===""?null:Number(e.target.value)):optionalNumber(e.target.value))}
         placeholder="TBD"
       />
     </div>
