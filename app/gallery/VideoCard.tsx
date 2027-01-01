@@ -53,7 +53,7 @@ export function VideoCard({video, featured = false, eager = false, episode, prev
           // A tap is the visitor's own play request, so the file may start with sound.
           : <video src={s.src} poster={preview==="image"?video.poster:undefined} controls autoPlay playsInline preload="none" aria-label={video.title} onError={() => setFailed(true)}><VideoCaptionTrack captions={captions}/></video>
         : <a className={styles.frameLink} href={videoHref(video)} onClick={start} aria-label={`Play ${video.title}${duration ? ` (${duration})` : ''}`} {...(s.type === 'youtube' ? {rel: 'noopener noreferrer'} : {})}>
-            <GalleryArtwork title={video.title} category={label} src={preview==="image"?poster:undefined} width={w} height={h} eager={eager}/>
+            <GalleryArtwork title={video.title} category={label} src={preview==="image"?poster:undefined} originalSrc={preview==='image'&&s.type==='youtube'?youtubeThumbnail(s.id,featured?'mq':'hq'):undefined} width={w} height={h} eager={eager}/>
             <span className={styles.source} aria-hidden="true">{label}</span>
             <span className={styles.play} aria-hidden="true"><PlayIcon/></span>
             {duration && <span className={styles.badge} aria-hidden="true">{duration}</span>}

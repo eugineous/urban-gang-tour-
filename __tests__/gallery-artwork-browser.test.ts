@@ -18,7 +18,7 @@ it.skipIf(!browserAvailable)('uses recorded artwork when it decodes and a named 
  const bundle=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`
  import {createRoot} from 'react-dom/client';
  import GalleryArtwork from './app/gallery/GalleryArtwork';
- createRoot(document.getElementById('app')).render(<><GalleryArtwork title="Choir archive" category="Live event" src="/good.svg"/><GalleryArtwork title="Loreto episode" category="Film" src="/broken.svg"/><GalleryArtwork title="Unverified record" category="Album"/></>);
+ createRoot(document.getElementById('app')).render(<><GalleryArtwork title="Choir archive" category="Live event" src="/good.svg"/><GalleryArtwork title="Original retry" category="Album" src="/missing-derivative.svg" originalSrc="/good.svg"/><GalleryArtwork title="Loreto episode" category="Film" src="/broken.svg"/><GalleryArtwork title="Unverified record" category="Album"/></>);
  `},bundle:true,write:false,outfile:'artwork.js',jsx:'automatic',define:{'process.env.NODE_ENV':'"production"','process.env':'{}'}});
  const browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
  try{
@@ -34,6 +34,9 @@ it.skipIf(!browserAvailable)('uses recorded artwork when it decodes and a named 
   const good=page.locator('[data-artwork-title="Choir archive"]');
   await expect.poll(()=>good.locator('img').evaluate((i:HTMLImageElement)=>i.complete&&i.naturalWidth>0)).toBe(true);
   expect(await good.getAttribute('data-artwork-state')).toBe('recorded');
+  const original=page.locator('[data-artwork-title="Original retry"]');
+  await expect.poll(()=>original.getAttribute('data-artwork-origin')).toBe('original');
+  await expect.poll(()=>original.locator('img').evaluate((i:HTMLImageElement)=>i.complete&&i.naturalWidth>0)).toBe(true);
   const broken=page.locator('[data-artwork-title="Loreto episode"]');
   await expect.poll(()=>broken.getAttribute('data-artwork-state')).toBe('fallback');
   expect(await broken.locator('img').count()).toBe(0);

@@ -78,7 +78,7 @@ function VideoGrid({ videos, reels = false }: { videos: readonly LibraryVideo[];
 function CollectionGrid({ collections, extra = [] }: { collections: readonly GalleryCollection[]; extra?: readonly ExtraCollection[] }) {
   const card=(collection:GalleryCollection|ExtraCollection)=>{
     return <Link key={collection.slug} className={styles.archiveCard} href={`/gallery/${collection.slug}`} data-archive-link={collection.slug}>
-      <span className={styles.archivePhoto}><GalleryArtwork title={collection.title} category={collection.category} src={collection.cover.display} srcSet={collection.cover.srcSet} width={collection.cover.width} height={collection.cover.height} alt={collection.cover.alt} position={collection.cover.objectPosition}/></span>
+      <span className={styles.archivePhoto}><GalleryArtwork title={collection.title} category={collection.category} src={collection.cover.display} srcSet={collection.cover.srcSet} originalSrc={collection.cover.src} width={collection.cover.width} height={collection.cover.height} alt={collection.cover.alt} position={collection.cover.objectPosition}/></span>
       <span className={styles.archiveText}><small lang="en-KE">Archive · {collection.category}</small><strong lang="en-KE">{collection.title}</strong>
         <span className={styles.archiveAction}>Open album <span aria-hidden="true">↗</span></span></span>
     </Link>;
