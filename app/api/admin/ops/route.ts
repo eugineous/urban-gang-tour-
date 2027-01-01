@@ -1,3 +1,4 @@
+import {parseVariant,parseVariantKey,recordVariant,reconcileVariant,readVariantSnapshot,VariantError} from '@/lib/server/merch-variant-record';
 import {procurementKind,parseProcurement,parseProcurementKey,ProcurementError} from '@/lib/merch-procurement-contract';
 import {recordProcurement,reconcileProcurement} from '@/lib/server/merch-procurement-record';
 import {parseStock,parseStockKey,recordStock,reconcileStock,StockRecordError} from '@/lib/server/merch-stock-record';
@@ -174,6 +175,7 @@ const VIEW_PERM: Record<string, string[]> = {
   tourEvents: ["events"],
   products: ["products"],
   merch: ["ops_merch"],
+  merchVariantSnapshot:["ops_merch"],
   merchFulfillmentSnapshot:["ops_merch"],
   marketplaceOrganizers: ["marketplace"],
   marketplaceEvents: ["marketplace"],
@@ -194,6 +196,7 @@ export async function GET(req: Request) {
   const url = new URL(req.url);
   const view = url.searchParams.get("view") || "";
   if(url.searchParams.getAll("view").some(v=>v.trim()==="merchFulfillmentSnapshot")&&(url.searchParams.getAll("view").length!==1||view!=="merchFulfillmentSnapshot"))return bad("invalid_fulfillment_snapshot_request");
+  if(url.searchParams.getAll("view").some(v=>v.trim()==="merchVariantSnapshot")&&(url.searchParams.getAll("view").length!==1||view!=="merchVariantSnapshot"))return bad("invalid_variant_snapshot_request");
   if(view.trim()==="suppliers"&&view!=="suppliers")return bad("invalid_supplier_view");
   if(pipelinePromoViews.has(view.trim())&&view!==view.trim())return bad("invalid_view");
   const id = intOrNull(url.searchParams.get("id"));
@@ -215,6 +218,14 @@ export async function GET(req: Request) {
       let pool:ReturnType<typeof db>=null;
       try{const orderId=parseFulfillmentSnapshotOrder(url.searchParams.get("orderId"));pool=db();if(!pool)return bad("db_not_configured",503);return NextResponse.json(await readFulfillmentSnapshot(pool,orderId));}
       catch(error){if(error instanceof FulfillmentError)return bad(error.code,error.status);return bad("fulfillment_revision_unavailable",503);}
+      finally{if(pool)await pool.end().catch(()=>{});}
+    }
+    if(view==="merchVariantSnapshot"){
+      if(!hasPerm(req,"ops_merch"))return bad("forbidden",403);
+      if(url.searchParams.getAll("id").length!==1)return bad("invalid_variant_snapshot_request");
+      let pool:ReturnType<typeof db>=null;
+      try{pool=db();if(!pool)return bad("db_not_configured",503);return NextResponse.json(await readVariantSnapshot(pool,url.searchParams.get("id")!));}
+      catch(error){if(error instanceof VariantError)return bad(error.code,error.status);return bad("variant_revision_unavailable",503);}
       finally{if(pool)await pool.end().catch(()=>{});}
     }
     if(view==="suppliers"){
@@ -719,6 +730,7 @@ const KIND_PERM: Record<string, string> = {
   "merchFulfillment.reconcile": "ops_merch",
   "merchVariant.save": "ops_merch",
   "merchVariant.delete": "ops_merch",
+  "merchVariant.reconcile": "ops_merch",
   "merchPurchaseOrder.save": "ops_merch",
   "merchPurchaseOrder.cancel": "ops_merch",
   "merchProcurement.reconcile": "ops_merch",
@@ -765,6 +777,7 @@ export async function POST(req: Request) {
   if ((kind === "marketplaceOrganizer.approve" || kind.trim() === "marketplaceOrganizer.approve") && body?.kind !== "marketplaceOrganizer.approve") return bad("invalid_marketplace_approval_kind");
   if ((procurementKind(kind) || procurementKind(kind.trim())) && (typeof body?.kind !== "string" || body.kind !== kind || body.kind !== body.kind.trim())) return bad("invalid_procurement_kind");
   if((["merchFulfillment.save","merchFulfillment.reconcile"].includes(kind)||["merchFulfillment.save","merchFulfillment.reconcile"].includes(String(body?.kind??"").trim()))&&body?.kind!==kind)return bad("invalid_fulfillment_kind");
+  if((["merchVariant.save","merchVariant.delete","merchVariant.reconcile"].includes(kind)||["merchVariant.save","merchVariant.delete","merchVariant.reconcile"].includes(String(body?.kind??"").trim()))&&body?.kind!==kind)return bad("invalid_variant_kind");
   const d = body?.data ?? {};
 
   if (SUPER_ADMIN_ONLY_KINDS.has(kind)) {
@@ -942,6 +955,14 @@ export async function POST(req: Request) {
       }finally{
         client?.release();if(pool)await pool.end().catch(()=>{});
       }
+    }
+    if(["merchVariant.save","merchVariant.delete","merchVariant.reconcile"].includes(kind)){
+      if(!hasPerm(req,"ops_merch"))return bad("forbidden",403);
+      let pool:ReturnType<typeof db>=null;let client:Awaited<ReturnType<NonNullable<ReturnType<typeof db>>["connect"]>>|undefined;
+      try{const input=kind==="merchVariant.reconcile"?null:parseVariant(kind,d);const key=input?null:parseVariantKey(d);
+        pool=db();if(!pool)return bad("db_not_configured",503);client=await pool.connect();return NextResponse.json(input?await recordVariant(client,input,adminActor(req)):await reconcileVariant(client,key!,adminActor(req)));
+      }catch(error){if(error instanceof VariantError)return bad(error.code,error.status);return bad("variant_outcome_unconfirmed_review_history",503);}
+      finally{client?.release();if(pool)await pool.end().catch(()=>{});}
     }
     await ensureOpsSchema();
     switch (kind) {
@@ -1718,68 +1739,6 @@ export async function POST(req: Request) {
         if (!row.length) return bad("not_found", 404);
         await opsAudit("ops.merch.supplier.archive", { id });
         return NextResponse.json({ ok: true, row: row[0] });
-      }
-      case "merchVariant.save": {
-        const id = intOrNull(d.id);
-        const productId = s(d.productId, 60);
-        const label = s(d.label, 100);
-        const adjustment = intOrNull(d.priceAdjustment) ?? 0;
-        if (
-          !productId ||
-          !label ||
-          adjustment < -1000000 ||
-          adjustment > 1000000
-        )
-          return bad("invalid_variant");
-        const product = await q<{ id: string }>(
-          `SELECT id FROM products WHERE id=$1`,
-          [productId],
-        );
-        if (!product.length) return bad("unknown_product", 404);
-        if (id) {
-          const existing = await q<{ product_id: string; movement_count: number }>(
-            `SELECT v.product_id, COUNT(m.id)::int AS movement_count
-             FROM merch_variants v LEFT JOIN merch_inventory_moves m ON m.variant_id=v.id
-             WHERE v.id=$1 GROUP BY v.id`,
-            [id],
-          );
-          if (!existing.length) return bad("not_found", 404);
-          if (
-            existing[0].product_id !== productId &&
-            Number(existing[0].movement_count || 0) > 0
-          )
-            return bad("variant_product_locked_after_stock_history", 409);
-        }
-        const rows = id
-          ? await q(
-              `UPDATE merch_variants SET product_id=$1,label=$2,sku=$3,price_adjustment=$4,active=$5,updated_at=now() WHERE id=$6 RETURNING *`,
-              [
-                productId,
-                label,
-                s(d.sku, 100),
-                adjustment,
-                d.active !== false,
-                id,
-              ],
-            )
-          : await q(
-              `INSERT INTO merch_variants (product_id,label,sku,price_adjustment,active) VALUES ($1,$2,$3,$4,$5) RETURNING *`,
-              [productId, label, s(d.sku, 100), adjustment, d.active !== false],
-            );
-        if (!rows.length) return bad("not_found", 404);
-        await opsAudit("ops.merch.variant.save", { id: rows[0].id, productId });
-        return NextResponse.json({ ok: true, row: rows[0] });
-      }
-      case "merchVariant.delete": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        const rows = await q(
-          `UPDATE merch_variants SET active=false,updated_at=now() WHERE id=$1 RETURNING id`,
-          [id],
-        );
-        if (!rows.length) return bad("not_found", 404);
-        await opsAudit("ops.merch.variant.delete", { id });
-        return NextResponse.json({ ok: true });
       }
       // ---- Third-party ticketing marketplace ----
       case "marketplaceOrganizer.reject": {

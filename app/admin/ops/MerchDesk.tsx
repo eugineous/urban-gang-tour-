@@ -103,6 +103,7 @@ type Fulfillment = {
 };
 type Variant = {
   id: number;
+  updated_at?:string|null;
   product_id: string;
   product_name: string;
   label: string;
@@ -171,7 +172,8 @@ const EMPTY_FULFILLMENT = {
   note: "",
 };
 const EMPTY_VARIANT = {
-  id: null as number | null,
+  id: null as string | null,
+  expectedFingerprint:null as string|null,
   productId: "",
   label: "",
   sku: "",
@@ -234,6 +236,28 @@ export default function MerchDesk() {
   const readSequence = useRef(0);
   const mutation = useRef(false);
   const readReady = useRef(false);
+  type VariantKey={requestId:string;productId:string;digest:string};
+  const variantMarker='ugt.merch.variant.pending.v1';
+  const [variantPending,setVariantPending]=useState<VariantKey|null>(null);
+  const [variantStorageReady,setVariantStorageReady]=useState(false);
+  const variantMounted=useRef(false);
+  const parseVariantMarker=(raw:string|null):VariantKey|null=>{if(raw===null)return null;const k=JSON.parse(raw);if(typeof k?.requestId!=="string"||!(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/.test(k.requestId))||typeof k.productId!=="string"||!k.productId||typeof k.digest!=="string"||!(/^[\da-f]{64}$/.test(k.digest)))throw Error("Recovery key invalid");return {requestId:k.requestId,productId:k.productId,digest:k.digest}};
+  const readVariantMarker=()=>parseVariantMarker(localStorage.getItem(variantMarker));
+  const sameVariantMarker=(a:VariantKey|null,b:VariantKey|null)=>JSON.stringify(a)===JSON.stringify(b);
+  const digestVariant=async(input:unknown)=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(input)))),n=>n.toString(16).padStart(2,'0')).join('');
+  useEffect(()=>{variantMounted.current=true;try{setVariantPending(readVariantMarker());setVariantStorageReady(true)}catch{setVariantStorageReady(false)}return()=>{variantMounted.current=false}},[]);
+  const finishVariant=async(data:any,k:VariantKey,input?:{id:string|null;productId:string;label:string;sku:string;priceAdjustment:number;active:boolean})=>{
+   if(!variantMounted.current)return;
+   const row=data?.row;
+   if(data?.ok!==true||data.variantOperationVersion!==1||data.requestId!==k.requestId||data.digest!==k.digest||!(data.result==="recorded"&&row?.productId===k.productId&&typeof row.id==="string"&&await digestVariant(row)===data.rowFingerprint&&(!input||(input.id===null||input.id===row.id)&&row.label===input.label&&row.sku===input.sku&&row.priceAdjustment===input.priceAdjustment&&row.active===input.active)||data.result==="rejected"&&typeof data.reason==="string"))return say("Variant outcome unconfirmed. Reconcile or retry only the exact draft.");
+   try{if(!sameVariantMarker(readVariantMarker(),k))throw Error("Recovery key changed");localStorage.removeItem(variantMarker);setVariantPending(null)}catch{setVariantStorageReady(false);return say("Variant recovery storage unavailable; keep operation for review.")}
+   say(data.result==="recorded"?"Variant history confirmed":"Variant rejected: "+data.reason);setVariantEdit(null);await reload();
+  };
+  const reconcileVariantRecord=async()=>{
+   if(!variantPending||!variantStorageReady||mutation.current)return;mutation.current=true;setBusy(true);
+   try{const key=readVariantMarker();if(!key||!sameVariantMarker(key,variantPending))throw Error("Recovery key changed");const {status,data}=await opsPost('merchVariant.reconcile',key);if(status===200)await finishVariant(data,key);else say("Variant outcome unconfirmed. Retry only the exact original draft.");}
+   catch{say("Variant outcome unconfirmed. No automatic retry.");}finally{mutation.current=false;setBusy(false)}
+  };
   type FulfillmentKey={requestId:string;orderId:string;digest:string};
   const fulfillmentMarker='ugt.merch.fulfillment.pending.v1';
   const [fulfillmentPending,setFulfillmentPending]=useState<FulfillmentKey|null>(null);
@@ -417,6 +441,8 @@ export default function MerchDesk() {
       <button style={btnSmall} disabled={busy || readState === "loading"} onClick={reload}>Refresh merchandise</button>
       {!procurementStorageReady&&<div role="alert">Procurement recovery storage unavailable; quote and production mutations are disabled.</div>}
       {procurementPending&&<div role="alert">Procurement request not confirmed: {procurementPending.requestId}. Reconcile or retry the exact original draft only. <button style={btnSmall} disabled={busy||!procurementStorageReady} onClick={reconcileProcurementRecord}>Reconcile procurement</button></div>}
+      {!variantStorageReady&&<div role="alert">Variant recovery storage unavailable; variant changes disabled.</div>}
+      {variantPending&&<div role="alert">Variant operation unconfirmed: {variantPending.requestId}. <button style={btnSmall} disabled={busy||!variantStorageReady} onClick={reconcileVariantRecord}>Reconcile variant</button></div>}
       {!fulfillmentStorageReady&&<div role="alert">Fulfilment recovery storage unavailable; recording is disabled.</div>}
       {fulfillmentPending&&<div role="alert">Fulfilment operation unconfirmed: {fulfillmentPending.requestId}. Reconcile or retry exact original draft only. <button style={btnSmall} disabled={busy||!fulfillmentStorageReady} onClick={reconcileFulfillmentRecord}>Reconcile fulfilment</button></div>}
       {!stockStorageReady&&<div role="alert">Stock recovery storage is unavailable; new movements are disabled.</div>}
@@ -451,13 +477,32 @@ export default function MerchDesk() {
     await mutateProcurement("merchQuote.save", quoteEdit, () => { setQuoteEdit(null); });
   };
 
-  const saveVariant = async () => {
-    if (readState !== "ready" || !readReady.current || mutation.current) return;
-    if (!variantEdit?.productId || !variantEdit.label.trim()) {
-      say("Choose a product and option label");
-      return;
-    }
-    await mutate("merchVariant.save", variantEdit, () => { say("Variant saved"); setVariantEdit(null); });
+  const openVariant=async(v:Variant)=>{
+    if(readState!=="ready"||!readReady.current||mutation.current)return;
+    mutation.current=true;setBusy(true);const seq=readSequence.current;
+    try{
+      const {status,data}=await opsGet("merchVariantSnapshot",{id:String(v.id)});
+      const row=data?.row;
+      if(status!==200||data?.ok!==true||data.variantSnapshotVersion!==1||!row||await digestVariant(row)!==data.fingerprint||!variantMounted.current||seq!==readSequence.current||!readReady.current)return say("Variant revision unavailable. Refresh before editing.");
+      if(row.id!==String(v.id)||row.productId!==v.product_id||row.label!==v.label||row.sku!==(v.sku??'')||row.priceAdjustment!==v.price_adjustment||row.active!==v.active||!v.updated_at||new Date(row.revision).toISOString()!==new Date(v.updated_at).toISOString())return say("Variant changed since the list loaded. Refresh before editing.");
+      setVariantEdit({id:row.id,productId:row.productId,label:row.label,sku:row.sku,priceAdjustment:row.priceAdjustment,active:row.active,expectedFingerprint:data.fingerprint});
+    }catch{say("Variant revision unavailable. Refresh before editing.");}finally{mutation.current=false;setBusy(false)}
+  };
+  const saveVariant=async(kind:"merchVariant.save"|"merchVariant.delete"="merchVariant.save")=>{
+    if(readState!=="ready"||!readReady.current||mutation.current||!variantStorageReady||!variantEdit)return;
+    const {id,productId,label,sku,priceAdjustment,expectedFingerprint}=variantEdit,active=kind==="merchVariant.delete"?false:variantEdit.active;
+    if(!productId||!label.trim()||label!==label.trim()||[productId,label,sku].some((v,i)=>v.length>[60,100,100][i]||/[\u0000-\u001f\u007f]/.test(v))||!Number.isSafeInteger(priceAdjustment)||Math.abs(priceAdjustment)>1000000||id!==null&&!expectedFingerprint)return say("Review verified variant fields.");
+    mutation.current=true;setBusy(true);
+    try{const previous=readVariantMarker();if(variantPending&&!sameVariantMarker(previous,variantPending))throw Error("Recovery key changed");
+      const requestId=previous?.requestId??crypto.randomUUID(),input={kind,requestId,id,productId,label,sku,priceAdjustment,active,expectedFingerprint};
+      const key={requestId,productId,digest:await digestVariant(input)};
+      if(!variantMounted.current)return;
+      if(previous&&!sameVariantMarker(previous,key))return say("An earlier variant request is unconfirmed. Reconcile or restore the exact original draft.");
+      if(!window.confirm(previous?"Retry the exact existing variant operation?":kind==="merchVariant.delete"?"Archive this option? Historical stock and order identity stay unchanged.":"Save this option? Product and label are immutable after creation."))return;
+      if(!sameVariantMarker(readVariantMarker(),previous))throw Error("Recovery key changed");
+      localStorage.setItem(variantMarker,JSON.stringify(key));if(!sameVariantMarker(readVariantMarker(),key))throw Error("Recovery key not retained");setVariantPending(key);
+      const result=await opsPost(kind,input);if(result.status===200)await finishVariant(result.data,key,input);else say("Variant outcome unconfirmed. Reconcile or retry the exact draft.");
+    }catch{say("Variant outcome unconfirmed. No automatic retry.");}finally{mutation.current=false;setBusy(false)}
   };
 
   const savePurchaseOrder = async () => {
@@ -495,6 +540,7 @@ export default function MerchDesk() {
             <select
               style={inp}
               value={variantEdit.productId}
+              disabled={variantEdit.id!==null}
               onChange={(e) =>
                 setVariantEdit({ ...variantEdit, productId: e.target.value })
               }
@@ -507,12 +553,12 @@ export default function MerchDesk() {
               ))}
             </select>
           </div>
-          <Field
+          {variantEdit.id!==null?<div><span style={label}>Option label (immutable)</span><input style={inp} value={variantEdit.label} readOnly /></div>:<Field
             title="Option label *"
             value={variantEdit.label}
-            set={(label) => setVariantEdit({ ...variantEdit, label })}
+            set={(label) => {if(variantEdit.id===null)setVariantEdit({...variantEdit,label});}}
             placeholder="Verified size, colour or edition"
-          />
+          />}
           <Field
             title="SKU"
             value={variantEdit.sku}
@@ -535,10 +581,12 @@ export default function MerchDesk() {
           </div>
         </div>
         <Actions
-          busy={busy || readState !== "ready"}
-          save={saveVariant}
+          busy={busy || readState !== "ready" || !variantStorageReady}
+          save={()=>saveVariant()}
           cancel={() => setVariantEdit(null)}
         />
+        {variantEdit.id!==null&&variantEdit.active&&<button style={btnSmall} disabled={busy||readState!=="ready"||!variantStorageReady} onClick={()=>saveVariant("merchVariant.delete")}>Archive variant</button>}
+        {variantEdit.id!==null&&!variantEdit.active&&<label style={{display:"block",marginTop:12}}><input type="checkbox" checked={variantEdit.active} onChange={e=>setVariantEdit({...variantEdit,active:e.target.checked})}/> Reactivate same option</label>}
       </div>
     );
 
@@ -1404,8 +1452,7 @@ export default function MerchDesk() {
           </div>
           <p style={{ fontSize: 12, color: "#666", marginTop: 0 }}>
             Enter verified size, colour or edition options. Customer pricing is
-            server-verified. Once a variant has its own stock movement, checkout
-            also protects that specific count.
+            server-verified. Product and option label are permanent because paid order records reference them. Archive an option instead of moving or renaming it.
           </p>
           <div style={{ overflowX: "auto" }}>
             <table style={{ borderCollapse: "collapse", width: "100%" }}>
@@ -1450,16 +1497,8 @@ export default function MerchDesk() {
                     <td style={td}>
                       <button
                         style={btnSmall}
-                        onClick={() =>
-                          setVariantEdit({
-                            id: v.id,
-                            productId: v.product_id,
-                            label: v.label,
-                            sku: v.sku,
-                            priceAdjustment: v.price_adjustment,
-                            active: v.active,
-                          })
-                        }
+                        disabled={busy||readState!=="ready"}
+                        onClick={()=>openVariant(v)}
                       >
                         Edit
                       </button>
