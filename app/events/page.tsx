@@ -10,6 +10,10 @@ import {loadSponsorTile} from '@/lib/server/ad-inventory';
 
 import {publicEventCategories, type OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import {SITE} from '@/lib/site';
+import {privateEventsProjection,projectedSponsorTile} from '@/lib/server/events-renderer-projection';
+import {projectedEventsJsonLd} from '@/app/_lib/events-projected-jsonld';
+const rendererRelease=process.env.NEXT_PUBLIC_UGT_EVENTS_RENDERER_RELEASE;
+async function eventCatalogue(){return rendererRelease?privateEventsProjection().events:readPublicEvents();}
 
 export const revalidate = 0;
 export const dynamic = 'force-dynamic';
@@ -27,7 +31,7 @@ const KIND_PAGES:Record<string,{name:string;description:string}>={
 async function eventCategoryPage(query:Query):Promise<{name:string;description:string;path:string}|null>{
   const categoryId=first(query.eventCategory)?.slice(0,200);
   if(categoryId && categoryId!=='all'){
-    const catalogue=await readPublicEvents().catch(() => null);
+    const catalogue=await eventCatalogue().catch(() => null);
     const category=catalogue ? publicEventCategories(catalogue as OwnedEvent[], requestTime()).find(item => item.id===categoryId) : undefined;
     if(category)return {name:`${category.name} events`, description:`Urban Gang Tour ${category.name} events in Kenya, with dates, venues and ticket options.`, path:'/events?eventCategory='+encodeURIComponent(category.id)};
     return null;
@@ -58,9 +62,13 @@ export default async function EventsPage({searchParams}:{searchParams:Promise<Qu
   // EventDiscovery validates each value against its allowed lists.
   const initialFilters=Object.fromEntries(['q','period','kind','eventCategory','layout'].flatMap(key=>{const value=first(query[key]);return value===undefined?[]:[[key,value.slice(0,200)]]}));
   // The Sponsor tile shows the top paid campaign targeting /events, or nothing.
-  const [events, catalogue, sponsor, catalogLd] = await Promise.all([eventsFromDb(), readPublicEvents().catch(() => null), loadSponsorTile('/events').catch(() => null), eventsCatalogJsonLd()]);
+  const projection=rendererRelease?privateEventsProjection():null;
+  const projectedLd=projection?projectedEventsJsonLd(projection.events,requestTime()):null;
+  const [events, catalogue, sponsor, catalogLd] = projection
+    ? [projectedLd?.events, projection.events, projectedSponsorTile(projection,'/events',requestTime()), projectedLd?.catalogue]
+    : await Promise.all([eventsFromDb(), readPublicEvents().catch(() => null), loadSponsorTile('/events').catch(() => null), eventsCatalogJsonLd()]);
   return <>
     <JsonLd data={[events, catalogLd, breadcrumbFor('/events')].filter(Boolean)} />
-    <div className="public-page"><EventDiscovery events={catalogue ?? []} initialCurrent={catalogue !== null} initialNow={requestTime()} initialFilters={initialFilters} sponsor={sponsor}/></div>
+    <div className="public-page" data-events-release={rendererRelease}><EventDiscovery events={catalogue ?? []} initialCurrent={catalogue !== null} initialNow={requestTime()} initialFilters={initialFilters} sponsor={sponsor}/></div>
   </>;
 }

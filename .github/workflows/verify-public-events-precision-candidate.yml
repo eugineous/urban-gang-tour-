@@ -1,0 +1,45 @@
+name: Verify public Events precision candidate
+on:
+  push:
+    branches:
+      - dot/public-events-precision-20270101
+permissions:
+  contents: read
+concurrency:
+  group: ugt-public-events-precision
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_UGT_EVENTS_RENDERER_RELEASE: e6561ef02143d7ea5a72
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Validate precise public routes and event truth
+        run: |
+          env -u NEXT_PUBLIC_UGT_EVENTS_RENDERER_RELEASE npx vitest run --no-cache __tests__/events-private-renderer.test.ts __tests__/mookh-event-discovery.test.ts __tests__/events-recent-fallback.test.ts __tests__/event-category-discovery.test.ts __tests__/public-events-precision.test.ts __tests__/review-pages-events.test.ts __tests__/public-copy-clarity.test.ts
+          env -u NEXT_PUBLIC_UGT_EVENTS_RENDERER_RELEASE npx tsc --noEmit
+          node scripts/check-events-main-stage.mjs
+      - name: Build isolated private renderer (no deployment)
+        run: |
+          npx opennextjs-cloudflare build
+          mkdir -p .open-next/events-assets/_next
+          cp -a .open-next/assets/_next/static .open-next/events-assets/_next/
+          npx wrangler deploy --config wrangler.events-renderer.toml --dry-run --outdir .open-next/events-output
+          test -f .open-next/events-output/events-renderer.js
+          sha256sum .open-next/events-output/events-renderer.js
+      - name: Verify exact package in isolated Workerd with public catalogue
+        run: |
+          curl -A 'Mozilla/5.0' --fail --silent --show-error --max-time 25 --max-filesize 2097152 https://urbangangtour.co.ke/api/site-data/events -o /tmp/ugt-events.json
+          node scripts/check-events-worker.mjs /tmp/ugt-events.json
+      - name: Report no deployment
+        run: echo "Candidate only; no provider mutation, checkout or secrets."

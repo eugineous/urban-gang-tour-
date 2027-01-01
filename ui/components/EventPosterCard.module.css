@@ -30,3 +30,35 @@
 .archive{display:flex;flex-direction:column;min-width:0}
 .archive .card{height:auto;flex:1}
 .recap{display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--primary,#c60073);font-size:14px;font-weight:700;text-underline-offset:4px}
+
+/* Public directory opt-in. Artwork and all status data remain original; only
+   the presentation changes. List/detail/sponsor cards use their old layout. */
+.card[data-directory]{border-radius:18px;overflow:hidden}
+.card[data-directory] .backdrop{display:none}
+.card[data-directory] .frame{background:#151515}
+.card[data-directory] .poster{object-fit:contain}
+.card[data-directory][data-has-artwork=false] .frame{background:#181116}
+.placeholderLogo{display:block;width:64px;height:auto;margin:0 auto 12px;opacity:.85}
+@container(min-width:701px){
+ .card[data-directory]{display:block;height:auto;aspect-ratio:3/4;padding:0;border:0;background:#151515;color:#fff}
+ .card[data-directory] .frame{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}
+ .card[data-directory] .frame::after{content:'';position:absolute;inset:0;z-index:1;pointer-events:none;background:linear-gradient(180deg,#070707ef 0%,#0707079c 23%,#07070710 48%,#07070770 72%,#070707eb 100%)}
+ .card[data-directory] .dateBadge,.card[data-directory] .unconfirmedDate{z-index:3;top:12px;left:14px;border-radius:8px}
+ .card[data-directory] .content{position:absolute;inset:0;z-index:2;padding:83px 14px 15px;gap:6px;pointer-events:none}
+ .card[data-directory] .content h3{color:#fff;font-size:var(--event-card-title,22px);font-weight:600;line-height:1.12;letter-spacing:-.02em;-webkit-line-clamp:3;line-clamp:3}
+ .card[data-directory] .venue{margin-top:auto;white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;color:#fff}
+ .card[data-directory] .price{margin:0;padding:0;color:#fff;font-weight:650}
+ .card[data-directory] .status{color:#eee;white-space:normal}
+ .card[data-directory][data-has-artwork=false] .artworkState{position:absolute;top:50%;left:12%;right:12%;z-index:2;opacity:.85}
+ .card[data-directory]:focus-visible{outline-offset:3px}
+}
+@container(max-width:700px){
+ .card[data-directory]{padding:0;background:#fff;gap:8px;border:1px solid #d6d5d5}
+ .card[data-directory] .frame{border-radius:17px 17px 0 0;aspect-ratio:3/4}
+ .card[data-directory] .content{padding:0 10px 12px;gap:5px}
+ .card[data-directory] .dateBadge,.card[data-directory] .unconfirmedDate{border-radius:8px}
+ .card[data-directory] .content h3{-webkit-line-clamp:3;line-clamp:3;line-height:1.2;font-weight:650}
+ .card[data-directory] .venue{white-space:normal;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2}
+}
+@container(max-width:340px){.card[data-directory] .content{padding-inline:8px}}
+@media(hover:hover) and (prefers-reduced-motion:no-preference){.card[data-directory]:hover .poster{transform:scale(1.025)}}

@@ -10,13 +10,14 @@ const now=Date.parse('2026-10-22T12:00:00+03:00');
 const event={id:'event',kind:'ticketed',slug:'test-event',name:'A real campus event',status:'published',eventDate:'2026-11-06',image:'/uploads/event.jpg',venue:'Graduation Square',city:'Nairobi',priority:0,sellable:true,tiers:[{name:'Entry',price:750,sellable:true}]};
 
 describe('Mookh-shaped directory preserves Urban Gang event truth',()=>{
-  it('does not present server-rendered filter controls as ready before their handlers attach',()=>{
+  it('keeps native search available before hydration and disables script-only layout controls',()=>{
     const html=renderToStaticMarkup(createElement(EventDiscovery,{events:[event],initialNow:now}));
     expect(html).toContain('data-filters-ready="false"');
-    const inputs=[...html.matchAll(/<(?:input|select|button)\b[^>]*>/g)].map(match=>match[0]);
-    // Search plus the grid/list toggles; category chips are real links.
-    expect(inputs.length).toBeGreaterThanOrEqual(3);
-    for(const input of inputs)expect(input).toContain('disabled');
+    expect(html).toContain('action="/events"');expect(html).toContain('method="get"');
+    const input=html.match(/<input[^>]*id="event-search"[^>]*>/)?.[0];
+    expect(input).toBeDefined();expect(input).not.toContain('disabled');
+    const controls=[...html.matchAll(/<button\b[^>]*>/g)].map(match=>match[0]).filter(button=>/aria-label="(?:Grid|List) view"/.test(button));
+    expect(controls).toHaveLength(2);for(const control of controls)expect(control).toContain('disabled');
     expect(html).toContain('href="/events/test-event"');
     expect(html).toContain('href="/tour-stops"');
     const page=readFileSync('app/events/page.tsx','utf8');
