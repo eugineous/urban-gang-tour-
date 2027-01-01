@@ -1,0 +1,14 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+const {Window}=await import(process.env.UGT_HAPPY_DOM_MODULE||'happy-dom');
+const js=await readFile(process.argv[2]||'.admin-client-build/admin.js','utf8');
+const row=(id,status,code)=>({id,business_name:'Fixture '+status,contact_name:'Fixture person',email:'fixture@example.invalid',phone:'000',paystack_subaccount_code:code,settlement_bank:'Fixture bank',settlement_account:'000',status,rejection_reason:'',applied_at:'2026-12-31',approved_at:null,event_count:0});
+for(const width of [360,1280]){
+ const w=new Window({url:'https://urbangangtour.co.ke/admin?tab=Marketplace',width,height:800,settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true,disableIframePageLoading:true}}),calls=[],errors=[];
+ w.addEventListener('error',e=>errors.push(e.message));w.addEventListener('unhandledrejection',e=>errors.push(String(e.reason)));
+ w.document.body.innerHTML='<div id="ugt-admin-client" data-google-client-id=""></div>';
+ w.confirm=()=>false;
+ w.fetch=async(input,opts={})=>{const u=new URL(typeof input==='string'?input:input.url||String(input),w.location.href),method=opts.method||input?.method||'GET';calls.push([u.pathname,u.search,method]);assert.equal(method,'GET');if(u.pathname==='/api/admin/me')return Response.json({ok:true,scope:'super_admin',perms:[],email:'fixture@example.invalid'});if(u.pathname==='/api/admin/ops'){if(u.searchParams.get('view')==='marketplaceOrganizers')return Response.json({ok:true,rows:[row('pending','pending',''),row('approved','approved','FIXTURE-SUB'),row('suspended','suspended','FIXTURE-OLD')]});if(u.searchParams.get('view')==='marketplaceEvents')return Response.json({ok:true,rows:[]});if(u.searchParams.get('view')==='marketplaceCommission')return Response.json({ok:true,percent:10});}return Response.json({error:'fixture_unavailable'},{status:503});};
+ try{w.eval(js);const button=name=>[...w.document.querySelectorAll('button')].find(b=>b.textContent===name);for(let n=0;n<100&&!button('Approval paused');n++)await new Promise(r=>setTimeout(r,30));const b=button('Approval paused');assert(b?.disabled);assert(button('Reject')&&!button('Reject').disabled);assert(button('Suspend')&&!button('Suspend').disabled);assert(button('Reinstate')&&!button('Reinstate').disabled);assert(w.document.body.textContent.includes('FIXTURE-SUB'));assert(w.document.body.textContent.includes('FIXTURE-OLD'));assert(w.document.body.textContent.includes('Existing organizer records, payout targets and settled sales are unaffected'));b.click();await new Promise(r=>setTimeout(r,100));assert(calls.every(c=>c[2]==='GET'));assert.deepEqual(errors,[]);console.log('PASS Marketplace approval hold and unchanged existing organizer controls',width);}
+ finally{await w.happyDOM.close()}
+}

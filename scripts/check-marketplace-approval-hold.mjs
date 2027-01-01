@@ -37,7 +37,7 @@ assert.ok(route.includes('"marketplaceOrganizer.approve",'));
 assert.ok(!route.includes('paystackCreateSubaccount'));
 assert.ok(!route.includes('case "marketplaceOrganizer.approve"'));
 const worker=readFileSync(new URL('../control-room.mjs',import.meta.url),'utf8');
-assert.ok(worker.indexOf('await retainedMarketplaceApproval(')<worker.indexOf('// Raw admin cookies'));
+const dispatch=worker.indexOf('await retainedMarketplaceApproval(');assert.ok(dispatch>worker.indexOf('if(stockResult?.forward)req=stockResult.forward;')&&dispatch<worker.indexOf('// Raw admin cookies'));assert.ok(worker.includes('if(marketplaceApprovalResult instanceof Response)return marketplaceApprovalResult;'));assert.ok(worker.includes('if(marketplaceApprovalResult?.forward)req=marketplaceApprovalResult.forward;'));
 const ui=readFileSync(new URL('../app/admin/ops/Marketplace.tsx',import.meta.url),'utf8');
 assert.ok(ui.includes('disabled title="New payout targets require verifiable provider reconciliation">Approval paused'));
 assert.ok(!ui.includes("mutate('marketplaceOrganizer.approve'"));
