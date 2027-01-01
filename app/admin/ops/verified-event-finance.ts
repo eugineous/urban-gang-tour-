@@ -100,7 +100,7 @@ export function useVerifiedEventFinance(section:Section){
   const existingExpense=expenseRef.current;
   const replay=expense&&!!pending.current&&existingExpense!==null&&existingExpense.operationId===payload.operationId&&existingExpense.digest===expenseDigest;
   if(id===null||!current.current||flight.current||pending.current&&!replay||!validDetail(current.current,id,section))return;
-  if(expense){const lock={id,operationId:payload.operationId,digest:expenseDigest};if(!validExpenseLock(lock)||!storeLock(id,lock)){setWarning('Cannot safely persist the expense operation. No request sent.');return;}expenseRef.current=lock;setExpenseOperation(lock);}
+  if(expense){if(!sameId(payload.eventId,id)){setWarning('Selected event changed before submission. No request sent.');return;}const lock={id,operationId:payload.operationId,digest:expenseDigest};if(!validExpenseLock(lock)||!storeLock(id,lock)){setWarning('Cannot safely persist the expense operation. No request sent.');return;}expenseRef.current=lock;setExpenseOperation(lock);}
   let before=current.current;flight.current=true;setBusy(true);setWarning('');current.current=null;setDetailPhase('loading');
   try{
    if(precondition){
