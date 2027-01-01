@@ -1,3 +1,5 @@
+import {procurementKind,parseProcurement,parseProcurementKey,ProcurementError} from '@/lib/merch-procurement-contract';
+import {recordProcurement,reconcileProcurement} from '@/lib/server/merch-procurement-record';
 import {parseStock,parseStockKey,recordStock,reconcileStock,StockRecordError} from '@/lib/server/merch-stock-record';
 import {pipelinePromoKinds,pipelinePromoViews,pipelinePromoLike,readPipelinePromo,applyPipelinePromo} from '@/lib/server/pipeline-promo-core';
 import {isRetiredColorBlastProduct} from '@/data/official-merch';
@@ -708,6 +710,7 @@ const KIND_PERM: Record<string, string> = {
   "merchVariant.delete": "ops_merch",
   "merchPurchaseOrder.save": "ops_merch",
   "merchPurchaseOrder.cancel": "ops_merch",
+  "merchProcurement.reconcile": "ops_merch",
   "eventOps.save": "events",
   "supplier.save": "ops_contacts",
   "supplier.reconcile": "ops_contacts",
@@ -749,6 +752,7 @@ export async function POST(req: Request) {
   if((pipelinePromoLike(kind)||pipelinePromoLike(String(body?.kind??"")))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!pipelinePromoKinds.has(kind)))return bad("invalid_kind");
   if((["merchInventory.record","merchInventory.reconcile"].includes(kind)||["merchInventory.record","merchInventory.reconcile"].includes(String(body?.kind??"").trim()))&&body?.kind!==kind)return bad("invalid_stock_kind");
   if ((kind === "marketplaceOrganizer.approve" || kind.trim() === "marketplaceOrganizer.approve") && body?.kind !== "marketplaceOrganizer.approve") return bad("invalid_marketplace_approval_kind");
+  if ((procurementKind(kind) || procurementKind(kind.trim())) && (typeof body?.kind !== "string" || body.kind !== kind || body.kind !== body.kind.trim())) return bad("invalid_procurement_kind");
   const d = body?.data ?? {};
 
   if (SUPER_ADMIN_ONLY_KINDS.has(kind)) {
@@ -799,6 +803,7 @@ export async function POST(req: Request) {
   // New external payout targets require a durable provider reconciliation workflow.
   // Even a previously approved row is read through the organizer list, not this action.
   if (kind === "marketplaceOrganizer.approve") return bad("organizer_approval_paused_provider_reconciliation_required", 409);
+  if (kind === "merchQuote.delete" || kind === "merchQuote.save" && d.id !== null && d.id !== undefined) return bad("quote_history_immutable_record_replacement",409);
   // No verified dependency inventory or archive schema: never hard-delete suppliers.
   if(kind==='supplier.delete')return bad('supplier_history_unverified_delete_blocked',409);
   // Unknown kinds fall through unscoped and 400 in the switch below, same
@@ -807,6 +812,18 @@ export async function POST(req: Request) {
   if (!hasDb()) return bad("db_not_configured", 503);
 
   try {
+    if(procurementKind(kind)){
+      if(!hasPerm(req,"ops_merch"))return bad("forbidden",403);
+      let pool:ReturnType<typeof db>=null;
+      let client:Awaited<ReturnType<NonNullable<ReturnType<typeof db>>["connect"]>>|undefined;
+      try{
+        const input=kind==="merchProcurement.reconcile"?null:parseProcurement(kind,d);
+        const key=input?null:parseProcurementKey(d);
+        pool=db();if(!pool)return bad("db_not_configured",503);client=await pool.connect();
+        return NextResponse.json(input?await recordProcurement(client,input,adminActor(req)):await reconcileProcurement(client,key!,adminActor(req)));
+      }catch(error){if(error instanceof ProcurementError)return bad(error.code,error.status);return bad("procurement_outcome_unconfirmed_review_history",503)}
+      finally{client?.release();if(pool)await pool.end().catch(()=>{});}
+    }
     if(pipelinePromoKinds.has(kind)){
       if(!hasPerm(req,kind.startsWith("lead.")?"ops_pipeline":"ops_promos"))return bad("forbidden",403);
       const result=await applyPipelinePromo(kind,d,adminActor(req),q);
@@ -1673,85 +1690,6 @@ export async function POST(req: Request) {
         await opsAudit("ops.merch.supplier.archive", { id });
         return NextResponse.json({ ok: true, row: row[0] });
       }
-      case "merchQuote.save": {
-        const id = intOrNull(d.id);
-        const supplierId = intOrNull(d.supplierId);
-        const productId = s(d.productId, 60);
-        if (!supplierId || !productId)
-          return bad("missing_supplier_or_product");
-        const supplier = await q(
-          `SELECT id FROM merch_suppliers WHERE id=$1 AND status <> 'archived'`,
-          [supplierId],
-        );
-        const product = await q(`SELECT id FROM products WHERE id=$1`, [
-          productId,
-        ]);
-        if (!supplier.length || !product.length)
-          return bad("invalid_supplier_or_product");
-        const minimumQuantity = intOrNull(d.minimumQuantity);
-        const unitCost = intOrNull(d.unitCost);
-        const setupCost = intOrNull(d.setupCost);
-        if (
-          (minimumQuantity !== null && minimumQuantity < 1) ||
-          (unitCost !== null && unitCost < 0) ||
-          (setupCost !== null && setupCost < 0)
-        )
-          return bad("invalid_quote_terms");
-        if (id) {
-          // Once an instruction names a quote, changing or deleting that
-          // quote would rewrite the procurement trail. Record a replacement
-          // quote instead, then create a new production order if needed.
-          const used = await q<{ count: number }>(
-            `SELECT COUNT(*)::int AS count FROM merch_purchase_orders WHERE quote_id=$1`,
-            [id],
-          );
-          if (Number(used[0]?.count || 0) > 0)
-            return bad("quote_is_used_by_production_order", 409);
-        }
-        const fields = [
-          supplierId,
-          productId,
-          s(d.productionMethod, 120),
-          minimumQuantity,
-          unitCost,
-          setupCost,
-          dateOrNull(d.validUntil),
-          s(d.note, 2000),
-        ];
-        const row = id
-          ? await q(
-              `UPDATE merch_supplier_quotes SET supplier_id=$1, product_id=$2, production_method=$3, minimum_quantity=$4, unit_cost=$5, setup_cost=$6, valid_until=$7, note=$8, updated_at=now() WHERE id=$9 RETURNING *`,
-              [...fields, id],
-            )
-          : await q(
-              `INSERT INTO merch_supplier_quotes (supplier_id, product_id, production_method, minimum_quantity, unit_cost, setup_cost, valid_until, note) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-              fields,
-            );
-        if (!row.length) return bad("not_found", 404);
-        await opsAudit("ops.merch.quote.save", {
-          id: row[0]?.id,
-          supplierId,
-          productId,
-        });
-        return NextResponse.json({ ok: true, row: row[0] });
-      }
-      case "merchQuote.delete": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        const used = await q<{ count: number }>(
-          `SELECT COUNT(*)::int AS count FROM merch_purchase_orders WHERE quote_id=$1`,
-          [id],
-        );
-        if (Number(used[0]?.count || 0) > 0)
-          return bad("quote_is_used_by_production_order", 409);
-        const row = await q(
-          `DELETE FROM merch_supplier_quotes WHERE id=$1 RETURNING id`,
-          [id],
-        );
-        if (!row.length) return bad("not_found", 404);
-        await opsAudit("ops.merch.quote.delete", { id });
-        return NextResponse.json({ ok: true });
-      }
       case "merchFulfillment.save": {
         const orderId = s(d.orderId, 60);
         const status = s(d.status, 30);
@@ -1851,147 +1789,6 @@ export async function POST(req: Request) {
         await opsAudit("ops.merch.variant.delete", { id });
         return NextResponse.json({ ok: true });
       }
-      case "merchPurchaseOrder.save": {
-        const id = intOrNull(d.id);
-        const supplierId = intOrNull(d.supplierId);
-        const quoteId = intOrNull(d.quoteId);
-        const productId = s(d.productId, 60);
-        const quantity = intOrNull(d.quantity);
-        const allowed = new Set([
-          "draft",
-          "approved",
-          "sent",
-          "in_production",
-          "received",
-          "cancelled",
-        ]);
-        const status = s(d.status, 30) || "draft";
-        if (
-          !supplierId ||
-          !quoteId ||
-          !productId ||
-          !quantity ||
-          quantity < 1 ||
-          quantity > 100000 ||
-          !allowed.has(status)
-        )
-          return bad("invalid_purchase_order");
-        if (!id) {
-          // New production instructions are issued only to suppliers marked
-          // active by the merch team. Existing orders remain updateable after
-          // a supplier is paused so the factual handover trail can be closed.
-          const activeSupplier = await q<{ id: number }>(
-            `SELECT id FROM merch_suppliers WHERE id=$1 AND status='active'`,
-            [supplierId],
-          );
-          if (!activeSupplier.length) return bad("supplier_not_active", 409);
-        }
-        // A production instruction is usable only if it preserves the exact
-        // verified supplier, product and source quote relationship. It does
-        // not copy or approve a payment amount.
-        const verifiedQuote = await q<{ id: number; valid_until: string | null }>(
-          `SELECT id, valid_until::text AS valid_until FROM merch_supplier_quotes
-           WHERE id=$1 AND supplier_id=$2 AND product_id=$3`,
-          [quoteId, supplierId, productId],
-        );
-        if (!verifiedQuote.length) return bad("quote_relationship_mismatch");
-        if (
-          !id &&
-          verifiedQuote[0].valid_until &&
-          verifiedQuote[0].valid_until < new Date().toISOString().slice(0, 10)
-        )
-          return bad("quote_expired_record_a_current_quote", 409);
-        if (id) {
-          const existing = await q<{
-            supplier_id: number;
-            quote_id: number;
-            product_id: string;
-            quantity: number;
-            status: string;
-          }>(
-            `SELECT supplier_id, quote_id, product_id, quantity, status
-             FROM merch_purchase_orders WHERE id=$1`,
-            [id],
-          );
-          if (!existing.length) return bad("not_found", 404);
-          if (["received", "cancelled"].includes(existing[0].status))
-            return bad("production_order_is_closed", 409);
-          if (
-            existing[0].status !== "draft" &&
-            (existing[0].supplier_id !== supplierId ||
-              existing[0].quote_id !== quoteId ||
-              existing[0].product_id !== productId ||
-              Number(existing[0].quantity) !== quantity)
-          )
-            return bad("production_order_locked_after_draft", 409);
-        }
-        const reference = s(d.reference, 160);
-        if (status === "received") {
-          if (!reference) return bad("receipt_reference_required", 409);
-          const receipts = await q<{ quantity: number }>(
-            `SELECT COALESCE(SUM(quantity),0)::int AS quantity
-             FROM merch_inventory_moves
-             WHERE product_id=$1 AND move_type='received' AND reference=$2`,
-            [productId, reference],
-          );
-          if (Number(receipts[0]?.quantity || 0) < quantity)
-            return bad("record_matching_stock_receipt_before_closing_production", 409);
-        }
-        const rows = id
-          ? await q(
-              `UPDATE merch_purchase_orders
-               SET supplier_id=$1,quote_id=$2,product_id=$3,status=$4,quantity=$5,
-                   reference=$6,note=$7,updated_at=now()
-               WHERE id=$8 RETURNING *`,
-              [
-                supplierId,
-                quoteId,
-                productId,
-                status,
-                quantity,
-                reference,
-                s(d.note, 2000),
-                id,
-              ],
-            )
-          : await q(
-              `INSERT INTO merch_purchase_orders
-               (supplier_id,quote_id,product_id,status,quantity,reference,note)
-               VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`,
-              [
-                supplierId,
-                quoteId,
-                productId,
-                status,
-                quantity,
-                reference,
-                s(d.note, 2000),
-              ],
-            );
-        if (!rows.length) return bad("not_found", 404);
-        await opsAudit("ops.merch.purchase_order.save", {
-          id: rows[0].id,
-          supplierId,
-          quoteId,
-          productId,
-          status,
-          quantity,
-        });
-        return NextResponse.json({ ok: true, row: rows[0] });
-      }
-      case "merchPurchaseOrder.cancel": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        const rows = await q(
-          `UPDATE merch_purchase_orders SET status='cancelled',updated_at=now()
-           WHERE id=$1 AND status <> 'received' RETURNING id`,
-          [id],
-        );
-        if (!rows.length) return bad("not_found_or_received", 404);
-        await opsAudit("ops.merch.purchase_order.cancel", { id });
-        return NextResponse.json({ ok: true });
-      }
-
       // ---- Third-party ticketing marketplace ----
       case "marketplaceOrganizer.reject": {
         await ensureMarketplaceColumns();
