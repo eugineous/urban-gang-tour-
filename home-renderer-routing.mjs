@@ -1,6 +1,11 @@
 import {withMetaDomainVerification} from './front-routing.mjs';
 import {boundedText,homeProjection} from './home-projection.mjs';
 
+// Release coordinates are compiled, not extra environment variables: the free
+// Worker already uses its full 64-variable allowance. The retained release
+// uses the existing configuration; this immutable candidate uses one service binding.
+const deployedNextHomeRelease='4ed72b88912f2b37f9da';
+const deployedNextHomeEnabled=false;
 const flight=['rsc','next-router-state-tree','next-router-prefetch','next-router-segment-prefetch','next-url'];
 const origins=new Set(['https://urbangangtour.co.ke','https://www.urbangangtour.co.ke']);
 const eligible=(req,url)=>['GET','HEAD'].includes(req.method)&&origins.has(url.origin)&&!url.username&&!url.password;
@@ -41,12 +46,12 @@ export function withHomeRenderer(live){
  return {...live,async fetch(req,env={},ctx){
   const url=new URL(req.url),id=env.UGT_HOME_RENDERER_RELEASE,prefix=homePrefix(id);
   if(!eligible(req,url))return live.fetch(req,env,ctx);
-  const nextId=env.UGT_HOME_RENDERER_NEXT_RELEASE;
+  const nextId=env.UGT_HOME_RENDERER_NEXT_RELEASE??deployedNextHomeRelease;
   const candidatePrefix=homePrefix(nextId);
   const nextPrefix=candidatePrefix&&candidatePrefix!==prefix?candidatePrefix:null;
   const generations=[
    {id,prefix,service:env.HOME_RENDERER,enabled:env.UGT_HOME_RENDERER_ENABLED==='true'},
-   {id:nextId,prefix:nextPrefix,service:env.HOME_RENDERER_NEXT,enabled:env.UGT_HOME_RENDERER_NEXT_ENABLED==='true'},
+   {id:nextId,prefix:nextPrefix,service:env.HOME_RENDERER_NEXT,enabled:env.UGT_HOME_RENDERER_NEXT_ENABLED===undefined?deployedNextHomeEnabled:env.UGT_HOME_RENDERER_NEXT_ENABLED==='true'},
   ];
   // Retain both asset generations even while document activation is disabled.
   const assetGeneration=generations.find(g=>g.prefix&&url.pathname.startsWith(g.prefix+'/_next/static/'));
