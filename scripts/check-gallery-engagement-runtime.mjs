@@ -33,7 +33,7 @@ export default {async fetch(req){
  return r||new Response('FORWARDED',{headers:{'X-Forwarded-Fixture':'yes'}});
 }};
 `;
-const mf=new Miniflare({modules:[{type:'ESModule',path:'entry.mjs',contents:entry},{type:'ESModule',path:'runtime.mjs',contents:runtime}],compatibilityDate:'2026-12-01',compatibilityFlags:['nodejs_compat']});
+const mf=new Miniflare({modules:[{type:'ESModule',path:'entry.mjs',contents:entry},{type:'ESModule',path:'runtime.mjs',contents:runtime}],compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled']});
 const host='https://urbangangtour.co.ke';const request=(p,opts)=>mf.dispatchFetch(host+p,opts);
 try{
  let r=await request('/api/site-data/gallery-engagement?id=42');assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'});

@@ -14,7 +14,7 @@ let mode='eligible',state=fixture(),calls=[];
 const server=createServer(async(req,res)=>{
  const url=new URL(req.url,'http://localhost');if(url.pathname==='/preview.js'||url.pathname==='/preview.css'){res.setHeader('Content-Type',url.pathname.endsWith('.js')?'text/javascript':'text/css');res.end(await readFile(path.join(temp,url.pathname.slice(1))));return;}
  if(url.pathname.startsWith('/api/')){let body='';for await(const c of req)body+=c;const data=body?JSON.parse(body):null;calls.push({path:url.pathname,method:req.method,data});res.setHeader('Content-Type','application/json');
-  if(url.pathname.includes('/admin/')){const result=url.searchParams.has('id')?{ok:true,asset:{id:42,version:1,url:'/media/gallery/sample/hash/photo.webp',caption:'Synthetic production image',category:'Live events',engagement:false,downloadable:false,evidence:null,schoolPhoto:false,youth:false}}:req.method==='POST'?{ok:true}:{ok:true,pending:[{id:'abc',asset_id:42,asset_version:1,body:'Wonderful event!',caption:'Synthetic production',created_at:'2027-01-01T00:00:00Z'}]};res.end(JSON.stringify(result));return;}
+  if(url.pathname.includes('/admin/')){const school=url.searchParams.get('id')==='43';const result=url.searchParams.has('id')?{ok:true,asset:{id:school?43:42,version:1,url:'/media/gallery/sample/hash/photo.webp',caption:school?'Synthetic school photograph':'Synthetic production image',category:school?'High schools':'Live events',engagement:false,downloadable:false,evidence:null,schoolPhoto:school,youth:school}}:req.method==='POST'?{ok:true}:{ok:true,pending:[{id:'abc',asset_id:42,asset_version:1,body:'Wonderful event!',caption:'Synthetic production',created_at:'2027-01-01T00:00:00Z'}]};res.end(JSON.stringify(result));return;}
   if(mode==='unavailable'){res.statusCode=503;res.end(JSON.stringify({ok:false,error:'engagement_unavailable'}));return;}
   if(mode==='school'){res.end(JSON.stringify({ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'}));return;}
   if(mode==='ineligible'){res.end(JSON.stringify({ok:true,eligible:false,downloadable:false}));return;}
@@ -48,6 +48,8 @@ try{
   await page.getByText('Enable UGT likes and moderated comments').click();assert(await page.getByRole('button',{name:'Save exact asset permissions'}).isDisabled(),'owner review not required');
   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'owner overflow '+width);
   if(process.env.UGT_PREVIEW_DIR&&[390,1280].includes(width))await page.screenshot({path:path.join(process.env.UGT_PREVIEW_DIR,'Gallery-Feedback-Owner-Synthetic-'+width+'.png'),fullPage:true});
+  await page.getByRole('textbox',{name:'Gallery asset ID'}).fill('43');await page.getByRole('button',{name:'Look up'}).click();await page.getByText('#43 · version 1').waitFor();assert(await page.getByLabel('Enable UGT likes and moderated comments').isDisabled(),'school engagement checkbox enabled');await page.getByLabel('Enable public school-photo download').check();assert(await page.getByRole('button',{name:'Save exact asset permissions'}).isDisabled(),'school release consent bypass');
+  if(process.env.UGT_PREVIEW_DIR&&[390,1280].includes(width))await page.screenshot({path:path.join(process.env.UGT_PREVIEW_DIR,'School-Photo-Owner-Review-Synthetic-'+width+'.png'),fullPage:true});
   await page.close();console.log('Gallery engagement + owner review fixtures passed '+width+'px');
  }
  assert(calls.some(c=>c.data?.action==='comment'),'missing mock comment action');

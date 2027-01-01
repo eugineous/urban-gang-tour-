@@ -24,8 +24,9 @@ function jpeg(b:Uint8Array,xmp:Uint8Array){
  if(b.length<6||b[0]!==255||b[1]!==216)throw Error('invalid_jpeg');
  const packet=concat([ascii('http://ns.adobe.com/xap/1.0/\0'),xmp]);if(packet.length+2>65535)throw Error('xmp_size');
  const size=packet.length+2;const out=[b.subarray(0,2),new Uint8Array([255,225,size>>8,size&255]),packet];
- let p=2,scans=0,seenFrame=false;
+ let p=2,scans=0,seenFrame=false,segments=0;
  while(p<b.length){
+  if(++segments>512)throw Error('photo_structure_limit');
   const start=p;if(b[p++]!==255)throw Error('invalid_jpeg_marker');while(b[p]===255)p++;
   const marker=b[p++];if(marker===217){if(!seenFrame||!scans||p!==b.length)throw Error('invalid_jpeg_end');out.push(b.subarray(start,p));return concat(out)}
   if(marker===0||marker===216||marker===1||marker>=208&&marker<=215||p+2>b.length)throw Error('invalid_jpeg_marker');
@@ -45,8 +46,9 @@ const PNG=new Uint8Array([137,80,78,71,13,10,26,10]);
 function pngChunk(tag:string,payload:Uint8Array){const body=concat([ascii(tag),payload]);return concat([be(payload.length),body,be(crc32(body))])}
 function png(b:Uint8Array,xmp:Uint8Array){
  if(!eq(b.subarray(0,8),PNG))throw Error('invalid_png');
- const out=[PNG];let p=8,ihdr=false,idat=false;
+ const out=[PNG];let p=8,ihdr=false,idat=false,segments=0;
  while(p+12<=b.length){
+  if(++segments>512)throw Error('photo_structure_limit');
   const n=view(b).getUint32(p),end=p+n+12;if(n>MAX_SCHOOL_PHOTO_BYTES||end>b.length)throw Error('invalid_png_chunk');
   const tag=name(b.subarray(p+4,p+8)),data=b.subarray(p+8,p+8+n);
   if(crc32(b.subarray(p+4,p+8+n))!==view(b).getUint32(p+8+n))throw Error('invalid_png_crc');
@@ -69,8 +71,9 @@ function vp8Size(tag:string,b:Uint8Array){
 }
 function webp(b:Uint8Array,xmp:Uint8Array){
  if(b.length<20||name(b.subarray(0,4))!=='RIFF'||name(b.subarray(8,12))!=='WEBP'||view(b).getUint32(4,true)+8!==b.length)throw Error('invalid_webp');
- let p=12,extended:Uint8Array|null=null,im:ReturnType<typeof vp8Size>|null=null,alpha=false,icc=false;const chunks:Uint8Array[]=[];
+ let p=12,segments=0,extended:Uint8Array|null=null,im:ReturnType<typeof vp8Size>|null=null,alpha=false,icc=false;const chunks:Uint8Array[]=[];
  while(p+8<=b.length){
+  if(++segments>64)throw Error('photo_structure_limit');
   const tag=name(b.subarray(p,p+4)),n=view(b).getUint32(p+4,true),end=p+8+n+(n&1);if(n>MAX_SCHOOL_PHOTO_BYTES||end>b.length)throw Error('invalid_webp_chunk');const payload=b.subarray(p+8,p+8+n);
   if(tag==='VP8X'){if(extended||p!==12||n!==10||payload[0]&2)throw Error('invalid_or_animated_webp');extended=new Uint8Array(payload)}
   else if(tag==='VP8 '||tag==='VP8L'){if(im)throw Error('multiple_webp_frames');im=vp8Size(tag,payload);chunks.push(riffChunk(tag,payload))}

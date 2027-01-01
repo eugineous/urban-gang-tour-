@@ -11,11 +11,11 @@ try{
  const js=client.outputFiles.find(f=>f.path.endsWith('.js'))?.text,css=client.outputFiles.find(f=>f.path.endsWith('.css'))?.text;
  if(!js||!css)throw Error('desk_bundle_missing');
  const source=await readFile(path.join(root,'gallery-engagement/runtime.ts'),'utf8');
- const replaced=source.replace('declare const SCHOOL_DESK_JS:string;', 'const SCHOOL_DESK_JS='+JSON.stringify(js)+';').replace('declare const SCHOOL_DESK_CSS:string;','const SCHOOL_DESK_CSS='+JSON.stringify(css)+';');
+ const replaced=source.replace('declare const SCHOOL_DESK_JS:string;', ()=> 'const SCHOOL_DESK_JS='+JSON.stringify(js)+';').replace('declare const SCHOOL_DESK_CSS:string;',()=> 'const SCHOOL_DESK_CSS='+JSON.stringify(css)+';');
  if(replaced===source||replaced.includes('declare const SCHOOL_DESK_'))throw Error('desk_bundle_anchor_missing');
  await writeFile(path.join(temp,'runtime.ts'),replaced);
  // Wrangler's Node compatibility bundler mirrors the existing retained Worker modules.
- await writeFile(path.join(temp,'wrangler.toml'),'name = "ugt-gallery-engagement-candidate"\nmain = "runtime.ts"\ncompatibility_date = "2026-12-01"\ncompatibility_flags = ["nodejs_compat"]\n');
+ await writeFile(path.join(temp,'wrangler.toml'),'name = "ugt-gallery-engagement-candidate"\nmain = "runtime.ts"\ncompatibility_date = "2024-09-23"\ncompatibility_flags = ["nodejs_compat", "cache_option_enabled"]\n');
  const bin=path.join(root,'node_modules/.bin/wrangler');
  const r=spawnSync(bin,['deploy','--dry-run','--outdir',path.join(temp,'dist'),'--config',path.join(temp,'wrangler.toml')],{cwd:root,stdio:'inherit',env:{...process.env,WRANGLER_SEND_METRICS:'false'}});
  if(r.status!==0)throw Error('dry_run_failed');
