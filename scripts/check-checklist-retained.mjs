@@ -22,11 +22,11 @@ try{
  const read=()=>new Request('https://urbangangtour.co.ke/api/admin/ops?view=checklist_templates');
  const post=(kind,data,origin='https://urbangangtour.co.ke')=>new Request('https://urbangangtour.co.ke/api/admin/ops',{method:'POST',headers:{Origin:origin,'Content-Type':'application/json'},body:JSON.stringify({kind,data})});
  const invoke=(req,who=current)=>retainedChecklist(req,who,live,{},null,deps);
- assert.equal((await invoke(read(),null)).status,401);assert.equal(opens,0);
+ assert.equal((await invoke(read(),null)).status,401);assert.equal((await invoke(new Request('https://urbangangtour.co.ke/api/admin/ops/?view=checklist_templates'),null)).status,401);assert.equal((await invoke(new Request('https://urbangangtour.co.ke/api/admin/%6fps?view=checklist_templates'),null)).status,400);assert.equal(opens,0);
  perms=[];assert.equal((await invoke(read())).status,403);assert.equal(opens,0);
  perms=['ops_checklists'];assert.equal((await invoke(post('checklist.template.save',{protocol:2,label:'Crew'},'https://example.invalid'))).status,403);assert.equal(opens,0);
  const unrelated=JSON.stringify({kind:'other.kind',data:{hello:'world'}});const transferred=await invoke(post('other.kind',{hello:'world'}));assert.equal(await transferred.forward.text(),unrelated);assert.equal(opens,0);
- assert.equal((await invoke(post('checklist.unknown',{}))).status,400);assert.equal((await invoke(post(['checklist.item.toggle'],{}))).status,400);assert.equal(opens,0);
+ assert.equal((await invoke(post('checklist.unknown',{}))).status,400);assert.equal((await invoke(post(['checklist.item.toggle'],{}))).status,400);for(const kind of [' checklist.item.toggle','checklist.item.toggle ','checklist.item.toggle'+'x'.repeat(80)])assert.equal((await invoke(post(kind,{}))).status,400);assert.equal((await invoke(new Request('https://urbangangtour.co.ke/api/admin/ops?view=%20checklist_templates%20'))).status,400);assert.equal(opens,0);
  const empty=await (await invoke(read())).json();assert.deepEqual(empty.rows,[]);
  assert.equal((await pg.query('SELECT * FROM ops_checklist_templates')).rows.length,0);
  const invalid=await invoke(post('checklist.template.save',{label:'Legacy'}));assert.equal(invalid.status,400);
