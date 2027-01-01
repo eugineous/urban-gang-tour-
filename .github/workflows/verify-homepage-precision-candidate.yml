@@ -1,0 +1,66 @@
+name: Verify homepage precision candidate
+on:
+  push:
+    branches:
+      - dot/homepage-nixtio-mookh-20270101
+permissions:
+  contents: read
+concurrency:
+  group: ugt-homepage-precision-candidate
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+      NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE: 4ed72b88912f2b37f9da
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify final source tests and types
+        run: |
+          # Unconfigured SSR unit fixture; actual release-mode context is tested by Workerd below.
+          env -u NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE npx vitest run --no-cache __tests__/home-discovery.test.ts __tests__/r3-home-front.test.ts __tests__/homepage-energy.test.ts __tests__/homepage-front-door.test.ts __tests__/home-motion.test.ts __tests__/home-sections-recovery.test.ts
+          env -u NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE npx tsc --noEmit
+      - name: Build private homepage candidate without deploying
+        run: |
+          # OpenNext must set its standalone-build environment before Next.js runs.
+          npx opennextjs-cloudflare build
+          test -f .open-next/worker.js
+          test -d .open-next/assets/_next/static
+          mkdir -p .open-next/home-assets/_next
+          cp -a .open-next/assets/_next/static .open-next/home-assets/_next/
+          npx wrangler deploy --config wrangler.home-renderer.toml --dry-run --outdir .open-next/home-output
+          test -f .open-next/home-output/home-renderer.js
+          sha256sum .open-next/home-output/home-renderer.js
+      - name: Capture bounded anonymous public projection fixtures
+        run: |
+          curl -A 'Mozilla/5.0' --fail --silent --show-error --max-time 20 --max-filesize 2097152 https://urbangangtour.co.ke/api/site-data/events -o /tmp/ugt-home-events
+          curl -A 'Mozilla/5.0' --fail --silent --show-error --max-time 20 --max-filesize 2097152 https://urbangangtour.co.ke/api/site-data/products -o /tmp/ugt-home-products
+          node -e "for(const k of ['events','products']){const d=JSON.parse(require('fs').readFileSync('/tmp/ugt-home-'+k));if(d.ok!==true||!Array.isArray(d[k])||!d[k].length)throw Error(k+' public projection unavailable'); console.log(k,d[k].length)}"
+      - name: Isolated actual Workerd document and asset checks
+        run: node scripts/check-home-worker.mjs /tmp/ugt-home
+      - name: Install free Chromium test browser
+        run: npx playwright install --with-deps chromium
+      - name: Real responsive Chromium journey
+        run: |
+          export UGT_CHROMIUM_PATH="$(node --input-type=module -e "import {chromium} from 'playwright';console.log(chromium.executablePath())")"
+          HOME_SCREENSHOTS=1 node scripts/check-home-browser.mjs /tmp/ugt-home
+      - name: Capture review screenshots (public homepage, no customer data)
+        if: always()
+        run: |
+          for w in 390 768 1366; do
+            f="/tmp/hero-$w.jpg"
+            if test -s "$f"; then
+              base64 -w 1000 "$f" | sed "s/^/UGT_PREVIEW_${w} /"
+            fi
+          done
+      - name: Report candidate-only status
+        run: echo "Private homepage candidate verified in isolated CI. No deployment, provider mutation, secrets, or production records used."

@@ -15,7 +15,7 @@ import tourTimeline from '@/ui/data/tour-timeline.json';
 import {galleryCollection} from '@/data/gallery-collections';
 import {homeEventRail,safePoster,type HomeEventRail} from './HomeFrontData';
 import {TourQuestions,OpportunityRoutes} from './Programmes';
-import HomeHero,{type HomeHeroChip,type HomeHeroProof} from './HomeHero';
+import HomeHero,{HomeDiscoveryFilters,type HomeHeroChip,type HomeHeroProof} from './HomeHero';
 
 import {EventCountdown,EventProgress} from './EventProgress';
 import styles from './HomeFront.module.css';
@@ -107,10 +107,10 @@ function RailCard({event,now,current,upcoming}:{event:OwnedEvent;now:number;curr
         {image?<FallbackImage src={cfImage(image,480)} srcSet={cfSrcSet(image)} sizes="(max-width:639px) 70vw, (max-width:1023px) 40vw, 280px" original={image}
           fallback={<span className={styles.brandTile} aria-hidden="true"><span>Urban Gang Tour</span></span>} alt={'Event image: '+name} width={600} height={800} loading="lazy" decoding="async"/>
           :<span className={styles.brandTile} aria-hidden="true"><img src="/assets/ugt-logo.png" alt="" width={72} height={54}/><span>Urban Gang Tour</span></span>}
-        {upcoming&&event.kind!=='partner'&&<EventCountdown dateTime={view.dateTime} now={now}/>}
       </span>
       <span className={styles.railBody}>
         <span className={styles.railDate}>{view.dateTime?<time dateTime={view.dateTime}>{view.dateLabel}</time>:view.dateLabel}</span>
+        {upcoming&&event.kind!=='partner'&&<EventCountdown dateTime={view.dateTime} now={now}/>}
         <strong className={styles.railName} lang="en-KE">{name}</strong>
         {where&&<span className={styles.railMeta} lang="en-KE">{where}</span>}
         <span className={styles.railStatus}>{status}</span>
@@ -121,9 +121,14 @@ function RailCard({event,now,current,upcoming}:{event:OwnedEvent;now:number;curr
 }
 
 /** Next events by date, each with a countdown under 7 days and an honest sales bar; recent events when nothing is scheduled. */
-export function HomeUpcoming({rail,now,current}:{rail:HomeEventRail;now:number;current:boolean}){
+export function HomeUpcoming({rail,now,current,facts}:{rail:HomeEventRail;now:number;current:boolean;facts?:HeroFacts}){
   const upcoming=rail.mode!=='recent',title=upcoming?'Upcoming events':'Recent events';
-  return <section className={`wrap ${styles.rail}`} data-section="upcoming" data-rail-mode={rail.mode} aria-labelledby="home-upcoming">
+  return <section className={`wrap ${styles.rail} ${facts?styles.premiumRail:""}`} data-section="upcoming" data-rail-mode={rail.mode} aria-labelledby="home-upcoming">
+    {facts&&<div className={styles.premiumDiscoveryIntro}>
+      <p className={styles.eyebrow}>Discover</p>
+      <h2>Find your next <span>live experience</span></h2>
+      <HomeDiscoveryFilters chips={facts.chips} queries={facts.queries}/>
+    </div>}
     <header className={styles.sectionHead}>
       <div><p className={styles.eyebrow}>{upcoming?'Next on the calendar':'From the tour'}</p><h2 id="home-upcoming">{title}</h2></div>
       <Link className={styles.headLink} href="/events">All events <span aria-hidden="true">→</span></Link>
@@ -135,7 +140,7 @@ export function HomeUpcoming({rail,now,current}:{rail:HomeEventRail;now:number;c
     </ul>:<div className={styles.empty} data-home-events-empty>
       <p>{current?'No public events are listed right now. From the tour.':'Event updates are temporarily unavailable.'}</p>
       <Link className={styles.secondaryAction} href="/events">Explore events</Link>
-      <Link className={styles.secondaryAction} href="/apply">Book Us</Link>
+      <Link className={styles.secondaryAction} href="/book">Book the tour</Link>
     </div>}
   </section>;
 }
@@ -153,9 +158,10 @@ export default async function HomeFront(_props:{newsMode?:boolean}={}){
   const products=(verified?Promise.resolve(verified.products):isolated?frontCatalogue<Awaited<ReturnType<typeof readPublicProducts>>[number]>('products'):readPublicProducts()).then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
   const events=await (verified?Promise.resolve(verified.events):isolated?frontCatalogue<OwnedEvent>('events'):readPublicEvents()).then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
   const rail=homeEventRail(events.rows,now,6);
+  const facts=homeHeroFacts(events.rows,now,events.current);
   return <div className={styles.front} data-home-front data-home-release={verified?process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE:undefined}>
     <HomeHero compact hasUpcoming={rail.mode==='upcoming'} featured={null} now={now} current={events.current}/>
-    {rail.events.length>0&&<HomeUpcoming rail={rail} now={now} current={events.current}/>}
+    <HomeUpcoming rail={rail} now={now} current={events.current} facts={facts}/>
     <TourAlbums/>
     <OpportunityRoutes/>
     <div data-section="shop">

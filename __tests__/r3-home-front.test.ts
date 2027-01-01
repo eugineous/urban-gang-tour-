@@ -179,3 +179,34 @@ describe('page order',()=>{
     expect((html.match(/loading="eager"/g)||[]).length).toBe(0);
   });
 });
+
+describe('cinematic home + native event discovery',()=>{
+  it('retains a real controlled showreel and simple public entry actions',()=>{
+    const html=renderToStaticMarkup(createElement(HomeHero,{compact:true,hasUpcoming:true,featured:null,now,current:true}));
+    expect(html.match(/<h1(?:\s|>)/g)).toHaveLength(1);
+    expect(html).toContain('Live shows across Kenya');
+    expect(html).toContain('data-tour-stage');
+    expect(html).toContain('aria-label="Play highlights"');
+    expect(html).toContain('href="/events"');
+    expect(html).toContain('href="/book">Book the tour');
+    expect(html).not.toMatch(/<video[^>]*autoPlay/i);
+  });
+  it('offers a native search, real categories and current catalogue details without imaginary offers',()=>{
+    const html=renderToStaticMarkup(createElement(HomeUpcoming,{rail:homeEventRail(events,now,8),now,current:true,facts:homeHeroFacts(events,now,true)}));
+    expect(html).toContain('Find your next');
+    expect(html).toMatch(/<form[^>]*action="\/search"[^>]*method="get"/);
+    expect(html).toContain('href="/events?kind=ticketed"');
+    expect(html).toContain('href="/events?eventCategory=campus"');
+    expect(html).toContain('Soon Show');
+    expect(html).toContain('Fixture Hall');
+    expect(html).toContain('from KES 500');
+    expect(html).not.toContain('data-event-progress');
+  });
+  it('shows the unavailable state explicitly without counts or a purchase claim',()=>{
+    const html=renderToStaticMarkup(createElement(HomeUpcoming,{rail:homeEventRail([],now,8),now,current:false,facts:homeHeroFacts([],now,false)}));
+    expect(html).toContain('Event updates are temporarily unavailable.');
+    expect(html).toContain('href="/book"');
+    expect(html).not.toContain('href="/events?kind=ticketed"');
+    expect(html).not.toContain('from KES');
+  });
+});
