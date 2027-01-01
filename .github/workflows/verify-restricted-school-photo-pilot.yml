@@ -16,12 +16,6 @@ jobs:
   synthetic:
     runs-on: ubuntu-latest
     timeout-minutes: 12
-    env:
-      PLAYWRIGHT_MODULE: ${{ runner.temp }}/school-photo/node_modules/playwright
-      PGLITE_MODULE: ${{ runner.temp }}/school-photo/node_modules/@electric-sql/pglite
-      QRCODE_MODULE: ${{ runner.temp }}/school-photo/node_modules/qrcode
-      ESBUILD_MODULE: ${{ runner.temp }}/school-photo/node_modules/esbuild
-      FIXTURE_NODE_MODULES: ${{ runner.temp }}/school-photo/node_modules
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,8 +27,12 @@ jobs:
           npm install --prefix "$RUNNER_TEMP/school-photo" playwright@1.61.1 @electric-sql/pglite@0.3.14 qrcode@1.5.4 react@19.3.1 react-dom@19.3.1 esbuild@0.28.2
           "$RUNNER_TEMP/school-photo/node_modules/.bin/playwright" install --with-deps chromium
       - name: Disposable PostgreSQL authorization proof
-        run: node scripts/check-school-photo-postgres.mjs
+        run: PGLITE_MODULE="$RUNNER_TEMP/school-photo/node_modules/@electric-sql/pglite" node scripts/check-school-photo-postgres.mjs
       - name: Synthetic Gallery mobile viewport checks
-        run: node scripts/check-school-photo-browser.mjs
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/school-photo/node_modules/playwright" ESBUILD_MODULE="$RUNNER_TEMP/school-photo/node_modules/esbuild" FIXTURE_NODE_MODULES="$RUNNER_TEMP/school-photo/node_modules"
+          node scripts/check-school-photo-browser.mjs
       - name: Synthetic owner issuance and revocation in browser
-        run: node scripts/check-school-photo-owner-browser.mjs
+        run: |
+          export PLAYWRIGHT_MODULE="$RUNNER_TEMP/school-photo/node_modules/playwright" PGLITE_MODULE="$RUNNER_TEMP/school-photo/node_modules/@electric-sql/pglite" QRCODE_MODULE="$RUNNER_TEMP/school-photo/node_modules/qrcode" ESBUILD_MODULE="$RUNNER_TEMP/school-photo/node_modules/esbuild" FIXTURE_NODE_MODULES="$RUNNER_TEMP/school-photo/node_modules"
+          node scripts/check-school-photo-owner-browser.mjs
