@@ -31,8 +31,8 @@ jobs:
           env -u NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE npx tsc --noEmit
       - name: Build private homepage candidate without deploying
         run: |
-          npm run build
-          npx opennextjs-cloudflare build --skipNextBuild
+          # OpenNext must set its standalone-build environment before Next.js runs.
+          npx opennextjs-cloudflare build
           test -f .open-next/worker.js
           test -d .open-next/assets/_next/static
           mkdir -p .open-next/home-assets/_next
@@ -42,8 +42,8 @@ jobs:
           sha256sum .open-next/home-output/home-renderer.js
       - name: Capture bounded anonymous public projection fixtures
         run: |
-          curl --fail --silent --show-error --max-time 20 --max-filesize 2097152 https://urbangangtour.co.ke/api/site-data/events -o /tmp/ugt-home-events
-          curl --fail --silent --show-error --max-time 20 --max-filesize 2097152 https://urbangangtour.co.ke/api/site-data/products -o /tmp/ugt-home-products
+          curl -A 'Mozilla/5.0' --fail --silent --show-error --max-time 20 --max-filesize 2097152 https://urbangangtour.co.ke/api/site-data/events -o /tmp/ugt-home-events
+          curl -A 'Mozilla/5.0' --fail --silent --show-error --max-time 20 --max-filesize 2097152 https://urbangangtour.co.ke/api/site-data/products -o /tmp/ugt-home-products
           node -e "for(const k of ['events','products']){const d=JSON.parse(require('fs').readFileSync('/tmp/ugt-home-'+k));if(d.ok!==true||!Array.isArray(d[k])||!d[k].length)throw Error(k+' public projection unavailable'); console.log(k,d[k].length)}"
       - name: Isolated actual Workerd document and asset checks
         run: node scripts/check-home-worker.mjs /tmp/ugt-home
@@ -52,6 +52,15 @@ jobs:
       - name: Real responsive Chromium journey
         run: |
           export UGT_CHROMIUM_PATH="$(node --input-type=module -e "import {chromium} from 'playwright';console.log(chromium.executablePath())")"
-          node scripts/check-home-browser.mjs /tmp/ugt-home
+          HOME_SCREENSHOTS=1 node scripts/check-home-browser.mjs /tmp/ugt-home
+      - name: Capture review screenshots (public homepage, no customer data)
+        if: always()
+        run: |
+          for w in 390 768 1366; do
+            f="/tmp/hero-$w.jpg"
+            if test -s "$f"; then
+              base64 -w 1000 "$f" | sed "s/^/UGT_PREVIEW_${w} /"
+            fi
+          done
       - name: Report candidate-only status
         run: echo "Private homepage candidate verified in isolated CI. No deployment, provider mutation, secrets, or production records used."
