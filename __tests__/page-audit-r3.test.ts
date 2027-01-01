@@ -1,47 +1,51 @@
-// Release 3 page audit: retired aliases redirect, newsroom trust pages are listed once.
+// Public company trust and legacy retirement contract.
 import {readFileSync} from 'node:fs';
-import {createElement} from 'react';
-import {renderToStaticMarkup} from 'react-dom/server';
 import {expect,it,vi} from 'vitest';
-
 vi.mock('@/lib/server/db',()=>({hasDb:()=>false,q:vi.fn()}));
 vi.mock('@/app/_lib/blog',()=>({getBlogPosts:async()=>[]}));
-
 import sitemap from '@/app/sitemap';
-import EditorialPolicy,{metadata as policyMeta} from '@/app/editorial-policy/page';
-import Corrections,{metadata as correctionsMeta} from '@/app/corrections/page';
+import {tourPublic} from '../tour-public.mjs';
+import {withFront} from '../front-routing.mjs';
 
-it('lists /editorial-policy and /corrections exactly once and never a retired alias',async()=>{
+const origin='https://urbangangtour.co.ke';
+const trust=['/about','/book','/privacy-policy','/cookie-policy','/terms','/refund-policy','/ticket-terms'];
+const retired=['/editorial-policy','/ownership','/news','/newsroom','/urban-news','/jobs','/careers'];
+const aliases=[['/experience','/experiences'],['/tour','/experiences'],['/clients','/our-work'],['/work-with-us','/partnerships'],['/apply','/book'],['/contact','/book'],['/contact-us','/book'],['/portfolio','/gallery'],['/tour-stops','/events']];
+it('lists active company trust pages exactly once, never retired or redirecting aliases',async()=>{
  const urls=(await sitemap()).map(page=>page.url);
- for(const path of ['/editorial-policy','/corrections','/about','/contact-us'])expect(urls.filter(url=>url==='https://urbangangtour.co.ke'+path)).toHaveLength(1);
- for(const path of ['/the-gang','/shop/available'])expect(urls).not.toContain('https://urbangangtour.co.ke'+path);
+ for(const path of trust)expect(urls.filter(url=>url===origin+path)).toHaveLength(1);
+ for(const path of [...retired,'/corrections','/support','/advertise','/explore','/the-gang','/gang','/shop/available',...aliases.map(([old])=>old)])expect(urls).not.toContain(origin+path);
 });
-
 it('keeps permanent redirects for the removed page files, without a chain',()=>{
  const config=readFileSync('next.config.mjs','utf8');
  expect(config).toContain("{ source: '/the-gang', destination: '/about', permanent: true }");
  expect(config).toContain("{ source: '/gang', destination: '/about', permanent: true }");
  expect(config).toContain("{ source: '/shop/available', destination: '/shop', permanent: true }");
 });
-
-it('gives each trust page its own title, description and absolute canonical',()=>{
- expect(policyMeta.alternates?.canonical).toBe('https://urbangangtour.co.ke/editorial-policy');
- expect(correctionsMeta.alternates?.canonical).toBe('https://urbangangtour.co.ke/corrections');
- expect(policyMeta.title).not.toBe(correctionsMeta.title);
- expect(policyMeta.description).not.toBe(correctionsMeta.description);
+it('retains correction contact without restoring the newsroom, and exposes canonical trust pages',async()=>{
+ const live={fetch:vi.fn(async()=>new Response('current'))};
+ const front={FRONT_RENDERER:{fetch:vi.fn(async()=>new Response('programme'))}};
+ const worker=tourPublic(withFront(live),null);
+ for(const path of retired){
+  const r=await worker.fetch(new Request(origin+path),front,{});
+  expect(r.status).toBe(410);expect(r.headers.get('X-Robots-Tag')).toBe('noindex');
+  expect(await (await worker.fetch(new Request(origin+path,{method:'HEAD'}),front,{})).text()).toBe('');
+ }
+ const correction=await worker.fetch(new Request(origin+'/corrections'),front,{});
+ expect(correction.status).toBe(302);expect(correction.headers.get('Location')).toBe('/book?type=general');
+ for(const path of trust)expect((await worker.fetch(new Request(origin+path),front,{})).status).toBe(200);
+ for(const [old,destination] of aliases){
+  const result=await worker.fetch(new Request(origin+old),front,{});
+  expect(result.status).toBe(308);expect(result.headers.get('Location')).toBe(origin+destination);
+ }
+ const support=await worker.fetch(new Request(origin+'/support?private=reference'),front,{});
+ expect(support.headers.get('Location')).toBe(origin+'/faq#faq-quick-help');
 });
-
-it('server-renders the policy rules and real links',()=>{
- const policy=renderToStaticMarkup(createElement(EditorialPolicy));
- for(const href of ['/author/eugine-micah','/author/lucy-ogunde','/corrections','/news'])expect(policy).toContain(`href="${href}"`);
- expect(policy).toMatch(/at least three when the story is about a death/);
- expect(policy).toMatch(/do not republish another publisher/);
- const corrections=renderToStaticMarkup(createElement(Corrections));
- for(const href of ['/contact-us','mailto:admin@urbangangtour.co.ke?subject=Correction%20request','/editorial-policy'])expect(corrections).toContain(`href="${href}"`);
- expect(corrections).toContain('id="correction-subject"');
- expect(corrections).toContain('value="Correction request"');
- expect(corrections).not.toContain('Open the contact form');
- for(const topic of ['Interviews.', 'Firsthand coverage.', 'Primary documents.', 'Urban News Desk'])expect(policy).toContain(topic);
- expect(policy).not.toContain('on every byline');
- expect(policy+corrections).not.toMatch(/opacity:\s*0/);
+it('filters retained upstream sitemap XML consistently with the actual routing boundary',async()=>{
+ const paths=[...trust,...retired,'/corrections','/advertise','/explore','/support','/the-gang','/gang','/shop/available',...aliases.map(([old])=>old)];
+ const xml='<urlset>'+paths.map(path=>'<url><loc>'+origin+path+'</loc></url>').join('')+'</urlset>';
+ const worker=tourPublic({fetch:async()=>new Response(xml,{headers:{'Content-Type':'application/xml'}})},null);
+ const body=await (await worker.fetch(new Request(origin+'/sitemap.xml'),{},{})).text();
+ for(const path of trust)expect(body).toContain('<loc>'+origin+path+'</loc>');
+ for(const path of paths.filter(path=>!trust.includes(path)))expect(body).not.toContain('<loc>'+origin+path+'</loc>');
 });
