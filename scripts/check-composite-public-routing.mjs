@@ -39,7 +39,7 @@ return live.fetch(req,env,{})}};
 let mf;
 try{
 for(const [n,s] of Object.entries({...fixtures,'entry.mjs':entry})){const p=join(dir,n);await mkdir(dirname(p),{recursive:true});await writeFile(p,s);}
-mf=new Miniflare(convertV4MiniflareOptions({name:'composite',compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat'],modules:true,modulesRoot:dir,scriptPath:join(dir,'entry.mjs'),outboundService:async()=>{throw Error('External network prohibited')}}));
+mf=new Miniflare(convertV4MiniflareOptions({name:'composite',compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat'],modules:[{type:'ESModule',path:join(dir,'entry.mjs'),contents:entry},...Object.entries(fixtures).map(([n,contents])=>({type:'ESModule',path:join(dir,n),contents}))],modulesRoot:dir,outboundService:async()=>{throw Error('External network prohibited')}}));
 const fetch=(p,flags='00',opts={})=>mf.dispatchFetch('https://urbangangtour.co.ke'+p,{...opts,headers:{...opts.headers,'x-fixture-flags':flags}});
 const origin=async(p,expected,flags='00',opts={})=>{const r=await fetch(p,flags,opts);assert.equal(r.headers.get('x-fixture-origin'),expected,p+' '+flags+' '+r.status+' '+await r.clone().text());return r;};
 for(const f of ['00','01','10','11']){
