@@ -186,8 +186,9 @@ it.skipIf(!enabled)('preserves made-to-order availability for direct buy without
 
 it.skipIf(!enabled)('restores usable purchase controls after browser Back without replaying the saved cart',async()=>{
  const unexpected:string[]=[];
- // Routing interception disables browser caching. A local HTTP fixture and
- // Chromium's real back-forward cache exercise the persisted page lifecycle.
+ // Keep the real native navigation here. Chromium may restore BFCache or
+ // perform a fresh back_forward document load; both must be safe. The
+ // persisted lifecycle itself is tested deterministically below.
  const server=createServer((request,response)=>{
   response.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; font-src 'self'");
   if(request.url==='/fixture.js'){response.setHeader('Content-Type','application/javascript');return response.end('window.purchaseProps='+JSON.stringify(product)+';'+script)}
@@ -206,17 +207,65 @@ it.skipIf(!enabled)('restores usable purchase controls after browser Back withou
    window.addEventListener('ugt-cart-changed',()=>sessionStorage.setItem('fixture-cart-events',String(Number(sessionStorage.getItem('fixture-cart-events')||0)+1)));
   });
   const page=await context.newPage();page.setDefaultTimeout(5000);
+  const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
   await page.goto(origin+'/shop/fixture');
   await page.locator('.product-purchase select').selectOption('Black / M');
   await page.getByRole('button',{name:labels.en,exact:true}).click();await page.waitForURL(origin+'/checkout');
-  await page.goBack({waitUntil:'commit'});await page.waitForFunction(()=>window.fixturePageRestored===true);
+  await page.goBack({waitUntil:'commit'});
+  await page.waitForURL(origin+'/shop/fixture');
+  await page.waitForFunction(()=>window.fixturePageRestored===true||(window.fixturePageRestored===false&&(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward'));
+  const lifecycle=await page.evaluate(()=>({persisted:window.fixturePageRestored,entry:(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type}));
+  expect(lifecycle.persisted===true||lifecycle.entry==='back_forward').toBe(true);
   await page.waitForFunction(()=>document.querySelector('.product-purchase')?.getAttribute('aria-busy')==='false');
   expect(await page.getByRole('button',{name:labels.en,exact:true}).isEnabled()).toBe(true);
   expect(await page.locator('.product-purchase button[type="submit"]').isEnabled()).toBe(true);
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('ugt-live-cart-v1')!))).toEqual([{id:'direct-buy-fixture',qty:1,variant:'Black / M'}]);
   expect(await page.evaluate(()=>sessionStorage.getItem('fixture-cart-events'))).toBe('1');
+  const choices=page.locator('.product-purchase select');
+  expect(await choices.isEnabled()).toBe(true);
+  if(lifecycle.persisted)expect(await choices.inputValue()).toBe('Black / M');
+  // On a fresh mount the configurable item may legitimately need a new
+  // explicit option selection; it must not silently replay the saved cart.
+  else if(await choices.inputValue()!=='Black / M')await choices.selectOption('Black / M');
   await page.locator('.product-purchase button[type="submit"]').click();
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('ugt-live-cart-v1')!))).toEqual([{id:'direct-buy-fixture',qty:2,variant:'Black / M'}]);
-  expect(unexpected).toEqual([]);
+  expect(await page.evaluate(()=>sessionStorage.getItem('fixture-cart-events'))).toBe('2');
+  expect(unexpected).toEqual([]);expect(errors).toEqual([]);
  }finally{await context.close();await new Promise<void>((resolve,reject)=>server.close(error=>error?reject(error):resolve()))}
+},15000);
+
+it.skipIf(!enabled)('clears the checkout navigation lock on a persisted pageshow without replaying the cart',async()=>{
+ const fixture=await open(),{page}=fixture;
+ // Hold the GET response before commit. The live ProductPurchase document
+ // remains mounted with its real synchronously set checkout lock. The
+ // synthetic lifecycle event removes dependence on a browser's BFCache policy.
+ let finish!:()=>void;
+ const pending=new Promise<void>(resolve=>{finish=resolve});
+ await page.route('**/checkout',async route=>{
+  await pending;
+  try{await route.fulfill({contentType:'text/html',body:'<main>Native checkout fixture</main>'})}catch{/* Context already closed on failed assertion. */}
+ });
+ try{
+  await page.locator('.product-purchase select').selectOption('Black / M');
+  const request=page.waitForRequest(r=>r.url()==='http://127.0.0.1/checkout'&&r.method()==='GET');
+  await page.getByRole('button',{name:labels.en,exact:true}).evaluate(button=>(button as HTMLButtonElement).click());
+  await request;
+  await page.waitForFunction(()=>document.querySelector('.product-purchase')?.getAttribute('aria-busy')==='true');
+  expect(await fixture.cart()).toEqual([{id:'direct-buy-fixture',qty:1,variant:'Black / M'}]);
+  expect(await page.evaluate(()=>sessionStorage.getItem('fixture-cart-events'))).toBe('1');
+  expect(await page.locator('.product-purchase button[type="submit"]').isEnabled()).toBe(false);
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:false})));
+  expect(await page.locator('.product-purchase').getAttribute('aria-busy')).toBe('true');
+  await page.evaluate(()=>window.dispatchEvent(new PageTransitionEvent('pageshow',{persisted:true})));
+  await page.waitForFunction(()=>document.querySelector('.product-purchase')?.getAttribute('aria-busy')==='false');
+  expect(await page.getByRole('button',{name:labels.en,exact:true}).isEnabled()).toBe(true);
+  expect(await page.locator('.product-purchase button[type="submit"]').isEnabled()).toBe(true);
+  expect(await page.locator('.product-purchase select').inputValue()).toBe('Black / M');
+  expect(await fixture.cart()).toEqual([{id:'direct-buy-fixture',qty:1,variant:'Black / M'}]);
+  expect(await page.evaluate(()=>sessionStorage.getItem('fixture-cart-events'))).toBe('1');
+  await page.locator('.product-purchase button[type="submit"]').evaluate(button=>(button as HTMLButtonElement).click());
+  expect(await fixture.cart()).toEqual([{id:'direct-buy-fixture',qty:2,variant:'Black / M'}]);
+  expect(await page.evaluate(()=>sessionStorage.getItem('fixture-cart-events'))).toBe('2');
+  expect(fixture.unexpected).toEqual([]);expect(fixture.errors).toEqual([]);
+ }finally{finish();await fixture.context.close()}
 },15000);
