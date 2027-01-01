@@ -8,11 +8,11 @@ const btn=(w,t)=>[...w.document.querySelectorAll('button')].find(b=>b.textConten
 const until=async(fn,label)=>{for(let n=0;n<80;n++){if(fn())return;await new Promise(r=>setTimeout(r,30))}throw Error(label)};
 const change=(w,el,v)=>{assert(el);const proto=el.tagName==='SELECT'?w.HTMLSelectElement.prototype:el.tagName==='TEXTAREA'?w.HTMLTextAreaElement.prototype:w.HTMLInputElement.prototype;Object.getOwnPropertyDescriptor(proto,'value').set.call(el,String(v));el.dispatchEvent(new w.Event('change',{bubbles:true}));el.dispatchEvent(new w.Event('input',{bubbles:true}));};
 const lock='ugt.merch.fulfillment.pending.v1';
-const order={order_id:'fixture-order',customer_name:'Fixture buyer',customer_email:'buyer@fixture.invalid',customer_phone:'',items:[{id:'fixture-shirt',name:'Fixture shirt',quantity:1}],total:100,order_status:'paid',order_created_at:'2026-01-01T00:00:00Z',status:'new',assignee:'',handoff_method:'',reference:'',note:'',updated_at:null,fulfillment_revision:null};
+const order={order_id:'fixture-order',customer_name:'Fixture buyer',customer_email:'buyer@fixture.invalid',customer_phone:'',items:[{id:'fixture-shirt',name:'Fixture shirt',quantity:1}],total:100,order_status:'paid',order_created_at:'2026-01-01T00:00:00Z',status:'new',assignee:'',handoff_method:'',reference:'',note:'',updated_at:null};
 const digest=async d=>Array.from(new Uint8Array(await webcrypto.subtle.digest('SHA-256',new TextEncoder().encode(JSON.stringify(d)))),n=>n.toString(16).padStart(2,'0')).join('');
 function fixture(width,{saved=null,ledger=new Map(),deny=false}={}){
  const w=new Window({url:'https://urbangangtour.co.ke/admin?tab=Merch%20Desk',width,height:800,settings:{disableJavaScriptFileLoading:true,disableCSSFileLoading:true,disableIframePageLoading:true}});
- const writes=[],state={ack:'lost'};
+ const writes=[],state={ack:'lost',revision:'ready'};
  w.confirm=()=>true;Object.defineProperty(w,"crypto",{value:webcrypto,configurable:true});
  if(saved)w.localStorage.setItem(lock,saved);if(deny)Object.defineProperty(w,'localStorage',{get(){throw Error('fixture deny storage')},configurable:true});
  w.document.body.innerHTML='<div id="ugt-admin-client" data-google-client-id=""></div>';
@@ -27,17 +27,24 @@ function fixture(width,{saved=null,ledger=new Map(),deny=false}={}){
     ledger.set(d.requestId,result);
     return state.ack==='lost'?Response.json({error:'fixture lost'},{status:503}):Response.json(result);
    }
+   if(u.searchParams.get('view')==='merchFulfillmentSnapshot'){
+    assert.equal(u.searchParams.get('orderId'),order.order_id);
+    if(state.revision==='missing')return Response.json({error:'fixture unavailable'},{status:503});
+    const snapshot={orderStatus:'paid',status:state.revision==='stale'?'packed':'new',assignee:'',handoffMethod:'',reference:'',note:'',updatedAt:null};
+    return Response.json({ok:true,fulfillmentSnapshotVersion:1,orderId:order.order_id,snapshot,fingerprint:await digest(snapshot)});
+   }
    if(u.searchParams.get('view')==='merch')return Response.json({ok:true,products:[],suppliers:[],quotes:[],inventoryMoves:[],fulfillments:[order],variants:[],purchaseOrders:[]});
   }
   return Response.json({error:'fixture_unavailable'},{status:503});
  };
  w.eval(js);return {w,writes,state,ledger};
 }
-async function open(w){
+async function list(w){
  await until(()=>[...w.document.querySelectorAll('button')].some(b=>/fulfilment/i.test(b.textContent)),'Merch Desk missing');
  const tab=[...w.document.querySelectorAll('button')].find(b=>/^fulfilment(?:\s|$)/i.test(b.textContent.trim()));assert(tab);tab.click();
- await until(()=>btn(w,'Open'),'Fulfilment order missing');btn(w,'Open').click();await until(()=>btn(w,'Save'),'Fulfilment edit missing');
+ await until(()=>btn(w,'Open'),'Fulfilment order missing');
 }
+async function open(w){await list(w);btn(w,'Open').click();await until(()=>btn(w,'Save'),'Fulfilment edit missing');}
 async function fill(w,ref='Fixture proof'){
  const selects=[...w.document.querySelectorAll('select')];
  change(w,selects.find(e=>[...e.options].some(o=>o.value==='delivered')),'delivered');
@@ -48,7 +55,9 @@ async function fill(w,ref='Fixture proof'){
 }
 for(const width of [360,1280]){
  let h=fixture(width),{w}=h;try{
-  await open(w);const selects=[...w.document.querySelectorAll('select')];change(w,selects.find(e=>[...e.options].some(o=>o.value==='delivered')),'delivered');btn(w,'Save').click();await until(()=>text(w).includes('actual reported date'),'Evidence missing not rejected');assert.equal(h.writes.length,0);
+  await list(w);h.state.revision='missing';btn(w,'Open').click();await until(()=>text(w).includes('revision unavailable'),'Missing revision accepted');assert(!btn(w,'Save'));assert.equal(h.writes.length,0);
+  await until(()=>!btn(w,'Open').disabled,'Missing revision remained busy');h.state.revision='stale';btn(w,'Open').click();await until(()=>text(w).includes('changed since the list'),'Conflicting snapshot accepted');assert(!btn(w,'Save'));assert.equal(h.writes.length,0);
+  await until(()=>!btn(w,'Open').disabled,'Stale read remained busy');h.state.revision='ready';btn(w,'Open').click();await until(()=>btn(w,'Save'),'Legacy list without revision could not open');const selects=[...w.document.querySelectorAll('select')];change(w,selects.find(e=>[...e.options].some(o=>o.value==='delivered')),'delivered');btn(w,'Save').click();await until(()=>text(w).includes('actual reported date'),'Evidence missing not rejected');assert.equal(h.writes.length,0);
   await fill(w);btn(w,'Save').click();await until(()=>h.writes.length===1&&w.localStorage.getItem(lock),'Lost acknowledgement marker missing');
   const saved=w.localStorage.getItem(lock),key=JSON.parse(saved);assert.deepEqual(Object.keys(key).sort(),['digest','orderId','requestId']);assert.equal(key.digest,await digest(h.writes[0].data));
   await w.happyDOM.close();h=fixture(width,{saved,ledger:h.ledger});w=h.w;
