@@ -32,13 +32,15 @@ export default function PaymentWaiting({orderId}:{orderId:string}){
    navigate:url=>window.location.assign(url),
    attemptKey:()=>{const saved=readPaystackAttempt();return saved?.orderId===orderId?saved.key:null},
    online:()=>navigator.onLine!==false,
+   visible:()=>document.visibilityState!=='hidden',
    storage:session,
   },setSnap);
   controller.current=waiting;
-  const online=()=>waiting.setOnline(true),offline=()=>waiting.setOnline(false);
+  const online=()=>waiting.setOnline(true),offline=()=>waiting.setOnline(false),visibility=()=>waiting.setVisible(document.visibilityState!=='hidden');
   window.addEventListener('online',online);window.addEventListener('offline',offline);
+  document.addEventListener('visibilitychange',visibility);
   waiting.start();
-  return()=>{waiting.stop();controller.current=null;window.removeEventListener('online',online);window.removeEventListener('offline',offline)};
+  return()=>{waiting.stop();controller.current=null;window.removeEventListener('online',online);window.removeEventListener('offline',offline);document.removeEventListener('visibilitychange',visibility)};
  },[orderId]);
 
  useEffect(()=>{
@@ -91,9 +93,9 @@ export default function PaymentWaiting({orderId}:{orderId:string}){
    <div><span>Order reference</span><code>{orderId}</code></div>
   </div>
 
-  {snap.mode==='webhook'&&!snap.done&&<p className={styles.note}>Taking longer than usual. We will confirm automatically as soon as Paystack tells us. Please do not pay again.</p>}
+  {snap.mode==='webhook'&&!snap.done&&<p className={styles.note}>Taking longer than usual. We will keep checking while this page is open. Please do not pay again.</p>}
   {snap.mode==='stopped'&&!snap.done&&<div className={styles.note}><p>We have not received a confirmation yet. If you approved the prompt, it will show in My Tickets once Paystack confirms it.</p><button type="button" className={styles.secondary} onClick={()=>controller.current?.checkNow()}>Check again</button></div>}
-  {snap.error&&!snap.offline&&!snap.done&&<p className={styles.note} role="alert">We are having trouble checking your payment. Retrying automatically.</p>}
+  {snap.error&&!snap.offline&&!snap.done&&<p className={styles.note} role="alert">We are having trouble checking your payment. {snap.mode==='stopped'?'Check again in a moment.':'We will retry after a short wait.'}</p>}
   {snap.notice&&<p className={styles.notice} data-tone={snap.notice==='resent'||snap.notice==='already_paid'?'ok':'warn'}>{NOTICE_TEXT[snap.notice]}</p>}
 
   {snap.showFallback&&!snap.done&&<section className={styles.fallback} aria-labelledby="pay-fallback-title">
