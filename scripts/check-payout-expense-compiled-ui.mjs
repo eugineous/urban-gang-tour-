@@ -72,7 +72,7 @@ for(const tab of ['Payouts','Expenses']){
    change(w,w.document.querySelector('input[type="date"]'),'2026-12-31');
    change(w,w.document.querySelector('#expense-evidence-type'),'cash_receipt');
    change(w,w.document.querySelector('#expense-evidence-reference'),'Fixture receipt');
-   const note=w.document.querySelector('#expense-note');note.value='Fixture note';note.dispatchEvent(new w.Event('input',{bubbles:true}));
+   const note=w.document.querySelector('#expense-note');Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype,'value').set.call(note,'Fixture note');note.dispatchEvent(new w.Event('input',{bubbles:true}));note.dispatchEvent(new w.Event('change',{bubbles:true}));
    state.ack='wrong';button(w,'Record expense').click();await until(()=>text(w).includes('Write outcome unconfirmed'),'wrong expense ack accepted');
    assert.equal(writes.length,1);const first=writes[0].data;assert(first.operationId);assert.equal(first.evidenceType,'cash_receipt');
    const stored=JSON.parse(w.sessionStorage.getItem('ugt:event-finance:pending:expenses'));assert.equal(stored.operationId,first.operationId);assert(!JSON.stringify(stored).includes('Fixture receipt'));
