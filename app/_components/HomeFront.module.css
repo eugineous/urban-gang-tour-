@@ -383,3 +383,85 @@
  .albumPhoto img{transition:transform .42s var(--home-ease)}
  .albumGrid a:is(:hover,:focus-visible,:active) img{transform:scale(1.045)}
 }
+
+/* Premium home: cinematic front door + browse-first events. Uses UGT's own
+   font, footage, posters, copy, and data. No third-party artwork or code. */
+.front:has(.premiumHero){--home-accent:#b50068;--home-ink:#101010;--home-muted:#555;background:#f5f5f3;gap:clamp(48px,7vw,100px)}
+.premiumHero{min-width:0}
+.premiumHero .premiumStage{min-height:clamp(550px,79svh,870px);margin:6px;padding:clamp(120px,12vw,180px) clamp(24px,7vw,112px) clamp(30px,5vw,72px);border-radius:24px;align-items:flex-end;color:#fff;background:#101010}
+.premiumHero .premiumStage:after{background:linear-gradient(180deg,#06060699 0%,transparent 25%,#05050518 38%,#050505e6 100%),linear-gradient(90deg,#1114,transparent)}
+.premiumHero .premiumStage video{filter:none}
+.premiumHero .premiumStage button{top:clamp(108px,10vw,148px);right:clamp(20px,4vw,56px);left:auto;bottom:auto;background:#0b0b0b88;z-index:2}
+.premiumHeroBody{position:relative;width:100%;min-width:0}
+.premiumHeroKicker{display:inline-flex;align-items:center;gap:10px;font:500 clamp(13px,1.1vw,16px)/1.3 Inter,Arial,sans-serif!important;letter-spacing:.02em!important;text-transform:none;color:#fff!important;margin:0 0 24px!important}
+.premiumHeroKicker:before{content:"";height:9px;width:9px;border-radius:50%;background:#e73898;flex:none}
+.premiumHeroColumns{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:clamp(20px,5vw,80px);align-items:end}
+.premiumHeroColumns h1{font-family:var(--home-display,Inter,Arial,sans-serif);font-size:clamp(54px,7.2vw,110px);font-weight:500;line-height:.95;letter-spacing:-.058em;margin:0;text-wrap:balance;max-width:11ch;color:#fff;overflow-wrap:normal}
+.premiumHeroDescription{min-width:0}
+.premiumHeroDescription p{font:400 clamp(17px,1.45vw,23px)/1.4 Inter,Arial,sans-serif!important;letter-spacing:-.02em!important;margin:0 0 22px!important;color:#fff!important;max-width:33ch}
+.premiumHeroDescription nav{display:flex;flex-wrap:wrap;gap:8px}
+.premiumHeroDescription nav a{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;min-height:48px;border-radius:999px;padding:10px 18px;background:#fff;color:#111;font:600 15px/1.2 Inter,Arial,sans-serif;text-decoration:none;white-space:normal}
+.premiumHeroDescription nav a:nth-child(2){background:#b50068;color:#fff}
+.premiumHeroDescription nav a:hover{background:#e8e8e8}
+.premiumHeroDescription nav a:nth-child(2):hover{background:#930053}
+.premiumHeroDescription nav svg{flex:none}
+.front:has(.premiumHero) :is(.premiumRail,.albums){width:calc(100% - clamp(24px,8vw,112px));max-width:1480px}
+.premiumRail{min-width:0}
+.premiumDiscoveryIntro{min-width:0;margin:0 0 clamp(24px,4vw,54px)}
+.premiumDiscoveryIntro .eyebrow{font-size:13px;font-weight:600;letter-spacing:.08em;color:#7a0750;margin:0 0 14px}
+.premiumDiscoveryIntro h2{font-family:var(--home-display,Inter,Arial,sans-serif);font-size:clamp(38px,6vw,88px);line-height:.98;font-weight:500;letter-spacing:-.056em;margin:0;color:#101010;max-width:18ch;text-wrap:balance}
+.premiumDiscoveryIntro h2 span{color:#b50068}
+.premiumDiscoveryFilters .search{max-width:none;width:100%;height:auto;min-height:56px;margin-top:clamp(20px,3vw,36px);padding:5px 5px 5px 46px;border-radius:18px;border:1px solid #d6d5d5;background:white}
+.premiumDiscoveryFilters .searchButton{background:#111;border-radius:14px;color:white}
+.premiumDiscoveryFilters .searchCycle{color:#666;right:105px}
+.premiumDiscoveryFilters .chips{margin-top:12px}
+.premiumDiscoveryFilters .chips ul{gap:8px;padding:2px 2px 8px}
+.premiumDiscoveryFilters .chip{border:1px solid #a5a2a2;border-radius:12px;background:#fff0;font-weight:550}
+.premiumDiscoveryFilters .chip[data-active]{background:#111;color:white;border-color:#111}
+.premiumDiscoveryFilters .chipCount{background:#1010100f}
+.premiumDiscoveryFilters .chip[data-active] .chipCount{background:#ffffff30}
+.premiumRail .sectionHead{align-items:center;margin-bottom:16px}
+.premiumRail .sectionHead h2,.front:has(.premiumHero) .albums .sectionHead h2{font-size:clamp(26px,3.2vw,46px);letter-spacing:-.04em;font-weight:600;margin:0}
+.premiumRail .sectionHead .eyebrow{display:none}
+.premiumRail .headLink{color:#b50068}
+.premiumRail .railTrack{grid-auto-columns:minmax(210px,75%);gap:12px}
+.premiumRail .railTrack:is([data-count="1"],[data-count="2"],[data-count="3"]){grid-auto-columns:minmax(210px,75%)}
+.premiumRail .railCard{min-width:0;padding:0 0 8px;gap:8px;border:0;background:transparent;border-radius:0}
+.premiumRail .railTrack .railLink{position:relative;display:block;min-width:0;overflow:hidden;color:#fff;isolation:isolate;border-radius:18px;aspect-ratio:3/4;background:#161416}
+.premiumRail .railTrack .railPoster{position:absolute;inset:0;height:100%;width:100%;border-radius:0;aspect-ratio:auto;overflow:hidden;z-index:-2}
+.premiumRail .railTrack .railPoster img{object-fit:cover;filter:none}
+.premiumRail .railLink:after{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(180deg,#090909dd 0%,#09090920 42%,#09090918 52%,#090909eb 100%);pointer-events:none}
+.premiumRail .railBody{position:absolute;inset:0;display:flex;flex-direction:column;gap:8px;min-width:0;padding:16px;color:#fff}
+.premiumRail .railDate{align-self:flex-start;max-width:100%;background:#fff;border-radius:8px;padding:6px 10px;color:#141414;font-weight:700;font-size:12px;overflow-wrap:anywhere}
+.premiumRail .railName{color:#fff;font-size:clamp(19px,1.6vw,26px);font-weight:650;line-height:1.12;letter-spacing:-.02em;line-clamp:3;-webkit-line-clamp:3}
+.premiumRail .railMeta{margin-top:auto;color:#eee;font-weight:500}
+.premiumRail .railBody:not(:has(.railMeta)) .railStatus{margin-top:auto}
+.premiumRail .railStatus{color:white;font-weight:700;font-size:14px}
+.premiumRail .railPoster .countdown{top:auto;bottom:74px;left:16px;z-index:auto}
+.premiumRail .railLink:hover:after{background:linear-gradient(180deg,#090909ed,#09090924 40%,#0909091c 55%,#090909f4)}
+.premiumRail .railLink:focus-visible{outline-offset:-4px}
+.premiumRail .progress{padding:0 4px}
+.premiumRail .brandTile{background:#b50068}
+.front:has(.premiumHero) .albumGrid{gap:clamp(12px,2vw,24px)}
+.front:has(.premiumHero) .albumPhoto{border-radius:20px}
+.front:has(.premiumHero) .albumType{color:#b50068;font-weight:600;text-transform:none;letter-spacing:0}
+.front:has(.premiumHero) .albumGrid h3{font-weight:600}
+@media(min-width:640px){.premiumRail .railTrack,.premiumRail .railTrack:is([data-count="1"],[data-count="2"],[data-count="3"]){grid-auto-columns:minmax(210px,42%)}}
+@media(min-width:1024px){.premiumRail .railTrack,.premiumRail .railTrack:is([data-count="1"],[data-count="2"],[data-count="3"]){grid-auto-columns:minmax(245px,calc((100% - 36px)/4.2))}}
+@media(max-width:800px){
+ .premiumHero .premiumStage{min-height:clamp(500px,73svh,680px);padding:100px 22px 26px;border-radius:20px}
+ .premiumHero .premiumStage button{top:90px;right:16px}
+ .premiumHeroColumns{grid-template-columns:minmax(0,1fr);gap:18px}
+ .premiumHeroKicker{margin-bottom:12px!important}
+ .premiumHeroColumns h1{font-size:clamp(44px,10vw,76px);max-width:12ch}
+ .premiumHeroDescription p{margin-bottom:16px!important}
+ .premiumHeroDescription nav a{min-height:46px}
+}
+@media(max-width:360px){.premiumHero .premiumStage{padding-inline:16px}.premiumHeroDescription nav{display:grid;grid-template-columns:minmax(0,1fr)}.premiumDiscoveryFilters .searchCycle{right:90px}.premiumDiscoveryFilters .searchButton{padding-inline:11px}}
+@media(prefers-reduced-motion:no-preference){
+ .premiumHeroBody{animation:premiumEntrance .55s cubic-bezier(.25,.65,.25,1) both}
+ @keyframes premiumEntrance{from{transform:translateY(10px);opacity:.7}to{transform:none;opacity:1}}
+ .premiumHeroDescription nav a,.premiumRail .railLink{transition:background .2s,color .2s,transform .25s}
+ @media(hover:hover){.premiumHeroDescription nav a:hover{transform:translateY(-2px)}.premiumRail .railLink:hover img{transform:scale(1.025)}}
+}
+@media (prefers-reduced-motion: reduce){.premiumHeroBody,.premiumHeroDescription nav a,.premiumRail .railLink{animation:none;transition:none}}
