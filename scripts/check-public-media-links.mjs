@@ -31,4 +31,5 @@ test('Both presenter profiles retain approved programme facts and real photograp
  assert.ok(s.includes('href="/gallery/hosts-commercial"'));
  assert.ok(s.includes('content?.body??WEBSITE_DEFAULTS[profile.path].body'));
  assert.ok(s.includes('presenterEventCredits(events,lucy,initialNow)'));
+ assert.ok(read('app/_components/RenderedPage.tsx').includes("((home&&!homeNews)||pathName==='/news')?getBlogPostSummaries()"));
 });
