@@ -50,7 +50,7 @@ export function withPublicDynamicRenderer(live,queryForEnv,{enabled=PUBLIC_DYNAM
    const projection=await sealProjection(url.pathname,queryForEnv(env),{fetch:r=>live.fetch(r,env,ctx)},timeout);
    const body=JSON.stringify(projection);
    const r=await env.PUBLIC_DYNAMIC_RENDERER.fetch(new Request(url.origin+internal,{method:'POST',headers:{'content-type':'application/json','accept':'text/html'},body,redirect:'manual',credentials:'omit'}));
-   if(html(r)&&r.headers.get('x-ugt-public-dynamic-renderer')===id){const rendered=await boundedText(r);if(rendered.includes('data-public-dynamic-release="'+id+'"')&&rendered.includes(prefix+'/_next/static/')&&rendered.includes('</html>')&&!rendered.includes('id="__next_error__"'))return response(rendered,r,id,req.method==='HEAD');}
+   if(html(r)&&r.headers.get('x-ugt-public-dynamic-renderer')===id){const rendered=await boundedText(r);if(rendered.includes('data-public-dynamic-release="'+id+'"')&&rendered.includes('data-public-dynamic-path="'+url.pathname+'"')&&rendered.includes(prefix+'/_next/static/')&&rendered.includes('</html>')&&!rendered.includes('id="__next_error__"'))return response(rendered,r,id,req.method==='HEAD');}
   }catch{/* Fail closed to canonical previous document. Unknown is not absence. */}
   return fallback(live,req,env,ctx);
  }};
@@ -69,7 +69,7 @@ export function createPublicDynamicRenderer(app,{id=PUBLIC_DYNAMIC_RELEASE}={}){
    const r=await app.fetch(new Request(url.origin+projection.path,{headers:{Accept:'text/html'},redirect:'manual',credentials:'omit'}),{...env,PUBLIC_DYNAMIC_PROJECTION:projection},ctx);
    if(!html(r))return unavailable();
    const rendered=await boundedText(r);
-   if(!rendered.includes('data-public-dynamic-release="'+id+'"')||!rendered.includes(prefix+'/_next/static/')||!rendered.includes('</html>')||rendered.includes('id="__next_error__"'))return unavailable();
+   if(!rendered.includes('data-public-dynamic-release="'+id+'"')||!rendered.includes('data-public-dynamic-path="'+projection.path+'"')||!rendered.includes(prefix+'/_next/static/')||!rendered.includes('</html>')||rendered.includes('id="__next_error__"'))return unavailable();
    return response(rendered,r,id,false);
   }catch{return unavailable()}
  }};
