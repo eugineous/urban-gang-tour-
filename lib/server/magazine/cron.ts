@@ -7,7 +7,9 @@ import {buildMagazineIssue,dueIssue,type BuildDeps} from './build';
 import {deliverPendingMagazineEmails} from './access';
 import {dispatchMagazineRender} from './dispatch';
 
-export type MagazineCronResult={ok:true;due:string|null;build:string;render?:string;emails:{sent:number;failed:number}};
+type MagazineCronBase={due:string|null;build:string;render?:string};
+type DeliveryCounts={sent:number;failed:number};
+export type MagazineCronResult=MagazineCronBase&({ok:true;emails:DeliveryCounts}|{ok:false;error:'magazine_delivery_unavailable';emails:null}|{ok:false;error:'magazine_delivery_failed';emails:DeliveryCounts});
 export async function runMagazineCron(now:number,deps:BuildDeps&{createIssue?:boolean;dispatch?:(issueId:string)=>Promise<string>}={}):Promise<MagazineCronResult>{
  // Keep paid delivery retries active after general publishing retires.
  const due=deps.createIssue===true?dueIssue(now):null;
@@ -17,6 +19,11 @@ export async function runMagazineCron(now:number,deps:BuildDeps&{createIssue?:bo
   build=result.ok?(result.built?'built':result.code):result.code;
   if(result.ok&&result.built)render=await (deps.dispatch??dispatchMagazineRender)(due);
  }
- const emails=await deliverPendingMagazineEmails(10).catch(()=>({sent:0,failed:0}));
- return {ok:true,due,build,...(render?{render}:{}),emails};
+ const result={due,build,...(render?{render}:{})};
+ // An unavailable paid-delivery queue is not an empty queue. Preserve the
+ // existing idempotent retry and never claim successful delivery on failure.
+ try{
+  const emails=await deliverPendingMagazineEmails(10);
+  return emails.failed>0?{...result,ok:false,error:'magazine_delivery_failed',emails}:{...result,ok:true,emails};
+ }catch{return {...result,ok:false,error:'magazine_delivery_unavailable',emails:null}}
 }
