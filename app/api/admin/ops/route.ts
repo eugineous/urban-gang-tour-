@@ -9,6 +9,7 @@ import { q, db, hasDb } from "@/lib/server/db";
 import { parseManualPayment, recordManualPayment, PaymentRecordError } from "@/lib/server/manual-payment";
 import { deleteUnusedEvent, parseEventDeleteId, EventDeleteError } from "@/lib/server/event-delete-guard";
 import { parseExpense, parseExpenseKey, recordExpense, reconcileExpense, ExpenseRecordError } from "@/lib/server/expense-record";
+import { parseSupplier, parseSupplierKey, readSuppliers, recordSupplier, reconcileSupplier, SupplierRecordError } from "@/lib/server/supplier-record";
 import { payoutKind, parsePayout, applyPayout, PayoutError } from "@/lib/server/payout-guard";
 import {
   isAdmin,
@@ -190,6 +191,7 @@ export async function GET(req: Request) {
   if (!(await verifyAdminSession(req))) return bad("unauthorized", 401);
   const url = new URL(req.url);
   const view = url.searchParams.get("view") || "";
+  if(view.trim()==="suppliers"&&view!=="suppliers")return bad("invalid_supplier_view");
   if(pipelinePromoViews.has(view.trim())&&view!==view.trim())return bad("invalid_view");
   const id = intOrNull(url.searchParams.get("id"));
   const eventId = intOrNull(url.searchParams.get("eventId"));
@@ -203,6 +205,17 @@ export async function GET(req: Request) {
     if(pipelinePromoViews.has(view)){
       const result=await readPipelinePromo(view,q);
       return NextResponse.json(result.body,{status:result.status});
+    }
+    if(view==="suppliers"){
+      if(!hasPerm(req,"ops_contacts"))return bad("forbidden",403);
+      let pool:ReturnType<typeof db>=null;
+      try{
+        pool=db();if(!pool)return bad("db_not_configured",503);
+        return NextResponse.json(await readSuppliers(pool));
+      }catch(error){
+        if(error instanceof SupplierRecordError)return bad(error.code,error.status);
+        return bad("supplier_records_unavailable",503);
+      }finally{if(pool)await pool.end().catch(()=>{});}
     }
     await ensureOpsSchema();
     switch (view) {
@@ -509,12 +522,6 @@ export async function GET(req: Request) {
         const rows = await q(`SELECT * FROM ops_checklist_templates ORDER BY sort, id`);
         return NextResponse.json({ ok: true, rows });
       }
-      case "suppliers": {
-        const rows = await q(
-          `SELECT * FROM ops_suppliers ORDER BY category, name`,
-        );
-        return NextResponse.json({ ok: true, rows });
-      }
       case "dashboard": {
         // This is a cross-module executive view, not a generic staff landing
         // page. A scoped account must use its explicitly assigned desk.
@@ -703,6 +710,7 @@ const KIND_PERM: Record<string, string> = {
   "merchPurchaseOrder.cancel": "ops_merch",
   "eventOps.save": "events",
   "supplier.save": "ops_contacts",
+  "supplier.reconcile": "ops_contacts",
   "supplier.delete": "ops_contacts",
 };
 // CRITICAL EXCEPTIONS: always super_admin-only, whatever perms a
@@ -733,6 +741,7 @@ export async function POST(req: Request) {
     return bad("invalid_json");
   }
   const kind = s(body?.kind, 60);
+  if((kind.startsWith("supplier.")||String(body?.kind??"").trim().startsWith("supplier."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!["supplier.save","supplier.reconcile","supplier.delete"].includes(kind)))return bad("invalid_supplier_kind");
   if((kind.startsWith("expense.")||String(body?.kind??"").trim().startsWith("expense."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!["expense.save","expense.reconcile","expense.delete"].includes(kind)))return bad("invalid_expense_kind");
   if((kind==="event.delete"||String(body?.kind??"").trim()==="event.delete")&&body?.kind!=="event.delete")return bad("invalid_event_delete_kind");
   if((kind.startsWith("payout.")||String(body?.kind??"").trim().startsWith("payout."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!payoutKind(kind)))return bad("invalid_payout_kind");
@@ -785,6 +794,8 @@ export async function POST(req: Request) {
   } else if (KIND_PERM[kind]) {
     if (!hasPerm(req, KIND_PERM[kind])) return bad("forbidden", 403);
   }
+  // No verified dependency inventory or archive schema: never hard-delete suppliers.
+  if(kind==='supplier.delete')return bad('supplier_history_unverified_delete_blocked',409);
   // Unknown kinds fall through unscoped and 400 in the switch below, same
   // as before this change - there is nothing sensitive to gate for a kind
   // that doesn't exist.
@@ -842,6 +853,23 @@ export async function POST(req: Request) {
       }catch(error){
         if(error instanceof ExpenseRecordError)return bad(error.code,error.status);
         return bad("expense_outcome_unconfirmed_review_same_operation",503);
+      }finally{
+        client?.release();if(pool)await pool.end().catch(()=>{});
+      }
+    }
+    if(kind==="supplier.save"||kind==="supplier.reconcile"){
+      if(!hasPerm(req,"ops_contacts"))return bad("forbidden",403);
+      let pool:ReturnType<typeof db>=null;
+      let client:Awaited<ReturnType<NonNullable<ReturnType<typeof db>>["connect"]>>|undefined;
+      try{
+        const input=kind==="supplier.save"?parseSupplier(d):null;
+        const operationId=input?.operationId??parseSupplierKey(d);
+        pool=db();if(!pool)return bad("db_not_configured",503);
+        client=await pool.connect();
+        return NextResponse.json(input?await recordSupplier(client,input,adminActor(req)):await reconcileSupplier(client,operationId,adminActor(req)));
+      }catch(error){
+        if(error instanceof SupplierRecordError)return bad(error.code,error.status);
+        return bad("supplier_outcome_unconfirmed_review_same_operation",503);
       }finally{
         client?.release();if(pool)await pool.end().catch(()=>{});
       }
@@ -2233,56 +2261,6 @@ export async function POST(req: Request) {
           actor: adminActor(req),
         });
         return NextResponse.json({ ok: true, percent: pct });
-      }
-
-      // ---- Suppliers / vendors ----
-      case "supplier.save": {
-        const id = intOrNull(d.id);
-        const name = s(d.name, 200);
-        if (!name) return bad("missing_name");
-        const SUPPLIER_CATEGORIES = new Set([
-          "PA", "Printing", "Catering", "Staging", "Security", "Other",
-        ]);
-        const category = SUPPLIER_CATEGORIES.has(s(d.category, 30))
-          ? s(d.category, 30)
-          : "Other";
-        const defaultRate = Math.max(0, Math.round(Number(d.defaultRate) || 0));
-        const fields = [
-          name,
-          category,
-          s(d.phone, 40),
-          s(d.email, 200),
-          s(d.address, 300),
-          defaultRate,
-          s(d.notes, 2000),
-          dateOrNull(d.lastUsedAt),
-        ];
-        let row;
-        if (id) {
-          row = await q(
-            `UPDATE ops_suppliers SET name=$1, category=$2, phone=$3, email=$4, address=$5, default_rate=$6, notes=$7, last_used_at=$8 WHERE id=$9 RETURNING *`,
-            [...fields, id],
-          );
-          if (!row.length) return bad("not_found", 404);
-        } else {
-          row = await q(
-            `INSERT INTO ops_suppliers (name, category, phone, email, address, default_rate, notes, last_used_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
-            fields,
-          );
-        }
-        await opsAudit("ops.supplier.save", { id: row[0]?.id, name });
-        return NextResponse.json({ ok: true, row: row[0] });
-      }
-      case "supplier.delete": {
-        const id = intOrNull(d.id);
-        if (!id) return bad("missing_id");
-        const deleted = await q(
-          `DELETE FROM ops_suppliers WHERE id=$1 RETURNING id`,
-          [id],
-        );
-        if (!deleted.length) return bad("not_found", 404);
-        await opsAudit("ops.supplier.delete", { id });
-        return NextResponse.json({ ok: true });
       }
 
       default:
