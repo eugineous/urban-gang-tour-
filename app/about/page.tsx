@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { metadataForPathDynamic } from '@/app/_lib/seo';
+import { metadataForPath, metadataForPathDynamic } from '@/app/_lib/seo';
 import { structuredDataForPath } from '@/app/_lib/jsonld';
 import { JsonLd } from '@/app/_components/JsonLd';
 import { readWebsiteContent } from '@/lib/server/website-content';
@@ -11,10 +11,16 @@ import { FallbackImage } from '@/app/_components/FallbackImage';
 import { MessageText } from '@/ui/i18n/MessageText';
 import { marketingMessages } from '@/ui/i18n/catalogues/marketing';
 import styles from './about.module.css';
+import {aboutRelease,privateAboutProjection} from '@/lib/server/about-renderer-projection';
 
 export const dynamic = 'force-dynamic';
 export async function generateMetadata(): Promise<Metadata> {
-  return metadataForPathDynamic('/about');
+  if(!aboutRelease)return metadataForPathDynamic('/about');
+ const base=metadataForPath('/about'),{title,description}=privateAboutProjection().seo;
+ if(!title&&!description)return base;
+ return {...base,title:title||base.title,description:description||base.description,
+   openGraph:{...base.openGraph,title:title||base.openGraph?.title,description:description||base.openGraph?.description},
+   twitter:{...base.twitter,title:title||base.twitter?.title,description:description||base.twitter?.description} };
 }
 
 const services = [
@@ -29,12 +35,12 @@ const albums = ['machakos-campus','tibs-campus','tecno-uon'].flatMap(slug => {
 });
 
 export default async function Page() {
-  const published = await readWebsiteContent('/about');
+  const published = aboutRelease?privateAboutProjection().published:await readWebsiteContent('/about');
   const copy = published ?? WEBSITE_DEFAULTS['/about'];
   const hero = galleryCollection('uon-mr-miss-2022')?.cover;
   return <>
     <JsonLd data={structuredDataForPath('/about')} />
-    <div className={'wrap '+styles.about} lang="en-KE" data-section="about-reconstruction">
+    <div className={'wrap '+styles.about} lang="en-KE" data-section="about-reconstruction" data-about-release={aboutRelease||undefined}>
       <section className={styles.hero} aria-labelledby="about-heading">
         <div className={styles.intro}>
           <span className={styles.kicker}>Urban Gang Tour / Our story</span>
