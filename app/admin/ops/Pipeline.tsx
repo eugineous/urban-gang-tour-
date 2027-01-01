@@ -8,10 +8,11 @@
 import {milestones,planFields,type Plan} from '@/lib/shared/partnership';
 import {planFromBooking,type Opportunity} from '@/lib/shared/opportunity';
 import {programmes} from '@/lib/programmes';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
+import {useVerifiedOpsRows,sameRecord,sameId,validId} from './verified-ops-rows';
 import {
   OC, card, btn, btnDark, btnMagenta, btnSmall, inp, label, h3,
-  Chip, fmtDate, opsGet, opsPost, Toast, useToast, waLink,
+  Chip, Toast, useToast, waLink,
   SearchBox, useSearch,
 } from './ui';
 
@@ -31,25 +32,25 @@ interface Lead {
   note: string; stage: Stage; lost_reason: string; event_id: number | null; updated_at: string;
 }
 
+const parseLead=(r:any):Lead|null=>r&&validId(r.id)&&STAGES.includes(r.stage)&&['name','org','phone','email','note','lost_reason','updated_at'].every(k=>typeof r[k]==='string')?r:null;
 const EMPTY = { partnership:undefined as Plan|undefined, id: null as number | null, name: '', org: '', phone: '', email: '', note: '', stage: 'new' as Stage };
 
 export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;clearBooking?:()=>void}={}) {
-  const [loaded,setLoaded]=useState(false);
-  const [rows, setRows] = useState<Lead[]>([]);
+  const {rows,phase,busy,warning,uncertain,reload,mutate,acknowledge}=useVerifiedOpsRows('leads',parseLead);
+  const [baseline,setBaseline]=useState<Lead|null>(null);
+  const ready=phase==='ready'&&!busy&&!uncertain;
   const [edit, setEdit] = useState<typeof EMPTY | null>(null);
   const [losing, setLosing] = useState<Lead | null>(null);
   const [lostReason, setLostReason] = useState(LOST_REASONS[0]);
   const [qy, setQy] = useState('');
   const [selectedNew, setSelectedNew] = useState<Set<number>>(new Set());
-  const [busy, setBusy] = useState(false);
   const [toast, say] = useToast();
 
-  const reload = useCallback(async () => {
-    const { data } = await opsGet('leads');
-    if (data.error) say('Load failed: ' + data.error); else {setRows(data.rows || []);setLoaded(true);}
-  }, [say]);
-  useEffect(() => { reload(); }, [reload]);
-
+  const status=<div role="status" style={{...card,marginBottom:8}}>
+    {phase==='loading'?'Checking lead records…':phase==='unavailable'?'Lead records unavailable. No totals or empty claims are verified.':'Verified lead records (latest 500).'} {warning}
+    <button style={btnSmall} disabled={busy} onClick={reload}>Retry leads</button>
+    {uncertain&&<button style={btnSmall} disabled={busy||phase!=='ready'} onClick={()=>{if(confirm('Have you checked the saved records? Discard this draft and review the list before any new action.')){setEdit(null);setLosing(null);acknowledge();}}}>Review outcome</button>}
+  </div>;
   const [milestone,filterBy]=useState('');
   const matches=useSearch(rows,qy);
   const visibleRows=matches.filter(row=>!milestone||row.partnership?.milestone===milestone);
@@ -67,70 +68,45 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
     return next;
   });
 
-  // Bulk "mark contacted": loops the same lead.move POST the per-card
-  // "move forward" button already uses (identical hasPerm('ops_pipeline')
-  // gate, one request per lead). lead.move calls opsAudit('ops.lead.move', ...)
-  // per call, so looping naturally produces one audit_log row per lead
-  // moved - never a single combined row that would hide which leads
-  // actually changed. Confirmed live: two separate calls show as two
-  // separate ops.lead.move rows in the dashboard's Recent Activity feed.
-  const bulkMarkContacted = async () => {
-    const ids = (byStage.get('new') || []).filter((l) => selectedNew.has(l.id)).map((l) => l.id);
-    if (!ids.length) { say('Select at least one new lead'); return; }
-    setBusy(true);
-    let ok = 0; let fail = 0;
-    for (const id of ids) {
-      const { data } = await opsPost('lead.move', { id, stage: 'contacted' });
-      if (data.error) fail++; else ok++;
-    }
-    setBusy(false);
-    setSelectedNew(new Set());
-    say(fail ? `Marked ${ok} contacted, ${fail} failed` : `Marked ${ok} lead${ok === 1 ? '' : 's'} contacted`);
-    reload();
+  const unchanged=(l:Lead,fresh:Lead[])=>fresh.some(r=>sameId(r.id,l.id)&&sameRecord(r,l));
+  const moveTo=async(lead:Lead,stage:Stage,reason='')=>mutate('lead.move',{id:lead.id,stage,lostReason:reason},fresh=>unchanged(lead,fresh),(ack,fresh)=>sameId(ack.row?.id,lead.id)&&ack.row.stage===stage&&fresh.some(r=>sameId(r.id,lead.id)&&r.stage===stage&&r.lost_reason===reason));
+  const bulkMarkContacted=async()=>{
+    if(!ready)return;
+    const selected=(byStage.get('new')||[]).filter(l=>selectedNew.has(l.id));
+    if(!selected.length||!confirm('Mark selected leads as contacted? Only do this for contacts actually made. This does not send a message.'))return;
+    let verified=0;
+    for(const l of selected){if(!await moveTo(l,'contacted'))break;verified++;}
+    setSelectedNew(new Set());say(`Verified ${verified} of ${selected.length}; remaining changes not confirmed.`);
   };
-
-  const move = async (lead: Lead, dir: 1 | -1) => {
-    const idx = STAGES.indexOf(lead.stage);
-    const nonLost = STAGES.slice(0, STAGES.length - 1);
-    const next = nonLost[Math.min(nonLost.length - 1, Math.max(0, idx + dir))];
-    if (next === lead.stage) return;
-    const { data } = await opsPost('lead.move', { id: lead.id, stage: next });
-    if (data.error) say('Failed: ' + data.error); else reload();
+  const move=async(lead:Lead,dir:1|-1)=>{
+    if(!ready)return;
+    const next=STAGES[Math.min(STAGES.length-2,Math.max(0,STAGES.indexOf(lead.stage)+dir))];
+    if(next===lead.stage||!confirm(`Move this lead to "${next}" only if the milestone is actually reached?`))return;
+    await moveTo(lead,next);
   };
-
-  const markLost = async () => {
-    if (!losing) return;
-    const { data } = await opsPost('lead.move', { id: losing.id, stage: 'lost', lostReason });
-    if (data.error) say('Failed: ' + data.error); else { say('Marked lost'); setLosing(null); reload(); }
+  const markLost=async()=>{if(ready&&losing&&await moveTo(losing,'lost',lostReason))setLosing(null);};
+  const convert=async(lead:Lead)=>{
+    if(!ready||!confirm(`Create an internal planned event from "${lead.org||lead.name}"?`))return;
+    await mutate('lead.convert',{id:lead.id},fresh=>unchanged(lead,fresh),(ack,fresh)=>validId(ack.eventId)&&fresh.some(r=>sameId(r.id,lead.id)&&sameId(r.event_id,ack.eventId)));
   };
-
-  const convert = async (lead: Lead) => {
-    if (!confirm(`Create an ops event from "${lead.org || lead.name}"?`)) return;
-    const { data } = await opsPost('lead.convert', { id: lead.id });
-    if (data.error) say('Failed: ' + data.error);
-    else { say(data.already ? 'Already linked to an event' : 'Event created: open the Budgeter to price it'); reload(); }
-  };
-
   const existing=booking&&rows.find(row=>row.partnership?.related===booking.id||row.note?.split('\n')[0]==='Booking '+booking.id);
-  const save = async () => {
-    if(busy)return;
-    if(edit&&edit.email.length>200){say('Use a contact email under 201 characters');return;}
-    if(edit?.partnership&&!edit.partnership.programme?.trim()){say('Enter the programme name');return;}
-    if (!edit || !edit.name.trim()) { say('Name is required'); return; }
-    setBusy(true);
-    const { data } = await opsPost('lead.save', edit);
-    setBusy(false);
-    if (data.error) { say('Failed: ' + data.error); return; }
-    say('Saved');
-    clearBooking?.();
-    setEdit(null);
-    reload();
+  const save=async()=>{
+    if(!ready||!edit)return;
+    if(!edit.name.trim()){say('Name is required');return;}
+    if(edit.name.length>200||edit.org.length>200||edit.phone.length>40||edit.email.length>200||edit.note.length>2000){say('Check contact and note field lengths.');return;}
+    if(edit.partnership&&!edit.partnership.programme?.trim()){say('Enter the programme name');return;}
+    const snapshot=rows;
+    const exact=(r:Lead)=>['name','org','phone','email','note'].every(k=>r[k as keyof Lead]===edit[k as keyof typeof EMPTY])&&(!edit.partnership||Object.entries(edit.partnership).every(([k,v])=>r.partnership?.[k as keyof Plan]===v));
+    if(await mutate('lead.save',edit,fresh=>edit.id?!!baseline&&unchanged(baseline,fresh):sameRecord(snapshot,fresh)&&(!booking||fresh.length<500),(ack,fresh)=>validId(ack.row?.id)&&(!edit.id?!snapshot.some(r=>sameId(r.id,ack.row.id)):sameId(edit.id,ack.row.id))&&fresh.some(r=>sameId(r.id,ack.row.id)&&exact(r)))){
+      clearBooking?.();setEdit(null);
+    }
   };
 
   if (edit) {
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {status}
         <h3 style={h3}>{edit.id ? 'EDIT LEAD' : 'NEW LEAD'}</h3>
         {edit.partnership?<fieldset style={{minWidth:0,...card,padding:14}}>
           <legend>Private partnership plan</legend>
@@ -157,8 +133,8 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
           <textarea style={{ ...inp, minHeight: 70 }} value={edit.note} onChange={(e) => setEdit({ ...edit, note: e.target.value })} />
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button style={btnMagenta} disabled={busy} onClick={save}>Save lead</button>
-          <button style={btnDark} onClick={() => setEdit(null)}>Cancel</button>
+          <button style={btnMagenta} disabled={!ready} onClick={save}>Save lead</button>
+          <button style={btnDark} disabled={busy} onClick={() => setEdit(null)}>Cancel</button>
         </div>
       </div>
     );
@@ -167,27 +143,28 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <Toast msg={toast} />
-      {booking&&<section style={{...card,overflowWrap:'anywhere'}}>
+      {status}
+      {booking&&phase==='ready'&&<section style={{...card,overflowWrap:'anywhere'}}>
         <h3 style={h3}>{booking.org||booking.name} · {booking.type}</h3>
         <p>{booking.event_brief||'Review the original request in Bookings.'}</p>
-        <p>{existing?'This enquiry already has a lead.':'Check for an existing lead before saving. Saving shares the contact and planning summary with pipeline staff. The original message stays in Bookings.'}</p>
-        <button type="button" style={btnMagenta} disabled={!loaded} onClick={()=>setEdit(existing?
-          {...EMPTY,...existing}:{...EMPTY,...planFromBooking(booking)})}>{!loaded?'Checking leads…':existing?'Open linked lead':'Prepare lead'}</button>{' '}
+        <p>{existing?'This enquiry already has a lead.':'Check for an existing lead before saving. If the list reaches 500 records, imports are blocked until a complete lookup is available. Saving shares the contact and planning summary with pipeline staff. The original message stays in Bookings.'}</p>
+        <button type="button" style={btnMagenta} disabled={!ready||(!existing&&rows.length>=500)} onClick={()=>{setBaseline(existing||null);setEdit(existing?
+          {...EMPTY,...existing}:{...EMPTY,...planFromBooking(booking)});}}>{!ready?'Checking leads…':existing?'Open linked lead':'Prepare lead'}</button>{' '}
         <button type="button" style={btnSmall} onClick={clearBooking}>Dismiss</button>
       </section>}
       <div style={{ ...card, display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <h3 style={{ ...h3, marginBottom: 0 }}>BOOKING PIPELINE ({rows.length})</h3>
+        <h3 style={{ ...h3, marginBottom: 0 }}>BOOKING PIPELINE {phase==='ready'?('('+rows.length+')'):''}</h3>
         <div style={{ flex: 1 }} />
         <SearchBox value={qy} onChange={setQy} placeholder="Search leads..." />
         <select style={{...inp,width:'auto',maxWidth:'100%'}} aria-label="Partnership milestone" value={milestone} onChange={e=>filterBy(e.target.value)}>
           <option value="">All leads</option>{milestones.map(step=><option key={step}>{step}</option>)}
         </select>
-        <button style={btnMagenta} onClick={()=>setEdit({...EMPTY,partnership:{milestone:milestones[0]}})}>+ Partnership</button>
-        <button style={btn} onClick={() => setEdit({ ...EMPTY })}>+ New lead</button>
+        <button style={btnMagenta} disabled={!ready} onClick={()=>{setBaseline(null);setEdit({...EMPTY,partnership:{milestone:milestones[0]}});}}>+ Partnership</button>
+        <button style={btn} disabled={!ready} onClick={() => {setBaseline(null);setEdit({ ...EMPTY });}}>+ New lead</button>
       </div>
 
       <div style={{ display: 'flex', gap: 12, overflowX: 'auto', paddingBottom: 8, alignItems: 'flex-start' }}>
-        {STAGES.map((stage) => (
+        {phase==='ready'&&STAGES.map((stage) => (
           <div key={stage} style={{ ...card, minWidth: 250, width: 250, flexShrink: 0, padding: 10 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 8, flexWrap: 'wrap' }}>
               <span style={{ width: 10, height: 10, borderRadius: 10, background: STAGE_COLORS[stage], border: '1px solid #111' }} />
@@ -195,7 +172,7 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
               <span style={{ fontSize: 12, color: '#888' }}>({byStage.get(stage)!.length})</span>
               {stage === 'new' && byStage.get('new')!.length > 0 && (
                 <button style={{ ...btnSmall, padding: '3px 7px', marginLeft: 'auto', background: selectedNew.size ? OC.magenta : '#fff', color: selectedNew.size ? '#fff' : '#111' }}
-                  disabled={busy || !selectedNew.size} title="Mark selected new leads as contacted" onClick={bulkMarkContacted}>
+                  disabled={!ready || !selectedNew.size} title="Mark selected new leads as contacted" onClick={bulkMarkContacted}>
                   Mark contacted ({selectedNew.size})
                 </button>
               )}
@@ -216,19 +193,18 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
                   {stage === 'lost' && l.lost_reason && <div style={{ marginTop: 4 }}><Chip text={l.lost_reason} bg="#FBE9E7" color={OC.red} /></div>}
                   {l.event_id && <div style={{ marginTop: 4 }}><Chip text={'event #' + l.event_id} bg="#EFE7EC" color={OC.magenta} /></div>}
                   <div style={{ display: 'flex', gap: 4, marginTop: 8, flexWrap: 'wrap' }}>
-                    {stage !== 'lost' && stage !== 'new' && <button style={{ ...btnSmall, padding: '3px 7px', background: '#fff' }} title="Move back" onClick={() => move(l, -1)}>&lt;</button>}
-                    {stage !== 'lost' && stage !== 'completed' && <button style={{ ...btnSmall, padding: '3px 7px' }} title="Move forward" onClick={() => move(l, 1)}>&gt;</button>}
+                    {stage !== 'lost' && stage !== 'new' && <button style={{ ...btnSmall, padding: '3px 7px', background: '#fff' }} disabled={!ready} title="Move back" onClick={() => move(l, -1)}>&lt;</button>}
+                    {stage !== 'lost' && stage !== 'completed' && <button style={{ ...btnSmall, padding: '3px 7px' }} disabled={!ready} title="Move forward" onClick={() => move(l, 1)}>&gt;</button>}
                     {(stage === 'confirmed' || stage === 'contracted') && !l.event_id && (
-                      <button style={{ ...btnSmall, padding: '3px 7px', background: OC.magenta, color: '#fff' }} onClick={() => convert(l)}>To event</button>
+                      <button style={{ ...btnSmall, padding: '3px 7px', background: OC.magenta, color: '#fff' }} disabled={!ready} onClick={() => convert(l)}>To event</button>
                     )}
                     {stage !== 'lost' && stage !== 'completed' && (
-                      <button style={{ ...btnSmall, padding: '3px 7px', background: '#FBE9E7', color: OC.red }} onClick={() => { setLosing(l); setLostReason(LOST_REASONS[0]); }}>Lost</button>
+                      <button style={{ ...btnSmall, padding: '3px 7px', background: '#FBE9E7', color: OC.red }} disabled={!ready} onClick={() => { setLosing(l); setLostReason(LOST_REASONS[0]); }}>Lost</button>
                     )}
-                    <button style={{ ...btnSmall, padding: '3px 7px', background: '#fff' }} onClick={() => setEdit({ partnership:l.partnership,id: l.id, name: l.name, org: l.org, phone: l.phone, email: l.email, note: l.note, stage: l.stage })}>Edit</button>
-                    <button style={{ ...btnSmall, padding: '3px 7px', background: '#111', color: '#fff' }} onClick={async () => {
-                      if (!confirm('Delete this lead?')) return;
-                      const { data } = await opsPost('lead.delete', { id: l.id });
-                      if (data.error) say('Failed: ' + data.error); else reload();
+                    <button style={{ ...btnSmall, padding: '3px 7px', background: '#fff' }} disabled={!ready} onClick={() => {setBaseline(l);setEdit({ partnership:l.partnership,id: l.id, name: l.name, org: l.org, phone: l.phone, email: l.email, note: l.note, stage: l.stage });}}>Edit</button>
+                    <button style={{ ...btnSmall, padding: '3px 7px', background: '#111', color: '#fff' }} disabled={!ready} onClick={async () => {
+                      if (!confirm('Permanently delete this lead? This cannot be undone.')) return;
+                      await mutate('lead.delete',{id:l.id},fresh=>unchanged(l,fresh),(_ack,fresh)=>fresh.length<500&&!fresh.some(r=>sameId(r.id,l.id)));
                     }}>x</button>
                   </div>
                 </div>
@@ -248,8 +224,8 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
               {LOST_REASONS.map((r) => <option key={r}>{r}</option>)}
             </select>
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <button style={{ ...btnMagenta, background: OC.red }} onClick={markLost}>Mark lost</button>
-              <button style={btnDark} onClick={() => setLosing(null)}>Cancel</button>
+              <button style={{ ...btnMagenta, background: OC.red }} disabled={!ready} onClick={markLost}>Mark lost</button>
+              <button style={btnDark} disabled={busy} onClick={() => setLosing(null)}>Cancel</button>
             </div>
           </div>
         </div>

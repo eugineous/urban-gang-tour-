@@ -5,8 +5,9 @@
 // the latest budget grand total (recomputed from inputs, never stored) and
 // against crew actually paid.
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { computeBudget, BudgetData } from "@/lib/ops/budget-calc";
+import { acknowledgedRow, eventList, sameEventHeader, verifiedPaymentDetail, paymentMatches, duplicateReference, pendingPaymentEvent, writePaymentLock } from "./payment-guard";
 import { downloadPdf } from "@/lib/shared/pdf-download";
 import {
   OC,
@@ -22,7 +23,7 @@ import {
   fmtDate,
   opsGet,
   opsPost,
-  useEvents,
+  type OpsEvent,
   FilterableEventSelect,
   Toast,
   useToast,
@@ -32,7 +33,23 @@ import {
 } from "./ui";
 
 export default function Payments({ canExportFinancialReport = false }: { canExportFinancialReport?: boolean }) {
-  const { events, reload: reloadEvents } = useEvents();
+  const [events,setEvents]=useState<OpsEvent[]>([]);
+  const [eventRead,setEventRead]=useState<'loading'|'ready'|'unavailable'>('loading');
+  const listVersion=useRef(0);
+  const reloadEvents=useCallback(async()=>{
+    const seq=++listVersion.current;setEventRead('loading');
+    const rows=eventList(await opsGet('events'));
+    if(!mounted.current||seq!==listVersion.current)return;
+    setEvents(rows||[]);setEventRead(rows?'ready':'unavailable');
+  },[]);
+
+  const [detailRead,setDetailRead]=useState<'idle'|'loading'|'ready'|'unavailable'>('idle');
+  const detailVersion=useRef(0);
+  const writing=useRef(false);
+  const [uncertain,setUncertain]=useState(false);
+  const mounted=useRef(true);
+  const pendingMatch=useRef<((d:any)=>boolean)|null>(null);
+  const lockFailure=useRef(false);
   const [eventId, setEventId] = useState<number | null>(null);
   const [detail, setDetail] = useState<any>(null);
   const [agreed, setAgreed] = useState<number | null>(null);
@@ -46,29 +63,56 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
   const [toast, say] = useToast();
   const [reportBusy, setReportBusy] = useState(false);
   const saveReport = async (id: number) => {
-    if (reportBusy) return;
+    if (reportBusy || !canExportFinancialReport || detailRead!=="ready") return;
     setReportBusy(true);
     const result = await downloadPdf(`/api/admin/ops/pdf?type=report&eventId=${id}`, `UGT-event-report-${id}.pdf`);
     setReportBusy(false);
     say(result.ok ? `Downloaded ${result.filename}` : `PDF failed: ${result.message}`);
   };
 
-  const load = useCallback(
-    async (id: number | null) => {
-      setEventId(id);
-      setDetail(null);
-      if (!id) return;
-      const { data } = await opsGet("event", { id });
-      if (data.error) {
-        say("Load failed: " + data.error);
-        return;
-      }
-      setDetail(data);
-      setAgreed(data.event.agreed_amount);
-      setNextDue(fmtDate(data.event.next_due_date));
-    },
-    [say],
-  );
+  const load = useCallback(async (id:number|null, resetTerms=true)=>{
+    const seq=++detailVersion.current;
+    setEventId(id);setDetail(null);setDetailRead(id?'loading':'idle');
+    if(!id)return null;
+    const data=verifiedPaymentDetail(await opsGet('event',{id}),id);
+    if(!mounted.current||seq!==detailVersion.current)return null;
+    if(!data){setDetailRead('unavailable');return null;}
+    setDetail(data);setDetailRead('ready');
+    if(resetTerms){setAgreed(data.event.agreed_amount===null?null:Number(data.event.agreed_amount));setNextDue(fmtDate(data.event.next_due_date));}
+    return data;
+  },[]);
+  useEffect(()=>{
+    mounted.current=true;
+    try{
+      const saved=pendingPaymentEvent(sessionStorage);
+      if(saved!==null){setUncertain(true);void load(saved);}
+    }catch{lockFailure.current=true;}
+    void reloadEvents();
+    return()=>{mounted.current=false;detailVersion.current++;listVersion.current++;};
+  },[load,reloadEvents]);
+  function beginWrite(id:number){
+    try{
+      if(lockFailure.current||!writePaymentLock(sessionStorage,id))throw Error("storage");
+    }catch{say("Cannot persist a safety lock. Enable session storage before recording any payment or terms.");return false;}
+    setUncertain(true);return true;
+  }
+  function clearLock(){
+    try{if(!writePaymentLock(sessionStorage,null))throw Error("storage");}
+    catch{say("Could not clear the safety lock. Review the ledger before continuing.");return false;}
+    pendingMatch.current=null;setUncertain(false);return true;
+  }
+  const retryReview=async()=>{
+    if(writing.current||!eventId)return;
+    const verified=await load(eventId,false);
+    if(verified&&pendingMatch.current?.(verified)&&clearLock()){
+      say("Previous write verified against fresh records.");setAmount(0);setReference("");setPaidOn("");
+    }
+  };
+  const selectEvent=(id:number|null)=>{
+    if(writing.current||uncertain)return;
+    if(id!==eventId&&(amount>0||reference||paidOn)&&!confirm("Discard the unrecorded deposit draft and switch event?"))return;
+    setAmount(0);setReference("");setPaidOn("");void load(id);
+  };
 
   const money = useMemo(() => {
     if (!detail) return null;
@@ -76,9 +120,12 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
       (s: number, p: any) => s + Number(p.amount || 0),
       0,
     );
-    const budget = detail.latestBudget?.data
-      ? computeBudget(detail.latestBudget.data as BudgetData)
-      : null;
+    let budget:ReturnType<typeof computeBudget>|null=null;
+    let budgetUnavailable=false;
+    if(detail.access?.budgets&&detail.latestBudget?.data){
+      try{budget=computeBudget(detail.latestBudget.data as BudgetData);if(!Number.isFinite(budget.grandTotal)){budget=null;budgetUnavailable=true;}}
+      catch{budgetUnavailable=true;}
+    }
     const crewPaid = (detail.payouts || [])
       .filter((p: any) => p.paid)
       .reduce((s: number, p: any) => s + Number(p.amount || 0), 0);
@@ -86,59 +133,58 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
       (s: number, p: any) => s + Number(p.amount || 0),
       0,
     );
-    return { received, budget, crewPaid, crewPlanned };
+    return { received, budget, budgetUnavailable, crewPaid, crewPlanned };
   }, [detail]);
 
-  const saveEventMoney = async () => {
-    if (!detail) return;
-    setBusy(true);
-    const e = detail.event;
-    const { data } = await opsPost("event.save", {
-      id: e.id,
-      name: e.name,
-      school: e.school,
-      eventDate: fmtDate(e.event_date),
-      distanceBand: e.distance_band,
-      agreedAmount: agreed,
-      nextDueDate: nextDue || null,
-      status: e.status,
-    });
-    setBusy(false);
-    if (data.error) {
-      say("Failed: " + data.error);
-      return;
-    }
-    say("Saved");
-    reloadEvents();
-    load(e.id);
+  const saveEventMoney=async()=>{
+    if(!detail||detailRead!=='ready'||eventRead!=='ready'||writing.current||uncertain)return;
+    const e=detail.event;const submittedAgreed=agreed,submittedDue=nextDue;
+    if(submittedAgreed!==null&&(!Number.isSafeInteger(submittedAgreed)||submittedAgreed<0)){say("Enter a valid whole KES amount");return;}
+    writing.current=true;setBusy(true);
+    try{
+      const current=verifiedPaymentDetail(await opsGet('event',{id:e.id}),Number(e.id));
+      if(!current||!sameEventHeader(e,current.event)){setDetail(null);setDetailRead('unavailable');say("Event terms changed or could not be checked. Retry the read before saving.");return;}
+      if(!mounted.current||!beginWrite(Number(e.id)))return;
+      const result=await opsPost('event.save',{id:e.id,name:e.name,school:e.school,eventDate:fmtDate(e.event_date),distanceBand:e.distance_band,agreedAmount:submittedAgreed,nextDueDate:submittedDue||null,status:e.status});
+      if(!mounted.current)return;
+      const row=acknowledgedRow(result,Number(e.id));
+      if(!row){say("Terms save was not confirmed. Verify the recorded event before any further change.");await load(Number(e.id),false);return;}
+      pendingMatch.current=d=>String(d.event.agreed_amount??"")===String(submittedAgreed??"")&&fmtDate(d.event.next_due_date)===submittedDue&&String(d.event.updated_at)===String(row.updated_at);
+      const verified=await load(Number(e.id),false);
+      if(!verified||!pendingMatch.current(verified)){say("Terms acknowledged, but readback unavailable or changed. Review before further changes.");return;}
+      if(!clearLock())return;
+      say("Terms saved and verified");void reloadEvents();
+    }finally{writing.current=false;if(mounted.current)setBusy(false);}
+  };
+  const addPayment=async()=>{
+    if(!eventId||detailRead!=='ready'||eventRead!=='ready'||!detail||writing.current||uncertain)return;
+    if(!Number.isSafeInteger(amount)||amount<=0){say("Enter a valid whole KES amount");return;}
+    if(reference.trim().length>100){say("Payment reference is too long.");return;}
+    if((method==='mpesa'||method==='bank'||method==='cheque')&&!reference.trim()){say("Enter a verified payment reference");return;}
+    if(reference.trim()&&duplicateReference(detail.payments,reference)){say("This reference is already recorded. Reconcile before adding another deposit.");return;}
+    const id=eventId;
+    writing.current=true;setBusy(true);
+    try{
+      const fresh=verifiedPaymentDetail(await opsGet('event',{id}),id);
+      if(!fresh){setDetail(null);setDetailRead('unavailable');say("Payment records could not be checked. Draft retained.");return;}
+      if(reference.trim()&&duplicateReference(fresh.payments,reference)){setDetail(fresh);say("This reference is already recorded. Reconcile before adding another deposit.");return;}
+      if(!mounted.current||!beginWrite(id))return;
+      const submitted={eventId:id,amount,method,reference:reference.trim(),paidOn};
+      const result=await opsPost('payment.record',{...submitted,paidOn:paidOn||null});
+      if(!mounted.current)return;
+      const row=acknowledgedRow(result);
+      if(!paymentMatches(row,submitted)||fresh.payments.some((p:any)=>Number(p.id)===Number(row.id))){
+        say("Deposit outcome unconfirmed. Do not retry until the ledger is reconciled.");await load(id,false);return;
+      }
+      pendingMatch.current=d=>d.payments.some((p:any)=>Number(p.id)===Number(row.id)&&paymentMatches(p,{...submitted,paidOn:fmtDate(row.paid_on)}));
+      const verified=await load(id,false);
+      if(!verified||!pendingMatch.current(verified)){say("Deposit acknowledged, but readback not verified. Do not retry.");return;}
+      if(!clearLock())return;
+      say("Deposit recorded and verified");setAmount(0);setReference("");setPaidOn("");
+    }finally{writing.current=false;if(mounted.current)setBusy(false);}
   };
 
-  const addPayment = async () => {
-    if (!eventId || amount <= 0) {
-      say("Enter an amount");
-      return;
-    }
-    setBusy(true);
-    const { data } = await opsPost("payment.record", {
-      eventId,
-      amount,
-      method,
-      reference,
-      paidOn: paidOn || null,
-    });
-    setBusy(false);
-    if (data.error) {
-      say("Failed: " + data.error);
-      return;
-    }
-    say("Deposit recorded");
-    setAmount(0);
-    setReference("");
-    setPaidOn("");
-    load(eventId);
-  };
-
-  const balance = agreed !== null && money ? agreed - money.received : null;
+  const balance = detail?.event.agreed_amount != null && money ? Number(detail.event.agreed_amount) - money.received : null;
   const shownPayments = useSearch((detail?.payments || []) as any[], qy);
 
   return (
@@ -146,15 +192,13 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
       <Toast msg={toast} />
       <div style={card}>
         <h3 style={h3}>PAYMENTS AND EVENT MONEY</h3>
-        <FilterableEventSelect
-          events={events}
-          value={eventId}
-          onChange={load}
-          allowNone
-        />
+        {eventRead!=='ready'?<div role="status">{eventRead==='loading'?'Loading events…':'Event records unavailable. Existing records have not been removed.'}{eventRead==='unavailable'&&<button style={btnSmall} onClick={()=>void reloadEvents()}>Retry events</button>}</div>:events.length===0?<p role="status">No events recorded yet.</p>:<fieldset disabled={busy||uncertain} style={{border:0,padding:0,minWidth:0}}><FilterableEventSelect events={events} value={eventId} onChange={selectEvent} allowNone/></fieldset>}
+        {detailRead==='loading'&&<p role="status">Loading payment records…</p>}
+        {detailRead==='unavailable'&&<p role="status">Payment records unavailable. Existing records have not been removed. <button style={btnSmall} disabled={busy} onClick={()=>void retryReview()}>Retry payment records</button></p>}
+        {uncertain&&<div role="alert">A previous write could not be verified. Do not repeat it. Review the existing ledger and any confirmed receipt before making changes. <button style={btnSmall} disabled={busy} onClick={()=>void retryReview()}>Refresh records for review</button> {detailRead==='ready'&&<button style={btnSmall} disabled={busy} onClick={()=>{if(confirm("I have reconciled the previous attempt against the recorded ledger. Clear the old draft and resume.")&&clearLock()){setAmount(0);setReference("");setPaidOn("");setAgreed(detail.event.agreed_amount===null?null:Number(detail.event.agreed_amount));setNextDue(fmtDate(detail.event.next_due_date));}}}>I have reconciled the previous attempt</button>}</div>}
       </div>
 
-      {detail && money && (
+      {eventRead==="ready" && detailRead==="ready" && detail && money && (
         <>
           <div
             style={{
@@ -189,7 +233,7 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
                     color: OC.magenta,
                   }}
                 >
-                  {money.budget ? fmtKES(money.budget.grandTotal) : "No budget"}
+                  {money.budget ? fmtKES(money.budget.grandTotal) : money.budgetUnavailable ? "Budget unavailable" : "No budget"}
                 </div>
                 <div
                   style={{
@@ -266,6 +310,7 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
           >
             <div style={card}>
               <h3 style={h3}>AGREED TERMS</h3>
+              <fieldset disabled={busy||uncertain} style={{border:0,padding:0,minWidth:0}}>
               <div style={{ display: "grid", gap: 10 }}>
                 <div>
                   <span style={label}>Agreed amount (KES)</span>
@@ -282,12 +327,13 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
                 </div>
                 <button
                   style={btnMagenta}
-                  disabled={busy}
+                  disabled={busy||uncertain}
                   onClick={saveEventMoney}
                 >
                   Save terms
                 </button>
               </div>
+              </fieldset>
               {canExportFinancialReport && <div style={{ marginTop: 14 }}>
                 <a
                   style={{
@@ -311,6 +357,7 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
 
             <div style={card}>
               <h3 style={h3}>RECORD DEPOSIT</h3>
+              <fieldset disabled={busy||uncertain} style={{border:0,padding:0,minWidth:0}}>
               <div
                 style={{
                   display: "grid",
@@ -361,11 +408,12 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
               </div>
               <button
                 style={{ ...btnMagenta, marginTop: 10 }}
-                disabled={busy}
+                disabled={busy||uncertain}
                 onClick={addPayment}
               >
                 Add deposit
               </button>
+              </fieldset>
               <div style={{ fontSize: 12, color: "#666", marginTop: 6 }}>
                 Record only a confirmed receipt of funds. This ledger is
                 append-only. Invoice payments are recorded in the Invoices tool
@@ -444,7 +492,7 @@ export default function Payments({ canExportFinancialReport = false }: { canExpo
           </div>
         </>
       )}
-      {!eventId && (
+      {eventRead==="ready"&&events.length>0&&!eventId && (
         <div style={{ ...card, fontSize: 13, color: "#666" }}>
           Pick an event to manage its money. Events are created in the Budgeter
           or by converting a pipeline lead.
