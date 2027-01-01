@@ -23,9 +23,19 @@ async function moduleFile(path,bindings,exports){
  const js=stripTypeScriptTypes(input,{mode:'transform'});
  return new Function(...Object.keys(bindings),js+'\nreturn {'+exports.join(',')+'};')(...Object.values(bindings));
 }
-const {accessibleReceiptOrder}=await moduleFile('lib/server/receipt-access.ts',{q,hasDb,verifyAdminSession,hasPerm,validatedCurrentBuyer,ensureCustomerAccountSchema},['accessibleReceiptOrder']);
-const {orderDeliveryStatus}=await moduleFile('lib/server/payment-confidence.ts',{q,isConfirmedPayment:s=>['paid','fulfilled'].includes(s)},['orderDeliveryStatus']);
-const {GET}=await moduleFile('app/api/orders/status/route.ts',{fixtureDb:{q,hasDb},accessibleReceiptOrder,orderDeliveryStatus,rateLimit:()=>true,clientIp:()=>'',PUBLIC_READ_NETWORK_LIMIT:100000,NextResponse:{json:(body,init)=>Response.json(body,init)}},['GET']);
+let accessibleReceiptOrder,orderDeliveryStatus,GET;
+if(process.env.UGT_COMPILED_PLAN){
+ const p=JSON.parse(await readFile(process.env.UGT_COMPILED_PLAN,'utf8'));
+ const make=(body,bindings,name)=>new Function(...Object.keys(bindings),body+'\nreturn '+name+';')(...Object.values(bindings));
+ accessibleReceiptOrder=make(p.replacements[1].new,{g:/^ORD-[A-Z0-9-]{4,40}$/,h:/^ORD-[A-Z0-9]*[A-F0-9]{24}$/,d:{q,hasDb},e:{$3:validatedCurrentBuyer,Ns:ensureCustomerAccountSchema},f:{XD:verifyAdminSession,z9:hasPerm}},'i');
+ orderDeliveryStatus=make(p.replacements[2].new,{d:{q},e:{Uj:s=>['paid','fulfilled'].includes(s)}},'f');
+ GET=make(p.replacements[3].new,{d:{NextResponse:{json:(body,init)=>Response.json(body,init)}},e:{if:()=>true,Nr:()=>'',ol:100000},f:{R:orderDeliveryStatus},g:{z:accessibleReceiptOrder},j:/^ORD-[A-Z0-9-]{4,40}$/,k:{'Cache-Control':'no-store'},c2:()=>({q,hasDb})},'l');
+}else{
+({accessibleReceiptOrder}=await moduleFile('lib/server/receipt-access.ts',{q,hasDb,verifyAdminSession,hasPerm,validatedCurrentBuyer,ensureCustomerAccountSchema},['accessibleReceiptOrder']));
+({orderDeliveryStatus}=await moduleFile('lib/server/payment-confidence.ts',{q,isConfirmedPayment:s=>['paid','fulfilled'].includes(s)},['orderDeliveryStatus']));
+({GET}=await moduleFile('app/api/orders/status/route.ts',{fixtureDb:{q,hasDb},accessibleReceiptOrder,orderDeliveryStatus,rateLimit:()=>true,clientIp:()=>'',PUBLIC_READ_NETWORK_LIMIT:100000,NextResponse:{json:(body,init)=>Response.json(body,init)}},['GET']));
+
+}
 async function poll(ref=id){
  calls.length=0;
  const r=await GET(new Request('http://localhost/api/orders/status?id='+ref));const body=await r.json();
