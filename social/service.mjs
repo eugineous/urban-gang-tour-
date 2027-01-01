@@ -20,6 +20,34 @@ export const socialHeaders={'Cache-Control':'private, no-store','Cloudflare-CDN-
 export const json=(body,status=200)=>Response.json(body,{status,headers:socialHeaders});
 export class SocialError extends Error{}
 const check=(x,msg='Check this request and try again.')=>{if(!x)throw new SocialError(msg)};
+// One shared pace/backoff remains across all accounts and publications. Reply and
+// publication attempt budgets are separated; preserve the pre-upgrade combined
+// counter as a conservative floor for the remainder of its UTC day. Every
+// accepted/declined/unknown attempt reserves capacity before contacting Meta.
+export async function reserveSocialAttempt(tx,get,put,accountId,kind,now=Date.now()){
+ const date=new Date(now).toISOString().slice(0,10),expiry=now+2*day;
+ const combined='budget:'+date,legacyKey='budget:v2:legacy:'+date,pace='budget:pace';
+ const current=await get(tx,pace);
+ check(!current||current.until<=now,'A social action is in progress or the provider asked us to wait.');
+ const previous=await get(tx,combined)||0;
+ let legacy=await get(tx,legacyKey);
+ if(legacy===null||legacy===undefined){legacy=previous;await put(tx,legacyKey,legacy,expiry)}
+ const reply=['message','comment','instagram-comment'].includes(kind);
+ if(reply){
+  const globalKey='budget:v2:replies:'+date,accountKey='budget:v2:reply-account:'+date+':'+accountId;
+  const total=await get(tx,globalKey)||0,account=await get(tx,accountKey)||0;
+  check(legacy+account<100,'Daily reply limit for this account reached. Resume tomorrow.');
+  check(legacy+total<400,'Daily social reply limit reached. Resume tomorrow.');
+  await put(tx,accountKey,account+1,expiry);await put(tx,globalKey,total+1,expiry);
+ }else{
+  const key='budget:v2:publications:'+date,count=await get(tx,key)||0;
+  check(legacy+count<50,'Daily social publication limit reached. Resume tomorrow.');
+  await put(tx,key,count+1,expiry);
+ }
+ await put(tx,combined,previous+1,expiry); // retain historical combined counter and safe rollback behaviour
+ await put(tx,pace,{until:now+60000},now+day);
+}
+
 const id=value=>{check(typeof value==='string'&&/^[A-Za-z0-9_.:+/=\-]{1,512}$/.test(value),'Invalid provider identifier.');return value};
 const plain=(x,n=350)=>String(x??'').slice(0,n);
 const accountView=a=>({id:a.id,username:a.username,profile:a.profile,expires:a.expires,provider:providerOf(a),webhookSubscribedAt:a.webhookSubscribedAt||null,capabilities:a.capabilities||(providerOf(a)==='instagram'?{posts:true,comments:false,publish:false}:{posts:false,comments:false,publish:false})});
@@ -272,11 +300,7 @@ export async function socialAction(storage,env,d){
  const claimWrite=async(a,slot,fingerprint,kind,commentAudit=null)=>{
   return storage.transaction(async tx=>{
    const prior=await get(tx,slot);if(prior){check(prior.fingerprint===fingerprint,'Another action is already recorded.');return {already:prior.status}}
-   const pace='budget:pace',dayKey='budget:'+new Date(Date.now()).toISOString().slice(0,10),current=await get(tx,pace),count=await get(tx,dayKey)||0;
-   check(!current||current.until<=Date.now(),'A social action is in progress or the provider asked us to wait.');
-   check(count<50,'Daily social action limit reached. Resume tomorrow.');
-   await put(tx,dayKey,count+1,Date.now()+2*day);
-   await put(tx,pace,{until:Date.now()+60000},Date.now()+day);
+   await reserveSocialAttempt(tx,get,put,a.id,kind);
    await put(tx,slot,{status:'pending',fingerprint,account:a.id,kind,at:Date.now(),...(commentAudit||{})},Date.now()+30*day);
    return {ok:true};
   });
@@ -710,11 +734,7 @@ export async function socialAction(storage,env,d){
   check(eligible(a,latest)&&latest.id===r.message&&latest.fromId===r.recipient,'The conversation changed or the 24-hour reply window closed. Open '+label(providerOf(a))+' or review the newest message.');
   const claim=await storage.transaction(async tx=>{
    const prior=await get(tx,slot);if(prior){check(prior.fingerprint===fingerprint,'Another reply is already recorded.');return {already:prior.status,providerReplyId:prior.providerReplyId}}
-   const pace='budget:pace',dayKey='budget:'+new Date(Date.now()).toISOString().slice(0,10),current=await get(tx,pace),count=await get(tx,dayKey)||0;
-   check(!current||current.until<=Date.now(),'A reply is in progress or the provider asked us to wait.');
-   check(count<50,'Daily social reply limit reached. Resume tomorrow.');
-   await put(tx,dayKey,count+1,Date.now()+2*day);
-   await put(tx,pace,{until:Date.now()+60000},Date.now()+day);
+   await reserveSocialAttempt(tx,get,put,a.id,'message');
    await put(tx,slot,{status:'pending',fingerprint,account:a.id,at:Date.now(),kind:'message',conversationKey:mac(key,'desk:'+a.id+':'+r.conversation),recipientName:r.recipientName,replyText:r.text,actor:d.allowedAccount===a.id?'Dot connector':'Control Room'},Date.now()+30*day);
    return {ok:true};
   });

@@ -23,6 +23,20 @@ const tokenShape=v=>typeof v==='string'&&/^[A-Za-z0-9_-]{43}$/.test(v);
 const pkce=v=>createHash('sha256').update(v).digest('base64url');
 
 const fail=(s)=>{throw Error(s)};
+// Bound attempts at the connector boundary as well as the provider dispatcher.
+// Legacy combined counts remain conservative on the upgrade day; no resetting
+// existing reservations, account grants, pacing, or provider errors.
+export async function reserveOperatorSocialAttempt(tx,get,put,accountId,kind,now=Date.now()){
+ const date=new Date(now).toISOString().slice(0,10),write=kind==='writes';
+ const key='social-'+kind+':'+date,stateKey='social-'+kind+'-v2:'+date;
+ const total=await get(tx,key)||0;
+ const state=(await get(tx,stateKey))||{legacy:total,accounts:{}};
+ const accountCount=state.accounts[accountId]||0;
+ if(state.legacy+accountCount>=(write?100:200))fail('Daily social '+(write?'reply':'read')+' limit for this account reached');
+ if(total>=(write?400:800))fail('Daily social operator '+(write?'reply':'read')+' limit reached');
+ await put(tx,key,total+1);await put(tx,stateKey,{legacy:state.legacy,accounts:{...state.accounts,[accountId]:accountCount+1}});
+}
+
 const clean=(v,n)=>typeof v==='string'&&v.trim()&&v.length<=n?v.trim():fail('Invalid or missing input');
 const email=v=>{const a=clean(v,254).toLowerCase();return /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(a)?a:fail('Use one valid email address')};
 const equal=(a,b)=>typeof a==='string'&&typeof b==='string'&&a.length===b.length&&timingSafeEqual(Buffer.from(a),Buffer.from(b));
@@ -419,13 +433,13 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
     result=await social({...scoped,action,ref,text,...(a.kind==='comment'?{kind:'comment'}:{})});
    }else{
     if(a.confirm!==true)fail('Review and confirm the exact reply before sending.');
-    await storage.transaction(async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&grant.expires<=Date.now())fail('Social grant changed or expired.');const k='social-writes:'+new Date().toISOString().slice(0,10),n=await get(tx,k)||0;if(n>=50)fail('Daily social operator reply limit reached');await put(tx,k,n+1)});
+    await storage.transaction(async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&grant.expires<=Date.now())fail('Social grant changed or expired.');await reserveOperatorSocialAttempt(tx,get,put,selected.id,'writes')});
     result=await social({...scoped,action,ticket:clean(a.ticket,16000),confirm:true});
    }
   }else{
    const actions={social_inbox:'inbox',social_thread:'thread',social_posts:selected.provider+'-posts',social_comments:selected.provider+'-comments'};
    if(!actions[tool])fail('Unknown tool');
-   await storage.transaction(async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&grant.expires<=Date.now())fail('Social grant changed or expired.');const k='social-reads:'+new Date().toISOString().slice(0,10);const n=await get(tx,k)||0;if(n>=120)fail('Daily social read limit reached');await put(tx,k,n+1)});
+   await storage.transaction(async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&grant.expires<=Date.now())fail('Social grant changed or expired.');await reserveOperatorSocialAttempt(tx,get,put,selected.id,'reads')});
    result=await social({...scoped,action:actions[tool],...(a.cursor?{cursor:clean(a.cursor,8000)}:{}),...(a.ref?{ref:clean(a.ref,8000)}:{})});
    if(result.account?.id!==selected.id||result.account?.provider!==selected.provider||result.account?.profile!==selected.profile||result.account?.username!==selected.username)fail('Social account permission changed.');
    if(!selected.canReply&&tool==='social_thread')delete result.reply;
