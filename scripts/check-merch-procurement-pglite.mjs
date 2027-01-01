@@ -47,7 +47,7 @@ try{
  const approved=(await call(poKind,edit(8,saved,{status:'approved'}))).row;
  assert.equal((await call(poKind,edit(9,saved,{status:'approved'}))).reason,'production_order_changed_review_required');
  assert.equal((await reconcileProcurement(pg,await opKey(poKind,edit(9,saved,{status:'approved'})),actor)).result,'rejected');
- await assert.rejects(()=>reconcileProcurement(pg,await opKey(poKind,order(2)),actor),/procurement_readback_requires_review/);
+ await assert.rejects(async()=>reconcileProcurement(pg,await opKey(poKind,order(2)),actor),/procurement_readback_requires_review/);
  assert.deepEqual(await readQuote(q.id),q);
  const sent=(await call(poKind,edit(10,approved,{status:'sent',reference:'receipt-1'}))).row;
  const progress=(await call(poKind,edit(11,sent,{status:'in_production',note:sent.note+'; progress'}))).row;
@@ -75,7 +75,7 @@ try{
  assert.equal(await count('merch_supplier_quotes'),before);
  await pg.exec('ALTER TABLE audit_log DROP CONSTRAINT fixture_audit_failure');
  const lost=quote(20,{note:'Fixture separate quote'});
- await assert.rejects(()=>reconcileProcurement(pg,await opKey(quoteKind,lost),actor),/procurement_operation_not_recorded_retry_same_key/);
+ await assert.rejects(async()=>reconcileProcurement(pg,await opKey(quoteKind,lost),actor),/procurement_operation_not_recorded_retry_same_key/);
  let dropped=true;const unknown={query:async(sql,args=[])=>{const result=await pg.query(sql,args);if(sql==='COMMIT'&&dropped){dropped=false;throw Error('fixture dropped commit response')}return result}};
  await assert.rejects(()=>call(quoteKind,lost,unknown));
  assert.equal(await count('merch_supplier_quotes'),before+1);
