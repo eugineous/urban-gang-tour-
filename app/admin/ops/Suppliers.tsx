@@ -152,7 +152,7 @@ export default function Suppliers() {
   };
   const statusPanel=<>
     {read!=='ready'&&<div role="status">{read==='loading'?'Loading supplier records…':'Supplier records unavailable. Existing records have not been removed.'}{read==='unavailable'&&<button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Retry suppliers</button>}</div>}
-    {uncertain&&<div role="alert">A previous supplier change could not be verified. Review saved records before making another change. <button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Refresh records for review</button>{read==='ready'&&<button style={btnSmall} disabled={busy} onClick={()=>{if(confirm('I have reviewed the recorded outcome. Clear the old draft and resume.')){setEdit(null);original.current=null;setUncertain(false);}}}>I have reviewed the previous attempt</button>}</div>}
+    {uncertain&&<div role="alert">A previous supplier change could not be verified. Review saved records before making another change. <button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Refresh records for review</button>{read==='ready'&&<><details><summary>Review currently recorded suppliers ({rows.length})</summary>{rows.length?rows.map(s=><p key={s.id}>{s.name} · {s.category} · {fmt(s.default_rate)} · {s.phone||'No phone'} · {s.email||'No email'} · {s.address||'No address'} · {s.notes||'No notes'} · Last used: {fmtDate(s.last_used_at)||'TBD'}</p>):<p>No suppliers recorded.</p>}</details><button style={btnSmall} disabled={busy} onClick={()=>{if(confirm('I have reviewed the recorded outcome. Clear the old draft and resume.')){setEdit(null);original.current=null;setUncertain(false);}}}>I have reviewed the previous attempt</button></>}</div>}
   </>;
 
   if (edit) {
@@ -255,11 +255,9 @@ export default function Suppliers() {
           <button style={btnMagenta} disabled={busy||uncertain||read!=='ready'} onClick={save}>
             Save supplier
           </button>
-          <button style={btnDark} onClick={() => {setEdit(null);original.current=null;}}>
-            Cancel
-          </button>
-        </div>
+          </div>
         </fieldset>
+        {!uncertain&&<button style={{...btnDark,marginTop:8}} disabled={busy} onClick={()=>{setEdit(null);original.current=null;}}>Cancel</button>}
       </div>
     );
   }
