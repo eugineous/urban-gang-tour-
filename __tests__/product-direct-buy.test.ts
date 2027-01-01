@@ -226,7 +226,7 @@ it.skipIf(!enabled)('restores usable purchase controls after browser Back withou
   if(lifecycle.persisted)expect(await choices.inputValue()).toBe('Black / M');
   // On a fresh mount the configurable item may legitimately need a new
   // explicit option selection; it must not silently replay the saved cart.
-  else if(await choices.inputValue()!=='Black / M')await choices.selectOption('Black / M');
+  else await choices.selectOption('Black / M');
   await page.locator('.product-purchase button[type="submit"]').click();
   expect(await page.evaluate(()=>JSON.parse(localStorage.getItem('ugt-live-cart-v1')!))).toEqual([{id:'direct-buy-fixture',qty:2,variant:'Black / M'}]);
   expect(await page.evaluate(()=>sessionStorage.getItem('fixture-cart-events'))).toBe('2');
