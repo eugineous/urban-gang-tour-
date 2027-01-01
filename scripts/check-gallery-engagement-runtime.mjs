@@ -1,4 +1,4 @@
-import {Miniflare} from 'miniflare';
+import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 import {readFile} from 'node:fs/promises';
 import assert from 'node:assert/strict';
 import path from 'node:path';
@@ -9,7 +9,7 @@ const entry=`
 import {handleGalleryEngagement} from './runtime.mjs';
 let calls=[];
 const store={
- state:async(id)=>id===42?{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'}:{ok:true,eligible:false,downloadable:false},
+ state:async(id)=>id===99?(()=>{throw Error('synthetic quota')})():id===42?{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'}:{ok:true,eligible:false,downloadable:false},
  policy:async(id)=>id===42?{id:42,url:'/media/gallery/fixture/hash/photo.png',version:1,downloadable:true,downloadTitle:'Example School Festival',creatorCredit:'Verified Photographer',copyrightHolder:'Verified Holder'}:null,
  downloadEligibleByUrl:async(url)=>url==='/media/gallery/fixture/hash/photo.png'?store.policy(42):null,
  pendingComments:async()=>[],initEngagement:async()=>{throw Error('fixture never initializes')},setLike:async()=>{throw Error('fixture never writes')},submitComment:async()=>{throw Error('fixture never writes')}
@@ -33,17 +33,19 @@ export default {async fetch(req){
  return r||new Response('FORWARDED',{headers:{'X-Forwarded-Fixture':'yes'}});
 }};
 `;
-const mf=new Miniflare({modules:[{type:'ESModule',path:'entry.mjs',contents:entry},{type:'ESModule',path:'runtime.mjs',contents:runtime}],compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled']});
+const mf=new Miniflare(convertV4MiniflareOptions({name:'gallery-engagement-check',modules:[{type:'ESModule',path:'entry.mjs',contents:entry},{type:'ESModule',path:'runtime.mjs',contents:runtime}],compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled'],outboundService:async()=>{throw Error('No external network allowed')}}));
 const host='https://urbangangtour.co.ke';const request=(p,opts)=>mf.dispatchFetch(host+p,opts);
 try{
  let r=await request('/api/site-data/gallery-engagement?id=42');assert.equal(r.status,200);assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:true,downloadUrl:'/api/site-data/gallery-engagement?id=42&download=1'});
  r=await request('/api/site-data/gallery-engagement?id=11');assert.deepEqual(await r.json(),{ok:true,eligible:false,downloadable:false});
+ r=await request('/api/site-data/gallery-engagement?id=99');assert.equal(r.status,503);assert.deepEqual(await r.json(),{ok:false,error:'engagement_unavailable'});
  r=await request('/api/admin/gallery-engagement');assert.equal(r.status,401);
  r=await request('/admin/gallery-engagement');assert.equal(r.status,303);
  r=await request('/api/admin/gallery-engagement',{headers:{'X-Fixture-Owner':'yes'}});assert.equal(r.status,200);
  r=await request('/admin/gallery-engagement',{headers:{'X-Fixture-Owner':'yes'}});assert.equal(r.status,200);assert.match(await r.text(),/Gallery feedback/);assert.match(r.headers.get('Content-Security-Policy'),/nonce-/);
  r=await request('/api/admin/gallery-engagement',{method:'POST',headers:{'X-Fixture-Owner':'yes',Origin:'https://evil.test','Content-Type':'application/json'},body:'{"action":"initialize","confirm":true}'});assert.equal(r.status,403);
  r=await request('/media/gallery/legacy/hash/photo.png?download=1');assert.equal(r.status,404);
+ r=await request('/media%2Fgallery/legacy/hash/photo.png?download=1');assert.equal(r.status,400);
  r=await request('/media/gallery/legacy/hash/photo.png?download=1',{headers:{Cookie:'ugt_admin=fixture-staff'}});assert.equal(r.headers.get('X-Forwarded-Fixture'),'yes');
  r=await request('/instagram-media/fixture?download=1');assert.equal(r.status,404);
  r=await request('/instagram-media/fixture?download=1',{headers:{Cookie:'ugt_admin=fixture-staff'}});assert.equal(r.headers.get('X-Forwarded-Fixture'),'yes');
