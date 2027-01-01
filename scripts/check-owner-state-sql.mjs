@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+const {PGlite}=await import(process.env.UGT_PGLITE_MODULE||'@electric-sql/pglite');
+const db=new PGlite();
+await db.waitReady;
+const security="SELECT EXISTS (SELECT 1 FROM admin_credentials WHERE id='primary') AS password_row, EXISTS (SELECT 1 FROM admin_credentials WHERE id='primary' AND password_hash IS NOT NULL AND length(password_hash)>0) AS custom_password_set, EXISTS (SELECT 1 FROM admin_integrations WHERE id='gmail') AS gmail_connected, (SELECT meta->>'email' FROM admin_integrations WHERE id='gmail') AS gmail_email, (SELECT updated_at::text FROM admin_integrations WHERE id='gmail') AS gmail_updated_at, (pg_catalog.row_security_active('admin_credentials'::regclass) OR pg_catalog.row_security_active('admin_integrations'::regclass)) AS row_filter_active";
+const accounts="SELECT pg_catalog.row_security_active('admin_google_emails'::regclass) AS row_filter_active, COALESCE(jsonb_agg(jsonb_build_object('email', email, 'role', role, 'perms', perms, 'added_at', added_at) ORDER BY added_at, email), '[]'::jsonb) AS rows FROM admin_google_emails";
+await db.exec("CREATE TABLE admin_credentials(id text PRIMARY KEY,password_hash text NOT NULL); CREATE TABLE admin_integrations(id text PRIMARY KEY,meta jsonb NOT NULL,updated_at timestamptz); CREATE TABLE admin_google_emails(email text PRIMARY KEY,role text NOT NULL,perms jsonb NOT NULL,added_at timestamptz);");
+let s=(await db.query(security)).rows[0],a=(await db.query(accounts)).rows[0];
+assert.equal(s.password_row,false);assert.equal(s.custom_password_set,false);assert.equal(s.gmail_connected,false);assert.equal(s.row_filter_active,false);assert.deepEqual(a.rows,[]);
+await db.exec("INSERT INTO admin_credentials VALUES('primary','fixture-hash'); INSERT INTO admin_integrations VALUES('gmail','{\"email\":\"mail@example.invalid\"}'::jsonb,now()); INSERT INTO admin_google_emails VALUES('fixture@example.invalid','crew_admin','[\"events\"]'::jsonb,now());");
+s=(await db.query(security)).rows[0];a=(await db.query(accounts)).rows[0];assert.equal(s.custom_password_set,true);assert.equal(s.gmail_email,'mail@example.invalid');assert.equal(a.rows.length,1);assert.deepEqual(a.rows[0].perms,['events']);assert(!Object.values(s).includes('fixture-hash'));
+await db.exec("CREATE ROLE fixture_reader; GRANT USAGE ON SCHEMA public TO fixture_reader; GRANT SELECT ON ALL TABLES IN SCHEMA public TO fixture_reader; ALTER TABLE admin_credentials ENABLE ROW LEVEL SECURITY; ALTER TABLE admin_integrations ENABLE ROW LEVEL SECURITY; ALTER TABLE admin_google_emails ENABLE ROW LEVEL SECURITY; CREATE POLICY hide_creds ON admin_credentials USING(false); CREATE POLICY hide_gmail ON admin_integrations USING(false); CREATE POLICY hide_accounts ON admin_google_emails USING(false); SET ROLE fixture_reader;");
+s=(await db.query(security)).rows[0];a=(await db.query(accounts)).rows[0];assert.equal(s.row_filter_active,true);assert.equal(a.row_filter_active,true);assert.deepEqual(a.rows,[]);
+await db.exec("RESET ROLE; DROP TABLE admin_integrations;");
+await assert.rejects(db.query(security));await db.close();
+console.log('Actual isolated PostgreSQL: verified empty, nonempty metadata-only, RLS filtered, missing schema rejected. No production connection.');

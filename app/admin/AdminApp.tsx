@@ -486,6 +486,8 @@ export default function AdminApp({
   const [loadError,setLoadError]=useState('');
   const [seoPath, setSeoPath] = useState("/");
   const [setupInfo, setSetupInfo] = useState("");
+  const [setupBusy,setSetupBusy]=useState(false);
+  const setupPending=useRef(false);
   const [tix, setTix] = useState<Record<string, any[]>>({});
   const [eventTiers, setEventTiers] = useState<
     { id: string; name: string; tiers: string[] }[]
@@ -548,7 +550,7 @@ export default function AdminApp({
     void probeSession();
   }, [probeSession]);
   useEffect(()=>{
-    if(!authed){setOpenedTools([]);if(authed===false){setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setTix({});setEventTiers([]);orderVersion.current++;setOrderRows([]);setBookingRead('loading');setOrderRead('loading');setTicketRead('loading');setTierRead('loading')}return}
+    if(!authed){setOpenedTools([]);if(authed===false){setSetupInfo('');setEditPost(null);setProtectedDraft({id:'',fingerprint:''});setStorySaveError('');setRows([]);bookingVersion.current++;setBookingCursor(null);setBookingRows([]);setPlanningId('');setTix({});setEventTiers([]);orderVersion.current++;setOrderRows([]);setBookingRead('loading');setOrderRead('loading');setTicketRead('loading');setTierRead('loading')}return}
     if(['Events','Products','Gallery','Contacts','Bookings','Pipeline','Website','Site & SEO','Comms'].includes(tab))setOpenedTools(current=>current.includes(tab)?current:[...current,tab]);
   },[authed,tab]);
   useEffect(()=>{
@@ -700,14 +702,14 @@ export default function AdminApp({
   };
 
   const runSetup = async () => {
-    setBusy(true);
-    const { data } = await api("/api/admin/setup", { method: "POST" });
-    setBusy(false);
-    setSetupInfo(
-      data.ok
-        ? `✓ Database ready, ${data.tables.length} tables. No sample articles were added.`
-        : "⚠ " + (data.error || "failed"),
-    );
+    if(session?.scope!=='super_admin'||setupPending.current||!confirm('Run maintenance writes on the active database? This is not a backup or read-only health check.'))return;
+    setupPending.current=true;setSetupBusy(true);setSetupInfo('');
+    try {
+      const { status,data }=await api('/api/admin/setup',{method:'POST'});
+      setSetupInfo(status===200&&data?.ok===true&&Array.isArray(data.tables)&&data.tables.length>0&&data.tables.every((t:unknown)=>typeof t==='string'&&t.length>0)
+        ? `Maintenance acknowledged: ${data.tables.length} tables reported; record recovery and integrity are not verified.`
+        : 'Maintenance result not confirmed. Inspect the database before retrying; a partial change may have occurred.');
+    } finally {setupPending.current=false;setSetupBusy(false);}
   };
 
   if (authed === null)
@@ -1050,7 +1052,7 @@ export default function AdminApp({
       {canSee("Comms")&&(tab==="Comms"||openedTools.includes("Comms"))&&<div hidden={tab!=="Comms"}><CommsWorkspace owner={session?.scope==="super_admin"} onExpired={()=>setAuthed(false)}/></div>}
       {tab === "People" && <PeopleTab onExpired={()=>setAuthed(false)} />}
       {tab === "Traffic" && <TrafficTab onExpired={()=>setAuthed(false)} />}
-      {tab === "Admins" && <AdminAccounts />}
+      {tab === "Admins" && canSee("Admins") && <AdminAccounts />}
       {tab === "Security" && canSee("Security") && (
         <SecurityPanel googleClientId={googleClientId} say={say} onOpen={(next) => setTab(next as Tab)} />
       )}
@@ -1059,6 +1061,7 @@ export default function AdminApp({
         <SystemPanel
           onOpen={(next) => setTab(next as Tab)}
           onRepair={runSetup}
+          repairBusy={setupBusy}
           repairMessage={setupInfo}
         />
       )}

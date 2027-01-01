@@ -7,7 +7,8 @@
 // call this component makes). Every add/edit/remove is audit-logged
 // server-side with the acting super_admin's email.
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { fetchWithTimeout } from "@/lib/client/fetch-with-timeout";
 import {
   card,
   btn,
@@ -35,12 +36,28 @@ interface Account {
 }
 
 async function api(path: string, opts?: RequestInit) {
-  const r = await fetch(path, {
-    headers: { "Content-Type": "application/json" },
-    ...opts,
-  });
-  return { status: r.status, data: await r.json().catch(() => ({})) };
+  try {
+    const r = await fetchWithTimeout(path, {
+      cache: "no-store", headers: { "Content-Type": "application/json" }, ...opts,
+    });
+    return { status: r.status, data: await r.json().catch(() => ({})) };
+  } catch { return { status: 0, data: {} }; }
 }
+
+function directory(data: any): { rows: Account[]; moduleKeys: string[] } | null {
+  if (data?.ok !== true || !Array.isArray(data.rows) || !Array.isArray(data.moduleKeys) ||
+    !data.moduleKeys.length || !data.moduleKeys.every((k: unknown) => typeof k === "string" && k.length > 0)) return null;
+  const keys = new Set(data.moduleKeys);
+  if (keys.size !== data.moduleKeys.length || !data.rows.every((r: any) => r &&
+    typeof r.email === "string" && r.email.includes("@") &&
+    (r.role === "super_admin" || r.role === "crew_admin") && Array.isArray(r.perms) &&
+    r.perms.every((p: unknown) => typeof p === "string" && keys.has(p)))) return null;
+  if (new Set(data.rows.map((r: Account) => r.email.toLowerCase())).size !== data.rows.length) return null;
+  return { rows: data.rows, moduleKeys: data.moduleKeys };
+}
+const sameAccess = (a: Account | undefined, b: Account | undefined) =>
+  !!a && !!b && a.email.toLowerCase() === b.email.toLowerCase() &&
+  a.role === b.role && [...a.perms].sort().join("\\0") === [...b.perms].sort().join("\\0");
 
 const EMPTY = {
   email: "",
@@ -118,90 +135,93 @@ export default function AdminAccounts() {
   const [edit, setEdit] = useState<typeof EMPTY | null>(null);
   const [qy, setQy] = useState("");
   const [busy, setBusy] = useState(false);
-  const [loadErr, setLoadErr] = useState("");
+  const [loadErr, setLoadErr] = useState("Loading admin directory…");
+  const [verified, setVerified] = useState(false);
+  const [editOriginal, setEditOriginal] = useState<Account | null>(null);
+  const pending = useRef(false);
+  const readVersion = useRef(0);
   const [toast, say] = useToast();
 
-  const reload = useCallback(async () => {
+  const readDirectory = useCallback(async () => {
     const { status, data } = await api("/api/admin/accounts");
-    if (status === 401) {
-      setLoadErr("Super-admin access required.");
-      return;
-    }
-    if (data.error) {
-      setLoadErr(data.error);
-      return;
-    }
-    setLoadErr("");
-    setRows(data.rows || []);
-    setModuleKeys(data.moduleKeys || []);
+    return status === 200 ? directory(data) : null;
   }, []);
-  useEffect(() => {
-    reload();
-  }, [reload]);
+  const reload = useCallback(async () => {
+    const version = ++readVersion.current;
+    setVerified(false); setLoadErr("Loading admin directory…");
+    const result = await readDirectory();
+    if (version !== readVersion.current) return null;
+    if (!result) {
+      setRows([]); setModuleKeys([]); setLoadErr("Admin directory unavailable. No permissions can be changed until it reloads.");
+      return null;
+    }
+    setRows(result.rows); setModuleKeys(result.moduleKeys); setLoadErr(""); setVerified(true);
+    return result;
+  }, [readDirectory]);
+  useEffect(() => { void reload(); return () => { readVersion.current++; }; }, [reload]);
 
   const togglePerm = (k: string) => {
-    if (!edit) return;
+    if (!edit || !verified || busy || !moduleKeys.includes(k)) return;
     const has = edit.perms.includes(k);
-    setEdit({
-      ...edit,
-      perms: has ? edit.perms.filter((p) => p !== k) : [...edit.perms, k],
-    });
+    setEdit({ ...edit, perms: has ? edit.perms.filter((p) => p !== k) : [...edit.perms, k] });
   };
-
   const save = async () => {
-    if (!edit) return;
+    if (!edit || !verified || pending.current) return;
     const email = edit.email.trim().toLowerCase();
-    if (!email || !email.includes("@")) {
-      say("Enter a valid email");
-      return;
-    }
-    setBusy(true);
-    const existing = rows.some((r) => r.email === email);
-    const { data } = await api("/api/admin/accounts", {
-      method: "POST",
-      body: JSON.stringify({
-        kind: existing ? "update" : "add",
-        data: { email, role: edit.role, perms: edit.perms },
-      }),
-    });
-    setBusy(false);
-    if (data.error) {
-      say("Failed: " + data.error);
-      return;
-    }
-    say("Saved");
-    setEdit(null);
-    reload();
+    if (!email || !email.includes("@")) { say("Enter a valid email"); return; }
+    if (editOriginal && email !== editOriginal.email.toLowerCase()) { say("Existing account email cannot be changed"); return; }
+    const role = edit.role;
+    const perms = role === "crew_admin" ? [...edit.perms] : [];
+    if (!perms.every(p => moduleKeys.includes(p))) { say("Refresh the directory before changing module access"); return; }
+    pending.current = true; setBusy(true);
+    try {
+      const fresh = await readDirectory();
+      const current = fresh?.rows.find(r => r.email.toLowerCase() === email);
+      if (!fresh || (editOriginal ? !sameAccess(current, editOriginal) : !!current) || !perms.every(p => fresh.moduleKeys.includes(p))) {
+        setVerified(false); setLoadErr("Account access changed or could not be checked. Reload before reviewing the draft."); return;
+      }
+      const { status, data } = await api("/api/admin/accounts", {
+        method: "POST", body: JSON.stringify({ kind: editOriginal ? "update" : "add", data: { email, role, perms } }),
+      });
+      const result = await reload();
+      const actual = result?.rows.find(r => r.email.toLowerCase() === email);
+      if (status === 200 && data?.ok === true && sameAccess(actual, { email, role, perms, added_at: "" })) {
+        say("Saved and confirmed in the admin directory"); setEdit(null); setEditOriginal(null);
+      } else {
+        say("Save not confirmed. Check the reloaded directory; do not repeat the change without verifying its outcome.");
+        setEdit(null); setEditOriginal(null);
+      }
+    } finally { pending.current = false; setBusy(false); }
   };
 
   const remove = async (email: string) => {
-    if (
-      !confirm(
-        `Remove admin access for ${email}? They will no longer be able to sign in with Google.`,
-      )
-    )
-      return;
-    const { data } = await api("/api/admin/accounts", {
-      method: "POST",
-      body: JSON.stringify({ kind: "remove", data: { email } }),
-    });
-    if (data.error) say("Failed: " + data.error);
-    else {
-      say("Removed");
-      reload();
-    }
+    if (!verified || pending.current) return;
+    const original = rows.find(r => r.email === email);
+    if (!original || !confirm(`Remove admin access for ${email}? They will no longer be able to sign in with Google.`)) return;
+    pending.current = true; setBusy(true);
+    try {
+      const fresh = await readDirectory();
+      if (!fresh || !sameAccess(fresh.rows.find(r => r.email === email), original)) {
+        setVerified(false); setLoadErr("Account access changed or could not be checked. Reload before reviewing the account."); return;
+      }
+      const { status, data } = await api("/api/admin/accounts", { method: "POST", body: JSON.stringify({ kind: "remove", data: { email } }) });
+      const result = await reload();
+      say(status === 200 && data?.ok === true && result && !result.rows.some(r => r.email === email)
+        ? "Removed and confirmed in the admin directory"
+        : "Removal not confirmed. Check the reloaded directory before another change.");
+    } finally { pending.current = false; setBusy(false); }
   };
 
   const shown = useSearch(rows, qy);
 
-  if (loadErr) return <div style={{ ...card, fontSize: 13 }}>{loadErr}</div>;
+  if (!verified) return <section aria-label="Admin directory" style={{ ...card, fontSize: 13 }}><p role="status">{loadErr}</p><button type="button" style={btn} disabled={busy} onClick={() => { setEdit(null); setEditOriginal(null); void reload(); }}>Reload admin directory</button></section>;
 
   if (edit) {
     return (
       <div style={card}>
         <Toast msg={toast} />
         <h3 style={h3}>
-          {rows.some((r) => r.email === edit.email.trim().toLowerCase())
+          {editOriginal !== null
             ? "EDIT ADMIN"
             : "NEW ADMIN"}
         </h3>
@@ -211,6 +231,7 @@ export default function AdminAccounts() {
             <input
               style={inp}
               placeholder="name@example.com"
+              disabled={busy || !!editOriginal}
               value={edit.email}
               onChange={(e) => setEdit({ ...edit, email: e.target.value })}
             />
@@ -220,6 +241,7 @@ export default function AdminAccounts() {
             <select
               style={inp}
               value={edit.role}
+              disabled={busy}
               onChange={(e) =>
                 setEdit({
                   ...edit,
@@ -252,7 +274,8 @@ export default function AdminAccounts() {
                 <button
                   key={preset.label}
                   type="button"
-                  onClick={() => setEdit({ ...edit, perms: preset.perms })}
+                  disabled={busy}
+                  onClick={() => setEdit({ ...edit, perms: preset.perms.filter(p => moduleKeys.includes(p)) })}
                   style={{
                     textAlign: "left",
                     padding: "10px",
@@ -303,6 +326,7 @@ export default function AdminAccounts() {
                 >
                   <input
                     type="checkbox"
+                    disabled={busy}
                     checked={edit.perms.includes(k)}
                     onChange={() => togglePerm(k)}
                     style={{ margin: 0 }}
@@ -323,7 +347,7 @@ export default function AdminAccounts() {
           <button style={btnMagenta} disabled={busy} onClick={save}>
             Save admin
           </button>
-          <button style={btnDark} onClick={() => setEdit(null)}>
+          <button style={btnDark} disabled={busy} onClick={() => { setEdit(null); setEditOriginal(null); }}>
             Cancel
           </button>
         </div>
@@ -337,8 +361,7 @@ export default function AdminAccounts() {
       <div style={{ ...card, fontSize: 13 }}>
         Controls who can sign in to the Control Room with <b>Google Sign-In</b>{" "}
         and what they can touch. This screen and its API are super-admin only.
-        The owner&apos;s access code always works and is always full access,
-        independent of this list.
+        The configured owner access method is separate from this directory. Changing access is not proof that previously issued sessions have ended.
       </div>
       <div style={card}>
         <div
@@ -358,7 +381,7 @@ export default function AdminAccounts() {
             onChange={setQy}
             placeholder="Search admins..."
           />
-          <button style={btn} onClick={() => setEdit({ ...EMPTY })}>
+          <button style={btn} disabled={busy} onClick={() => { setEditOriginal(null); setEdit({ ...EMPTY }); }}>
             + Add admin
           </button>
         </div>
@@ -398,13 +421,8 @@ export default function AdminAccounts() {
                     <div style={{ display: "flex", gap: 5 }}>
                       <button
                         style={btnSmall}
-                        onClick={() =>
-                          setEdit({
-                            email: r.email,
-                            role: r.role,
-                            perms: r.perms,
-                          })
-                        }
+                        disabled={busy}
+                        onClick={() => { setEditOriginal(r); setEdit({ email: r.email, role: r.role, perms: r.perms }); }}
                       >
                         Edit
                       </button>
@@ -414,7 +432,7 @@ export default function AdminAccounts() {
                           background: "#111",
                           color: "#fff",
                         }}
-                        onClick={() => remove(r.email)}
+                        disabled={busy} onClick={() => remove(r.email)}
                       >
                         Remove
                       </button>

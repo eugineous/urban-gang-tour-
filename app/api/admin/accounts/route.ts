@@ -1,9 +1,9 @@
 import { NextResponse } from 'next/server';
-import { db, q } from '@/lib/server/db';
+import { db, hasDb, q } from '@/lib/server/db';
 import { isSuperAdmin, adminActor, verifyAdminSession } from '@/lib/server/session';
 import { requireOrigin } from '@/lib/server/origin';
 import {
-  listAdminAccounts, upsertAdminAccount, removeAdminAccount, MODULE_KEYS, isModuleKey,
+  upsertAdminAccount, removeAdminAccount, MODULE_KEYS, isModuleKey,
   type AdminRole, type ModuleKey,
 } from '@/lib/server/admin-accounts';
 
@@ -28,12 +28,27 @@ async function audit(actor: string, action: string, detail: unknown) {
 
 export async function GET(req: Request) {
   if (!(await verifyAdminSession(req)) || !isSuperAdmin(req)) return bad('unauthorized', 401);
-  if (!db()) return bad('db_not_configured', 503);
+  const headers = { 'Cache-Control': 'private, no-store' };
+  if (!hasDb()) return NextResponse.json({ error: 'admin_directory_unavailable' }, { status: 503, headers });
   try {
-    const rows = await listAdminAccounts();
-    return NextResponse.json({ ok: true, rows, moduleKeys: MODULE_KEYS });
-  } catch (e: any) {
-    return bad(String(e?.message || e).slice(0, 200), 500);
+    // A single read-only result contains the directory and whether RLS would
+    // filter it. Reject malformed records instead of presenting empty access.
+    const result = await q(`SELECT pg_catalog.row_security_active('admin_google_emails'::regclass) AS row_filter_active, COALESCE(jsonb_agg(jsonb_build_object('email', email, 'role', role, 'perms', perms, 'added_at', added_at) ORDER BY added_at, email), '[]'::jsonb) AS rows FROM admin_google_emails`);
+    const report = result?.[0];
+    if (!Array.isArray(result) || result.length !== 1 || report?.row_filter_active !== false) throw new Error('directory_unverified');
+    const rows = typeof report.rows === 'string' ? JSON.parse(report.rows) : report.rows;
+    if (!Array.isArray(rows)) throw new Error('directory_unverified');
+    const emails = new Set<string>();
+    for (const row of rows) {
+      if (!row || typeof row.email !== 'string' || !EMAIL_RE.test(row.email) || row.email.length > 200 ||
+        (row.role !== 'super_admin' && row.role !== 'crew_admin') || !Array.isArray(row.perms) ||
+        !row.perms.every(isModuleKey) || new Set(row.perms).size !== row.perms.length ||
+        emails.has(row.email.toLowerCase())) throw new Error('directory_unverified');
+      emails.add(row.email.toLowerCase());
+    }
+    return NextResponse.json({ ok: true, rows, moduleKeys: MODULE_KEYS }, { headers });
+  } catch {
+    return NextResponse.json({ error: 'admin_directory_unavailable' }, { status: 503, headers });
   }
 }
 
