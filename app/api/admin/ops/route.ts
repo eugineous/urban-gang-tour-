@@ -5,7 +5,7 @@ import {pipelinePromoKinds,pipelinePromoViews,pipelinePromoLike,readPipelineProm
 import {isRetiredColorBlastProduct} from '@/data/official-merch';
 import {ensureProductPresentationSchema,productPresentation,isProductImageUrl} from '@/lib/server/product-presentation';
 import {ensureCheckoutFulfillmentSchema} from '@/lib/server/checkout-fulfillment';
-import {validateMerchFulfillment,isCompletedMerchFulfillment} from '@/lib/shared/merch-fulfillment';
+import {parseFulfillment,parseFulfillmentKey,recordFulfillment,reconcileFulfillment,FulfillmentError,parseFulfillmentSnapshotOrder,readFulfillmentSnapshot} from '@/lib/server/merch-fulfillment-record';
 import { NextResponse, after } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { q, db, hasDb } from "@/lib/server/db";
@@ -174,6 +174,7 @@ const VIEW_PERM: Record<string, string[]> = {
   tourEvents: ["events"],
   products: ["products"],
   merch: ["ops_merch"],
+  merchFulfillmentSnapshot:["ops_merch"],
   marketplaceOrganizers: ["marketplace"],
   marketplaceEvents: ["marketplace"],
   marketplaceOrders: ["marketplace"],
@@ -192,6 +193,7 @@ export async function GET(req: Request) {
   if (!(await verifyAdminSession(req))) return bad("unauthorized", 401);
   const url = new URL(req.url);
   const view = url.searchParams.get("view") || "";
+  if(url.searchParams.getAll("view").some(v=>v.trim()==="merchFulfillmentSnapshot")&&(url.searchParams.getAll("view").length!==1||view!=="merchFulfillmentSnapshot"))return bad("invalid_fulfillment_snapshot_request");
   if(view.trim()==="suppliers"&&view!=="suppliers")return bad("invalid_supplier_view");
   if(pipelinePromoViews.has(view.trim())&&view!==view.trim())return bad("invalid_view");
   const id = intOrNull(url.searchParams.get("id"));
@@ -206,6 +208,14 @@ export async function GET(req: Request) {
     if(pipelinePromoViews.has(view)){
       const result=await readPipelinePromo(view,q);
       return NextResponse.json(result.body,{status:result.status});
+    }
+    if(view==="merchFulfillmentSnapshot"){
+      if(!hasPerm(req,"ops_merch"))return bad("forbidden",403);
+      if(url.searchParams.getAll("orderId").length!==1)return bad("invalid_fulfillment_snapshot_request");
+      let pool:ReturnType<typeof db>=null;
+      try{const orderId=parseFulfillmentSnapshotOrder(url.searchParams.get("orderId"));pool=db();if(!pool)return bad("db_not_configured",503);return NextResponse.json(await readFulfillmentSnapshot(pool,orderId));}
+      catch(error){if(error instanceof FulfillmentError)return bad(error.code,error.status);return bad("fulfillment_revision_unavailable",503);}
+      finally{if(pool)await pool.end().catch(()=>{});}
     }
     if(view==="suppliers"){
       if(!hasPerm(req,"ops_contacts"))return bad("forbidden",403);
@@ -432,7 +442,7 @@ export async function GET(req: Request) {
                       o.created_at AS order_created_at, COALESCE(f.status,'new') AS status,
                       COALESCE(f.assignee,'') AS assignee, COALESCE(f.handoff_method,'') AS handoff_method,
                       COALESCE(f.reference,'') AS reference, COALESCE(f.note,'') AS note,
-                      f.updated_at, d.method AS requested_handoff, d.fee AS delivery_fee, d.address AS delivery_address
+                      f.updated_at, to_char(f.updated_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS fulfillment_revision, d.method AS requested_handoff, d.fee AS delivery_fee, d.address AS delivery_address
                FROM orders o LEFT JOIN merch_fulfillments f ON f.order_id=o.id
                LEFT JOIN order_delivery_preferences d ON d.order_id=o.id
                WHERE o.status IN ('paid','fulfilled')
@@ -706,6 +716,7 @@ const KIND_PERM: Record<string, string> = {
   "merchInventory.record": "ops_merch",
   "merchInventory.reconcile": "ops_merch",
   "merchFulfillment.save": "ops_merch",
+  "merchFulfillment.reconcile": "ops_merch",
   "merchVariant.save": "ops_merch",
   "merchVariant.delete": "ops_merch",
   "merchPurchaseOrder.save": "ops_merch",
@@ -753,6 +764,7 @@ export async function POST(req: Request) {
   if((["merchInventory.record","merchInventory.reconcile"].includes(kind)||["merchInventory.record","merchInventory.reconcile"].includes(String(body?.kind??"").trim()))&&body?.kind!==kind)return bad("invalid_stock_kind");
   if ((kind === "marketplaceOrganizer.approve" || kind.trim() === "marketplaceOrganizer.approve") && body?.kind !== "marketplaceOrganizer.approve") return bad("invalid_marketplace_approval_kind");
   if ((procurementKind(kind) || procurementKind(kind.trim())) && (typeof body?.kind !== "string" || body.kind !== kind || body.kind !== body.kind.trim())) return bad("invalid_procurement_kind");
+  if((["merchFulfillment.save","merchFulfillment.reconcile"].includes(kind)||["merchFulfillment.save","merchFulfillment.reconcile"].includes(String(body?.kind??"").trim()))&&body?.kind!==kind)return bad("invalid_fulfillment_kind");
   const d = body?.data ?? {};
 
   if (SUPER_ADMIN_ONLY_KINDS.has(kind)) {
@@ -910,6 +922,23 @@ export async function POST(req: Request) {
       }catch(error){
         if(error instanceof StockRecordError)return bad(error.code,error.status);
         return bad("stock_outcome_unconfirmed_review_history",503);
+      }finally{
+        client?.release();if(pool)await pool.end().catch(()=>{});
+      }
+    }
+    if(kind==="merchFulfillment.save"||kind==="merchFulfillment.reconcile"){
+      if(!hasPerm(req,"ops_merch"))return bad("forbidden",403);
+      let pool:ReturnType<typeof db>=null;
+      let client:Awaited<ReturnType<NonNullable<ReturnType<typeof db>>["connect"]>>|undefined;
+      try{
+        const input=kind==="merchFulfillment.save"?parseFulfillment(d):null;
+        const key=input?null:parseFulfillmentKey(d);
+        pool=db();if(!pool)return bad("db_not_configured",503);
+        client=await pool.connect();
+        return NextResponse.json(input?await recordFulfillment(client,input,adminActor(req)):await reconcileFulfillment(client,key!,adminActor(req)));
+      }catch(error){
+        if(error instanceof FulfillmentError)return bad(error.code,error.status);
+        return bad("fulfillment_outcome_unconfirmed_review_history",503);
       }finally{
         client?.release();if(pool)await pool.end().catch(()=>{});
       }
@@ -1688,43 +1717,6 @@ export async function POST(req: Request) {
         );
         if (!row.length) return bad("not_found", 404);
         await opsAudit("ops.merch.supplier.archive", { id });
-        return NextResponse.json({ ok: true, row: row[0] });
-      }
-      case "merchFulfillment.save": {
-        const orderId = s(d.orderId, 60);
-        const status = s(d.status, 30);
-        const handoffMethod = s(d.handoffMethod, 30);
-        if(!orderId)return bad("invalid_fulfillment");
-        try{validateMerchFulfillment(status,handoffMethod)}catch(error){return bad(error instanceof Error?error.message:'invalid_fulfillment');}
-        const row = await q(
-          `WITH eligible AS MATERIALIZED (
-           SELECT id FROM orders WHERE id=$1 AND status IN ('paid','fulfilled')
-            AND EXISTS (SELECT 1 FROM jsonb_array_elements(items) AS item WHERE COALESCE(item->>'id','') NOT LIKE 'ticket:%')
-           FOR UPDATE
-          ), saved AS (
-           INSERT INTO merch_fulfillments (order_id, status, assignee, handoff_method, reference, note)
-           SELECT id,$2,$3,$4,$5,$6 FROM eligible
-           ON CONFLICT (order_id) DO UPDATE SET status=EXCLUDED.status, assignee=EXCLUDED.assignee,
-             handoff_method=EXCLUDED.handoff_method, reference=EXCLUDED.reference, note=EXCLUDED.note, updated_at=now()
-           RETURNING *
-          ), history AS (
-           INSERT INTO merch_fulfillment_events(order_id,status,note,actor) SELECT order_id,status,note,$7 FROM saved RETURNING id
-          ), completed AS (
-           UPDATE orders SET status='fulfilled' FROM saved WHERE orders.id=saved.order_id AND orders.status='paid' AND $8::boolean RETURNING orders.id
-          ) SELECT * FROM saved`,
-          [
-            orderId,
-            status,
-            s(d.assignee, 120),
-            handoffMethod,
-            s(d.reference, 160),
-            s(d.note, 2000),
-            adminActor(req),
-            isCompletedMerchFulfillment(status),
-          ],
-        );
-        if(!row.length)return bad('paid_merch_order_not_found',404);
-        await opsAudit("ops.merch.fulfillment.save", { orderId, status });
         return NextResponse.json({ ok: true, row: row[0] });
       }
       case "merchVariant.save": {
