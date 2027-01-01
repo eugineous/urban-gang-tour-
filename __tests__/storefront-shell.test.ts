@@ -13,7 +13,8 @@ let browser:Browser;
 const css=[...readFileSync('app/layout.tsx','utf8').matchAll(/import '\.\/([^']+\.css)'/g)]
  .map(([,file])=>readFileSync('app/'+file,'utf8')).join('\n');
 import {menuGroupsFor} from '@/lib/site-navigation';
-const hrefs=['/news','/events','/shop','/gallery','/apply'];
+// Exact public destination contract after the retired newsroom removal.
+const hrefs=['/','/events','/gallery','/shop','/about','/book'];
 
 beforeAll(async()=>{browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})});
 afterAll(async()=>{await browser?.close()});
@@ -48,6 +49,8 @@ it.each(['/','/gallery','/shop'])('renders the same premium public navigation on
  const page=await shellPage(path,1440);
  try{
   expect(await page.locator('.header-content > .desktop-nav a').evaluateAll(links=>links.map(link=>link.getAttribute('href')))).toEqual(hrefs);
+  expect(await page.locator('.header-content > .desktop-nav a[href^="/news"]').count()).toBe(0);
+  expect(await page.locator('.header-content > .desktop-nav a[aria-current="page"]').getAttribute('href')).toBe(path);
   expect(await page.locator('.site-header [role="search"],.storefront-dock').count()).toBe(0);
   expect(await page.locator('.site-header .brand img').getAttribute('src')).toBe('/assets/ugt-logo.png');
   expect(await page.locator('.site-header .tickets-link').getAttribute('href')).toBe('/my-tickets');
