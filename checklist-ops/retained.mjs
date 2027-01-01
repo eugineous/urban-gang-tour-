@@ -52,7 +52,10 @@ export async function retainedChecklist(req,current,live,env,ctx,dependencies={}
   // where the checklist kind cannot safely be excluded.
   if(parsed.error)return reply({error:parsed.error},parsed.status);
   body=parsed.body;
-  if(typeof body?.kind==='string'&&body.kind.startsWith('checklist.')&&!kinds.has(body.kind))return reply({error:'invalid_checklist_kind'},400);
+  // Legacy ops coerces kind with String(...); arrays such as ['checklist.item.toggle']
+  // must never fall through into the old unsafe toggle endpoint.
+  if(typeof body?.kind!=='string')return reply({error:'invalid_kind'},400);
+  if(body.kind.startsWith('checklist.')&&!kinds.has(body.kind))return reply({error:'invalid_checklist_kind'},400);
   if(!kinds.has(body?.kind))return {forward:new Request(req,{body:parsed.bytes})};
  }
  if(!isOrigin(url.origin))return reply({error:'origin'},403);
