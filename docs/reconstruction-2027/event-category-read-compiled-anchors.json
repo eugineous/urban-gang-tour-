@@ -1,0 +1,24 @@
+{
+  "scope": "Read-only exact retained Worker dry run. Re-pin current active version and hashes, test before any release.",
+  "worker": "worker.js",
+  "shaBefore": "bf3af6267de06c95ef88fbfbf8eeabb918bb770eca73977d4c778bf6481e5501",
+  "shaAfter": "5af523f8f67e6a69dcf7200549a1b9f670472b3a2e38f0adaedd9bcdee9ea576",
+  "newLength": 26805586,
+  "replacements": [
+    {
+      "old": "partner_details, previous_start_at, created_at, updated_at::text AS updated_at\", c4 = b3.searchParams.get(\"kind\")",
+      "new": "partner_details, previous_start_at, created_at, updated_at::text AS updated_at, to_jsonb(tour_events)->>'category_id' AS category_id, to_jsonb(tour_events) ? 'category_id' AS category_known\", c4 = b3.searchParams.get(\"kind\")",
+      "count": 1
+    },
+    {
+      "old": "return j.NextResponse.json({ ok: true, rows: e3 });\n                }\n                case \"products\": {",
+      "new": "return j.NextResponse.json({ ok: true, rows: e3.map(({category_known,category_id,...row})=>category_known===true?{...row,category_id}:row) });\n                }\n                case \"products\": {",
+      "count": 1
+    }
+  ],
+  "limitations": [
+    "No DB reads or writes during dry run; actual source projection and compiled UI mock tests must pass independently.",
+    "If other Worker changes deploy, recompute exact hashes and preserve all other modules."
+  ],
+  "baselineVersion": "600941b6-3d91-4a11-ae59-8e75882df160"
+}
