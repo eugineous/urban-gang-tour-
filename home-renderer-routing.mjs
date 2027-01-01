@@ -40,16 +40,32 @@ function documentResponse(body,source,id){
 export function withHomeRenderer(live){
  return {...live,async fetch(req,env={},ctx){
   const url=new URL(req.url),id=env.UGT_HOME_RENDERER_RELEASE,prefix=homePrefix(id);
-  if(!prefix||!eligible(req,url))return live.fetch(req,env,ctx);
-  if(url.pathname.startsWith(prefix+'/_next/static/'))return asset(env.HOME_RENDERER,req,url.pathname);
-  if(url.pathname!=='/'||env.UGT_HOME_RENDERER_ENABLED!=='true')return live.fetch(req,env,ctx);
-  try{
-   const r=await env.HOME_RENDERER.fetch(documentRequest(url));
-   if(html(r)&&r.headers.get('x-ugt-home-renderer')===id){
-    if(req.method==='HEAD')r.body?.cancel().catch(()=>{});
-    return withMetaDomainVerification(req,documentResponse(req.method==='HEAD'?null:r.body,r,id));
-   }
-  }catch{/* The retained front still owns the fallback. */}
+  if(!eligible(req,url))return live.fetch(req,env,ctx);
+  const nextId=env.UGT_HOME_RENDERER_NEXT_RELEASE;
+  const candidatePrefix=homePrefix(nextId);
+  const nextPrefix=candidatePrefix&&candidatePrefix!==prefix?candidatePrefix:null;
+  const generations=[
+   {id,prefix,service:env.HOME_RENDERER,enabled:env.UGT_HOME_RENDERER_ENABLED==='true'},
+   {id:nextId,prefix:nextPrefix,service:env.HOME_RENDERER_NEXT,enabled:env.UGT_HOME_RENDERER_NEXT_ENABLED==='true'},
+  ];
+  // Retain both asset generations even while document activation is disabled.
+  const assetGeneration=generations.find(g=>g.prefix&&url.pathname.startsWith(g.prefix+'/_next/static/'));
+  if(assetGeneration)return asset(assetGeneration.service,req,url.pathname);
+  if(url.pathname!=='/')return live.fetch(req,env,ctx);
+  let attempted=false;
+  for(const g of generations.slice().reverse()){
+   if(!g.prefix||!g.enabled)continue;
+   attempted=true;
+   if(!g.service)continue;
+   try{
+    const r=await g.service.fetch(documentRequest(url));
+    if(html(r)&&r.headers.get('x-ugt-home-renderer')===g.id){
+     if(req.method==='HEAD')r.body?.cancel().catch(()=>{});
+     return withMetaDomainVerification(req,documentResponse(req.method==='HEAD'?null:r.body,r,g.id));
+    }
+   }catch{/* Try the retained home service before the main fallback. */}
+  }
+  if(!attempted)return live.fetch(req,env,ctx);
   const headers=new Headers(req.headers);
   for(const key of flight)headers.delete(key);
   headers.set('accept','text/html');url.searchParams.delete('_rsc');
