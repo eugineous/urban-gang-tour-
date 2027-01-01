@@ -1,0 +1,29 @@
+name: Verify utility navigation candidate
+on:
+  push:
+    branches:
+      - dot/utility-nav-20270101
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node scripts/check-utility-nav-scope.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Anonymous baseline live audit (expected retired links)
+        continue-on-error: true
+        run: node scripts/check-utility-nav.mjs --live
+      - name: Isolated Workerd and responsive browser
+        run: node scripts/check-utility-nav.mjs
+      - name: Source suite
+        if: always()
+        run: npm test
