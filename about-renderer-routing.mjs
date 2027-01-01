@@ -42,9 +42,10 @@ export function withAboutRenderer(live,queryForEnv,{enabled=ABOUT_ENABLED,id=ABO
  const prefix=prefixFor(id);
  return {...live,async fetch(req,env={},ctx){
   const url=new URL(req.url);
+  if(safeOrigin(url)&&url.pathname===internal)return unavailable(404);
   if(!eligible(req,url)||!prefix)return live.fetch(req,env,ctx);
   if(url.pathname.startsWith(prefix+'/_next/static/'))return aboutAsset(env.ABOUT_RENDERER,req,url.pathname);
-  if(url.pathname!=='/about'||!enabled||!env.ABOUT_RENDERER||typeof queryForEnv!=='function'||credentials(req))return live.fetch(req,env,ctx);
+  if(url.pathname!=='/about'||!enabled||!env.ABOUT_RENDERER||typeof queryForEnv!=='function'||req.headers.has('authorization')||req.headers.has('proxy-authorization'))return live.fetch(req,env,ctx);
   try{
    const projection=await sealProjection(queryForEnv(env),timeout);
    const body=JSON.stringify(projection);
