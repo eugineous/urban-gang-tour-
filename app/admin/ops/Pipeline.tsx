@@ -9,7 +9,7 @@ import {milestones,planFields,type Plan} from '@/lib/shared/partnership';
 import {planFromBooking,type Opportunity} from '@/lib/shared/opportunity';
 import {programmes} from '@/lib/programmes';
 import { useMemo, useState } from 'react';
-import {useVerifiedOpsRows,sameRecord,sameId,validId} from './verified-ops-rows';
+import {useVerifiedOpsRows,sameRecord,sameId,validId,validRevision} from './verified-ops-rows';
 import {
   OC, card, btn, btnDark, btnMagenta, btnSmall, inp, label, h3,
   Chip, Toast, useToast, waLink,
@@ -28,11 +28,12 @@ const LOST_REASONS = ['Budget too low', 'Chose another provider', 'Date clash', 
 
 interface Lead {
   partnership?:Plan;
+  revision:string;
   id: number; name: string; org: string; phone: string; email: string;
   note: string; stage: Stage; lost_reason: string; event_id: number | null; updated_at: string;
 }
 
-const parseLead=(r:any):Lead|null=>r&&validId(r.id)&&STAGES.includes(r.stage)&&['name','org','phone','email','note','lost_reason','updated_at'].every(k=>typeof r[k]==='string')?r:null;
+const parseLead=(r:any):Lead|null=>r&&validId(r.id)&&validRevision(r.revision)&&STAGES.includes(r.stage)&&['name','org','phone','email','note','lost_reason','updated_at'].every(k=>typeof r[k]==='string')?r:null;
 const EMPTY = { partnership:undefined as Plan|undefined, id: null as number | null, name: '', org: '', phone: '', email: '', note: '', stage: 'new' as Stage };
 
 export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;clearBooking?:()=>void}={}) {
@@ -47,7 +48,7 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
   const [toast, say] = useToast();
 
   const status=<div role="status" style={{...card,marginBottom:8}}>
-    {phase==='loading'?'Checking lead records…':phase==='unavailable'?'Lead records unavailable. No totals or empty claims are verified.':'Verified lead records (latest 500).'} {warning}
+    {phase==='loading'?'Checking lead records…':phase==='unavailable'?'Lead records unavailable. No totals or empty claims are verified.':'Verified complete lead records.'} {warning}
     <button style={btnSmall} disabled={busy} onClick={reload}>Retry leads</button>
     {uncertain&&<button style={btnSmall} disabled={busy||phase!=='ready'} onClick={()=>{if(confirm('Have you checked the saved records? Discard this draft and review the list before any new action.')){setEdit(null);setLosing(null);acknowledge();}}}>Review outcome</button>}
   </div>;
@@ -69,7 +70,7 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
   });
 
   const unchanged=(l:Lead,fresh:Lead[])=>fresh.some(r=>sameId(r.id,l.id)&&sameRecord(r,l));
-  const moveTo=async(lead:Lead,stage:Stage,reason='')=>mutate('lead.move',{id:lead.id,stage,lostReason:reason},fresh=>unchanged(lead,fresh),(ack,fresh)=>sameId(ack.row?.id,lead.id)&&ack.row.stage===stage&&fresh.some(r=>sameId(r.id,lead.id)&&r.stage===stage&&r.lost_reason===reason));
+  const moveTo=async(lead:Lead,stage:Stage,reason='')=>mutate('lead.move',{id:lead.id,stage,lostReason:reason,expectedRevision:lead.revision},fresh=>unchanged(lead,fresh),(ack,fresh)=>sameId(ack.row?.id,lead.id)&&ack.row.stage===stage&&fresh.some(r=>sameId(r.id,lead.id)&&r.stage===stage&&r.lost_reason===reason&&r.revision===ack.row.revision));
   const bulkMarkContacted=async()=>{
     if(!ready)return;
     const selected=(byStage.get('new')||[]).filter(l=>selectedNew.has(l.id));
@@ -87,7 +88,7 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
   const markLost=async()=>{if(ready&&losing&&await moveTo(losing,'lost',lostReason))setLosing(null);};
   const convert=async(lead:Lead)=>{
     if(!ready||!confirm(`Create an internal planned event from "${lead.org||lead.name}"?`))return;
-    await mutate('lead.convert',{id:lead.id},fresh=>unchanged(lead,fresh),(ack,fresh)=>validId(ack.eventId)&&fresh.some(r=>sameId(r.id,lead.id)&&sameId(r.event_id,ack.eventId)));
+    await mutate('lead.convert',{id:lead.id,expectedRevision:lead.revision},fresh=>unchanged(lead,fresh),(ack,fresh)=>validId(ack.eventId)&&fresh.some(r=>sameId(r.id,lead.id)&&sameId(r.event_id,ack.eventId)&&r.revision===ack.row?.revision));
   };
   const existing=booking&&rows.find(row=>row.partnership?.related===booking.id||row.note?.split('\n')[0]==='Booking '+booking.id);
   const save=async()=>{
@@ -97,7 +98,7 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
     if(edit.partnership&&!edit.partnership.programme?.trim()){say('Enter the programme name');return;}
     const snapshot=rows;
     const exact=(r:Lead)=>['name','org','phone','email','note'].every(k=>r[k as keyof Lead]===edit[k as keyof typeof EMPTY])&&(!edit.partnership||Object.entries(edit.partnership).every(([k,v])=>r.partnership?.[k as keyof Plan]===v));
-    if(await mutate('lead.save',edit,fresh=>edit.id?!!baseline&&unchanged(baseline,fresh):sameRecord(snapshot,fresh)&&(!booking||fresh.length<500),(ack,fresh)=>validId(ack.row?.id)&&(!edit.id?!snapshot.some(r=>sameId(r.id,ack.row.id)):sameId(edit.id,ack.row.id))&&fresh.some(r=>sameId(r.id,ack.row.id)&&exact(r)))){
+    if(await mutate('lead.save',{...edit,expectedRevision:baseline?.revision},fresh=>edit.id?!!baseline&&unchanged(baseline,fresh):sameRecord(snapshot,fresh),(ack,fresh)=>validId(ack.row?.id)&&(!edit.id?!snapshot.some(r=>sameId(r.id,ack.row.id)):sameId(edit.id,ack.row.id))&&fresh.some(r=>sameId(r.id,ack.row.id)&&r.revision===ack.row.revision&&exact(r)))){
       clearBooking?.();setEdit(null);
     }
   };
@@ -147,8 +148,8 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
       {booking&&phase==='ready'&&<section style={{...card,overflowWrap:'anywhere'}}>
         <h3 style={h3}>{booking.org||booking.name} · {booking.type}</h3>
         <p>{booking.event_brief||'Review the original request in Bookings.'}</p>
-        <p>{existing?'This enquiry already has a lead.':'Check for an existing lead before saving. If the list reaches 500 records, imports are blocked until a complete lookup is available. Saving shares the contact and planning summary with pipeline staff. The original message stays in Bookings.'}</p>
-        <button type="button" style={btnMagenta} disabled={!ready||(!existing&&rows.length>=500)} onClick={()=>{setBaseline(existing||null);setEdit(existing?
+        <p>{existing?'This enquiry already has a lead.':'Check for an existing lead before saving. Saving shares the contact and planning summary with pipeline staff. The original message stays in Bookings.'}</p>
+        <button type="button" style={btnMagenta} disabled={!ready} onClick={()=>{setBaseline(existing||null);setEdit(existing?
           {...EMPTY,...existing}:{...EMPTY,...planFromBooking(booking)});}}>{!ready?'Checking leads…':existing?'Open linked lead':'Prepare lead'}</button>{' '}
         <button type="button" style={btnSmall} onClick={clearBooking}>Dismiss</button>
       </section>}
@@ -202,9 +203,9 @@ export default function Pipeline({booking,clearBooking}:{booking?:Opportunity;cl
                       <button style={{ ...btnSmall, padding: '3px 7px', background: '#FBE9E7', color: OC.red }} disabled={!ready} onClick={() => { setLosing(l); setLostReason(LOST_REASONS[0]); }}>Lost</button>
                     )}
                     <button style={{ ...btnSmall, padding: '3px 7px', background: '#fff' }} disabled={!ready} onClick={() => {setBaseline(l);setEdit({ partnership:l.partnership,id: l.id, name: l.name, org: l.org, phone: l.phone, email: l.email, note: l.note, stage: l.stage });}}>Edit</button>
-                    <button style={{ ...btnSmall, padding: '3px 7px', background: '#111', color: '#fff' }} disabled={!ready} onClick={async () => {
+                    <button style={{ ...btnSmall, padding: '3px 7px', background: '#111', color: '#fff' }} disabled={!ready||!!l.event_id} title={l.event_id?'Linked event history must be preserved':'Delete unlinked lead'} onClick={async () => {
                       if (!confirm('Permanently delete this lead? This cannot be undone.')) return;
-                      await mutate('lead.delete',{id:l.id},fresh=>unchanged(l,fresh),(_ack,fresh)=>fresh.length<500&&!fresh.some(r=>sameId(r.id,l.id)));
+                      await mutate('lead.delete',{id:l.id,expectedRevision:l.revision},fresh=>unchanged(l,fresh),(ack,fresh)=>sameId(ack.id,l.id)&&ack.revision===l.revision&&!fresh.some(r=>sameId(r.id,l.id)));
                     }}>x</button>
                   </div>
                 </div>
