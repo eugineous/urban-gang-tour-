@@ -29,14 +29,14 @@ try{
  await assert.rejects(()=>record(first,pg,'other@fixture.invalid'),/fulfillment_operation_conflict/);
  const stale=await draft(2,{status:'picking'});assert.equal((await record(stale)).reason,'fulfillment_stale_review');
  assert.equal((await reconcileFulfillment(pg,await operation(stale),actor)).result,'rejected');
- await assert.rejects(()=>record({...stale,expectedFingerprint:await observed('merch')}),/fulfillment_operation_conflict/);
- const noEvidence=await draft(3,{status:'delivered',handoffMethod:'delivery',reportedOn:'2026-12-31'});assert.throws(()=>parseFulfillment(noEvidence),/actual_handoff_evidence_required/);
- const mismatch=await draft(3,{status:'collected',handoffMethod:'collection',reportedOn:'2026-12-31',reference:'fixture receipt',expectedFingerprint:await observed('merch')});assert.equal((await record(mismatch)).reason,'handoff_preference_mismatch');
- const delivered=await draft(4,{status:'delivered',handoffMethod:'delivery',reportedOn:'2026-12-31',reference:'fixture delivery',expectedFingerprint:await observed('merch')});const complete=await record(delivered);assert.equal(complete.orderStatus,'fulfilled');
+ await assert.rejects(async()=>record({...stale,expectedFingerprint:await observed('merch')}),/fulfillment_operation_conflict/);
+ const noEvidence=await draft(3,{status:'delivered',handoffMethod:'delivery',reportedOn:'2026-01-01'});assert.throws(()=>parseFulfillment(noEvidence),/actual_handoff_evidence_required/);
+ const mismatch=await draft(3,{status:'collected',handoffMethod:'collection',reportedOn:'2026-01-01',reference:'fixture receipt',expectedFingerprint:await observed('merch')});assert.equal((await record(mismatch)).reason,'handoff_preference_mismatch');
+ const delivered=await draft(4,{status:'delivered',handoffMethod:'delivery',reportedOn:'2026-01-01',reference:'fixture delivery',expectedFingerprint:await observed('merch')});const complete=await record(delivered);assert.equal(complete.orderStatus,'fulfilled');
  const order=(await pg.query("SELECT status,receipt FROM orders WHERE id='merch'")).rows[0];assert.deepEqual(order,{status:'fulfilled',receipt:'receipt-fixture'});
  assert.equal((await record(await draft(5,{status:'new',expectedFingerprint:await observed('merch')}))).reason,'fulfillment_terminal_review');
  assert.equal((await reconcileFulfillment(pg,await operation(first),actor)).status,'packed'); // historic immutable event readback after progress
- const mixed=await draft(6,{orderId:'mixed',status:'collected',handoffMethod:'collection',reportedOn:'2026-12-31',reference:'fixture mixed'});assert.equal((await record(mixed)).orderStatus,'paid');
+ const mixed=await draft(6,{orderId:'mixed',status:'collected',handoffMethod:'collection',reportedOn:'2026-01-01',reference:'fixture mixed'});assert.equal((await record(mixed)).orderStatus,'paid');
  for(const [id,n,reason] of [['failed',7,'paid_merch_order_not_found'],['ticket',8,'paid_merch_order_not_found'],['bad',9,'invalid_merch_items']])assert.equal((await record(await draft(n,{orderId:id}))).reason,reason);
  const loss=await draft(10,{orderId:'loss'}),priorCount=await counts();await pg.exec("ALTER TABLE audit_log ADD CONSTRAINT deny_new CHECK(action<>'ops.merch.fulfillment.save') NOT VALID");
  await assert.rejects(()=>record(loss));assert.equal(await counts(),priorCount);await pg.exec('ALTER TABLE audit_log DROP CONSTRAINT deny_new');
