@@ -1,4 +1,4 @@
-import {parseStock,recordStock,StockRecordError} from '@/lib/server/merch-stock-record';
+import {parseStock,parseStockKey,recordStock,reconcileStock,StockRecordError} from '@/lib/server/merch-stock-record';
 import {pipelinePromoKinds,pipelinePromoViews,pipelinePromoLike,readPipelinePromo,applyPipelinePromo} from '@/lib/server/pipeline-promo-core';
 import {isRetiredColorBlastProduct} from '@/data/official-merch';
 import {ensureProductPresentationSchema,productPresentation,isProductImageUrl} from '@/lib/server/product-presentation';
@@ -739,7 +739,7 @@ export async function POST(req: Request) {
   if((kind.startsWith("payout.")||String(body?.kind??"").trim().startsWith("payout."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!payoutKind(kind)))return bad("invalid_payout_kind");
   if((kind.startsWith("payment.")||String(body?.kind??"").trim().startsWith("payment."))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!["payment.record","payment.delete"].includes(kind)))return bad("invalid_payment_kind");
   if((pipelinePromoLike(kind)||pipelinePromoLike(String(body?.kind??"")))&&(typeof body?.kind!=="string"||body.kind!==kind||body.kind!==body.kind.trim()||!pipelinePromoKinds.has(kind)))return bad("invalid_kind");
-  if((kind==="merchInventory.record"||String(body?.kind??"").trim()==="merchInventory.record")&&body?.kind!=="merchInventory.record")return bad("invalid_stock_kind");
+  if((["merchInventory.record","merchInventory.reconcile"].includes(kind)||["merchInventory.record","merchInventory.reconcile"].includes(String(body?.kind??"").trim()))&&body?.kind!==kind)return bad("invalid_stock_kind");
   const d = body?.data ?? {};
 
   if (SUPER_ADMIN_ONLY_KINDS.has(kind)) {
@@ -848,15 +848,16 @@ export async function POST(req: Request) {
         client?.release();if(pool)await pool.end().catch(()=>{});
       }
     }
-    if(kind==="merchInventory.record"){
+    if(kind==="merchInventory.record"||kind==="merchInventory.reconcile"){
       if(!hasPerm(req,"ops_merch"))return bad("forbidden",403);
       let pool:ReturnType<typeof db>=null;
       let client:Awaited<ReturnType<NonNullable<ReturnType<typeof db>>["connect"]>>|undefined;
       try{
-        const input=parseStock(d);
+        const input=kind==="merchInventory.record"?parseStock(d):null;
+        const key=input?null:parseStockKey(d);
         pool=db();if(!pool)return bad("db_not_configured",503);
         client=await pool.connect();
-        return NextResponse.json(await recordStock(client,input,adminActor(req)));
+        return NextResponse.json(input?await recordStock(client,input,adminActor(req)):await reconcileStock(client,key!,adminActor(req)));
       }catch(error){
         if(error instanceof StockRecordError)return bad(error.code,error.status);
         return bad("stock_outcome_unconfirmed_review_history",503);
