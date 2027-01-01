@@ -15,6 +15,8 @@ it('routes document GET/HEAD only, leaves engagement/API/private/retired paths a
  const live={fetch:vi.fn(async()=>new Response('retained'))};const service={fetch:vi.fn(async(req:Request)=>{expect(req.headers.has('authorization')).toBe(false);expect(req.headers.has('cookie')).toBe(false);return req.url.includes('/_next/static/')?new Response('bytes',{headers:{'Content-Type':'application/javascript'}}):new Response(await document().text(),{headers:{'Content-Type':'text/html','x-ugt-gallery-renderer':GALLERY_RELEASE}});})};
  const env={GALLERY_RENDERER:service};const stage=withGalleryRenderer(live);expect(await (await stage.fetch(new Request(origin+'/gallery'),env,{})).text()).toBe('retained');
  expect(await(await stage.fetch(new Request(origin+GALLERY_PREFIX+'/_next/static/a.js'),env,{})).text()).toBe('bytes');
+ expect(await(await stage.fetch(new Request(origin+GALLERY_PREFIX+'/_next/static/chunks/app/gallery/%5Bslug%5D/page.js'),env,{})).text()).toBe('bytes');
+ expect((await stage.fetch(new Request(origin+GALLERY_PREFIX+'/_next/static/%252e%252e/secret.js'),env,{})).status).toBe(404);
  const active=withGalleryRenderer(live,true);
  for(const path of ['/gallery','/gallery/school-lari','/gallery/instagram-12345','/gallery?type=events&category=schools&album=Lari&_rsc=test']){const r=await active.fetch(new Request(origin+path,{headers:{cookie:'private=1',authorization:'Bearer test',rsc:'1'}}),env,{});expect(r.headers.get('x-ugt-gallery-renderer')).toBe(GALLERY_RELEASE);}
  expect(await (await active.fetch(new Request(origin+'/gallery/school-lari',{method:'HEAD'}),env,{})).text()).toBe('');

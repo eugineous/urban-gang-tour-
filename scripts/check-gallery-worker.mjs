@@ -29,7 +29,7 @@ try{
   if(path.includes('category=schools')){assert(body.includes('school-lari'));assert(!body.includes('data-archive-link="machakos-campus"'));}
   if(path==='/gallery/nairobi-choirs'){assert(body.includes('9 Apr 2023'));assert(body.includes('https://urbangangtour.co.ke/gallery/nairobi-choirs'));}
   const assets=new Set([...body.matchAll(/(?:src|href)="([^"?]*?_next\/static\/[^"?]+)"/g)].map(m=>m[1]));assert(assets.size>5,path);
-  for(const p of assets){assert(p.startsWith(GALLERY_PREFIX+'/'));const res=await stage.fetch(new Request(origin+p),env,{});assert.equal(res.status,200,p);assert.deepEqual(Buffer.from(await res.arrayBuffer()),await readFile('.open-next/gallery-assets'+p.slice(GALLERY_PREFIX.length)));}
+  for(const p of assets){assert(p.startsWith(GALLERY_PREFIX+'/'));const res=await stage.fetch(new Request(origin+p),env,{});assert.equal(res.status,200,p);assert.deepEqual(Buffer.from(await res.arrayBuffer()),await readFile('.open-next/gallery-assets'+p.slice(GALLERY_PREFIX.length).replace(/%5B/gi,'[').replace(/%5D/gi,']')));}
   console.log(path,assets.size,'immutable assets verified');
  }
  scenario='offline';const off=await main.fetch(new Request(origin+'/gallery'),env,{});assert.equal(off.headers.get('x-ugt-gallery-renderer'),GALLERY_RELEASE);const body=await off.text();assert(body.includes('data-photo-state="unavailable"'));assert(body.includes('Latest recorded events'));
