@@ -6,7 +6,8 @@
 // Same visual conventions as the rest of the ops suite: readable headings,
 // magenta/yellow/cyan, hard drop shadows.
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { acknowledgedRow, confirmed, sameSupplier, supplierList } from './records-guard';
 import {
   OC,
   card,
@@ -68,17 +69,24 @@ const fmt = (n: number) =>
 
 export default function Suppliers() {
   const [rows, setRows] = useState<Supplier[]>([]);
+  const [read,setRead]=useState<'loading'|'ready'|'unavailable'>('loading');
+  const readVersion=useRef(0);
+  const writing=useRef(false);
+  const original=useRef<Supplier|null>(null);
+  const [uncertain,setUncertain]=useState(false);
   const [edit, setEdit] = useState<typeof EMPTY | null>(null);
   const [qy, setQy] = useState('');
   const [busy, setBusy] = useState(false);
   const [catFilter, setCatFilter] = useState('');
   const [toast, say] = useToast();
 
-  const reload = useCallback(async () => {
-    const { data } = await opsGet('suppliers');
-    if (data.error) say('Load failed: ' + data.error);
-    else setRows(data.rows || []);
-  }, [say]);
+  const reload=useCallback(async()=>{
+    const seq=++readVersion.current;setRead('loading');
+    const result=supplierList(await opsGet('suppliers')) as Supplier[]|null;
+    if(seq!==readVersion.current)return null;
+    if(!result){setRows([]);setRead('unavailable');return null;}
+    setRows(result);setRead('ready');return result;
+  },[]);
 
   useEffect(() => {
     reload();
@@ -106,58 +114,54 @@ export default function Suppliers() {
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [filtered]);
 
-  const save = async () => {
-    if (!edit || !edit.name.trim()) {
-      say('Name is required');
-      return;
-    }
-    setBusy(true);
-    const { data } = await opsPost('supplier.save', {
-      id: edit.id,
-      name: edit.name,
-      category: edit.category,
-      phone: edit.phone,
-      email: edit.email,
-      address: edit.address,
-      defaultRate: edit.defaultRate,
-      notes: edit.notes,
-      lastUsedAt: edit.lastUsedAt || null,
-    });
-    setBusy(false);
-    if (data.error) {
-      say('Failed: ' + data.error);
-      return;
-    }
-    say('Saved');
-    setEdit(null);
-    reload();
+  const save=async()=>{
+    if(!edit||read!=='ready'||writing.current||uncertain)return;
+    if(!edit.name.trim()){say('Name is required');return;}
+    if(!Number.isSafeInteger(edit.defaultRate)||edit.defaultRate<0){say('Use a valid whole KES reference rate');return;}
+    writing.current=true;setBusy(true);
+    try{
+      const fresh=supplierList(await opsGet('suppliers')) as Supplier[]|null;
+      if(!fresh){setRows([]);setRead('unavailable');say('Supplier records unavailable. Draft kept.');return;}
+      if(edit.id&&!sameSupplier(original.current,fresh.find(s=>Number(s.id)===Number(edit.id)))){setRows(fresh);say('Supplier changed since editing. Cancel and reopen the current record; your draft has not been saved.');return;}
+      const response=await opsPost('supplier.save',{id:edit.id,name:edit.name,category:edit.category,phone:edit.phone,email:edit.email,address:edit.address,defaultRate:edit.defaultRate,notes:edit.notes,lastUsedAt:edit.lastUsedAt||null});
+      const row=acknowledgedRow(response,edit.id===null?undefined:Number(edit.id));
+      if(!row){setUncertain(true);say('Save outcome unconfirmed. Do not repeat before checking saved records.');return;}
+      const verified=await reload();
+      if(!verified||!sameSupplier(row,verified.find(s=>Number(s.id)===Number(row.id)))){setUncertain(true);say('Save acknowledged but readback unavailable or changed. Review before retrying.');return;}
+      say('Supplier saved and verified');setEdit(null);original.current=null;
+    }finally{writing.current=false;setBusy(false);}
   };
-
-  const startEdit = (s: Supplier) =>
-    setEdit({
-      id: s.id,
-      name: s.name,
-      category: s.category,
-      phone: s.phone,
-      email: s.email,
-      address: s.address,
-      defaultRate: s.default_rate,
-      notes: s.notes,
-      lastUsedAt: fmtDate(s.last_used_at),
-    });
-
-  const del = async (s: Supplier) => {
-    if (!confirm(`Delete supplier "${s.name}"? This cannot be undone.`)) return;
-    const { data } = await opsPost('supplier.delete', { id: s.id });
-    if (data.error) say('Failed: ' + data.error);
-    else reload();
+  const startEdit=(s:Supplier)=>{
+    if(read!=='ready'||writing.current||uncertain)return;
+    original.current=s;
+    setEdit({id:s.id,name:s.name,category:s.category,phone:s.phone,email:s.email,address:s.address,defaultRate:Number(s.default_rate),notes:s.notes,lastUsedAt:fmtDate(s.last_used_at)});
   };
+  const del=async(s:Supplier)=>{
+    if(read!=='ready'||writing.current||uncertain||!confirm(`Delete supplier "${s.name}"? This cannot be undone.`))return;
+    writing.current=true;setBusy(true);
+    try{
+      const fresh=supplierList(await opsGet('suppliers')) as Supplier[]|null;
+      if(!fresh){setRows([]);setRead('unavailable');say('Supplier records unavailable. Deletion paused.');return;}
+      if(!sameSupplier(s,fresh.find(x=>Number(x.id)===Number(s.id)))){setRows(fresh);say('Supplier changed. Review the updated record before deleting.');return;}
+      const response=await opsPost('supplier.delete',{id:s.id});
+      if(!confirmed(response)){setUncertain(true);say('Deletion outcome unconfirmed. Do not repeat before verifying the records.');return;}
+      const verified=await reload();
+      if(!verified||verified.some(x=>Number(x.id)===Number(s.id))){setUncertain(true);say('Deletion acknowledged but readback not verified.');return;}
+      say('Supplier removal verified');
+    }finally{writing.current=false;setBusy(false);}
+  };
+  const statusPanel=<>
+    {read!=='ready'&&<div role="status">{read==='loading'?'Loading supplier records…':'Supplier records unavailable. Existing records have not been removed.'}{read==='unavailable'&&<button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Retry suppliers</button>}</div>}
+    {uncertain&&<div role="alert">A previous supplier change could not be verified. Review saved records before making another change. <button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Refresh records for review</button>{read==='ready'&&<button style={btnSmall} disabled={busy} onClick={()=>{if(confirm('I have reviewed the recorded outcome. Clear the old draft and resume.')){setEdit(null);original.current=null;setUncertain(false);}}}>I have reviewed the previous attempt</button>}</div>}
+  </>;
 
   if (edit) {
     return (
       <div style={card}>
         <Toast msg={toast} />
+        {statusPanel}
         <h3 style={h3}>{edit.id ? 'EDIT SUPPLIER' : 'NEW SUPPLIER'}</h3>
+        <fieldset disabled={busy||uncertain||read!=='ready'} style={{border:0,padding:0,minWidth:0}}>
         <div
           style={{
             display: 'grid',
@@ -248,13 +252,14 @@ export default function Suppliers() {
           />
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button style={btnMagenta} disabled={busy} onClick={save}>
+          <button style={btnMagenta} disabled={busy||uncertain||read!=='ready'} onClick={save}>
             Save supplier
           </button>
-          <button style={btnDark} onClick={() => setEdit(null)}>
+          <button style={btnDark} onClick={() => {setEdit(null);original.current=null;}}>
             Cancel
           </button>
         </div>
+        </fieldset>
       </div>
     );
   }
@@ -262,7 +267,7 @@ export default function Suppliers() {
   return (
     <div style={{ display: 'grid', gap: 14 }}>
       <Toast msg={toast} />
-
+      {statusPanel}
       {/* Header bar */}
       <div style={card}>
         <div
@@ -275,7 +280,7 @@ export default function Suppliers() {
           }}
         >
           <h3 style={{ ...h3, marginBottom: 0 }}>
-            SUPPLIERS &amp; VENDORS ({rows.length})
+            SUPPLIERS &amp; VENDORS {read==='ready'?`(${rows.length})`:'(unverified)'}
           </h3>
           <div style={{ flex: 1 }} />
           <input
@@ -294,7 +299,7 @@ export default function Suppliers() {
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
-          <button style={btn} onClick={() => setEdit({ ...EMPTY })}>
+          <button style={btn} disabled={read!=='ready'||busy||uncertain} onClick={() => {original.current=null;setEdit({ ...EMPTY });}}>
             + Add supplier
           </button>
         </div>
@@ -306,7 +311,7 @@ export default function Suppliers() {
       </div>
 
       {/* Price catalog grouped by category */}
-      {byCategory.map(([category, suppliers]) => {
+      {read==='ready'&&byCategory.map(([category, suppliers]) => {
         const colors = CATEGORY_COLORS[category] || CATEGORY_COLORS.Other;
         return (
           <div key={category} style={card}>
@@ -422,6 +427,7 @@ export default function Suppliers() {
                         <div style={{ display: 'flex', gap: 5 }}>
                           <button
                             style={btnSmall}
+                            disabled={busy||uncertain}
                             onClick={() => startEdit(s)}
                           >
                             Edit
@@ -432,6 +438,7 @@ export default function Suppliers() {
                               background: '#111',
                               color: '#fff',
                             }}
+                            disabled={busy||uncertain}
                             onClick={() => del(s)}
                           >
                             Del
@@ -447,7 +454,7 @@ export default function Suppliers() {
         );
       })}
 
-      {!rows.length && (
+      {read==='ready'&&!rows.length && (
         <div
           style={{
             ...card,
