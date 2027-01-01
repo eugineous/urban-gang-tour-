@@ -8,6 +8,7 @@ import {
   type GalleryCollection, type GalleryImage,
 } from '@/data/gallery-collections';
 import {GalleryLightbox, GalleryThumb} from './GalleryLightbox';
+import SchoolAlbumAccess from '@/app/gallery/SchoolAlbumAccess';
 import {ShareActions} from './ShareActions';
 import {MediaFilm} from './MediaLibrary';
 import styles from './Gallery.module.css';
@@ -128,7 +129,8 @@ export function GalleryCollectionView({collection}:{collection:GalleryCollection
     </header>
     <section className={`wrap ${styles.section}`} aria-labelledby="collection-photos">
       <h2 id="collection-photos"><MessageText catalogue={mediaMessages} message="photos"/></h2>
-      <GalleryLightbox images={collection.images} title={collection.title}/>
+      <GalleryLightbox images={collection.images} title={collection.title} schoolSlug={collection.category==='High schools'?collection.slug:undefined}/>
+      {collection.category==='High schools'&&<SchoolAlbumAccess slug={collection.slug}/>}
     </section>
     {collection.films.length > 0 && <section className={`wrap ${styles.section}`} aria-labelledby="collection-films">
       <h2 id="collection-films"><MessageText catalogue={mediaMessages} message="watchEvent"/></h2>

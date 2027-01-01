@@ -26,10 +26,15 @@ jobs:
       - run: npm ci
       - run: npx vitest run --no-cache __tests__/gallery-chronology.test.ts __tests__/gallery-school-discovery.test.ts __tests__/gallery-private-renderer.test.ts __tests__/published-gallery.test.ts __tests__/r2-gallery-collections.test.ts __tests__/tour-outreach.test.ts __tests__/gallery-retirement.test.ts __tests__/public-sitemap.test.ts
       - run: npx tsc --noEmit
+      - name: Responsive Chromium Gallery regression
+        run: |
+          CHROME=$(command -v chromium || command -v google-chrome || command -v chromium-browser)
+          test -n "$CHROME"
+          PLAYWRIGHT_CHROMIUM_PATH="$CHROME" npx vitest run --no-cache __tests__/gallery-school-album-integration.test.ts __tests__/gallery-viewer-browser.test.ts __tests__/gallery-stream-browser.test.ts __tests__/gallery-artwork-browser.test.ts __tests__/r2-gallery-lightbox.test.ts
       - run: node scripts/check-gallery-asset-brackets.mjs
       - name: Build credential-free renderer
         env:
-          NEXT_PUBLIC_UGT_GALLERY_RENDERER_RELEASE: 1c4b747d483e975d940a
+          NEXT_PUBLIC_UGT_GALLERY_RENDERER_RELEASE: 0094b0337e6392097082
         run: |
           npm run cf:build
           mkdir -p .open-next/gallery-assets/_next

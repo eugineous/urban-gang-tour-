@@ -23,3 +23,5 @@
 @media(prefers-reduced-motion:reduce){.dialog,.mini{scroll-behavior:auto}}
 
 .speed{display:flex;align-items:center;gap:8px;font-size:.85rem;margin:8px 0}.speed select{min-height:40px;max-width:100%;font:inherit;background:#25252b;color:white;border:1px solid #53535b;border-radius:8px;padding:4px 8px}
+
+.moreSchool{display:block;width:100%;min-height:44px;border:1px solid #a19b9f;border-radius:9px;color:white;background:#25252b;margin:6px 0;padding:7px 12px;cursor:pointer;font:inherit}.moreSchool:focus-visible{outline:3px solid #ff76bf;outline-offset:2px}.moreSchool:disabled{opacity:.6;cursor:wait}
