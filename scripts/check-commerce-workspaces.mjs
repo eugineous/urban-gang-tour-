@@ -126,13 +126,13 @@ async function ui(kind,ledger,provider){
  vm.runInNewContext(salesWorkspaceScript,{document:dom.document,fetch:mockedFetch,Intl,Number,String,Date,Math,Error,encodeURIComponent});
  await new Promise(resolve=>setImmediate(resolve));
  await new Promise(resolve=>setImmediate(resolve));
- assert.equal(requested.length,2);assert.equal(dom.els.get('ugt-sales-refresh').disabled,false);
+ assert.equal(requested.length,kind==='events'?1:2);assert.equal(dom.els.get('ugt-sales-refresh').disabled,false);
  return dom;
 }
 const readyProvider={period:{year:2026,completeCalendarPeriod:false},transactions:{state:'ready',transactionVolumeKES:'12345.67'},settlements:{state:'ready',effectiveAmountKES:'100.12'}};
 let d=await ui('events',await run('events'),readyProvider);
 assert.equal(d.cards.get('paidValue').strong.textContent,'KSh 3,300');assert.equal(d.cards.get('paidUnits').strong.textContent,'6');
-assert.equal(d.cards.get('providerVolume').strong.textContent,'KSh 12,345.67');assert.equal(d.cards.get('providerPayout').strong.textContent,'KSh 100.12');
+assert(!d.cards.has('providerVolume'));assert(!d.cards.has('providerPayout'));assert(salesWorkspaceFragment('events').includes('/admin/ticketing'));
 assert.equal(d.cards.get('marketplaceValue').strong.textContent,'KSh 1,800');
 d=await ui('commerce',await run('commerce',{orders:{ok:true,rows:[order([product()],'paid',null)]},merch:{ok:true,fulfillments:[{...fulfillments[0],status:'unknown'}],products:[]}}),{transactions:{state:'quota'},settlements:{state:'partial',effectiveAmountKES:'100.00'}});
 assert.equal(d.cards.get('paidValue').strong.textContent,'Not verified');assert.equal(d.cards.get('failed').strong.textContent,'Not verified');

@@ -1,0 +1,30 @@
+name: Verify events ticketing command desk
+on:
+  push:
+    branches:
+      - dot/events-ticketing-command-20270101
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify owner, data limits and sales scopes
+        run: |
+          node scripts/check-event-desk.mjs
+          node scripts/check-commerce-workspaces.mjs
+          node scripts/check-daily-overview.mjs
+      - name: Install locked dependencies
+        run: npm ci --no-audit --no-fund
+      - name: Verify real Chromium responsive fixture
+        run: |
+          npx playwright install chromium
+          mkdir -p /tmp/ugt-events-fixture
+          PREVIEW_DIR=/tmp/ugt-events-fixture node scripts/check-event-desk-browser.mjs
