@@ -27,7 +27,7 @@ async function lookup(client:Client,key:ProcurementKey,actor:string){
  if(rows.length!==1)fail('procurement_readback_requires_review');
  const snapshot=quote?quoteSnapshot(rows[0]):orderSnapshot(rows[0]);
  if(await procurementDigest(snapshot)!==d.revision)fail('procurement_readback_requires_review');
- return {...key,ok:true,procurementVersion:1,result:'recorded' as const,row:snapshot,replayed:true};
+ return {...key,ok:true,procurementVersion:1,result:'recorded' as const,row:snapshot,rowRevision:d.revision,replayed:true};
 }
 export async function reconcileProcurement(client:Client,key:ProcurementKey,actor:string){
  return locked(client,async()=>{const result=await lookup(client,key,actorOf(actor));if(!result)fail('procurement_operation_not_recorded_retry_same_key',404);return result!});
@@ -36,6 +36,8 @@ async function receiptProof(client:Client,productId:string,reference:string,quan
  // No reuse of a receipt reference between purchase orders, even for another product.
  const other=(await client.query("SELECT id FROM merch_purchase_orders WHERE reference=$1 AND id<>$2 LIMIT 1",[reference,orderId])).rows;
  if(other.length)return false;
+ const crossProduct=(await client.query("SELECT id FROM merch_inventory_moves WHERE reference=$1 AND move_type='received' AND product_id IS DISTINCT FROM $2 LIMIT 1",[reference,productId])).rows;
+ if(crossProduct.length)return false;
  const receipts=(await client.query("SELECT id,product_id,variant_id,quantity,move_type,note,reference FROM merch_inventory_moves WHERE product_id=$1 AND move_type='received' AND reference=$2 FOR UPDATE",[productId,reference])).rows;
  if(!receipts.length||receipts.reduce((n,r)=>n+Number(r.quantity),0)!==quantity)return false;
  for(const r of receipts){
@@ -75,7 +77,7 @@ export async function recordProcurement(client:Client,x:ProcurementInput,actor:s
    const q=x.quote;
    const supplier=(await client.query('SELECT id,status FROM merch_suppliers WHERE id=$1 FOR UPDATE',[q.supplierId])).rows[0];
    const product=(await client.query('SELECT id FROM products WHERE id=$1 FOR UPDATE',[q.productId])).rows[0];
-   if(!supplier||supplier.status==='archived'||!product)return reject('invalid_supplier_or_product');
+   if(!supplier||!['prospect','active','paused'].includes(supplier.status)||!product)return reject('invalid_supplier_or_product');
    const row=(await client.query('INSERT INTO merch_supplier_quotes(supplier_id,product_id,production_method,minimum_quantity,unit_cost,setup_cost,valid_until,note) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id',[q.supplierId,q.productId,q.productionMethod,q.minimumQuantity,q.unitCost,q.setupCost,q.validUntil,q.note])).rows;
    if(row.length!==1)fail('procurement_write_unverified',503);
    const read=(await client.query(quoteSql,[row[0].id])).rows;
@@ -94,6 +96,7 @@ export async function recordProcurement(client:Client,x:ProcurementInput,actor:s
   if(orderId===null){
    if(supplier.status!=='active')return reject('supplier_not_active');
    const now=(await client.query("SELECT to_char(now() AT TIME ZONE 'Africa/Nairobi','YYYY-MM-DD') AS date")).rows[0]?.date;
+   if(typeof now!=='string')fail('procurement_date_unverified',503);
    if(actualQuote.validUntil&&actualQuote.validUntil<now)return reject('quote_expired_record_a_current_quote');
    if(actualQuote.minimumQuantity!==null&&order.quantity<actualQuote.minimumQuantity)return reject('quantity_below_verified_quote_minimum');
    if(order.status!=='draft')return reject('new_production_order_must_be_draft');
