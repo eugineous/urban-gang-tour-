@@ -21,8 +21,8 @@ for(const [name,engine,widths] of [['chromium',chromium,[320,390,768,1366]],['we
    await card.click();
    await page.waitForURL('**/book?type=partnership&role=brand#booking-enquiry',{timeout:90000});
    await page.getByRole('heading',{name:'Brand activation',exact:true}).waitFor({timeout:90000});
-   assert.equal(await page.getByLabel('Event type',{exact:true}).inputValue(),'Partnership');
-   assert.equal(await page.getByLabel('Partnership type',{exact:true}).inputValue(),'Brand activation');
+   assert.equal(await page.locator('#booking-enquiry form select').first().inputValue(),'Partnership');
+   assert.equal(await page.locator('#booking-enquiry form select[name="role"]').inputValue(),'Brand activation');
    console.log(JSON.stringify({name,width,status:200,booking:'verified',result}));
    await page.close();
   }
