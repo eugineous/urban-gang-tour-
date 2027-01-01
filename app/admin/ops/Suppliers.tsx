@@ -7,7 +7,7 @@
 // magenta/yellow/cyan, hard drop shadows.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { acknowledgedRow, confirmed, sameSupplier, supplierList } from './records-guard';
+import { sameSupplier, supplierList, supplierAcknowledgement, supplierDraftDigest, exactSupplierDraft, validSupplierOperation, validSupplierDraft, supplierTerminalRefusal, supplierStorageKey, type SupplierOperation } from './supplier-record-client';
 import {
   OC,
   card,
@@ -32,13 +32,14 @@ interface Supplier {
   id: number;
   name: string;
   category: string;
-  phone: string;
-  email: string;
-  address: string;
+  phone: string|null;
+  email: string|null;
+  address: string|null;
   default_rate: number;
-  notes: string;
+  notes: string|null;
   last_used_at: string | null;
   created_at: string;
+  revision: string;
 }
 
 const CATEGORIES = ['PA', 'Printing', 'Catering', 'Staging', 'Security', 'Other'] as const;
@@ -72,8 +73,12 @@ export default function Suppliers() {
   const [read,setRead]=useState<'loading'|'ready'|'unavailable'>('loading');
   const readVersion=useRef(0);
   const writing=useRef(false);
+  const mounted=useRef(true);
   const original=useRef<Supplier|null>(null);
   const [uncertain,setUncertain]=useState(false);
+  const [operation,setOperation]=useState<SupplierOperation|null>(null);
+  const operationRef=useRef<SupplierOperation|null>(null);
+  const storageReady=useRef(false);
   const [edit, setEdit] = useState<typeof EMPTY | null>(null);
   const [qy, setQy] = useState('');
   const [busy, setBusy] = useState(false);
@@ -81,15 +86,23 @@ export default function Suppliers() {
   const [toast, say] = useToast();
 
   const reload=useCallback(async()=>{
+    if(!mounted.current)return null;
     const seq=++readVersion.current;setRead('loading');
     const result=supplierList(await opsGet('suppliers')) as Supplier[]|null;
-    if(seq!==readVersion.current)return null;
+    if(!mounted.current||seq!==readVersion.current)return null;
     if(!result){setRows([]);setRead('unavailable');return null;}
     setRows(result);setRead('ready');return result;
   },[]);
 
   useEffect(() => {
+    mounted.current=true;
+    try{
+      const saved=sessionStorage.getItem(supplierStorageKey);
+      if(saved!==null){const parsed=JSON.parse(saved);if(!validSupplierOperation(parsed))throw Error('invalid pending operation');operationRef.current=parsed;setOperation(parsed);setUncertain(true);}
+      storageReady.current=true;
+    }catch{storageReady.current=false;setUncertain(true);}
     reload();
+    return()=>{mounted.current=false;readVersion.current++;};
   }, [reload]);
 
   const filtered = useMemo(() => {
@@ -114,45 +127,98 @@ export default function Suppliers() {
     return Array.from(map.entries()).sort((a, b) => a[0].localeCompare(b[0]));
   }, [filtered]);
 
+  const keep=(pending:SupplierOperation)=>{
+    if(!mounted.current||!storageReady.current)return false;
+    try{const marker=JSON.stringify(pending);sessionStorage.setItem(supplierStorageKey,marker);if(sessionStorage.getItem(supplierStorageKey)!==marker)return false;}
+    catch{return false;}
+    operationRef.current=pending;setOperation(pending);setUncertain(true);return true;
+  };
+  const clearOperation=()=>{
+    if(!mounted.current||!operationRef.current)return false;
+    try{const current=sessionStorage.getItem(supplierStorageKey);if(current!==JSON.stringify(operationRef.current))throw Error('marker changed');sessionStorage.removeItem(supplierStorageKey);if(sessionStorage.getItem(supplierStorageKey)!==null)throw Error('pending');}
+    catch{say('The review marker could not be cleared. Retain it.');return false;}
+    operationRef.current=null;setOperation(null);setUncertain(false);return true;
+  };
+  const verifyAndClear=async(row:Supplier)=>{
+    const verified=await reload();
+    if(!mounted.current)return false;
+    if(!verified||!sameSupplier(row,verified.find(s=>s.id===row.id))){say('Save acknowledged but independent readback unavailable or changed. Retain this operation.');return false;}
+    if(!clearOperation())return false;
+    setEdit(null);original.current=null;say('Supplier saved and verified');return true;
+  };
+  const verifyRefusal=async()=>{
+    // Backend has a terminal, audit-backed refusal for this exact UUID/digest.
+    // Retain unsaved draft, but require cancel/reopen against fresh revision.
+    const verified=await reload();if(!mounted.current)return;
+    if(!verified){say('Refusal recorded but current supplier list unavailable. Retain the marker.');return;}
+    if(clearOperation())say('Verified stale-change refusal. No supplier was modified by this operation. Draft kept; cancel and reopen the current record.');
+  };
+  const draftFor=(row:Supplier)=>({id:row.id,name:row.name,category:row.category,phone:row.phone??'',email:row.email??'',address:row.address??'',defaultRate:Number(row.default_rate),notes:row.notes??'',lastUsedAt:fmtDate(row.last_used_at)});
   const save=async()=>{
-    if(!edit||read!=='ready'||writing.current||uncertain)return;
+    const pending=operationRef.current;
+    if(!edit||read!=='ready'||writing.current||uncertain&&!pending)return;
     if(!edit.name.trim()){say('Name is required');return;}
-    if(!Number.isSafeInteger(edit.defaultRate)||edit.defaultRate<0){say('Use a valid whole KES reference rate');return;}
+    if(!CATEGORIES.includes(edit.category as typeof CATEGORIES[number])||!Number.isSafeInteger(edit.defaultRate)||edit.defaultRate<0||edit.defaultRate>2147483647){say('Choose a valid category and whole KES reference rate');return;}
+    if(pending&&!confirm('Retry only the exact same supplier operation?'))return;
     writing.current=true;setBusy(true);
     try{
-      const fresh=supplierList(await opsGet('suppliers')) as Supplier[]|null;
-      if(!fresh){setRows([]);setRead('unavailable');say('Supplier records unavailable. Draft kept.');return;}
-      if(edit.id&&!sameSupplier(original.current,fresh.find(s=>Number(s.id)===Number(edit.id)))){setRows(fresh);say('Supplier changed since editing. Cancel and reopen the current record; your draft has not been saved.');return;}
-      const response=await opsPost('supplier.save',{id:edit.id,name:edit.name,category:edit.category,phone:edit.phone,email:edit.email,address:edit.address,defaultRate:edit.defaultRate,notes:edit.notes,lastUsedAt:edit.lastUsedAt||null});
-      const row=acknowledgedRow(response,edit.id===null?undefined:Number(edit.id));
-      if(!row){setUncertain(true);say('Save outcome unconfirmed. Do not repeat before checking saved records.');return;}
-      const verified=await reload();
-      if(!verified||!sameSupplier(row,verified.find(s=>Number(s.id)===Number(row.id)))){setUncertain(true);say('Save acknowledged but readback unavailable or changed. Review before retrying.');return;}
-      say('Supplier saved and verified');setEdit(null);original.current=null;
-    }finally{writing.current=false;setBusy(false);}
+      if(!pending){
+        const fresh=supplierList(await opsGet('suppliers')) as Supplier[]|null;
+        if(!mounted.current)return;
+        if(!fresh){setRows([]);setRead('unavailable');say('Supplier records unavailable. Draft kept.');return;}
+        if(edit.id&&!sameSupplier(original.current,fresh.find(s=>s.id===edit.id))){setRows(fresh);say('Supplier changed since editing. Cancel and reopen the current record; your draft has not been saved.');return;}
+      }
+      const operationId=pending?.operationId??crypto.randomUUID(),expectedRevision=pending?pending.expectedRevision:original.current?.revision??null;
+      const payload={operationId,id:edit.id,expectedRevision,name:edit.name.trim(),category:edit.category,phone:edit.phone,email:edit.email,address:edit.address,defaultRate:edit.defaultRate,notes:edit.notes,lastUsedAt:edit.lastUsedAt||null};
+      if(!validSupplierDraft(payload)){say('Use valid supplier fields, bounded text, rate and calendar date. No request sent.');return;}
+      const digest=await supplierDraftDigest(payload);
+      if(!mounted.current)return;
+      if(pending&&(pending.id!==edit.id||pending.digest!==digest)){say('Draft differs from the pending operation. Re-enter the exact original fields or check the recorded outcome. No request sent.');return;}
+      const marker={operationId,digest,id:edit.id,expectedRevision};
+      if(!validSupplierOperation(marker)||!keep(marker)){say('Cannot safely persist this operation. No save request sent.');return;}
+      const response=await opsPost('supplier.save',payload);
+      if(!mounted.current)return;
+      if(supplierTerminalRefusal(response,marker)){await verifyRefusal();return;}
+      const row=supplierAcknowledgement(response,marker);
+      if(!row||!exactSupplierDraft(row,payload)){
+        say(response.status===409?'Supplier changed or operation needs reconciliation. Keep the draft and check the pending operation.':'Save outcome unconfirmed. Retain this same operation and check the recorded outcome.');return;
+      }
+      await verifyAndClear(row);
+    }catch{say(operationRef.current?'Supplier outcome remains unconfirmed. Check the pending operation.':'Supplier save unavailable; no recorded success.');}
+    finally{writing.current=false;if(mounted.current)setBusy(false);}
   };
-  const startEdit=(s:Supplier)=>{
+  const reconcile=async()=>{
+    const pending=operationRef.current;
+    if(!pending||writing.current)return;
+    writing.current=true;setBusy(true);
+    try{
+      const response=await opsPost('supplier.reconcile',{operationId:pending.operationId});
+      if(!mounted.current)return;
+      if(supplierTerminalRefusal(response,pending)){await verifyRefusal();return;}
+      const row=supplierAcknowledgement(response,pending);
+      if(!row){say(response.status===404?'No matching operation confirmed yet. Retry only the exact same draft, never a new operation.':'Supplier operation remains unconfirmed or superseded. Retain the marker for review.');return;}
+      await verifyAndClear(row);
+    }catch{say('Supplier outcome remains unconfirmed. Retain this operation.');}
+    finally{writing.current=false;if(mounted.current)setBusy(false);}
+  };
+  const startEdit=(row:Supplier)=>{
     if(read!=='ready'||writing.current||uncertain)return;
-    original.current=s;
-    setEdit({id:s.id,name:s.name,category:s.category,phone:s.phone,email:s.email,address:s.address,defaultRate:Number(s.default_rate),notes:s.notes,lastUsedAt:fmtDate(s.last_used_at)});
+    original.current=row;setEdit(draftFor(row));
   };
-  const del=async(s:Supplier)=>{
-    if(read!=='ready'||writing.current||uncertain||!confirm(`Delete supplier "${s.name}"? This cannot be undone.`))return;
-    writing.current=true;setBusy(true);
-    try{
-      const fresh=supplierList(await opsGet('suppliers')) as Supplier[]|null;
-      if(!fresh){setRows([]);setRead('unavailable');say('Supplier records unavailable. Deletion paused.');return;}
-      if(!sameSupplier(s,fresh.find(x=>Number(x.id)===Number(s.id)))){setRows(fresh);say('Supplier changed. Review the updated record before deleting.');return;}
-      const response=await opsPost('supplier.delete',{id:s.id});
-      if(!confirmed(response)){setUncertain(true);say('Deletion outcome unconfirmed. Do not repeat before verifying the records.');return;}
-      const verified=await reload();
-      if(!verified||verified.some(x=>Number(x.id)===Number(s.id))){setUncertain(true);say('Deletion acknowledged but readback not verified.');return;}
-      say('Supplier removal verified');
-    }finally{writing.current=false;setBusy(false);}
+  const reopen=()=>{
+    const pending=operationRef.current;
+    if(!pending||read!=='ready'||writing.current||edit)return;
+    if(pending.id===null){original.current=null;setEdit({...EMPTY});return;}
+    const row=rows.find(x=>x.id===pending.id);
+    if(!row){say('The pending supplier is unavailable. Check the recorded operation; do not create a replacement.');return;}
+    original.current=row;setEdit(draftFor(row));
   };
   const statusPanel=<>
-    {read!=='ready'&&<div role="status">{read==='loading'?'Loading supplier records…':'Supplier records unavailable. Existing records have not been removed.'}{read==='unavailable'&&<button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Retry suppliers</button>}</div>}
-    {uncertain&&<div role="alert">A previous supplier change could not be verified. Review saved records before making another change. <button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Refresh records for review</button>{read==='ready'&&<><details><summary>Review currently recorded suppliers ({rows.length})</summary>{rows.length?rows.map(s=><p key={s.id}>{s.name} · {s.category} · {fmt(s.default_rate)} · {s.phone||'No phone'} · {s.email||'No email'} · {s.address||'No address'} · {s.notes||'No notes'} · Last used: {fmtDate(s.last_used_at)||'TBD'}</p>):<p>No suppliers recorded.</p>}</details><button style={btnSmall} disabled={busy} onClick={()=>{if(confirm('I have reviewed the recorded outcome. Clear the old draft and resume.')){setEdit(null);original.current=null;setUncertain(false);}}}>I have reviewed the previous attempt</button></>}</div>}
+    {read!=='ready'&&<div role="status">{read==='loading'?'Loading supplier records…':'Supplier records unavailable or safely bounded. Existing records have not been removed.'}{read==='unavailable'&&<button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Retry suppliers</button>}</div>}
+    {uncertain&&<div role="alert">A previous supplier change could not be verified or operation storage is unavailable. Do not create another operation by guessing the outcome.
+      {operation&&<><button style={btnSmall} disabled={busy} onClick={reconcile}>Check pending supplier operation</button>{!edit&&read==='ready'&&<button style={btnSmall} disabled={busy} onClick={reopen}>Re-enter same supplier draft</button>}</>}
+      <button style={btnSmall} disabled={busy} onClick={()=>void reload()}>Refresh records for review</button>
+    </div>}
   </>;
 
   if (edit) {
@@ -161,7 +227,7 @@ export default function Suppliers() {
         <Toast msg={toast} />
         {statusPanel}
         <h3 style={h3}>{edit.id ? 'EDIT SUPPLIER' : 'NEW SUPPLIER'}</h3>
-        <fieldset disabled={busy||uncertain||read!=='ready'} style={{border:0,padding:0,minWidth:0}}>
+        <fieldset disabled={busy||uncertain&&!operation||read!=='ready'} style={{border:0,padding:0,minWidth:0}}>
         <div
           style={{
             display: 'grid',
@@ -214,13 +280,8 @@ export default function Suppliers() {
               style={inp}
               type="number"
               min="0"
-              value={edit.defaultRate}
-              onChange={(e) =>
-                setEdit({
-                  ...edit,
-                  defaultRate: Math.max(0, Number(e.target.value) || 0),
-                })
-              }
+              value={Number.isFinite(edit.defaultRate)?edit.defaultRate:''}
+              onChange={(e) => setEdit({...edit,defaultRate:e.target.value===''?NaN:Number(e.target.value)})}
               placeholder="0"
             />
           </div>
@@ -252,8 +313,8 @@ export default function Suppliers() {
           />
         </div>
         <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-          <button style={btnMagenta} disabled={busy||uncertain||read!=='ready'} onClick={save}>
-            Save supplier
+          <button style={btnMagenta} disabled={busy||uncertain&&!operation||read!=='ready'} onClick={save}>
+            {operation?'Retry same supplier operation':'Save supplier'}
           </button>
           </div>
         </fieldset>
@@ -304,7 +365,7 @@ export default function Suppliers() {
         <div style={{ fontSize: 12, color: '#666' }}>
           Service vendors for events — PA, printing, catering, staging,
           security and more. Default rates are reference figures for budgeting;
-          always confirm current quotes before committing.
+          always confirm current quotes before committing. Supplier history is preserved; destructive deletion is unavailable until an archive and dependency review are verified.
         </div>
       </div>
 
@@ -430,17 +491,7 @@ export default function Suppliers() {
                           >
                             Edit
                           </button>
-                          <button
-                            style={{
-                              ...btnSmall,
-                              background: '#111',
-                              color: '#fff',
-                            }}
-                            disabled={busy||uncertain}
-                            onClick={() => del(s)}
-                          >
-                            Del
-                          </button>
+                          <span title="Supplier history and dependencies have not been verified for deletion.">Preserved</span>
                         </div>
                       </td>
                     </tr>
