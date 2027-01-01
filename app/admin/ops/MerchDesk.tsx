@@ -6,7 +6,7 @@
 // tax, payment fees and unsaved costs may still change the final result.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {parseProcurement,parseProcurementKey,procurementDigest,procurementSame,quoteSnapshot,orderSnapshot,type ProcurementKey} from "@/lib/merch-procurement-contract";
+import {parseProcurement,parseProcurementKey,procurementDigest,procurementSame,quoteSnapshot,orderSnapshot,orderStates,type ProcurementInput,type ProcurementKey} from "@/lib/merch-procurement-contract";
 import {
   OC,
   card,
@@ -244,10 +244,20 @@ export default function MerchDesk() {
     if(!procurementMounted.current)return false;
     try{if(!procurementSame(getProcurementMarker(),key))throw Error("Recovery key changed");sessionStorage.removeItem(procurementMarker);setProcurementPending(null);return true}catch{setProcurementStorageReady(false);say("Unable to verify procurement recovery storage.");return false}
   };
-  const checkProcurement=(data:any,key:ProcurementKey)=>data?.ok===true&&data.procurementVersion===1&&data.requestId===key.requestId&&data.digest===key.digest&&data.kind===key.kind&&((data.result==='recorded'&&data.row?.id!=null)||(data.result==='rejected'&&data.row===null&&typeof data.reason==='string'));
-  const finishProcurement=async(data:any,key:ProcurementKey,success?:()=>void)=>{
+  const checkProcurement=async(data:any,key:ProcurementKey,input?:ProcurementInput)=>{
+    if(data?.ok!==true||data.procurementVersion!==1||data.requestId!==key.requestId||data.digest!==key.digest||data.kind!==key.kind)return false;
+    if(data.result==='rejected')return data.row===null&&typeof data.reason==='string';
+    if(data.result!=='recorded'||data.row?.id==null||typeof data.rowRevision!=='string'||await procurementDigest(data.row)!==data.rowRevision)return false;
+    if(!input)return true;
+    const {id,updatedAt,...reported}=data.row;
+    if(input.kind==='merchQuote.save')return procurementSame(reported,input.quote);
+    if(input.kind==='merchPurchaseOrder.save')return (input.id===null||String(id)===input.id)&&procurementSame(reported,input.order);
+    const {id:expectedId,updatedAt:oldTime,...expected}=input.expected;
+    return String(id)===expectedId&&procurementSame(reported,{...expected,status:'cancelled'});
+  };
+  const finishProcurement=async(data:any,key:ProcurementKey,success?:()=>void,input?:ProcurementInput)=>{
     if(!procurementMounted.current)return;
-    if(!checkProcurement(data,key)||!clearProcurement(key)){say("Outcome unconfirmed. Reconcile or retry only the exact original draft.");return;}
+    if(!await checkProcurement(data,key,input)||!procurementMounted.current||!clearProcurement(key)){say("Outcome unconfirmed. Reconcile or retry only the exact original draft.");return;}
     if(data.result==='recorded'){say("Procurement record confirmed.");if(success)success();else{setQuoteEdit(null);setPurchaseOrderEdit(null)}}
     else say("Procurement request rejected: "+data.reason+". Review before creating a new operation.");
     await reload();
@@ -276,7 +286,7 @@ export default function MerchDesk() {
       sessionStorage.setItem(procurementMarker,JSON.stringify(key));setProcurementPending(key);
       if(!procurementSame(getProcurementMarker(),key)||!procurementMounted.current)throw Error("Recovery key changed");
       const {status,data}=await opsPost(kind,raw);
-      if(status===200)await finishProcurement(data,key,success);
+      if(status===200)await finishProcurement(data,key,success,canonical);
       else say("Procurement outcome unconfirmed: "+(data.error||status)+". Reconcile or retry exact original draft.");
     }catch(error){say(error instanceof Error?error.message:"Procurement request not confirmed.")}
     finally{mutation.current=false;setBusy(false)}
@@ -629,7 +639,7 @@ export default function MerchDesk() {
                 ["in_production", "In production"],
                 ["received", "Received"],
                 ["cancelled", "Cancelled"],
-              ].map(([value, text]) => (
+              ].filter(([value])=>!purchaseOrderEdit.expected?value==="draft":value===purchaseOrderEdit.expected.status||!["received","cancelled"].includes(purchaseOrderEdit.expected.status)&&(value==="cancelled"||orderStates.indexOf(value as any)===orderStates.indexOf(purchaseOrderEdit.expected.status as any)+1)).map(([value, text]) => (
                 <option key={value} value={value}>
                   {text}
                 </option>
@@ -1454,8 +1464,8 @@ export default function MerchDesk() {
                       <div style={{ display: "flex", gap: 5 }}>
                         <button
                           style={btnSmall}
-                          onClick={() =>
-                            setPurchaseOrderEdit({
+                          onClick={()=>{
+                            try{setPurchaseOrderEdit({
                               id: po.id,
                               expected: orderSnapshot(po),
                               supplierId: po.supplier_id,
@@ -1465,8 +1475,8 @@ export default function MerchDesk() {
                               quantity: po.quantity,
                               reference: po.reference,
                               note: po.note,
-                            })
-                          }
+                            })}catch{say("Production order history is incomplete; no mutation is available.")}
+                          }}
                         >
                           Open
                         </button>
@@ -1874,7 +1884,7 @@ export default function MerchDesk() {
                     <td style={td}>
                       <div style={{ display: "flex", gap: 5 }}>
                         <Chip text={Number(q.purchase_order_count||0)>0?"used in production, retained":"historical quote, retained"} />
-                        <button style={btnSmall} disabled={busy||readState!=="ready"} onClick={()=>setQuoteEdit({id:null,supplierId:q.supplier_id,productId:q.product_id||"",productionMethod:q.production_method,minimumQuantity:q.minimum_quantity,unitCost:q.unit_cost,setupCost:q.setup_cost,validUntil:fmtDate(q.valid_until),note:q.note})}>Record replacement</button>
+                        <button style={btnSmall} disabled={busy||readState!=="ready"} onClick={()=>setQuoteEdit({id:null,supplierId:q.supplier_id,productId:q.product_id||"",productionMethod:q.production_method,minimumQuantity:q.minimum_quantity,unitCost:q.unit_cost,setupCost:q.setup_cost,validUntil:"",note:""})}>Record replacement</button>
                       </div>
                     </td>
                   </tr>
