@@ -1,6 +1,5 @@
 import {getCloudflareContext} from '@opennextjs/cloudflare';
 import {q, hasDb} from './db';
-import {ensureOpsSchema} from './ops';
 import {cached} from './microcache';
 import {SITE} from '../site';
 import {getOfficialMerchCover,getOfficialMerchDesign,isRetiredColorBlastProduct,retiredColorBlastIds} from '../../data/official-merch';
@@ -75,14 +74,8 @@ export async function readPublicProducts(): Promise<PublicProduct[]> {
        ORDER BY p.id`,
       [retiredColorBlastIds],
     );
-    let rows: ProductRow[];
-    try { rows = await read(); }
-    catch (error) {
-      const code = publicCatalogDatabaseErrorCode(error);
-      if (code !== '42P01' && code !== '42703') throw error;
-      await ensureOpsSchema();
-      rows = await read();
-    }
+    // A public read must never run a migration.
+    const rows=await read();
     return rows.filter(row => !isRetiredColorBlastProduct(row.id)).map((row) => {
       const product: PublicProduct = {
         id: row.id,

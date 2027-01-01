@@ -5,12 +5,21 @@ if(process.env.NODE_ENV==='development')initOpenNextCloudflareForDev();
 
 // Explicit build-time release id; empty means the existing main build.
 const programmeRelease=process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE||'';
+const homeRelease=process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE||'';
+if(homeRelease&&(!/^[a-f0-9]{20}$/.test(homeRelease)||programmeRelease||
+  process.env.UGT_SHOP_RENDERER==='true'||process.env.UGT_FRONT_RENDERER==='true'))
+  throw Error('invalid_home_renderer_release');
 if(programmeRelease&&(!/^[a-f0-9]{20}$/.test(programmeRelease)||
   process.env.UGT_SHOP_RENDERER==='true'||process.env.UGT_FRONT_RENDERER==='true'))
   throw Error('invalid_programme_renderer_release');
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
+  ...(homeRelease ? {
+    assetPrefix: '/_ugt_home_r'+homeRelease,
+    experimental:{cpus:1},
+    webpack(config){config.cache=false;return config},
+  } : {}),
   ...(programmeRelease ? {assetPrefix: '/__ugt_r_'+programmeRelease} : {}),
   ...(process.env.UGT_SHOP_RENDERER === 'true' ? {assetPrefix: '/__ugt_shop'} : {}),
   ...(process.env.UGT_FRONT_RENDERER === 'true' ? {assetPrefix: '/__ugt_front'} : {}),

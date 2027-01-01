@@ -69,11 +69,11 @@ describe('shared public merchandise source', () => {
     expect(state.ensureOpsSchema).not.toHaveBeenCalled();
   });
 
-  it.each(['42P01', '42703'])('retries genuinely missing catalogue schema (%s) once', async code => {
+  it.each(['42P01', '42703'])('fails closed without schema writes on missing catalogue schema (%s)', async code => {
     state.q.mockRejectedValueOnce(Object.assign(new Error('private'), {code})).mockResolvedValueOnce([]);
-    expect(await readPublicProducts()).toEqual([]);
-    expect(state.ensureOpsSchema).toHaveBeenCalledOnce();
-    expect(state.q).toHaveBeenCalledTimes(2);
+    await expect(readPublicProducts()).rejects.toMatchObject({code});
+    expect(state.ensureOpsSchema).not.toHaveBeenCalled();
+    expect(state.q).toHaveBeenCalledTimes(1);
   });
 
   it('propagates a first transient failure without a migration or a false empty catalogue', async () => {

@@ -1,0 +1,17 @@
+# Private build template only. Deploy by unique release with the matching runtime ID.
+name = "urban-gang-tour-home-prototype"
+main = "home-renderer.mjs"
+compatibility_date = "2024-09-23"
+compatibility_flags = ["nodejs_compat", "cache_option_enabled"]
+workers_dev = false
+preview_urls = false
+
+[assets]
+directory = ".open-next/home-assets"
+binding = "ASSETS"
+html_handling = "none"
+run_worker_first = true
+
+[[services]]
+binding = "LIVE_CATALOGUE"
+service = "urban-gang-tour"

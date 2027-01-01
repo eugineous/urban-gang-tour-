@@ -54,7 +54,8 @@ walk(programme,node=>{if(ts.isVariableDeclaration(node)&&node.name.getText(progr
 assert.ok(branch&&ts.isConditionalExpression(branch));
 assert.equal(branch.condition.getText(programme),'process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE');
 assert.equal(branch.whenTrue.getText(programme),'DocumentLink');
-assert.equal(branch.whenFalse.getText(programme),'NextLink');
+assert.equal(branch.whenFalse.getText(programme),'BaseLink');
+assert.match(programme.getFullText(),/const BaseLink=process[.]env[.]NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE[?]DocumentLink:NextLink;/);
 assert.ok(imports(programme).some(n=>n.moduleSpecifier.text==='@/ui/components/DocumentLink'&&n.importClause?.name?.text==='DocumentLink'));
 assert.ok(imports(programme).some(n=>n.moduleSpecifier.text==='next/link'&&n.importClause?.name?.text==='NextLink'));
 const dock=read('app/_components/MobileAppNavigation.tsx');

@@ -12,3 +12,14 @@ export async function frontCatalogue<T>(kind:'events'|'news-desk'|'products'):Pr
   if(!Array.isArray(rows))throw Error('catalogue_unavailable');
   return rows;
 }
+
+// Only the private home wrapper can provide these validated, per-request rows.
+export function homeProjection(){
+  type Projection={
+    products:Awaited<ReturnType<typeof import('./public-products').readPublicProducts>>;
+    events:Awaited<ReturnType<typeof import('./public-events').readPublicEvents>>;
+  };
+  const {HOME_PROJECTION}=getCloudflareContext().env as unknown as {HOME_PROJECTION?:Projection};
+  if(!HOME_PROJECTION)throw Error('missing_home_projection');
+  return HOME_PROJECTION;
+}

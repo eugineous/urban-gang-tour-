@@ -1,5 +1,7 @@
 import s from './Studio.module.css';
-import Link from 'next/link';
+import NextLink from 'next/link';
+import DocumentLink from '@/ui/components/DocumentLink';
+const Link=process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE?DocumentLink:NextLink;
 import {ownedEventPresentation,type OwnedEvent} from '@/ui/lib/owned-event-presentation';
 import {HOME_ARCHIVE_FALLBACK,HOME_PRESENTERS,type HomeHeroEvent} from './HomeFrontData';
 import {cfImage,cfSrcSet} from '@/lib/img';

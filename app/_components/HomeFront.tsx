@@ -1,5 +1,7 @@
-import {frontCatalogue} from '@/lib/server/front-catalogue';
-import Link from 'next/link';
+import {homeProjection,frontCatalogue} from '@/lib/server/front-catalogue';
+import NextLink from 'next/link';
+import DocumentLink from '@/ui/components/DocumentLink';
+const Link=process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE?DocumentLink:NextLink;
 import {Suspense} from 'react';
 import {readPublicEvents} from '@/lib/server/public-events';
 import {readPublicProducts} from '@/lib/server/public-products';
@@ -35,7 +37,7 @@ function TourAlbums(){
       <Link className={styles.headLink} href="/gallery">All photos &amp; films <span aria-hidden="true">→</span></Link>
     </header>
     <div className={styles.albumGrid}>{albums.map(({slug,title,category,cover})=>
-      <Link key={slug} href={'/gallery/'+slug} prefetch={false}>
+      <Link key={slug} href={'/gallery/'+slug}>
         <span className={styles.albumPhoto}>
           <FallbackImage src={cover.display} original={cover.src} srcSet={cover.srcSet||undefined}
             sizes="(max-width: 700px) 84vw, (max-width: 1400px) 31vw, 440px"
@@ -147,10 +149,11 @@ export default async function HomeFront(_props:{newsMode?:boolean}={}){
   const now=requestTime();
   // The event card needs current dates. Stock can stream independently.
   const isolated=process.env.UGT_FRONT_RENDERER==='true';
-  const products=(isolated?frontCatalogue<Awaited<ReturnType<typeof readPublicProducts>>[number]>('products'):readPublicProducts()).then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
-  const events=await (isolated?frontCatalogue<OwnedEvent>('events'):readPublicEvents()).then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
+  const verified=process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE?homeProjection():null;
+  const products=(verified?Promise.resolve(verified.products):isolated?frontCatalogue<Awaited<ReturnType<typeof readPublicProducts>>[number]>('products'):readPublicProducts()).then(rows=>({rows,current:true}),()=>({rows:[],current:false}));
+  const events=await (verified?Promise.resolve(verified.events):isolated?frontCatalogue<OwnedEvent>('events'):readPublicEvents()).then(rows=>({rows:rows as OwnedEvent[],current:true}),()=>({rows:[] as OwnedEvent[],current:false}));
   const rail=homeEventRail(events.rows,now,6);
-  return <div className={styles.front} data-home-front>
+  return <div className={styles.front} data-home-front data-home-release={verified?process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE:undefined}>
     <HomeHero compact hasUpcoming={rail.mode==='upcoming'} featured={null} now={now} current={events.current}/>
     {rail.events.length>0&&<HomeUpcoming rail={rail} now={now} current={events.current}/>}
     <TourAlbums/>

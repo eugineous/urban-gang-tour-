@@ -7,7 +7,8 @@ import {experiences,impact,enquiry} from '@/lib/programmes';
 import s from './Programmes.module.css';
 
 // Never use Next client navigation across renderer builds. Normal main is unchanged.
-const Link=process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE?DocumentLink:NextLink;
+const BaseLink=process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE?DocumentLink:NextLink;
+const Link=process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE?DocumentLink:BaseLink;
 type Entry = readonly [string,string,string];
 const divisions:Entry[]=[
   ['Experiences','School tours, campus shows and festivals','/experiences'],

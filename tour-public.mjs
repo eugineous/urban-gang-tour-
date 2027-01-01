@@ -1,6 +1,7 @@
 // This boundary is shared by the source Worker and the retained commerce build.
 // Private records, customer documents, storefront inventory and staff APIs pass through.
 import {runScheduledTick} from './scheduler.mjs';
+import {withHomeRenderer} from './home-renderer-routing.mjs';
 import {withProgrammeRenderer} from './programme-renderer-routing.mjs';
 
 const archives=/^\/(?:news|urban-news|newsroom|gallery\/urban-news|jobs|careers|blog|for-you|news-preferences|editorial-policy|ownership)(?:\/|$)|^\/(?:feed|news-sitemap)\.xml\/?$/;
@@ -85,7 +86,7 @@ function gateShell(path,head){
 }
 export function tourPublic(live,manifest,now=Date.now) {
  // Default-disabled release-specific service; retained paths and consent headers stay outermost.
- live=withProgrammeRenderer(live);
+ live=withHomeRenderer(withProgrammeRenderer(live));
  const retryAt=new Map();
  return {
   ...live,
