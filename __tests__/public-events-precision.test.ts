@@ -23,7 +23,7 @@ it('keeps search a native GET form and period links available before hydration',
 it('groups only archived rows by actual confirmed years and labels undated affairs honestly',()=>{
  const html=renderToStaticMarkup(createElement(EventDiscovery,{events:[past,undated],initialNow:now,initialFilters:{period:'past'}}));
  expect(html).toContain('data-event-year="2026"');expect(html).toContain('data-event-year="undated"');
- expect(html).toContain('Date not listed');expect(html).not.toContain('from KES');
+ expect(html).toContain('Date not listed');expect(html).not.toContain('Date to follow');expect(html).not.toContain('from KES');
  expect(html.match(/href="\/events\/past-event"/g)).toHaveLength(1);
  expect(html.match(/href="\/events\/undated-event"/g)).toHaveLength(1);
  expect(html).toContain('data-directory="true"');

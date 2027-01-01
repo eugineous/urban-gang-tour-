@@ -37,6 +37,8 @@
 .card[data-directory] .backdrop{display:none}
 .card[data-directory] .frame{background:#151515}
 .card[data-directory] .poster{object-fit:contain}
+.card[data-directory][data-has-artwork=false] .frame{background:#181116}
+.placeholderLogo{display:block;width:64px;height:auto;margin:0 auto 12px;opacity:.85}
 @container(min-width:701px){
  .card[data-directory]{display:block;height:auto;aspect-ratio:3/4;padding:0;border:0;background:#151515;color:#fff}
  .card[data-directory] .frame{position:absolute;inset:0;width:100%;height:100%;aspect-ratio:auto;border-radius:0}

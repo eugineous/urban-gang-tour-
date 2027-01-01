@@ -78,8 +78,8 @@ export function EventPosterCard({event, now, availabilityCurrent=true, featured=
     <div className={styles.frame}>
       {hasImage && <img className={styles.backdrop} src={cfImage(image,64)} alt="" aria-hidden="true" loading="lazy" decoding="async" onError={event => {event.currentTarget.hidden=true}}/>}
       {hasImage && <FallbackImage key={image} className={styles.poster} src={cfImage(image,480)} srcSet={cfSrcSetWidths(image,POSTER_WIDTHS)} sizes={featured?POSTER_SIZES_FEATURED:POSTER_SIZES} original={image} alt={t('card.image',{name})} width={600} height={750} loading={featured?'eager':'lazy'} decoding="async" onFallback={() => setFailedImage(image)}/>}
-      {!hasImage && <p className={styles.artworkState}>{t(image?'card.artworkUnavailable':'card.artworkFollow')}</p>}
-      {date ? <time className={styles.dateBadge} dateTime={date.dateTime} aria-label={formatCalendarDay(date.dateTime,locale)||undefined}><span>{date.day}</span><strong>{date.month}</strong><small>{date.weekday}</small></time> : <span className={styles.unconfirmedDate}>{t('date.follow')}</span>}
+      {!hasImage && <p className={styles.artworkState}>{directory&&<img className={styles.placeholderLogo} src="/assets/ugt-logo.png" alt="" width={64} height={48} loading="lazy"/>}{t(image?'card.artworkUnavailable':'card.artworkFollow')}</p>}
+      {date ? <time className={styles.dateBadge} dateTime={date.dateTime} aria-label={formatCalendarDay(date.dateTime,locale)||undefined}><span>{date.day}</span><strong>{date.month}</strong><small>{date.weekday}</small></time> : <span className={styles.unconfirmedDate}>{t(view.past?'events.undated':'date.follow')}</span>}
     </div>
     <div className={styles.content}>
       <h3 title={name} lang="en-KE">{name}</h3>

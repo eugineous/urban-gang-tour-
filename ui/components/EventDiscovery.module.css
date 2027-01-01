@@ -82,12 +82,12 @@
    The public page shell/nav/footer and other EventPosterCard uses are unmodified. */
 .experience{--directory-paper:#f5f5f3;--directory-ink:#101010;--event-page-gutter:48px;--event-grid-columns:4;--event-grid-gap:12px;--event-heading-size:clamp(52px,8.25vw,112.5px);--event-card-radius:18px;--event-card-title:clamp(19px,1.8vw,27px);--event-card-venue:14px;--event-card-price:15px;--event-card-status:12px;--event-card-date:44px;padding-top:100px;padding-bottom:clamp(48px,6vw,88px)}
 .page{max-width:1480px}
-.intro{padding:16px 0 clamp(24px,4vw,48px)}
+.intro{padding:16px 0 clamp(20px,2.5vw,32px)}
 .eyebrow{margin:0 0 12px;color:#b50068;font-size:13px;font-weight:600;letter-spacing:.045em}
 :global(#main-content) .intro h1{font-weight:500;line-height:.96;letter-spacing:-.055em;margin:0 0 clamp(20px,3vw,36px);max-width:16ch;text-wrap:balance}
-.search{padding:3px 5px 3px 15px;gap:10px;min-height:52px;border-radius:15px;background:#fff;border-color:#d6d5d5}
-.search input[type=search]{height:44px;letter-spacing:-.01em}
-.search .searchSubmit{border-radius:12px;background:#101010;color:white}
+.search{flex-direction:row;padding:3px 5px 3px 15px;gap:10px;min-height:52px;border-radius:15px;background:#fff;border-color:#d6d5d5}
+.search input[type=search]{height:44px;min-height:44px;padding:0 4px;margin:0;letter-spacing:-.01em}
+.search button{margin:0}.search .searchSubmit{border-radius:12px;background:#101010;color:white}
 .search .searchSubmit:hover{background:#b50068}
 .chips{margin-top:12px}
 .chips a{border-radius:12px;border-color:#b0aeae;background:transparent;font-weight:550}
@@ -102,7 +102,7 @@
 .layoutControls{background:#e9e9e7;border-radius:14px}
 .layoutControls button[aria-pressed=true]{background:#101010;color:white;box-shadow:none}
 .resultSummary{margin-bottom:20px}
-.resultSummary p{font-size:14px;color:#555}
+.resultSummary p{font-size:14px;color:#555;margin:0}
 .past{margin-top:clamp(24px,4vw,48px);border-color:#d6d5d5}
 .past[data-recent-fallback]{margin-top:10px}
 .pastTitle{font-weight:600;letter-spacing:-.035em}
