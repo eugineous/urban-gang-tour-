@@ -5,7 +5,7 @@ import {boundedText,homeProjection} from './home-projection.mjs';
 // Worker already uses its full 64-variable allowance. The retained release
 // uses the existing configuration; this immutable candidate uses one service binding.
 const deployedNextHomeRelease='4ed72b88912f2b37f9da';
-const deployedNextHomeEnabled=false;
+const deployedNextHomeEnabled=true;
 const flight=['rsc','next-router-state-tree','next-router-prefetch','next-router-segment-prefetch','next-url'];
 const origins=new Set(['https://urbangangtour.co.ke','https://www.urbangangtour.co.ke']);
 const eligible=(req,url)=>['GET','HEAD'].includes(req.method)&&origins.has(url.origin)&&!url.username&&!url.password;
