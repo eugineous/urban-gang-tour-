@@ -2,6 +2,7 @@ import type { ExtraCollection } from '@/ui/components/GalleryCollections';
 import { instagramCatalog } from '@/lib/instagram-archive';
 import { publishedInstagramAssets } from '@/lib/instagram-public.mjs';
 import { readPublicInstagramArchive } from '@/lib/server/instagram-archive';
+import {galleryRelease,privateGalleryProjection} from '@/lib/server/gallery-renderer-projection';
 import type { LibraryVideo } from '@/lib/shared/video-library';
 
 /**
@@ -21,10 +22,10 @@ export async function instagramGallery(waitMs = INSTAGRAM_WAIT_MS): Promise<Inst
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<typeof TIMED_OUT>(resolve => { timer = setTimeout(() => resolve(TIMED_OUT), waitMs); });
   try {
-    const fetching = readPublicInstagramArchive();
+    const fetching = galleryRelease?Promise.resolve(privateGalleryProjection().instagram):readPublicInstagramArchive();
     fetching.catch(() => undefined); // a late rejection after the timeout must not go unhandled
     const archive = await Promise.race([fetching, timeout]);
-    if (archive === TIMED_OUT) return EMPTY;
+    if (archive === TIMED_OUT || !archive) return EMPTY;
     const { media, collections } = instagramCatalog(archive);
     const extra = collections.flatMap(collection => {
       const cover = media.find(item => item.id === collection.coverId);
@@ -33,6 +34,7 @@ export async function instagramGallery(waitMs = INSTAGRAM_WAIT_MS): Promise<Inst
       const src = cover.kind === 'video' ? cover.poster || '/assets/ugt-logo.png' : cover.src;
       return [{
         slug: collection.slug, title: collection.title, category: collection.category,
+        images:items.filter(item=>item.kind==='photograph').map(item=>({id:item.id,src:item.src,display:item.src,srcSet:'',width:item.width,height:item.height,alt:item.title||collection.title,caption:item.title||collection.title,kind:'photograph' as const,objectPosition:'50% 50%'})),
         photos: items.filter(item => item.kind !== 'video').length, films: items.filter(item => item.kind === 'video').length,
         cover: { id: cover.id, src, display: src, srcSet: '', width: cover.width, height: cover.height, alt: collection.title, caption: collection.title, kind: 'photograph' as const, objectPosition: '50% 50%' },
       }];

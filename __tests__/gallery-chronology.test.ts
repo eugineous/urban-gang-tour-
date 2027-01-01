@@ -1,0 +1,44 @@
+import {expect,it,vi} from 'vitest';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {GALLERY_COLLECTIONS,galleryCollection} from '@/data/gallery-collections';
+import Gallery from '@/app/gallery/page';
+import Album,{generateMetadata} from '@/app/gallery/[slug]/page';
+vi.mock('@/lib/server/instagram-archive',()=>({readPublicInstagramArchive:async()=>null}));
+vi.mock('@/app/_components/PublishedGallery',()=>({default:async()=>null}));
+it('orders dated event records newest first and keeps unknown dates marked at the end',async()=>{
+ const html=renderToStaticMarkup(await Gallery({searchParams:Promise.resolve({type:'events'})}));
+ const list=html.slice(html.indexOf('id="gallery-archive"'));
+ const ordered=['school-lari','school-gituamba','school-loreto','school-koinange','nairobi-choirs','infinix-kicc','machakos-campus','tecno-uon','tibs-campus','kips-campus-rave','uon-mr-miss-2022','school-maimahiu-boys'];
+ ordered.slice(1).forEach((slug,index)=>expect(list.indexOf('data-archive-link="'+slug+'"')).toBeGreaterThan(list.indexOf('data-archive-link="'+ordered[index]+'"')));
+ expect(list).toContain('Event date not recorded');
+ expect(list).toContain('Location not recorded');
+ expect(galleryCollection('nairobi-choirs')?.date).toBe('2023-04-09');
+ expect(galleryCollection('nairobi-choirs')?.endDate).toBe('2023-04-10');
+ expect(galleryCollection('kips-campus-rave')?.date).toBe('2023-02-17');
+ expect(galleryCollection('school-ngeya-girls')?.date).toBeUndefined();
+ expect(GALLERY_COLLECTIONS).not.toContainEqual(expect.objectContaining({slug:'urban-news'}));
+});
+it('distinguishes latest dated uploads from latest event dates',async()=>{
+ const html=renderToStaticMarkup(await Gallery({searchParams:Promise.resolve({})}));
+ expect(html).toContain('Latest dated uploads');
+ expect(html).toContain('Latest recorded events');
+ expect(html.indexOf('Latest recorded events')).toBeLessThan(html.indexOf('id="gallery-archive"'));
+ expect(html).toContain('Published 28 Jun 2026');
+ expect(html).toContain('Event date: 19 Jul 2026');
+ expect(html).toContain('Archive record:');
+});
+it('produces truthful album metadata and coverage schema, never event or invented upload dates',async()=>{
+ const metadata=await generateMetadata({params:Promise.resolve({slug:'nairobi-choirs'})});
+ expect(metadata.description).toContain('9 Apr 2023');
+ expect(metadata.description).toContain('10 Apr 2023');
+ expect(metadata.description).toContain('KICC, Nairobi');
+ expect(metadata.openGraph).toMatchObject({images:[{url:'https://urbangangtour.co.ke/media-library/6b3ccb72a8e7f23d.webp'}]});
+ const html=renderToStaticMarkup(await Album({params:Promise.resolve({slug:'nairobi-choirs'})}));
+ expect(html).toContain('2023-04-09/2023-04-10');
+ expect(html).toContain('spatialCoverage');
+ expect(html).not.toContain('"@type":"Event"');
+ expect(html).not.toContain('"uploadDate":"2026-05-13');
+ expect(html).not.toContain('"datePublished":"2023-04-09');
+ const unknown=await generateMetadata({params:Promise.resolve({slug:'school-ngeya-girls'})});
+ expect(unknown.description).toContain('Event date not recorded');
+});

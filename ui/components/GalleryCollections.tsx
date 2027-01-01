@@ -4,10 +4,11 @@ import Link from 'next/link';
 import {MessageText} from '@/ui/i18n/MessageText';
 import {mediaMessages} from '@/ui/i18n/catalogues/media';
 import {
-  GALLERY_COLLECTIONS, galleryCollectionsByCategory, galleryMeta,
+  GALLERY_COLLECTIONS, galleryCollectionsByCategory, galleryMeta, galleryEventDateLabel, galleryEventLocationLabel, isEventCollection, chronologicalCollections,
   type GalleryCollection, type GalleryImage,
 } from '@/data/gallery-collections';
 import {GalleryLightbox, GalleryThumb} from './GalleryLightbox';
+import SchoolAlbumAccess from '@/app/gallery/SchoolAlbumAccess';
 import {ShareActions} from './ShareActions';
 import {MediaFilm} from './MediaLibrary';
 import styles from './Gallery.module.css';
@@ -19,7 +20,7 @@ const CATEGORY_MESSAGE = {
 
 function anchor(category:string) { return 'gallery-' + category.toLowerCase().replace(/[^a-z0-9]+/g, '-'); }
 
-export type ExtraCollection = {slug:string;title:string;category:string;cover:GalleryImage;photos:number;films:number};
+export type ExtraCollection = {slug:string;title:string;category:string;cover:GalleryImage;photos:number;films:number;images?:GalleryImage[]};
 
 export function GalleryCollectionCard({collection, eager = false}:{collection:GalleryCollection;eager?:boolean}) {
   const meta = galleryMeta(collection);
@@ -106,7 +107,7 @@ export function GalleryCollectionView({collection}:{collection:GalleryCollection
   const [intent, action] = enquiry[collection.category];
   const episode = episodes[collection.slug];
   const recap = episode ? `/gallery?type=videos#video-${episode}` : collection.films.length ? '#collection-films' : '#collection-photos';
-  const related = GALLERY_COLLECTIONS.filter(other => other.category === collection.category && other.slug !== collection.slug).slice(0, 3);
+  const related = chronologicalCollections(GALLERY_COLLECTIONS.filter(other => other.category === collection.category && other.slug !== collection.slug)).slice(0, 3);
   const more = related.length ? related : GALLERY_COLLECTIONS.filter(other => other.slug !== collection.slug).slice(0, 3);
   return <div className={styles.page}>
     <Breadcrumbs collection={collection}/>
@@ -114,10 +115,12 @@ export function GalleryCollectionView({collection}:{collection:GalleryCollection
       <p className="eyebrow"><span lang="en-KE">{collection.category}</span>{meta && <> · <span lang="en-KE">{meta}</span></>}</p>
       <h1 lang="en-KE">{collection.title}</h1>
       <p lang="en-KE">{collection.description}</p>
+      {isEventCollection(collection)&&<div className={styles.eventCoverage} lang="en-KE"><strong>{galleryEventDateLabel(collection)}</strong><span>{galleryEventLocationLabel(collection)}</span><small>Archive event date, not a photograph publication date.</small></div>}
       <p className={styles.source} lang="en-KE">
         {collection.category === 'High schools' ? 'School visit by Urban Gang Tour. ' : ''}
         Photos{collection.films.length ? ' and films' : ''} from the Urban Gang Tour archive. {collection.source}
       </p>
+      {!!collection.sourceLinks?.length&&<ul className={styles.sources}>{collection.sourceLinks.map(link=><li key={link.href}><a href={link.href} target="_blank" rel="noopener noreferrer">{link.label} ↗</a></li>)}</ul>}
       <div className={styles.actions} lang="en-KE">
         <a href={recap}>{episode ? 'Watch the full episode' : collection.films.length ? 'Watch recap' : 'View photo recap'}</a>
         <Link href={`/book?type=${intent}`}>{action} →</Link>
@@ -126,7 +129,8 @@ export function GalleryCollectionView({collection}:{collection:GalleryCollection
     </header>
     <section className={`wrap ${styles.section}`} aria-labelledby="collection-photos">
       <h2 id="collection-photos"><MessageText catalogue={mediaMessages} message="photos"/></h2>
-      <GalleryLightbox images={collection.images} title={collection.title}/>
+      <GalleryLightbox images={collection.images} title={collection.title} schoolSlug={collection.category==='High schools'?collection.slug:undefined}/>
+      {collection.category==='High schools'&&<SchoolAlbumAccess slug={collection.slug}/>}
     </section>
     {collection.films.length > 0 && <section className={`wrap ${styles.section}`} aria-labelledby="collection-films">
       <h2 id="collection-films"><MessageText catalogue={mediaMessages} message="watchEvent"/></h2>

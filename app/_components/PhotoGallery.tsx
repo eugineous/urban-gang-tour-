@@ -4,10 +4,11 @@ import {mediaMessages} from '@/ui/i18n/catalogues/media';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 
 import { useEffect, useRef, useState } from 'react';
+import GalleryEngagement from '@/ui/components/GalleryEngagement';
 
 type Photo = { id: string; url: string; category?: string; caption?: string; altText?: string };
 
-export function PhotoGallery({ photos, showCategories=true }: { photos: Photo[]; showCategories?:boolean }) {const t=useMessages(mediaMessages);
+export function PhotoGallery({ photos, showCategories=true, allowEngagement=false }: { photos: Photo[]; showCategories?:boolean; allowEngagement?:boolean }) {const t=useMessages(mediaMessages);
   const [category, setCategory] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [zoom, setZoom] = useState(false);
@@ -47,7 +48,7 @@ export function PhotoGallery({ photos, showCategories=true }: { photos: Photo[];
     }}>
       {photo && <><div className="ugt-photo-toolbar"><span>{index + 1} / {filtered.length}</span><button onClick={() => setZoom(!zoom)} aria-pressed={zoom}>{t(zoom?'fit':'zoom')}</button><button autoFocus onClick={() => setSelected(null)} aria-label={t("closePhoto")}><MessageText catalogue={mediaMessages} message="close"/></button></div>
         <div lang="en-KE" className={`ugt-photo-stage ${zoom ? 'zoomed' : ''}`}><img src={photo.url} alt={photo.altText || photo.caption || 'Urban Gang Tour'} /></div>
-        <div className="ugt-photo-caption"><button disabled={filtered.length < 2} onClick={() => move(-1)}><MessageText catalogue={mediaMessages} message="previous"/></button><p lang="en-KE">{photo.caption || photo.category || 'Urban Gang Tour'}</p><button disabled={filtered.length < 2} onClick={() => move(1)}><MessageText catalogue={mediaMessages} message="next"/></button></div></>}
+        <div className="ugt-photo-caption"><button disabled={filtered.length < 2} onClick={() => move(-1)}><MessageText catalogue={mediaMessages} message="previous"/></button><p lang="en-KE">{photo.caption || photo.category || 'Urban Gang Tour'}</p><button disabled={filtered.length < 2} onClick={() => move(1)}><MessageText catalogue={mediaMessages} message="next"/></button></div>{allowEngagement&&/^[1-9]\d{0,9}$/.test(photo.id)&&<GalleryEngagement key={photo.id} id={photo.id}/>}</>}
     </dialog>
   </section>;
 }

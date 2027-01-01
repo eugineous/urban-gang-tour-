@@ -6,6 +6,8 @@ if(process.env.NODE_ENV==='development')initOpenNextCloudflareForDev();
 // Explicit build-time release id; empty means the existing main build.
 const programmeRelease=process.env.NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE||'';
 const homeRelease=process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE||'';
+const galleryRelease=process.env.NEXT_PUBLIC_UGT_GALLERY_RENDERER_RELEASE||'';
+if(galleryRelease&&(!/^[a-f0-9]{20}$/.test(galleryRelease)||homeRelease||programmeRelease||process.env.NEXT_PUBLIC_UGT_EVENTS_RENDERER_RELEASE||process.env.NEXT_PUBLIC_UGT_BOOKING_RENDERER_RELEASE||process.env.UGT_SHOP_RENDERER==='true'||process.env.UGT_FRONT_RENDERER==='true'))throw Error('invalid_gallery_renderer_release');
 const eventsRelease=process.env.NEXT_PUBLIC_UGT_EVENTS_RENDERER_RELEASE||'';
 const bookingRelease=process.env.NEXT_PUBLIC_UGT_BOOKING_RENDERER_RELEASE||'';
 if(eventsRelease&&(!/^[a-f0-9]{20}$/.test(eventsRelease)||bookingRelease||programmeRelease||homeRelease||process.env.UGT_SHOP_RENDERER==='true'||process.env.UGT_FRONT_RENDERER==='true')) throw Error('invalid_events_renderer_release');
@@ -21,8 +23,8 @@ if(programmeRelease&&(!/^[a-f0-9]{20}$/.test(programmeRelease)||
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   reactStrictMode: true,
-  ...(homeRelease||bookingRelease||eventsRelease ? {
-    assetPrefix: eventsRelease?'/_ugt_events_r'+eventsRelease:bookingRelease?'/_ugt_book_r'+bookingRelease:'/_ugt_home_r'+homeRelease,
+  ...(homeRelease||bookingRelease||eventsRelease||galleryRelease ? {
+    assetPrefix: galleryRelease?'/_ugt_gallery_r'+galleryRelease:eventsRelease?'/_ugt_events_r'+eventsRelease:bookingRelease?'/_ugt_book_r'+bookingRelease:'/_ugt_home_r'+homeRelease,
     experimental:{cpus:1},
     webpack(config){config.cache=false;return config},
   } : {}),

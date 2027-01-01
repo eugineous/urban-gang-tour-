@@ -7,6 +7,8 @@ import {mediaMessages} from '@/ui/i18n/catalogues/media';
 import {useMessages} from '@/ui/i18n/LanguageProvider';
 import type {GalleryImage} from '@/data/gallery-collections';
 import styles from './Gallery.module.css';
+import GalleryEngagement from './GalleryEngagement';
+import {useManagedSchoolAlbum} from '@/app/gallery/useManagedSchoolAlbum';
 
 /** Next index in a looping collection; `step` is -1 or +1. */
 export function wrapIndex(index:number, step:number, count:number) {
@@ -59,8 +61,10 @@ export function GalleryThumb({image, sizes = GRID_SIZES, eager = false, fit = 'c
   />;
 }
 
-export function GalleryLightbox({images, title, variant = 'photo'}:{images:GalleryImage[];title:string;variant?:'photo'|'poster'}) {
+export function GalleryLightbox({images:archiveImages, title, variant = 'photo',schoolSlug}:{images:GalleryImage[];title:string;variant?:'photo'|'poster';schoolSlug?:string}) {
   const t = useMessages(mediaMessages);
+  const managed=useManagedSchoolAlbum(schoolSlug||'',variant==='photo'&&!!schoolSlug);
+  const images=(managed.rows.length?[...archiveImages,...managed.rows]:archiveImages) as Array<GalleryImage&{managedPhotoId?:string}>;
   const [open, setOpen] = useState<number | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   const openers = useRef<Array<HTMLButtonElement | null>>([]);
@@ -109,10 +113,13 @@ export function GalleryLightbox({images, title, variant = 'photo'}:{images:Galle
         </button>
       </li>)}
     </ul>
+    {schoolSlug&&managed.retry&&<button className="button secondary" type="button" onClick={managed.retryLoad}>Retry photos</button>}
+    {schoolSlug&&managed.next&&!managed.retry&&<button className="button secondary" type="button" disabled={managed.busy} onClick={()=>{if(managed.replaceNext)setOpen(null);managed.loadNext();}}>{managed.busy?'Loading photos…':managed.replaceNext?'Next photos':'More photos'}</button>}
     <dialog
       ref={dialog} className={styles.viewer} aria-label={t('photoViewer')} onClose={onClose}
       onClick={event => { if (event.target === event.currentTarget) close(); }}
       onKeyDown={event => {
+        if((event.target as HTMLElement|undefined)?.closest?.('input,textarea,select,[contenteditable], [aria-label="Urban Gang Tour website feedback"]'))return;
         if (event.key === 'ArrowLeft') { event.preventDefault(); move(-1); }
         if (event.key === 'ArrowRight') { event.preventDefault(); move(1); }
       }}
@@ -123,7 +130,7 @@ export function GalleryLightbox({images, title, variant = 'photo'}:{images:Galle
       {current && <>
         <div className={styles.viewerBar}>
           <span aria-live="polite">{t('index', {index: (open ?? 0) + 1, count})}</span>
-          <a href={current.src} target="_blank" rel="noopener">{t('fullImage')}</a>
+          {!current.managedPhotoId&&<a href={current.src} target="_blank" rel="noopener">{t('fullImage')}</a>}
           <button type="button" autoFocus onClick={close}>{t('close')}</button>
         </div>
         <figure className={styles.viewerFigure}>
@@ -132,7 +139,7 @@ export function GalleryLightbox({images, title, variant = 'photo'}:{images:Galle
             sizes={current.srcSet ? '100vw' : undefined} alt={current.alt}
             width={current.width} height={current.height} decoding="async"
           />
-          <figcaption lang="en-KE">{current.caption}</figcaption>
+          <figcaption lang="en-KE">{current.caption}{current.managedPhotoId&&<GalleryEngagement key={current.managedPhotoId} id={current.managedPhotoId}/>}</figcaption>
         </figure>
         {count > 1 && <div className={styles.viewerNav}>
           <button type="button" onClick={() => move(-1)} aria-label={t('previousImage')}>←</button>

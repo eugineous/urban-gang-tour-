@@ -49,6 +49,8 @@ export type GalleryCollection = {
   place?: string;
   year?: number;
   date?: string;
+  endDate?: string;
+  sourceLinks?: readonly {label:string;href:string}[];
   description: string;
   cover: GalleryImage;
   images: GalleryImage[];
@@ -87,18 +89,18 @@ function libraryImage(asset: LibraryAsset, index: number, total: number, title: 
   };
 }
 
-type LibraryCollection = { slug: string; title: string; category: GalleryCategory; place?: string; year?: number; date?: string; description: string; coverId: string; source: string };
+type LibraryCollection = { slug: string; title: string; category: GalleryCategory; place?: string; year?: number; date?: string; endDate?:string; sourceLinks?:readonly {label:string;href:string}[]; description: string; coverId: string; source: string };
 
 // Titles, places and years come from the event's own poster text, the
 // collection record or tour-timeline.json; anything not recorded is left out.
 const LIBRARY_COLLECTIONS: LibraryCollection[] = [
-  { slug: 'tibs-campus', title: 'Campus Rave 2 at Thika Institute of Business Studies', category: 'Campus', place: 'Thika', year: 2023, date: '2023-03-10', description: 'Performances, DJ sets and the crowd at Campus Rave 2 on the Thika Institute of Business Studies (TIBS) campus.', coverId: 'M120', source: 'Event details from the original Campus Rave 2 poster (10 March 2023).' },
-  { slug: 'kips-campus-rave', title: 'Campus Rave at KIPS Technical College', category: 'Campus', year: 2023, description: 'Campus Rave at KIPS Technical College: the stage, the audience and the original line-up artwork.', coverId: 'M025', source: 'Event details from the original KIPS Campus Rave posters (2023).' },
-  { slug: 'machakos-campus', title: 'Campus Rave 3 at Machakos University', category: 'Campus', place: 'Machakos', description: 'Night-time performances and a packed crowd at Campus Rave 3, Machakos University.', coverId: 'M049', source: 'Event name and venue from the original Campus Rave 3 poster.' },
+  { slug: 'tibs-campus', title: 'Campus Rave 2 at Thika Institute of Business Studies', category: 'Campus', place: 'Thika Institute of Business Studies, Thika', year: 2023, date: '2023-03-10', description: 'Performances, DJ sets and the crowd at Campus Rave 2 on the Thika Institute of Business Studies (TIBS) campus.', coverId: 'M120', source: 'Original Campus Rave 2 poster M121 records 10 March 2023 and Thika Institute of Business Studies.' },
+  { slug: 'kips-campus-rave', title: 'Campus Rave at KIPS Technical College', category: 'Campus', place: 'KIPS Technical College, KPCU Building, Haile Selassie Avenue', year: 2023, date: '2023-02-17', description: 'Campus Rave at KIPS Technical College: the stage, the audience and the original line-up artwork.', coverId: 'M025', source: 'Original KIPS Campus Rave posters M006–M008 record 17 February 2023 and KPCU Building, Haile Selassie Avenue.' },
+  { slug: 'machakos-campus', title: 'Campus Rave 3 at Machakos University', category: 'Campus', place: 'Machakos University, Machakos',year:2023,date:'2023-04-06', description: 'Night-time live performances and audience views at Campus Rave 3, Machakos University.', coverId: 'M049', source: 'Original Campus Rave 3 posters M040–M041 record Thursday 6 April and Machakos University. Verified PPP TV upload on 6 April 2023 corroborates the year.',sourceLinks:[{label:'PPP TV dated event record',href:'https://www.youtube.com/watch?v=d2saOp7UdgI'}] },
   { slug: 'uon-mr-miss-2022', title: 'Mr & Miss University of Nairobi 2022', category: 'Campus', place: 'University of Nairobi', year: 2022, description: 'The runway, live hosting and arena setting of Mr & Miss University of Nairobi 2022.', coverId: 'M073', source: 'Event name and year from the archive collection record.' },
-  { slug: 'nairobi-choirs', title: 'Nairobi Battle of the Choirs', category: 'Live events', place: 'Nairobi', description: 'Live music, production and the people around the stage at the Nairobi Battle of the Choirs Easter festival.', coverId: 'M105', source: 'Event name from the original festival poster.' },
-  { slug: 'tecno-uon', title: 'Tecno Spark 10 launch at the University of Nairobi', category: 'Brand activation', place: 'University of Nairobi', description: 'A campus product launch: the stage build, performers and the crowd.', coverId: 'M164', source: 'Brand activation recorded in the archive collection.' },
-  { slug: 'infinix-kicc', title: 'Infinix Hot 30 at KICC', category: 'Brand activation', place: 'KICC, Nairobi', description: 'Brand launch moments and live appearances at the Infinix Hot 30 launch.', coverId: 'M003', source: 'Brand activation recorded in the archive collection.' },
+  { slug: 'nairobi-choirs', title: 'Nairobi Battle of the Choirs', category: 'Live events', place: 'KICC, Nairobi', year:2023,date:'2023-04-09',endDate:'2023-04-10', description: 'Live music and stage production from the Nairobi Battle of the Choirs Easter festival at KICC.', coverId: 'M105', source: 'Original festival poster M099 records 9 and 10 April 2023 at KICC.' },
+  { slug: 'tecno-uon', title: 'Tecno Spark 10 launch at the University of Nairobi', category: 'Brand activation', place: 'University of Nairobi Graduation Square',year:2023,date:'2023-03-17', description: 'A campus product launch: the stage build, performers and the crowd.', coverId: 'M164', source: 'Archive collection records the TECNO launch; University of Nairobi’s event calendar records 17 March at Graduation Square, and TECNO’s dated March 2023 press release corroborates the launch year.',sourceLinks:[{label:'University of Nairobi event calendar',href:'https://studentlife.uonbi.ac.ke/event/tecno-music-concert-launch-spark-10'},{label:'TECNO March 2023 launch announcement',href:'https://www.tecno.com/news/press/news/tecnos-brand-new-spark-10-series-the-ultimate-high-performance-selfie-phone-for-gen-z/'}] },
+  { slug: 'infinix-kicc', title: 'Infinix Hot 30 at KICC', category: 'Brand activation', place: 'KICC, Nairobi',year:2023,date:'2023-04-07', description: 'Brand launch moments and live appearances at the Infinix Hot 30 launch.', coverId: 'M003', source: 'Archive collection records the KICC launch; Infinix’s official news index dates its Kenya Hot 30 launch announcement 7 April 2023.',sourceLinks:[{label:'Infinix dated news index',href:'https://vn.infinixmobility.com/news'}] },
   { slug: 'urban-news', title: 'Eugine Micah & Lucy Ogunde on Urban News', category: 'Hosts', description: 'Studio portraits of the Urban News hosts, Eugine Micah and Lucy Ogunde, on set.', coverId: 'M203', source: 'Host portraits from the Urban News archive.' },
   { slug: 'hosts-commercial', title: 'Eugine Micah & Lucy Ogunde: studio photography', category: 'Hosts', description: 'Studio photography of the hosts.', coverId: 'M229', source: 'Host photography from the commercial archive.' },
 ];
@@ -113,7 +115,7 @@ function fromLibrary(def: LibraryCollection): GalleryCollection {
   const cover = images.find(item => item.id === def.coverId) || images[0];
   // The chosen cover leads the grid so the card and the first lightbox frame match.
   return {
-    slug: def.slug, title: def.title, category: def.category, place: def.place, year: def.year, date: def.date, description: def.description,
+    slug: def.slug, title: def.title, category: def.category, place: def.place, year: def.year, date: def.date,endDate:def.endDate,sourceLinks:def.sourceLinks, description: def.description,
     cover, images: [cover, ...images.filter(item => item !== cover)], posters: posterImages,
     films: rows.filter(asset => asset.kind === 'video').map(asset => asset.id), source: def.source,
   };
@@ -132,7 +134,7 @@ function fromTimeline(id: string): GalleryCollection | null {
   return {
     slug: `school-${id}`, title: stop.name, category: 'High schools', place, year, date: stop.date || undefined,
     description: `A completed Urban Gang Tour school stop at ${stop.name}.`, cover, images: [cover], posters: [], films: [],
-    source: 'Tour stop and date from the recorded tour timeline.',
+    source: 'Completed school stop and event date from the repository tour timeline (public/v25-template.html and data/events.json).',
   };
 }
 
@@ -213,4 +215,24 @@ export function galleryCounts() {
     films: GALLERY_COLLECTIONS.reduce((sum, collection) => sum + collection.films.length, 0),
     byCollection: Object.fromEntries(GALLERY_COLLECTIONS.map(collection => [collection.slug, collection.images.length])),
   };
+}
+
+/** Date of the depicted event, not upload/publication. A year alone sorts
+ * after exact dates; records with no year or date remain at the end. */
+export function chronologicalCollections<T extends Pick<GalleryCollection,'date'|'year'>>(rows:readonly T[]):T[]{
+ return rows.map((row,index)=>({row,index})).sort((a,b)=>{
+  const rank=(r:T)=>r.date?2:r.year?1:0;
+  return rank(b.row)-rank(a.row)||(b.row.date||'').localeCompare(a.row.date||'')||(b.row.year||0)-(a.row.year||0)||a.index-b.index;
+ }).map(({row})=>row);
+}
+export function galleryEventDateLabel(collection:Pick<GalleryCollection,'date'|'endDate'|'year'>):string{
+ if(collection.date){const start=formatVideoDate(collection.date),end=collection.endDate?formatVideoDate(collection.endDate):'';return 'Event date: '+start+(end?' – '+end:'')}
+ if(collection.year)return 'Event year: '+collection.year+' (day and month not recorded)';
+ return 'Event date not recorded';
+}
+export function galleryEventLocationLabel(collection:Pick<GalleryCollection,'place'>):string{
+ return collection.place?'Location: '+collection.place:'Location not recorded';
+}
+export function isEventCollection(collection:Pick<GalleryCollection,'category'>):boolean{
+ return ['High schools','Campus','Live events','Brand activation'].includes(collection.category);
 }
