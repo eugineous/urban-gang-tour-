@@ -16,6 +16,8 @@ import {socialAlarm} from './social/service.mjs';
 import {handleYouTube,youtubeStorage,youtubeAlarm,youtubeLink} from './youtube/gateway.mjs';
 import {workspaceRequest,workspaceScreen,workspaceStatus,decorateWorkspace,workspaceNavigationScript,normalizeAdminResponse} from './control-workspaces/console.mjs';
 import {retainedChecklist} from './checklist-ops/retained.mjs';
+import {retainedPayment} from './payment-ops/retained.mjs';
+import {retainedPipelinePromo} from './pipeline-promo-ops/retained.mjs';
 import {normalizeTodaySalesResponse} from './control-workspaces/today-sales-compat.mjs';
 import {handleWhatsApp,handleWhatsAppWebhook,whatsappStorage,whatsappAlarm,whatsappLink} from './whatsapp/gateway.mjs';
 import {mailAlarm} from './mail/service.mjs';
@@ -321,6 +323,12 @@ export function protectControlRoom(live){
   const checklistResult=await retainedChecklist(req,current,live,env,ctx);
   if(checklistResult instanceof Response)return checklistResult;
   if(checklistResult?.forward)req=checklistResult.forward;
+  const paymentResult=await retainedPayment(req,current,live,env,ctx);
+  if(paymentResult instanceof Response)return paymentResult;
+  if(paymentResult?.forward)req=paymentResult.forward;
+  const pipelinePromoResult=await retainedPipelinePromo(req,current,live,env,ctx);
+  if(pipelinePromoResult instanceof Response)return pipelinePromoResult;
+  if(pipelinePromoResult?.forward)req=pipelinePromoResult.forward;
   // Raw admin cookies from legacy clients must never reach the application.
   const raw=req.headers.get('cookie')||'';
   if(current||/(?:^|;)\s*(?:ugt_admin|__Host-tour-staff|__Host-tour-pending)\s*=/i.test(raw)){
