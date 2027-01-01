@@ -1,0 +1,38 @@
+name: Verify 24/7 routine inbox operating hours
+on:
+  push:
+    branches: [dot/always-on-routine-mail-20270101]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test scripts/check-routine-mail.mjs scripts/check-ai-access-atomic.mjs scripts/check-mail-history.mjs scripts/check-compact-mail-record.mjs scripts/check-ai-ops.mjs scripts/check-social-history.mjs scripts/check-social-unanswered.mjs scripts/check-shout-outs.mjs scripts/check-social-budget.mjs
+      - run: |
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-runtime.mjs
+          wc -c /tmp/ugt-ai-ops-runtime.mjs mail/routine-reply.mjs
+          sha256sum /tmp/ugt-ai-ops-runtime.mjs mail/routine-reply.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: always-on-ai-runtime
+          path: /tmp/ugt-ai-ops-runtime.mjs
+  owner-ui:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: |
+          npx playwright install --with-deps chromium
+          export CHROMIUM_PATH="$(node --input-type=module -e "import {chromium} from 'playwright';console.log(chromium.executablePath())")"
+          node scripts/check-ai-access-ui.mjs
+          node scripts/check-mail-studio-layout.mjs
