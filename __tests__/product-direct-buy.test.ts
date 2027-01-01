@@ -237,20 +237,16 @@ it.skipIf(!enabled)('restores usable purchase controls after browser Back withou
 
 it.skipIf(!enabled)('clears the checkout navigation lock on a persisted pageshow without replaying the cart',async()=>{
  const fixture=await open(),{page}=fixture;
- // Hold the GET response before commit. The live ProductPurchase document
- // remains mounted with its real synchronously set checkout lock. The
- // synthetic lifecycle event removes dependence on a browser's BFCache policy.
- let finish!:()=>void;
- const pending=new Promise<void>(resolve=>{finish=resolve});
- await page.route('**/checkout',async route=>{
-  await pending;
-  try{await route.fulfill({contentType:'text/html',body:'<main>Native checkout fixture</main>'})}catch{/* Context already closed on failed assertion. */}
- });
+ // A 204 main-document response does not replace the current document.
+ // This keeps the actual ProductPurchase mounted with its real checkout lock
+ // without suspending its renderer behind an indefinitely pending navigation.
+ await page.route('**/checkout',route=>route.fulfill({status:204}));
  try{
   await page.locator('.product-purchase select').selectOption('Black / M');
-  const request=page.waitForRequest(r=>r.url()==='http://127.0.0.1/checkout'&&r.method()==='GET');
+  const response=page.waitForResponse(r=>r.url()==='http://127.0.0.1/checkout'&&r.status()===204);
   await page.getByRole('button',{name:labels.en,exact:true}).evaluate(button=>(button as HTMLButtonElement).click());
-  await request;
+  await response;
+  expect(page.url()).toBe('http://127.0.0.1/shop/fixture');
   await page.waitForFunction(()=>document.querySelector('.product-purchase')?.getAttribute('aria-busy')==='true');
   expect(await fixture.cart()).toEqual([{id:'direct-buy-fixture',qty:1,variant:'Black / M'}]);
   expect(await page.evaluate(()=>sessionStorage.getItem('fixture-cart-events'))).toBe('1');
@@ -268,5 +264,5 @@ it.skipIf(!enabled)('clears the checkout navigation lock on a persisted pageshow
   expect(await fixture.cart()).toEqual([{id:'direct-buy-fixture',qty:2,variant:'Black / M'}]);
   expect(await page.evaluate(()=>sessionStorage.getItem('fixture-cart-events'))).toBe('2');
   expect(fixture.unexpected).toEqual([]);expect(fixture.errors).toEqual([]);
- }finally{finish();await fixture.context.close()}
+ }finally{await fixture.context.close()}
 },15000);
