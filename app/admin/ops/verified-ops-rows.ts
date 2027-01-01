@@ -10,6 +10,8 @@ export const sameRecord=(a:unknown,b:unknown):boolean=>{
 export const sameId=(a:unknown,b:unknown)=>a!=null&&b!=null&&String(a)===String(b);
 export const validId=(v:unknown)=>v!=null&&v!==''&&Number.isSafeInteger(Number(v))&&Number(v)>0;
 
+export const validRevision=(v:unknown):v is string=>typeof v==='string'&&/^[a-f0-9]{32}$/.test(v);
+
 type Phase='loading'|'ready'|'unavailable';
 export function useVerifiedOpsRows<T extends {id:number}>(view:string,parse:(row:any)=>T|null) {
  const [rows,setRows]=useState<T[]>([]);
@@ -20,7 +22,7 @@ export function useVerifiedOpsRows<T extends {id:number}>(view:string,parse:(row
  const lock=useRef(false), version=useRef(0);
  const read=useCallback(async()=>{
    const {data}=await opsGet(view);
-   if(data.error||!Array.isArray(data.rows))return null;
+   if(data.error||data.complete!==true||!Array.isArray(data.rows))return null;
    try{
      const parsed=data.rows.map(parse);
      if(parsed.some((row:any)=>!row)||new Set(parsed.map((row:any)=>String(row.id))).size!==parsed.length)return null;
