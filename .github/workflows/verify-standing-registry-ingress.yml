@@ -1,0 +1,24 @@
+name: Trusted private evidence registry fixture
+on:
+  push:
+    branches: ['dot/standing-evidence-ingress-ci2-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: test "$(git rev-parse HEAD^)" = '3a8787ac9f31a488eda47934c69afc18f30c9906'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-standing-registry.mjs scripts/check-standing-outreach.mjs
+      - run: node scripts/check-standing-registry-workerd.mjs
+      - run: node scripts/check-standing-outreach-workerd.mjs
+      - run: npx tsc --noEmit
