@@ -91,3 +91,29 @@ const head=await fetch(link,'111',{method:'HEAD',headers:on});assert.equal(await
 console.log('PASS exact renderer stage/active/rollback CSS and public-only document/mutation/private/cache boundaries');
 
 }finally{if(mf)await mf.dispose();await rm(dir,{recursive:true,force:true})}
+
+const overlayContents=fixtures['narrow-header-overlay.mjs'];
+const directEntry=`
+import {withNarrowHeaderOverlay} from './narrow-header-overlay.mjs';
+const body='<html><head><title>fixture</title></head><body>fixture</body></html>';
+const canonical={fetch(req){const mode=req.headers.get('x-fixture-mode')||'valid';const h={'content-type':mode==='json'?'application/json':'text/html','x-ugt-events-renderer':mode==='wrong'?'wrong':'e6561ef02143d7ea5a72','cache-control':'no-store, no-transform','cloudflare-cdn-cache-control':'no-store','content-security-policy':"default-src 'none'; style-src 'self'; frame-ancestors 'none'",'etag':'"synthetic"','last-modified':'Wed, 01 Jan 2020 00:00:00 GMT','content-length':String(body.length)};
+if(mode==='cookie')h['set-cookie']='synthetic=1; Secure';
+if(mode==='redirect')h['location']='/other';
+return new Response(req.method==='HEAD'?null:body,{status:mode==='error'?503:mode==='redirect'?302:200,headers:h})}};
+export default {fetch(req,env,ctx){return withNarrowHeaderOverlay(canonical,{enabled:req.headers.get('x-fixture-overlay')==='1'}).fetch(req,env,ctx)}};
+`;
+const direct=new Miniflare({modules:[{type:'ESModule',path:'direct.mjs',contents:directEntry},{type:'ESModule',path:'narrow-header-overlay.mjs',contents:overlayContents}],compatibilityDate:'2024-09-23'});
+try{
+ const req=(p='/events',headers={},method='GET')=>direct.dispatchFetch('https://urbangangtour.co.ke'+p,{method,headers:{accept:'text/html','x-fixture-overlay':'1',...headers}});
+ const live=await req(),html=await live.text();assert.ok(html.includes('/_ugt/public-header-r20270102-1.css'));assert.ok(html.includes('<body>fixture</body>'));
+ assert.equal(live.headers.get('content-security-policy'),"default-src 'none'; style-src 'self'; frame-ancestors 'none'");
+ assert.equal(live.headers.get('cache-control'),'no-store, no-transform');
+ assert.equal(live.headers.get('cloudflare-cdn-cache-control'),'no-store');
+ for(const k of ['etag','last-modified','content-length'])assert.equal(live.headers.get(k),null);
+ for(const mode of ['wrong','cookie','json','error','redirect']){const r=await req('/events',{'x-fixture-mode':mode});assert.ok(!(await r.text()).includes('/_ugt/public-header-r20270102-1.css'),mode);assert.equal(r.headers.get('etag'),'"synthetic"');}
+ for(const [p,headers,method] of [['/events',{authorization:'Bearer synthetic'},'GET'],['/events',{RSC:'1'},'GET'],['/events?_rsc=fixture',{},'GET'],['/events',{accept:'application/json'},'GET'],['/events',{},'HEAD'],['/events',{},'POST'],['/book/status',{},'GET'],['/events/child',{},'GET'],['/events',{'x-fixture-overlay':'0'},'GET']]){
+  const response=await req(p,headers,method);assert.ok(!(await response.text()).includes('/_ugt/public-header-r20270102-1.css'),p+' '+method);assert.equal(response.headers.get('etag'),'"synthetic"');
+ }
+ for(const enabled of ['0','1']){const r=await req('/_ugt/public-header-r20270102-1.css',{'x-fixture-overlay':enabled});assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/immutable/);assert.match(await r.text(),/transition:none!important/);}
+ console.log('PASS standalone Workerd exact release gate, disabled/stage rollback, CSP/cache/validator integrity and request/response exclusions');
+}finally{await direct.dispose()}
