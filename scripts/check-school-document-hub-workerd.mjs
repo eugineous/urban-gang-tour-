@@ -26,7 +26,7 @@ try{
  const cookie=verified.headers.get('set-cookie').split(';')[0];const before=requests;
  const hub=await get('/admin/documents',cookie);assert.equal(hub.status,200);
  assert.match(hub.headers.get('cache-control'),/no-store/);assert.match(hub.headers.get('x-robots-tag'),/noindex/);
- const html=await hub.text();assert.match(html,/data-ugt-workspace-shell/);assert.match(html,/PREVIEW · Not issuing documents/);assert.match(html,/Company Operations/);assert.ok(!html.includes('fixture-only-secret'));
+ const html=await hub.text();assert.match(html,/data-ugt-workspace-shell/);assert.match(html,/PREVIEW · Not issuing documents/);assert.match(html,/id="documents-studio"/);assert.match(hub.headers.get('content-security-policy'),/script-src 'self' 'nonce-[^']+'/);assert.match(html,/Company Operations/);assert.ok(!html.includes('fixture-only-secret'));
  const head=await get('/admin/documents',cookie,'HEAD');assert.equal(head.status,200);assert.equal(await head.text(),'');
  assert.equal((await get('/admin/documents',cookie,'POST')).status,405);
  const vault=await get('/admin/document-vault',cookie);assert.equal(vault.status,200);assert.match(await vault.text(),/Document vault/);
