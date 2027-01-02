@@ -46,6 +46,7 @@ it('is edge-cached for five minutes as XML',async()=>{
  expect(response.headers.get('Cloudflare-CDN-Cache-Control')).toBe('public, max-age=300');
 });
 
-it('is listed in robots.txt',()=>{
- expect(robots().sitemap).toContain('https://urbangangtour.co.ke/news-sitemap.xml');
+it('removes retired news discovery while retaining current sitemaps',()=>{
+ expect(robots().sitemap).toEqual(['https://urbangangtour.co.ke/sitemap.xml','https://urbangangtour.co.ke/image-sitemap.xml','https://urbangangtour.co.ke/video-sitemap.xml']);
+ expect(robots().sitemap).not.toContain('https://urbangangtour.co.ke/news-sitemap.xml');
 });
