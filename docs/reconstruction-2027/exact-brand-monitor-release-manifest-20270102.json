@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "source": "f85465a1b054e5f1c37a81a3b51f1f57109404b9",
+  "verificationHead": "839369ba5fb49c6105df1707ffc6b18fe2bba21c",
+  "baseSource": "950fb08b",
+  "modules": 89,
+  "bindings": 81,
+  "deployment": "a28cb4d4-357e-44b3-a588-a40220d1004b",
+  "version": "aeb6a7b6-60b9-4930-9bf8-787eaa3c3c79",
+  "changes": [
+    {
+      "n": "activity-timeline/service.mjs",
+      "blob": "f17eef4cb388795e41f6e2532aac3267e31a0fe5",
+      "oldHash": "5587e3c3bb377aa799373420691b1d142ab2ba9008216c4bc11414d98df4cc7b",
+      "newHash": "e47cea62943f32d7b823f0b42ec0de39ab5e46923b134da3bda4c4bf76808a73",
+      "len": 19395
+    },
+    {
+      "n": "activity-timeline/ui.mjs",
+      "blob": "0428001e649e8bdf8bc1369cc7a5015d475c874f",
+      "oldHash": "01a676326921ec3cd9822c03f91a5f31f4732a8355a45271a25dcfc8afded558",
+      "newHash": "995b6fbaacd49bf10f9c0901ccf72ca2799e2218d55c57dcaed46a97f424e397",
+      "len": 11005
+    },
+    {
+      "n": "social/shout-outs.mjs",
+      "blob": "40f40efa498da3766f0b0c2c77599f5601637d45",
+      "oldHash": "c9cd7b649a1e3ad81b81b0b98910db2aa5cfe2bbd1878329ed552e42c3003e19",
+      "newHash": "a01a66ae4dc9842eb3316c6c348b55ea605c77efb761336b6e24407e69a37ff4",
+      "len": 12518
+    }
+  ],
+  "bindingsByType": {
+    "service": 13,
+    "secret_text": 53,
+    "assets": 1,
+    "plain_text": 11,
+    "durable_object_namespace": 2,
+    "kv_namespace": 1
+  },
+  "compatibility_date": "2024-09-23",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "cache_option_enabled"
+  ],
+  "guards": [
+    "Read current multipart/version/settings and compare exact unchanged base before replacement",
+    "Replace only three exact source blobs shown; no compiled wrapper change",
+    "Preserve all other 86 module bytes and 81 binding types/names/values incl 64 vars; preserve assets, route, triggers and compatibility",
+    "No live reads of private records for tests, no sends, no publishing, no new permissions",
+    "Activate only independently verified corrected head; no deployment by verifier; retain v497 exact rollback",
+    "Anonymous, CSRF, duplicate scope and owner-only gate; preserve private headers and legacy routes",
+    "Do not expose archived/important/review rows without current exact account identity; stale ticket read/mutation denied; no orphan row deletion"
+  ]
+}
