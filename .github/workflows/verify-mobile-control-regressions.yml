@@ -1,0 +1,35 @@
+name: Verify mobile control regressions
+on:
+  push:
+    branches: [dot/mobile-control-regressions]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Static control report
+        run: node scripts/control-contract-audit.mjs
+      - name: Previous navigation source
+        run: git show 905c01471029096e65fd595d354c4ad0c08618bb:app/navigation.css > "$RUNNER_TEMP/ugt-mobile-before.css"
+      - name: Targeted tests
+        env:
+          UGT_MOBILE_PREVIEW_DIR: mobile-control-previews
+          UGT_BASE_NAV: ${{ runner.temp }}/ugt-mobile-before.css
+        run: PLAYWRIGHT_CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")" npx vitest run --no-cache __tests__/shared-controls.test.ts __tests__/storefront-shell.test.ts
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mobile-control-previews
+          path: mobile-control-previews
+          if-no-files-found: warn

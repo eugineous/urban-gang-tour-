@@ -43,7 +43,7 @@ export default function GalleryEngagement({id}:{id:string}) {
    <form onSubmit={e=>{e.preventDefault();void act({action:'comment',body,confirmNoPersonalInfo:safe})}}>
     <label>Leave feedback (no names, student details, personal information, or links)<textarea required minLength={2} maxLength={160} value={body} onChange={e=>setBody(e.target.value)}/></label>
     <label className={styles.check}><input type="checkbox" checked={safe} onChange={e=>setSafe(e.target.checked)}/> Contains no identifying or private information.</label>
-    <button disabled={busy||!safe||body.trim().length<2}>Submit for moderation</button>
+    <button type="submit" disabled={busy||!safe||body.trim().length<2}>Submit for moderation</button>
    </form>
   </div>}{notice&&<p className={styles.notice} role="status">{notice}</p>}
  </section>
