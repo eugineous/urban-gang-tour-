@@ -77,3 +77,20 @@
  .school .block ol{margin:3pt 0;padding-left:16pt}
  .school .schoolOffer>div{padding:1pt 0}
 }
+
+/* Event-day sequence: compact, readable rows; no horizontal scrolling. */
+.school .schoolRun{margin:14px 0 22px;max-width:none;border-top:1px solid #e9dee5}
+.school .schoolRun>div{display:grid;grid-template-columns:minmax(0,1fr);gap:5px;padding:13px 0;border-bottom:1px solid #e9dee5;min-width:0}
+.school .schoolRun dt,.school .schoolRun dd{margin:0;min-width:0;overflow-wrap:normal;word-break:normal;font-size:16px;line-height:1.4}
+.school .schoolRun dt{color:#990056;font-weight:800;font-variant-numeric:tabular-nums}
+.school .schoolRun dd strong,.school .schoolRun dd span{display:block}
+.school .schoolRun dd strong{font-size:18px;line-height:1.25;margin:0 0 3px}
+.school .schoolRun dd span{color:#443541}
+@media(min-width:640px){.school .schoolRun>div{grid-template-columns:minmax(150px,1fr) minmax(0,3.25fr);gap:22px;align-items:start}}
+@media print{
+ .school h2#school-run{break-before:page;margin-top:0}
+ .school .schoolRun{margin:4pt 0 6pt}
+ .school .schoolRun>div{grid-template-columns:95pt minmax(0,1fr);gap:8pt;padding:2.5pt 0;break-inside:avoid}
+ .school .schoolRun dt,.school .schoolRun dd,.school .schoolRun dd strong{font-size:9pt;line-height:1.2;margin:0}
+ .school .schoolRun dd span{color:#222}
+}
