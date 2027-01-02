@@ -1,7 +1,7 @@
 import {browserExecutable} from './helpers/browser-executable';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {readFileSync} from 'node:fs';
+import {mkdirSync,readFileSync} from 'node:fs';
 import {chromium,type Browser,type Page} from 'playwright';
 import {afterAll,beforeAll,expect,it,vi} from 'vitest';
 
@@ -19,7 +19,7 @@ const hrefs=['/','/events','/gallery','/shop','/about','/book'];
 beforeAll(async()=>{browser=await chromium.launch({executablePath:browserExecutable,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']})});
 afterAll(async()=>{await browser?.close()});
 
-async function shellPage(path:string,width:number){
+async function shellPage(path:string,width:number,stylesheet=css){
  vi.mocked(usePathname).mockReturnValue(path);
  const html=renderToStaticMarkup(createElement(AppShell,null,'Content'));
  const header=html.match(/<header\b[\s\S]*?<\/header>/)?.[0]||'';
@@ -27,7 +27,7 @@ async function shellPage(path:string,width:number){
  const dock=html.match(/<nav class="storefront-dock"[\s\S]*?<\/nav>/)?.[0]||'';
  const page=await browser.newPage({viewport:{width,height:900}});
  await page.route('**/*',route=>route.abort());
- await page.setContent(`<style>${css}</style>${header}${dialog}${dock}<main style="height:1800px"></main>`);
+ await page.setContent(`<style>${stylesheet}</style>${header}${dialog}${dock}<main style="height:1800px"></main>`);
  return page;
 }
 
@@ -118,3 +118,57 @@ it('keeps phone, tablet and zoomed-phone navigation light with one usable menu',
   expect(await page.locator('.desktop-nav').isVisible()).toBe(false);
  }finally{await page.close()}
 },20000);
+
+// A responsive resize can start an in-flight padding transition. At 200px the
+// available grid space cannot accommodate four 44px targets and the old inset.
+it('preserves four usable controls from the first frame of a zoomed resize',async()=>{
+ const page=await shellPage('/shop',390);
+ try{
+  for(const width of [390,768,1440]){
+   await page.setViewportSize({width,height:900});
+   await page.locator('.header-content').evaluate(async header=>{
+    header.getBoundingClientRect();
+    await Promise.all(header.getAnimations().map(animation=>animation.finished));
+   });
+   await page.setViewportSize({width:200,height:900});
+   const geometry=await page.locator('.header-content').evaluate(header=>{
+    header.getBoundingClientRect();
+    // Pin transitions to their initial frame instead of measuring a race.
+    for(const animation of header.getAnimations()){animation.pause();animation.currentTime=0}
+    const targets=[...header.querySelectorAll(':is(.menu-toggle,.brand,.mobile-search,.cart-link)')].map(e=>e.getBoundingClientRect()).map(r=>({left:r.left,right:r.right,width:r.width,height:r.height}));
+    return {targets,viewport:innerWidth,overflow:document.documentElement.scrollWidth>innerWidth+1};
+   });
+   expect(geometry.targets).toHaveLength(4);
+   expect(geometry.targets.every(t=>t.width>=44&&t.height>=44&&t.left>=0&&t.right<=geometry.viewport),JSON.stringify(geometry)).toBe(true);
+   expect(geometry.targets.every((t,i)=>i===0||t.left>=geometry.targets[i-1].right)).toBe(true);
+   expect(geometry.overflow).toBe(false);
+   await page.locator('.header-content').evaluate(header=>header.getAnimations().forEach(a=>a.finish()));
+  }
+ }finally{await page.close()}
+});
+
+if(process.env.UGT_MOBILE_PREVIEW_DIR&&process.env.UGT_BASE_NAV)it('captures the exact before and after source header with the official logo',async()=>{
+ const dir=process.env.UGT_MOBILE_PREVIEW_DIR!;
+ mkdirSync(dir,{recursive:true});
+ const existing=readFileSync('app/navigation.css','utf8'),previous=readFileSync(process.env.UGT_BASE_NAV!,'utf8');
+ expect(css).toContain(existing);
+ const logo='data:image/png;base64,'+readFileSync('assets/ugt-logo.png').toString('base64');
+ for(const [label,style] of [['before',css.replace(existing,previous)],['after',css]]){
+  const page=await shellPage('/shop',390,style);
+  try{
+   await page.locator('.site-header .brand img').evaluate(async(img:HTMLImageElement,src)=>{img.src=src;await img.decode()},logo);
+   await page.locator('.site-header').screenshot({path:dir+'/'+label+'-390.png',animations:'allow'});
+   await page.setViewportSize({width:200,height:900});
+   const measurements=await page.locator('.header-content').evaluate(header=>{
+    header.getBoundingClientRect();
+    for(const animation of header.getAnimations()){animation.pause();animation.currentTime=0}
+    const bounds=[...header.querySelectorAll(':is(.menu-toggle,.brand,.mobile-search,.cart-link)')].map(e=>e.getBoundingClientRect().width);
+    return {paddingLeft:getComputedStyle(header).paddingLeft,bounds};
+   });
+   console.log('preview '+label,JSON.stringify(measurements));
+   await page.locator('.site-header').screenshot({path:dir+'/'+label+'-200.png',animations:'allow'});
+   if(label==='before')expect(measurements.bounds[1]).toBeLessThan(44);
+   else expect(measurements.bounds.every(w=>w>=44)).toBe(true);
+  }finally{await page.close()}
+ }
+});
