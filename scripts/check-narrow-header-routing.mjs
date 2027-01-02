@@ -104,7 +104,7 @@ export default {fetch(req,env,ctx){return withNarrowHeaderOverlay(canonical,{ena
 `;
 const direct=new Miniflare(convertV4MiniflareOptions({name:'direct',modules:[{type:'ESModule',path:join(process.cwd(),'direct.mjs'),contents:directEntry},{type:'ESModule',path:join(process.cwd(),'narrow-header-overlay.mjs'),contents:overlayContents}],modulesRoot:process.cwd(),compatibilityDate:'2024-09-23',outboundService:async()=>{throw Error('External network prohibited')}}));
 try{
- const req=(p='/events',headers={},method='GET')=>direct.dispatchFetch('https://urbangangtour.co.ke'+p,{method,headers:{accept:'text/html','x-fixture-overlay':'1',...headers}});
+ const req=(p='/events',headers={},method='GET')=>direct.dispatchFetch('https://urbangangtour.co.ke'+p,{method,redirect:'manual',headers:{accept:'text/html','x-fixture-overlay':'1',...headers}});
  const live=await req(),html=await live.text();assert.ok(html.includes('/_ugt/public-header-r20270102-1.css'));assert.ok(html.includes('<body>fixture</body>'));
  assert.equal(live.headers.get('content-security-policy'),"default-src 'none'; style-src 'self'; frame-ancestors 'none'");
  assert.equal(live.headers.get('cache-control'),'no-store, no-transform');
