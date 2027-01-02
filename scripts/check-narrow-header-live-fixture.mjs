@@ -3,7 +3,8 @@
 import assert from 'node:assert/strict';
 import {readFile,mkdir} from 'node:fs/promises';
 import {chromium} from 'playwright';
-import {Miniflare} from 'miniflare';
+import {join} from 'node:path';
+import {Miniflare,convertV4MiniflareOptions} from 'miniflare';
 const origin='https://urbangangtour.co.ke';
 const paths=['/events','/gallery','/book','/about','/partnerships','/media','/magazine','/author/eugine-micah','/author/lucy-ogunde'];
 const overlay=await readFile('narrow-header-overlay.mjs','utf8');
@@ -12,7 +13,7 @@ const pages=new Map();
 const upstream={async fetch(req){const p=pages.get(new URL(req.url).pathname);if(!p)return new Response('missing',{status:404});return new Response(p.body,{status:p.status,headers:p.headers})}};
 export default {async fetch(req,env,ctx){const u=new URL(req.url);if(req.method==='POST'&&u.pathname==='/fixture'){const v=await req.json();pages.set(v.path,v);return Response.json({ok:true})}return withNarrowHeaderOverlay(upstream,{enabled:req.headers.get('x-test-enable')==='1'}).fetch(req,env,ctx)}};
 `;
-const mf=new Miniflare({modules:[{type:'ESModule',path:'entry.mjs',contents:entry},{type:'ESModule',path:'narrow-header-overlay.mjs',contents:overlay}],compatibilityDate:'2024-09-23'});
+const mf=new Miniflare(convertV4MiniflareOptions({name:'live-fixture',modules:[{type:'ESModule',path:join(process.cwd(),'entry.mjs'),contents:entry},{type:'ESModule',path:join(process.cwd(),'narrow-header-overlay.mjs'),contents:overlay}],modulesRoot:process.cwd(),compatibilityDate:'2024-09-23',outboundService:async()=>{throw Error('External network prohibited')}}));
 const browser=await chromium.launch({args:['--no-sandbox']});
 const context=await browser.newContext({viewport:{width:390,height:900},serviceWorkers:'block',acceptDownloads:false});
 const stored=new Map(),assetCache=new Map();
