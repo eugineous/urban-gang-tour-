@@ -1,0 +1,62 @@
+name: Independent outreach full owner wrapper and exact artifact gate
+on:
+  push:
+    branches: [dot/outreach-independent-wrapper-gate-20270102]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Exact source provenance
+        run: |
+          git merge-base --is-ancestor 58e14a355221dd263dfb81a1f5d56b18f89c4e8d HEAD
+          test "$(git hash-object 'ai-ops/gateway.mjs')" = '4843e6cf63c1490143d60146a7d2fce718cae103'
+          test "$(git hash-object 'ai-ops/outreach.mjs')" = '2ddc81a079f7823e8a14137939594c2c32db2bf0'
+          test "$(git hash-object 'ai-ops/screen.mjs')" = 'c44d312a5b76278be70194e13838b2bbf8493aad'
+          test "$(git hash-object 'ai-ops/service.mjs')" = 'd5ebe81c03fb1cde67a2a8e142353bd4d49d8fc7'
+          test "$(git hash-object 'docs/reconstruction-2027/owner-approved-outreach-batch-candidate-20270102.md')" = 'e39d96bfb4deeea5025ed9c76f5ab4e81ce199a7'
+          test "$(git hash-object 'mail/providers.mjs')" = '0ed947020265a22ecb632d36c37cb5e95f4355b0'
+          test "$(git hash-object 'mail/service.mjs')" = '94c6267952f9236d76f22b9845f03775a2687198'
+          test "$(git hash-object 'scripts/check-ai-ops.mjs')" = '4c03fc44ef87142a6a83ef1d929f2752fe32886b'
+          test "$(git hash-object 'scripts/check-approved-outreach-ui.mjs')" = '8e503bcb372e715c253f97ea2bc0272c9cc5e0c7'
+          test "$(git hash-object 'scripts/check-approved-outreach-workerd.mjs')" = '7dbb5e94d83226310713af1266130368501c79ff'
+          test "$(git hash-object 'scripts/check-approved-outreach.mjs')" = '82350599b6b7657f8bdb7b493e34b5b34629f55e'
+          test "$(git diff --name-only 58e14a355221dd263dfb81a1f5d56b18f89c4e8d HEAD | sort | tr '\n' ' ')" = ".github/workflows/check-outreach-independent-wrapper.yml scripts/check-approved-outreach-full-wrapper.mjs "
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Live baseline and deterministic bundle
+        run: |
+          git worktree add --detach /tmp/ugt-outreach-baseline 99d812b7f27df0e2c0c2c57829f7501060e228e1
+          cd /tmp/ugt-outreach-baseline
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | "$GITHUB_WORKSPACE/node_modules/.bin/esbuild" --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-base.mjs
+          echo "a7dfdae58778a0cab0d010fff06921873aaf40ecfa74c7f978f0665bd2c5e471  /tmp/ugt-ai-ops-base.mjs" | sha256sum -c -
+          echo "c49dbc386f6d02e18dd5247981dc4946d24b05478becb9d7a5519425adc48e20  mail/service.mjs" | sha256sum -c -
+          echo "e9b732ff4ca1fb2fcf94c0b29d845b27f30f12b3ac0289c8d43ff0ca052c075b  mail/providers.mjs" | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p /tmp/outreach-gate/mail /tmp/outreach-gate/ai-ops
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | node_modules/.bin/esbuild --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/outreach-gate/ugt-ai-ops-runtime.mjs
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | node_modules/.bin/esbuild --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-repeat.mjs
+          cmp /tmp/outreach-gate/ugt-ai-ops-runtime.mjs /tmp/ugt-ai-ops-repeat.mjs
+          cp mail/{service,providers}.mjs /tmp/outreach-gate/mail/
+          cp ai-ops/outreach.mjs /tmp/outreach-gate/ai-ops/
+          cd /tmp/outreach-gate
+          sha256sum ugt-ai-ops-runtime.mjs mail/service.mjs mail/providers.mjs ai-ops/outreach.mjs > SHA256SUMS
+          cat SHA256SUMS
+      - run: node --test scripts/check-approved-outreach.mjs scripts/check-ai-ops.mjs scripts/check-exact-brand-monitor.mjs scripts/check-activity-timeline.mjs scripts/check-shout-outs.mjs
+      - run: npx tsc --noEmit
+      - run: node scripts/check-approved-outreach-full-wrapper.mjs
+      - run: node scripts/check-approved-outreach-workerd.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-approved-outreach-ui.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-outreach-four-modules-independent
+          path: /tmp/outreach-gate
+          if-no-files-found: error
