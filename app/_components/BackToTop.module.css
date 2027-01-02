@@ -7,3 +7,6 @@
  :global(body:has([data-contact-launcher]:not([hidden]))) .button{bottom:calc(max(24px,var(--phone-safe-bottom)) + 64px)}
 }
 :global(html[data-virtual-keyboard]) .button{display:none}
+
+/* Printed school briefs must not contain floating screen controls. */
+@media print{:global(body:has([data-school-brief])) .button{display:none!important}}
