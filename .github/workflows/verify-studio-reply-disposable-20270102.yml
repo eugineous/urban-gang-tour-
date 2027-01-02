@@ -1,0 +1,54 @@
+name: Exact Studio and reply draft isolated fixtures
+on:
+  push:
+    branches: [dot/studio-reply-disposable-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  studio-reply:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source guard
+        run: |
+          test "$(git rev-parse HEAD^)" = "02880d23430f909961b731bab0576223ef5d616a"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/verify-studio-reply-disposable-20270102.yml"
+          test "$(git rev-parse HEAD:__tests__/studio-postgres.integration.test.ts)" = "3de2be5a0aa333d9b909b28d8ce3802e1e24130e"
+          test "$(git rev-parse HEAD:__tests__/reply-draft-postgres.integration.test.ts)" = "fcca167b6d1abbf3adf50dce7091711b0b88bad1"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Verify fixture image
+        run: |
+          docker pull postgres:16-alpine
+          docker image inspect postgres:16-alpine --format '{{json .RepoDigests}}' | grep -F 'postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93'
+      - name: Run isolated synthetic Studio and reply fixtures
+        shell: bash
+        run: |
+          set -euo pipefail
+          failed=0
+          for row in 'UGT_STUDIO_PG_FIXTURE studio-postgres.integration.test.ts 1' 'UGT_REPLY_DRAFT_PG_FIXTURE reply-draft-postgres.integration.test.ts 5'; do
+            read -r flag file expected <<< "$row"
+            isolation=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env -i "PATH=$PATH" "HOME=$HOME" CI=true "$flag=1")
+            "${isolation[@]}" bash -c 'test -z "$(ip route show)" && test -z "$(ip -6 route show)" && test "$(ip -o link show | wc -l)" -eq 1 && docker info --format "{{.ServerVersion}}"'
+            before="$(docker ps -aq | sort)"
+            set +e
+            "${isolation[@]}" node_modules/.bin/vitest run --no-cache --reporter=json --outputFile="$RUNNER_TEMP/$file.json" "__tests__/$file"
+            rc=$?
+            set -e
+            test "$before" = "$(docker ps -aq | sort)"
+            echo "FIXTURE_CLEANUP $file PASS"
+            node - "$RUNNER_TEMP/$file.json" "$expected" "$rc" "$file" <<'NODE' || failed=1
+          const assert=require('node:assert/strict'),r=require(process.argv[2]),expected=Number(process.argv[3]),rc=Number(process.argv[4]),file=process.argv[5];
+          console.log('FIXTURE_RESULT',file,r.numPassedTests,r.numFailedTests,r.numPendingTests,'exit',rc);
+          for(const t of r.testResults.flatMap(f=>f.assertionResults).filter(x=>x.status==='failed'))console.log('FAILURE',t.title,t.failureMessages.join('\n'));
+          assert.equal(rc,0);assert.equal(r.numPassedTests,expected);assert.equal(r.numFailedTests,0);assert.equal(r.numPendingTests,0);
+          NODE
+          done
+          git diff --exit-code
+          test "$failed" -eq 0
