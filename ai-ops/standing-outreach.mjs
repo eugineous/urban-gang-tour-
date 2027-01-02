@@ -53,7 +53,7 @@ export function verifyOperatorAttestedSource(raw,now=Date.now()){
  const isSchool=/\binternational school\b|\binternational curriculum\b|\binternational baccalaureate\b|\bbritish curriculum\b|\bcambridge curriculum\b|\bigcse\b/.test(text)&&/\bschool\b|\bstudents\b/.test(text);
  const isCompany=/\bfoundation\b|\bcorporate social investment\b|\bcorporate social responsibility\b|\bsponsorship\b|\bpartnerships?\b|\bcommunity investment\b/.test(text)&&/\byouth\b|\beducation\b|\bcreative\b|\bmentorship\b|\bstudents\b/.test(text);
  if(v.kind==='international-school'?!isSchool:!isCompany||isSchool)fail();const matched=focusList.find(([, ,re])=>re.test(text));if(!matched)fail();
- return {...v,contact_excerpt,qualification_excerpt,observed_at,focus:matched[0],sector:matched[1],contactHash:digest(contact_excerpt),qualificationHash:digest(qualification_excerpt),sourceMode:operatorAttestedVersion,registryHash:digest(JSON.stringify([v,contact_excerpt,qualification_excerpt,observed_at])),attestedAt:now};
+ return {...v,contact_excerpt,qualification_excerpt,observed_at,focus:matched[0],sector:matched[1],contactHash:digest(contact_excerpt),qualificationHash:digest(qualification_excerpt),sourceMode:operatorAttestedVersion,registryHash:digest(JSON.stringify([v.mailbox_id,v.kind,v.organization,v.recipient,v.contact_url,v.qualification_url,contact_excerpt,qualification_excerpt,observed_at])),attestedAt:now};
 }
 export function standingLetter(evidence){
  const name=evidence.organization,focus=evidence.focus;
