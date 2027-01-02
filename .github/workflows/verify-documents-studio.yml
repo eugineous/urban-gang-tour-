@@ -1,0 +1,51 @@
+name: Verify editorial Documents Studio candidate
+on:
+  push:
+    branches: ['dot/school-documents-studio-editorial-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate provenance
+        run: |
+          test "$(git rev-parse HEAD^)" = 'e14d0a64cd996816d644aad792f40a8a48ca1624'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/verify-documents-studio.yml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test scripts/check-school-documents-studio.mjs scripts/check-school-document-trust.mjs scripts/check-school-documents-editorial.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: npx tsc --noEmit
+      - run: node scripts/check-school-document-hub-workerd.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+      - name: Actual isolated Studio form and print
+        run: |
+          node scripts/check-school-document-hub-browser.mjs
+          pdfinfo school-documents-hub-preview/award-print.pdf | grep -E 'Pages:|Page size:'
+          pdfinfo school-documents-hub-preview/programme-print.pdf | grep -E 'Pages:|Page size:'
+          pdftotext -layout school-documents-hub-preview/award-print.pdf -
+          pdftotext -layout school-documents-hub-preview/award-print.pdf - | grep -Fi 'Not valid'
+          pdftotext -layout school-documents-hub-preview/award-print.pdf - | grep -F 'First Runner-up'
+          ! pdftotext -layout school-documents-hub-preview/award-print.pdf - | grep -F 'Choose and edit a template'
+          test "$(pdfinfo school-documents-hub-preview/award-print.pdf | awk '/^Pages:/{print $2}')" = 1
+          pdftotext -layout school-documents-hub-preview/programme-print.pdf - | grep -F 'EVENT PROGRAMME'
+          pdfinfo school-documents-hub-preview/parent-print.pdf | grep -E 'Pages:|Page size:'
+          test "$(pdfinfo school-documents-hub-preview/parent-print.pdf | awk '/^Pages:/{print $2}')" = 2
+          pdftotext -layout school-documents-hub-preview/parent-print.pdf - | grep -F 'No choice has been selected'
+          pdftotext -layout school-documents-hub-preview/parent-print.pdf - | grep -F 'Parent / Guardian Media Consent'
+          pdftoppm -png -r 96 school-documents-hub-preview/parent-print.pdf school-documents-hub-preview/parent-render
+          pdftoppm -png -r 96 school-documents-hub-preview/award-print.pdf school-documents-hub-preview/award-render
+          pdftoppm -png -r 96 school-documents-hub-preview/programme-print.pdf school-documents-hub-preview/programme-render
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: editorial-documents-studio-preview
+          path: school-documents-hub-preview/
