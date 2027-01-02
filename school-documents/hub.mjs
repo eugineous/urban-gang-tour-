@@ -16,5 +16,5 @@ export function handleSchoolDocuments(req,current,owner){
  if(!current||current.version!==2||typeof owner!=='string'||!owner||current.email!==owner||typeof current.token!=='string'||!current.token)return new Response(null,{status:401,headers:common});
  if(!['GET','HEAD'].includes(req.method))return new Response(null,{status:405,headers:{...common,Allow:'GET, HEAD'}});
  const nonce=randomBytes(16).toString('base64');
- return new Response(req.method==='HEAD'?null:markup(nonce),{headers:{...common,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; style-src 'nonce-"+nonce+"'; script-src 'self' 'nonce-"+nonce+"'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
+ return new Response(req.method==='HEAD'?null:markup(nonce),{headers:{...common,'Content-Type':'text/html; charset=utf-8','Content-Security-Policy':"default-src 'none'; img-src data: 'self'; font-src data:; style-src 'nonce-"+nonce+"'; script-src 'self' 'nonce-"+nonce+"'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}});
 }
