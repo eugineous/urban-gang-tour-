@@ -1,0 +1,67 @@
+{
+  "schema": 1,
+  "source": "1217bfd56700cf8a95f916c6ec6086f453fd5b2f",
+  "base": "b527e37a0e1ed0c3ee6658f8b95ba2c67837f987",
+  "baseVersion": "03b2eb5a-ff7f-4898-82f1-754aed609935",
+  "latestVersion": "03b2eb5a-ff7f-4898-82f1-754aed609935",
+  "baseDeployment": "9f9f1b39-4721-40f0-97ae-bf61b0369316",
+  "percentage": 100,
+  "bindings": {
+    "service": 13,
+    "secret_text": 53,
+    "assets": 1,
+    "plain_text": 11,
+    "durable_object_namespace": 2,
+    "kv_namespace": 1
+  },
+  "old": [
+    [
+      "ai-ops/outreach.mjs",
+      "98a4a5e8518018a4423171661f1fd19c1015555de26ba5257496349e72c2efef"
+    ],
+    [
+      "ugt-ai-ops-runtime.mjs",
+      "8b783ad1262f497774a138aed3e84e616c965e8f260f598e81ed832c8f84a336"
+    ]
+  ],
+  "unchangedCount": 88,
+  "unchangedHash": "cca95a6cb39d754ceaf54669877f8c4e3dd27136a5963958158d1ea4ec71cd11",
+  "sourceCI": {
+    "run": 53295342924,
+    "job": 165048787436
+  },
+  "independentCI": {
+    "run": 53296032286,
+    "job": 165050937531,
+    "head": "5813ee07e2c9a136bc5c3e3b007aacd9f581bf4a",
+    "artifact": 18464827498,
+    "zipBytes": 46690,
+    "zipSha": "2dde44475dc1a27ee65f64bcf7d2b81c76426a100a04aa29b3b53d4ad1678920",
+    "sha256sums": "b81d936d410975e40f88c7513296415d3b6a55a7992c6e2724d4feea8a1143f2"
+  },
+  "modulesAfter": 90,
+  "bindingsAfter": 81,
+  "varsAfter": 64,
+  "changes": [
+    {
+      "name": "ugt-ai-ops-runtime.mjs",
+      "size": 132279,
+      "sha": "d074a5a8e3507b0866205fa46ba14f63fe141edb44deb0514f437ec11bb682b6"
+    },
+    {
+      "name": "ai-ops/outreach.mjs",
+      "size": 12819,
+      "sha": "ac953503467605cf37d79d4f8bdb8672f49bae4820c2074b13094cd7f012cb95",
+      "blob": "3aac6bdc0b3dc20ed277ae1b06e52dda78aaf830"
+    }
+  ],
+  "guards": [
+    "Separate owner-authorised release only; no live records, proposal creation, grant, or sends during deploy checks",
+    "Cloud-only non-send proposal tool exact existing queued work IDs, source evidence and owner-reviewed category/org/source; HMAC immutable complete draft fingerprint and 15-minute expiry bounded by current lease/day, one active, duplicate exact prepare idempotent",
+    "Only authenticated owner may review and explicitly approve exact fingerprint; no self-grant; approval itself sends nothing; separate existing exact daily grant dispatch tool, raw Zoho history and optout/dedupe unchanged",
+    "No new standing auto outreach, no owner bypass, no scope expansion; native connector denied new tool",
+    "Retain 88 unchanged module byte hashes, all 81 exact bindings/64 vars/assets/handlers; latest/deployed v500 must still equal baseline; inactive strict inherit version upload and exact content/metadata readback before activation",
+    "Separate connector schema release only after backend verified; no auth state changes by verifier",
+    "Rollback v500 if drift; anonymous public health and auth denial without grant action after activate"
+  ]
+}
