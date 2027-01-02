@@ -88,7 +88,7 @@
 .school .schoolRun dd span{color:#443541}
 @media(min-width:640px){.school .schoolRun>div{grid-template-columns:minmax(150px,1fr) minmax(0,3.25fr);gap:22px;align-items:start}}
 @media print{
- .school h2#school-run{break-before:page;margin-top:0}
+ .school h2[id="school-run"]{break-before:page;margin-top:0}
  .school .schoolRun{margin:4pt 0 6pt}
  .school .schoolRun>div{grid-template-columns:95pt minmax(0,1fr);gap:8pt;padding:2.5pt 0;break-inside:avoid}
  .school .schoolRun dt,.school .schoolRun dd,.school .schoolRun dd strong{font-size:9pt;line-height:1.2;margin:0}
