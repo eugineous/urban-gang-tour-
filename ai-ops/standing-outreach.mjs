@@ -1,6 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto';
 import {mac} from '../control-approval.mjs';
 import {delegatedCloudKey} from './delegated-cloud.mjs';
+import {lookupStandingEvidence} from './standing-registry.mjs';
 import {deliverFrozenOutreach,outreachDomainKey} from './outreach.mjs';
 export const standingVersion='verified-first-party-v1';
 export const standingFrom='admin@urbangangtour.co.ke';
@@ -42,6 +43,10 @@ const sectorPitch={creative:'student performance and creative skills development
  const focus=focusList.find(([f])=>f===r.focus);if(!focus)fail();
  return {kind:r.kind,organization:r.organization,recipient:r.recipient,contact_url:r.contact_url,qualification_url:r.qualification_url,focus:r.focus,sector:focus[1],contactHash:r.contactHash,qualificationHash:r.qualificationHash,sourceVerifiedAt:r.verifiedAt,sourceExpires:r.expires,registryHash:digest(JSON.stringify(r)),verifiedAt:now};
  }
+async function trustedSource(v,env){
+ if(env.UGT_STANDING_EVIDENCE_SERVICE||env.UGT_STANDING_EVIDENCE_PUBLIC_KEY){const signed=await lookupStandingEvidence(env,v.recipient);const e=await verifyStandingSource(v,signed.registry);return {...e,registryHash:digest(e.registryHash+'\n'+signed.signatureHash)}}
+ return verifyStandingSource(v,env.UGT_STANDING_EVIDENCE_REGISTRY);
+}
 export function standingLetter(evidence){
  const name=evidence.organization,focus=evidence.focus;
  const school=evidence.kind==='international-school';
@@ -59,11 +64,11 @@ async function authority(tx,h,mailbox){
 }
 async function liveMailbox(h,mailbox){const live=(await h.mailCatalogue()).find(m=>m.id===mailbox&&m.provider==='zoho'&&m.email===standingFrom&&m.addresses.includes(standingFrom));if(!live)fail();}
 export async function standingPrepare(h,raw){
- const v=input(raw),{storage,get,put,key,audit}=h;const evidence=await verifyStandingSource(v,h.env.UGT_STANDING_EVIDENCE_REGISTRY);const recipientKey='outreach:recipient:'+mac(key,v.recipient),orgKey='outreach:org:'+mac(key,norm(v.organization)),domainKey=outreachDomainKey(key,v.recipient);
+ const v=input(raw),{storage,get,put,key,audit}=h;let evidence;const recipientKey='outreach:recipient:'+mac(key,v.recipient),orgKey='outreach:org:'+mac(key,norm(v.organization)),domainKey=outreachDomainKey(key,v.recipient);
  const preparedRecipient='outreach:standing-prepared-recipient:'+mac(key,v.recipient),preparedOrg='outreach:standing-prepared-org:'+mac(key,norm(v.organization));
- const existing=async tx=>{const a=await get(tx,preparedRecipient),b=await get(tx,preparedOrg);if(![a,b].some(p=>p?.expires>Date.now()))return null;if(a?.id!==b?.id||a?.expires<=Date.now()||b?.expires<=Date.now())fail();const item=await get(tx,'work:'+a.id),e=item?.standing?.evidence;if(!item||item.status!=='pending'||item.standingFingerprint!==fingerprint(key,item)||item.standing.delegationId!==h.grant?.delegationId||item.mailbox!==v.mailbox_id||e.kind!==v.kind||e.organization!==v.organization||e.recipient!==v.recipient||e.contact_url!==v.contact_url||e.qualification_url!==v.qualification_url||e.registryHash!==evidence.registryHash)fail();return item;};
+ const existing=async tx=>{const a=await get(tx,preparedRecipient),b=await get(tx,preparedOrg);if(![a,b].some(p=>p?.expires>Date.now()))return null;if(a?.id!==b?.id||a?.expires<=Date.now()||b?.expires<=Date.now())fail();const item=await get(tx,'work:'+a.id),e=item?.standing?.evidence;if(!item||item.status!=='pending'||item.standingFingerprint!==fingerprint(key,item)||item.standing.delegationId!==h.grant?.delegationId||item.mailbox!==v.mailbox_id||e.kind!==v.kind||e.organization!==v.organization||e.recipient!==v.recipient||e.contact_url!==v.contact_url||e.qualification_url!==v.qualification_url||evidence&&e.registryHash!==evidence.registryHash)fail();return item;};
  const result=item=>({id:item.id,status:'pending',kind:item.standing.evidence.kind,organization:item.standing.evidence.organization,focus:item.standing.evidence.focus,verifiedAt:item.standing.evidence.verifiedAt,expires:item.created+FRESH});
- const old=await storage.transaction(async tx=>{await authority(tx,h,v.mailbox_id);if(await get(tx,recipientKey)||await get(tx,orgKey)||await get(tx,domainKey))fail();if((await get(tx,'outreach:count:'+day()+':'+v.kind)||0)>=5)fail();const prior=await existing(tx);if(prior)return prior;const k='outreach:standing-verify:'+day()+':'+v.kind,count=await get(tx,k)||0;if(count>=20)fail();await put(tx,k,count+1);return null;});if(old)return result(old);
+ const old=await storage.transaction(async tx=>{await authority(tx,h,v.mailbox_id);if(await get(tx,recipientKey)||await get(tx,orgKey)||await get(tx,domainKey))fail();if((await get(tx,'outreach:count:'+day()+':'+v.kind)||0)>=5)fail();const prior=await existing(tx);if(prior)return prior;const k='outreach:standing-verify:'+day()+':'+v.kind,count=await get(tx,k)||0;if(count>=20)fail();await put(tx,k,count+1);return null;});evidence=await trustedSource(v,h.env);if(old){if(old.standing.evidence.registryHash!==evidence.registryHash)fail();return result(old);}
  await liveMailbox(h,v.mailbox_id);
  const letter=standingLetter(evidence);
  const out=await storage.transaction(async tx=>{const {record}=await authority(tx,h,v.mailbox_id);if(await get(tx,recipientKey)||await get(tx,orgKey)||await get(tx,domainKey))fail();
@@ -74,7 +79,7 @@ export async function standingPrepare(h,raw){
 }
 export async function standingSend(h,data){
  const {storage,get,put,key,audit}=h;if(!exact(data,['work_id','confirm'])||typeof data.work_id!=='string'||data.work_id.length>100||data.confirm!==true)fail();const id=data.work_id;
- const current=async tx=>{const item=await get(tx,'work:'+id);if(!item?.standing||item.standing.version!==standingVersion||item.standingFingerprint!==fingerprint(key,item)||item.standing.evidence.verifiedAt+FRESH<=Date.now()||item.from!==standingFrom||item.ref)fail();const e=item.standing.evidence;const checked=await verifyStandingSource({mailbox_id:item.mailbox,kind:e.kind,organization:e.organization,recipient:e.recipient,contact_url:e.contact_url,qualification_url:e.qualification_url},h.env.UGT_STANDING_EVIDENCE_REGISTRY);if(checked.registryHash!==e.registryHash)fail();const state=await authority(tx,h,item.mailbox);if(state.record.id!==item.standing.delegationId)fail();return {item,...state}};
+ const current=async tx=>{const item=await get(tx,'work:'+id);if(!item?.standing||item.standing.version!==standingVersion||item.standingFingerprint!==fingerprint(key,item)||item.standing.evidence.verifiedAt+FRESH<=Date.now()||item.from!==standingFrom||item.ref)fail();const state=await authority(tx,h,item.mailbox);const e=item.standing.evidence;const checked=await trustedSource({mailbox_id:item.mailbox,kind:e.kind,organization:e.organization,recipient:e.recipient,contact_url:e.contact_url,qualification_url:e.qualification_url},h.env);if(checked.registryHash!==e.registryHash)fail();const latest=await authority(tx,h,item.mailbox);if(state.record.id!==latest.record.id||latest.record.id!==item.standing.delegationId)fail();return {item,...latest}};
  const claim=await storage.transaction(async tx=>{const {item,record}=await current(tx);if(item.status!=='pending')fail();const e=item.standing.evidence,k='outreach:count:'+day()+':'+e.kind,count=await get(tx,k)||0,rk='outreach:recipient:'+mac(key,item.to),ok='outreach:org:'+mac(key,norm(e.organization)),dk=outreachDomainKey(key,item.to);if(count>=5||await get(tx,rk)||await get(tx,ok)||await get(tx,dk))fail();await put(tx,k,count+1);await put(tx,rk,{id,day:day()});await put(tx,ok,{id,day:day()});await put(tx,dk,{id,day:day()});await put(tx,'work:'+id,{...item,status:'outreach-reserved'});return {item,record}});
  const finish=async(status,jobId=null)=>{await storage.transaction(async tx=>{const work=await get(tx,'work:'+id);if(work?.status==='outreach-reserved')await put(tx,'work:'+id,{...work,status,...(jobId?{job:jobId}:{})});});await audit('Standing outreach '+status,id);return {id,status,jobId};};
  return deliverFrozenOutreach(h,{item:claim.item,sessionKey:claim.record.id+':standing',current:()=>current(storage),finish});
