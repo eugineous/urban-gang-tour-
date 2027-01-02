@@ -1,61 +1,138 @@
 import {beforeAll,afterAll,it,expect} from 'vitest';
-import {chromium,type Browser} from 'playwright';
-import {existsSync,readFileSync} from 'node:fs';
+import {chromium,type Browser,type Page} from 'playwright';
+import {readFileSync} from 'node:fs';
+import {readFile} from 'node:fs/promises';
+import {resolve,extname} from 'node:path';
 import {build} from 'esbuild';
+import {browserExecutable,browserAvailable} from './helpers/browser-executable';
 import {discoveryMessages} from '@/ui/i18n/catalogues/urban-discovery';
 import {shellMessages} from '@/ui/i18n/catalogues/shell';
+import {marketingMessages} from '@/ui/i18n/catalogues/marketing';
+import {commerceMessages} from '@/ui/i18n/catalogues/commerce';
 import {INTERFACE_LOCALES} from '@/lib/i18n/locale';
-const enabled=existsSync('/usr/bin/chromium');let browser:Browser,js='',css='';
-beforeAll(async()=>{if(!enabled)return;
- const result=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:`import React from'react';import{createRoot}from'react-dom/client';import{UrbanNewsHome,UrbanNewsIndex,NewsSourcePanel}from'./app/_components/UrbanNews';import{AppShell}from'./app/_components/AppShell';import{CookieConsent}from'./app/_components/CookieConsent';import{LanguageProvider}from'./ui/i18n/LanguageProvider';const posts=Array.from({length:5},(_,i)=>({slug:'fixture-'+i,headline:'Fictional studio shares a community arts programme '+i,datePublished:'2026-11-17T12:00:00Z',section:'music',newsCountry:'KE',newsVerification:'attributed',image:'',description:'A fictional isolated local fixture for checking readable news cards.'}));const mode=new URLSearchParams(location.search).get('state');createRoot(document.getElementById('app')).render(<LanguageProvider><AppShell newsMode><UrbanNewsHome posts={mode==='empty'||mode==='outage'?[]:posts} newsCurrent={mode!=='outage'} events={[]} eventsCurrent={true} products={[]} productsCurrent={true} now={1794916800000}/><UrbanNewsIndex posts={mode==='empty'||mode==='outage'?[]:posts} query={{q:'',category:'music',country:'KE',page:1}} pageCount={2} current={mode!=='outage'} countries={['KE','UG']}/><NewsSourcePanel sources={[{id:'fixture',url:'https://example.test/fixture',title:'Fictional release',publisher:'Fixture Studio',publishedAt:null}]} verification="attributed" correction="Corrected the fictional programme title." disclosure="AI assisted this fixture draft; an editor reviewed it." published="2026-11-17T12:00:00Z" modified="2026-11-17T13:00:00Z"/></AppShell><CookieConsent/></LanguageProvider>);`},bundle:true,write:false,outdir:'/tmp/urban-news-browser',jsx:'automatic',define:{'process.env':'{}','process.env.NODE_ENV':'"production"'},plugins:[{name:'fixture-navigation',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({resolveDir:process.cwd(),contents:"export const useRouter=()=>({refresh:()=>{}});export const usePathname=()=>'/news';export const useSearchParams=()=>new URLSearchParams(location.search);"}));}}]});
+import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
+import {tourPublic} from '../tour-public.mjs';
+
+const enabled=browserAvailable;
+let browser:Browser,js='',css='';
+const origin='http://ugt-public-browser-fixture.local';
+const dockPaths=['/events','/gallery','/','/shop','/book'];
+const primaryPaths=['/','/events','/gallery','/shop','/about','/book'];
+const retiredPath=/^\/(?:news|urban-news|newsroom|gallery\/urban-news|jobs|careers|blog|for-you|news-preferences|editorial-policy|ownership)(?:[/?#]|$)|^\/(?:feed|news-sitemap)\.xml/;
+const content=`import React from 'react';import{createRoot}from'react-dom/client';
+import{AppShell}from'./app/_components/AppShell';import{CookieConsent}from'./app/_components/CookieConsent';
+import{LanguageProvider}from'./ui/i18n/LanguageProvider';import HomeHero,{HomeDiscoveryFilters}from'./app/_components/HomeHero';
+import{HomeEvents,HomeMerch}from'./ui/components/HomeDiscovery';
+const mode=new URLSearchParams(location.search).get('state');
+const current=mode!=='outage',now=Date.parse('2026-10-22T12:00:00+03:00');
+const events=mode==='current'?[{id:'fixture-event',slug:'fixture-event',kind:'ticketed',name:'Fictional campus event',status:'published',eventDate:'2026-10-23',sellable:false}]:[];
+const products=mode==='current'?[{id:'fixture-tee',name:'Fictional tour tee',price:1000,image:'/assets/ugt-logo.png',category:'T-shirts',variants:[]}]:[];
+createRoot(document.getElementById('app')).render(<LanguageProvider><AppShell><HomeHero compact hasUpcoming={events.length>0} featured={null} now={now} current={current}/><div id="home-privacy-slot"/><HomeDiscoveryFilters chips={[{href:'/events',label:'All events'},{href:'/events?kind=school',label:'School tour'},{href:'/gallery',label:'Gallery'}]} queries={[]}/><HomeEvents events={events} now={now} current={current}/><HomeMerch products={products} current={current}/></AppShell><CookieConsent/></LanguageProvider>);`;
+beforeAll(async()=>{
+ if(!enabled)return;
+ const result=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:content},bundle:true,write:false,outdir:'/tmp/ugt-public-browser',jsx:'automatic',define:{'process.env':'{}','process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE':'"fixture"'},plugins:[{name:'fixture-navigation',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({resolveDir:process.cwd(),contents:"export const useRouter=()=>({refresh:()=>{}});export const usePathname=()=>location.pathname;export const useSearchParams=()=>new URLSearchParams(location.search);"}));}}]});
  js=result.outputFiles.find(file=>file.path.endsWith('.js'))!.text;css=result.outputFiles.find(file=>file.path.endsWith('.css'))!.text;
  css=[...readFileSync('app/layout.tsx','utf8').matchAll(/import '\.\/([^']+\.css)'/g)].map(match=>readFileSync('app/'+match[1],'utf8')).join('\n')+'\n'+css;
- browser=await chromium.launch({executablePath:'/usr/bin/chromium',args:['--no-sandbox']});
+ browser=await chromium.launch({executablePath:browserExecutable,args:['--no-sandbox']});
 },60000);
 afterAll(async()=>{await browser?.close()});
-it.skipIf(!enabled).each([320,360,390,430,768,1440])('keeps public news states, filters and five real destinations usable at %ipx',async width=>{
- const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
- await page.route('**/*',route=>new URL(route.request().url()).pathname.startsWith('/api/')?route.fulfill({json:{campaigns:[],events:[],validForMs:1000,serverTime:Date.now()}}):new URL(route.request().url()).pathname==='/app.js'?route.fulfill({contentType:'text/javascript',body:js}):route.fulfill({contentType:'text/html',body:`<meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="app"></div><script src="/app.js"></script>`}));
- try{for(const state of ['current','empty','outage']){await page.goto('http://urban-news-fixture.local/?state='+state);await page.waitForFunction(()=>document.querySelector('h1'),{},{timeout:5000}).catch(()=>{throw Error('Fixture render failed: '+errors.join('; '))});
- expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
- const select=page.locator('select[name="category"]').first();expect((await select.boundingBox())!.height).toBeGreaterThanOrEqual(44);await select.selectOption('screen');expect(await select.inputValue()).toBe('screen');
- if(state==='current'){
-   const headlines=page.getByRole('navigation',{name:'Headlines'}).first();
-   await headlines.getByRole('button',{name:'Previous headline'}).click();
-   const story=headlines.getByRole('link');
-   await story.focus();
-   expect(await story.getAttribute('href')).toBe('/news/fixture-4');
-   expect((await story.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-   expect(await story.evaluate(el=>document.activeElement===el&&getComputedStyle(el).animationName==='none')).toBe(true);
-   if(width===390){
-     await page.locator('input[name="q"]').first().focus();
-     await page.mouse.move(5,5);
-     await page.emulateMedia({reducedMotion:'no-preference'});
-     await page.waitForFunction(()=>document.querySelector('li[data-headline-current] a')?.getAttribute('href')!=='/news/fixture-4');
-     const holder=headlines.getByRole('button',{name:'Hold current headline'});
-     await holder.click();
-     const fixed=await headlines.getByRole('link').getAttribute('href');
-     await page.locator('input[name="q"]').first().focus();
-     await page.mouse.move(5,5);
-     await page.waitForTimeout(1150);
-     expect(await headlines.getByRole('link').getAttribute('href')).toBe(fixed);
-     await page.emulateMedia({reducedMotion:'reduce'});
-   }
-   await page.screenshot({path:'/tmp/urban-news-'+width+'.png',fullPage:true});expect(await page.locator('[data-news-story]').count()).toBe(10);expect(await page.locator('main video').count()).toBeGreaterThan(0);expect(await page.locator('main a[href="/author/eugine-micah"] img').count()).toBeGreaterThan(0);await page.locator('input[name="q"]').first().focus();expect(await page.locator('input[name="q"]').first().evaluate(el=>getComputedStyle(el).outlineStyle)).not.toBe('none');}
- else{expect(await page.locator('[data-news-story]').count()).toBe(0);expect(await page.getByRole('status').first().textContent()).toContain(state==='outage'?'temporarily unavailable':'published yet');}
- if(width<768){expect(await page.locator('.mobile-search').getAttribute('href')).toBe('/search');expect((await page.locator('.mobile-search').boundingBox())!.height).toBeGreaterThanOrEqual(44);const dock=page.locator('[data-mobile-app-navigation]');expect(await dock.locator('a').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href')))).toEqual(['/news','/events','/','/shop','/my-tickets']);for(const link of await dock.locator('a').all())expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);expect(await dock.evaluate(el=>getComputedStyle(el).animationName)).toBe('none');}
+
+async function attachFixture(page:Page){
+ const apiRequests:string[]=[];
+ let upstreamRetired=0;
+ const retired=tourPublic({fetch:async()=>{upstreamRetired++;return new Response('Legacy upstream')}},null);
+ await page.route('**/*',async route=>{
+  const url=new URL(route.request().url());
+  if(url.origin!==origin)return route.abort();
+  if(retiredPath.test(url.pathname)){
+   const response=await retired.fetch(new Request(url.href),{},{});
+   return route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:await response.text()});
+  }
+  if(url.pathname.startsWith('/api/')){apiRequests.push(url.pathname);return route.fulfill({json:{campaigns:[],events:[],validForMs:1000,serverTime:Date.now()}})}
+  if(url.pathname==='/app.js')return route.fulfill({contentType:'text/javascript',body:js});
+  if(route.request().resourceType()==='document')return route.fulfill({contentType:'text/html',body:`<meta name="viewport" content="width=device-width,initial-scale=1"><script>${VIEWPORT_BOOTSTRAP}</script><style>${css}</style><div id="app"></div><script src="/app.js"></script>`});
+  const file=resolve('public','.'+url.pathname);
+  if(!file.startsWith(resolve('public')+'/'))return route.abort();
+  try{return route.fulfill({body:await readFile(file),contentType:({'.mp4':'video/mp4','.woff2':'font/woff2','.webp':'image/webp','.png':'image/png','.jpg':'image/jpeg'} as Record<string,string>)[extname(file)]||'application/octet-stream'})}catch{return route.abort()}
+ });
+ return {apiRequests,retiredUpstream:()=>upstreamRetired};
+}
+async function ready(page:Page){await page.locator('#home-front-title').waitFor();await page.evaluate(()=>document.fonts.ready)}
+async function noRetiredLinks(page:Page){
+ const links=await page.locator('a[href]').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')||''));
+ expect(links.filter(href=>retiredPath.test(href))).toEqual([]);
+ expect(await page.locator('[data-news-story], [data-headline-current], select[name="category"], select[name="country"]').count()).toBe(0);
+}
+async function dockChecks(page:Page){
+ const dock=page.locator('[data-mobile-app-navigation]');
+ expect(await dock.locator('a').evaluateAll(nodes=>nodes.map(node=>node.getAttribute('href')))).toEqual(dockPaths);
+ expect(await dock.locator('a[aria-current="page"]').getAttribute('href')).toBe('/');
+ for(const link of await dock.locator('a').all()){
+  expect((await link.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  expect((await link.boundingBox())!.width).toBeGreaterThanOrEqual(44);
  }
+ expect(await dock.evaluate(el=>getComputedStyle(el).animationName)).toBe('none');
+}
+
+it.skipIf(!enabled).each([320,360,390,430,768,1440])('keeps retirement, genuine homepage current/empty/outage states and retained navigation usable at %ipx',async width=>{
+ const page=await browser.newPage({viewport:{width,height:900},reducedMotion:'reduce'});const errors:string[]=[];page.on('pageerror',error=>errors.push(error.message));
+ const fixture=await attachFixture(page);
+ try{
+  for(const path of ['/news','/news/fixture']){const response=await page.goto(origin+path);expect(response?.status()).toBe(410);expect(response?.headers()['x-robots-tag']).toBe('noindex');expect(response?.headers()['cache-control']).toContain('no-store');expect(await page.locator('h1').textContent()).toContain('closed');expect(await page.locator('a[href="/events"]').count()).toBe(1);expect(await page.locator('a[href="/gallery"]').count()).toBe(1)}
+  expect(fixture.retiredUpstream()).toBe(0);
+  for(const state of ['current','empty','outage']){
+   await page.goto(origin+'/?state='+state);await ready(page);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   await noRetiredLinks(page);
+   const form=page.getByRole('search',{name:'Search the site'});const search=form.locator('input[name="q"]');
+   expect(await form.getAttribute('action')).toBe('/search');expect(await form.getAttribute('method')).toBe('get');
+   await search.fill('school tour');expect(await search.inputValue()).toBe('school tour');await search.focus();expect(await search.evaluate(el=>document.activeElement===el)).toBe(true);
+   expect(await page.locator('nav[aria-label="Browse by type"] a[href="/events?kind=school"]').count()).toBe(1);
+   expect(await page.locator('main video').count()).toBeGreaterThan(0);
+   expect(await page.locator('[data-home-event]').count()).toBe(state==='current'?1:0);
+   expect(await page.locator('[data-home-product]').count()).toBe(state==='current'?1:0);
+   if(state==='current'){expect(await page.locator('[data-home-event="fixture-event"]').textContent()).toContain('Fictional campus event');expect(await page.locator('[data-home-product="fixture-tee"]').textContent()).toContain('Fictional tour tee')}
+   else{expect(await page.locator('#home-events').textContent()).toContain(marketingMessages.en[state==='outage'?'home.events.unavailable':'home.events.exploreSummary']);if(state==='outage'){expect(await page.locator('#home-shop [role="status"]').textContent()).toContain(commerceMessages.en['catalogue.loadFailed']);expect(await page.locator('[data-home-design]').count()).toBe(0)}else expect(await page.locator('[data-home-design]').count()).toBeGreaterThan(0)}
+   if(width<768){expect(await page.locator('.mobile-search').getAttribute('href')).toBe('/search');expect((await page.locator('.mobile-search').boundingBox())!.height).toBeGreaterThanOrEqual(44);await dockChecks(page)}
+   if(width>=1024)expect(await page.locator('.desktop-nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')))).toEqual(primaryPaths);
+   if(state==='current')await page.screenshot({path:'/tmp/ugt-public-'+width+'.png',fullPage:true});
+  }
+  expect(fixture.apiRequests.filter(path=>/^\/api\/site-data\/(?:news-|posts|breaking)/.test(path))).toEqual([]);
+  expect(errors).toEqual([]);
+ }finally{await page.close()}
+},90000);
+
+it.skipIf(!enabled)('keeps the actual retained header and dock usable in all six languages on a 320px phone',async()=>{
+ const page=await browser.newPage({viewport:{width:320,height:900},reducedMotion:'reduce'});
+ await attachFixture(page);
+ try{
+  await page.goto(origin+'/?state=empty');await ready(page);
+  for(const locale of INTERFACE_LOCALES){
+   await page.evaluate(locale=>{localStorage.setItem('ugt-interface-language-v1',locale);dispatchEvent(new StorageEvent('storage',{key:'ugt-interface-language-v1'}))},locale);
+   await page.waitForFunction(locale=>document.documentElement.lang===(locale==='en'?'en-KE':locale),locale);
+   await dockChecks(page);
+   const dock=page.locator('[data-mobile-app-navigation]');
+   expect(await dock.locator('a').allTextContents()).toEqual(['nav.dockEvents','nav.gallery','nav.home','nav.shop','nav.contact'].map(key=>shellMessages[locale][key as keyof typeof shellMessages.en]));
+   expect(await page.locator('.mobile-search').getAttribute('aria-label')).toBe(discoveryMessages[locale].search);
+   expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
+   const box=await page.locator('.mobile-search').boundingBox();expect(box!.x+box!.width).toBeLessThanOrEqual(320);
+   await page.locator('.menu-toggle').click();expect(await page.locator('#site-menu').evaluate(el=>(el as HTMLDialogElement).open)).toBe(true);
+   for(const href of [...primaryPaths,'/my-tickets','/orders/track','/account'])expect(await page.locator('#site-menu a[href="'+href+'"]').count()).toBeGreaterThan(0);
+   await noRetiredLinks(page); await page.keyboard.press('Escape');expect(await page.locator('.menu-toggle').evaluate(el=>document.activeElement===el)).toBe(true);
+  }
  }finally{await page.close()}
 },60000);
 
-it.skipIf(!enabled)('keeps the actual header and dock usable in all six languages on a320px phone',async()=>{
- const page=await browser.newPage({viewport:{width:320,height:900},reducedMotion:'reduce'});
- await page.route('**/*',route=>new URL(route.request().url()).pathname.startsWith('/api/')?route.fulfill({json:{campaigns:[],events:[],validForMs:1000,serverTime:Date.now()}}):new URL(route.request().url()).pathname==='/app.js'?route.fulfill({contentType:'text/javascript',body:js}):route.fulfill({contentType:'text/html',body:`<meta name="viewport" content="width=device-width,initial-scale=1"><style>${css}</style><div id="app"></div><script src="/app.js"></script>`}));
- try{await page.goto('http://urban-news-fixture.local/?state=empty');for(const locale of INTERFACE_LOCALES){await page.evaluate(locale=>{localStorage.setItem('ugt-interface-language-v1',locale);dispatchEvent(new StorageEvent('storage',{key:'ugt-interface-language-v1'}))},locale);await page.waitForFunction(locale=>document.documentElement.lang===(locale==='en'?'en-KE':locale),locale);const dock=page.locator('[data-mobile-app-navigation]');expect(await dock.locator('a').first().textContent()).toContain(shellMessages[locale]['nav.dockNews']);expect(await page.locator('.mobile-search').getAttribute('aria-label')).toBe(discoveryMessages[locale].search);expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);const ticket=await page.locator('.mobile-search').boundingBox();expect(ticket!.x+ticket!.width).toBeLessThanOrEqual(320);await page.locator('.menu-toggle').click();expect(await page.locator('#site-menu').evaluate(el=>(el as HTMLDialogElement).open)).toBe(true);await page.keyboard.press('Escape');expect(await page.locator('.menu-toggle').evaluate(el=>document.activeElement===el)).toBe(true);}}finally{await page.close()}
-},60000);
-import {VIEWPORT_BOOTSTRAP} from '@/lib/client/viewport-bootstrap';
-it.skipIf(!enabled)('keeps news controls within Android’s real wide-layout phone viewport',async()=>{
- const context=await browser.newContext({viewport:{width:980,height:1800},screen:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce'}),page=await context.newPage();
- await page.route('**/*',route=>new URL(route.request().url()).pathname.startsWith('/api/')?route.fulfill({json:{campaigns:[],events:[],validForMs:1000,serverTime:Date.now()}}):new URL(route.request().url()).pathname==='/app.js'?route.fulfill({contentType:'text/javascript',body:js}):route.fulfill({contentType:'text/html',body:`<meta name="viewport" content="width=device-width,initial-scale=1"><script>${VIEWPORT_BOOTSTRAP}</script><style>${css}</style><div id="app"></div><script src="/app.js"></script>`}));
- try{await page.goto('http://urban-news-fixture.local/?state=empty');await page.locator('h1').first().waitFor();expect(await page.evaluate(()=>innerWidth)).toBeLessThanOrEqual(981);const nav=await page.locator('[data-mobile-app-navigation]').boundingBox();expect(nav!.y+nav!.height).toBeLessThanOrEqual(1801);expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(981);await page.locator('[data-privacy-preferences]').waitFor();await page.locator('[data-mobile-app-navigation] a[href="/news"]').click({timeout:3000});await page.waitForURL('**/news');expect(await page.evaluate(()=>localStorage.getItem('ugt-consent'))).toBeNull()}finally{await context.close()}
+it.skipIf(!enabled)('keeps retained controls within Android’s real wide-layout phone viewport without forced consent',async()=>{
+ const context=await browser.newContext({viewport:{width:980,height:1800},screen:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage();
+ await attachFixture(page);
+ try{
+  await page.goto(origin+'/?state=empty');await ready(page);
+  expect(await page.evaluate(()=>innerWidth)).toBeLessThanOrEqual(981);
+  const nav=await page.locator('[data-mobile-app-navigation]').boundingBox();expect(nav!.y+nav!.height).toBeLessThanOrEqual(1801);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(981);
+  await page.locator('[data-privacy-preferences]').waitFor();await noRetiredLinks(page);
+  await page.locator('[data-mobile-app-navigation] a[href="/events"]').click({timeout:3000});await page.waitForURL('**/events');
+  expect(await page.evaluate(()=>localStorage.getItem('ugt-consent'))).toBeNull();
+ }finally{await context.close()}
 },30000);
