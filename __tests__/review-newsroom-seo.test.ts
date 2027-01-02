@@ -58,13 +58,13 @@ it('#14/#32/#51 canonicals: Kenya is /news, unknown codes fall back to it, later
  expect((await meta({country:'SO'})).alternates?.canonical).toBe('https://urbangangtour.co.ke/news');
 });
 
-it('#14/#32 the sitemap lists /news once, the two other editions, and no redirecting ?country URLs',async()=>{
- const urls=(await sitemap()).map(page=>page.url);
- expect(urls.filter(url=>url===SITE.domain+'/news')).toHaveLength(1);
- expect(urls).toContain(SITE.domain+'/news/east-africa');
- expect(urls).toContain(SITE.domain+'/news/global');
- expect(urls.some(url=>url.includes('?country='))).toBe(false);
- vi.stubEnv('URBAN_NEWS_ENABLED','false');
- const legacy=(await sitemap()).map(page=>page.url);
- expect(legacy).not.toContain(SITE.domain+'/news/east-africa');
+it('keeps discovery on current public routes even when the legacy news flag is set',async()=>{
+ for(const mode of ['true','false']){
+  vi.stubEnv('URBAN_NEWS_ENABLED',mode);
+  const urls=(await sitemap()).map(page=>page.url);
+  expect(urls.filter(url=>/^\/+(?:news|urban-news|newsroom|jobs|careers|blog|editorial-policy|ownership|gallery\/urban-news)(?:\/|$)/.test(new URL(url).pathname))).toEqual([]);
+  expect(urls.some(url=>url.includes('?country='))).toBe(false);
+  for(const path of ['/events','/shop','/gallery','/about','/book','/experiences/schools','/author/eugine-micah','/author/lucy-ogunde'])expect(urls).toContain(SITE.domain+path);
+  for(const path of ['/admin','/account'])expect(urls).not.toContain(SITE.domain+path);
+ }
 });

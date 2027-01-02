@@ -19,12 +19,16 @@ describe('new public news journeys',()=>{
   const query=newsArchiveQuery({category:'culture'},options);
   expect(newsArchive([{slug:'eugine-micah-profile',headline:'Fictional culture report',section:'music',datePublished:'2026-11-17'}],query,options).visible).toEqual([]);
  });
- it('leads the dock with news, then events, Home, shop and tickets',()=>{
-  const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/news/fixture',newsMode:true}));
-  expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(m=>m[1])).toEqual(['/news','/events','/','/shop','/my-tickets']);
+ it('never renders a news dock or links from obsolete paths, but retains the current public destinations',()=>{
+  const archived=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/news/fixture',newsMode:true}));
+  expect(archived).toBe('');
+  const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/events',newsMode:true}));
+  expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(m=>m[1])).toEqual(['/events','/gallery','/','/shop','/book']);
   expect(html).toContain('href="/" data-home="true"');
-  expect(html).toContain('href="/news" aria-current="page"');
+  expect(html).toContain('href="/events" aria-current="page"');
+  expect(html).not.toContain('href="/news');
  });
+
 });
 
 import {UrbanNewsIndex,NewsSourcePanel,UrbanNewsHome} from '@/app/_components/UrbanNews';

@@ -1,4 +1,4 @@
-import {beforeEach,describe,expect,it,vi} from 'vitest';
+import {afterEach,beforeEach,describe,expect,it,vi} from 'vitest';
 import type {BlogPost} from '@/app/_lib/blog';
 
 const state=vi.hoisted(()=>({posts:[] as BlogPost[],briefs:[] as Record<string,unknown>[]}));
@@ -30,8 +30,11 @@ function brief(id:string,headline:string,hoursAgo:number,url:string,references:s
 }
 const query={q:'',category:'all',page:1,edition:'ke' as const};
 
-beforeEach(()=>{state.posts=[];state.briefs=[];n=0;vi.spyOn(console,'info').mockImplementation(()=>{});});
+beforeEach(()=>{state.posts=[];state.briefs=[];n=0;vi.spyOn(Date,'now').mockReturnValue(NOW);vi.spyOn(console,'info').mockImplementation(()=>{});});
 
+afterEach(()=>vi.restoreAllMocks());
+
+// Historical helper behavior uses a fixed request clock; public routing still retires /news.
 describe('stories without a photo are listed with the first-party story card',()=>{
   it('shows chart and engine posts that have no image',async()=>{
     state.posts=[chart('Bien','Run Like Water',1),post('engine-story','Sauti Sol announce reunion tour',2,{image:''})];
@@ -84,15 +87,15 @@ describe('chart guard (until the chart lane publishes only on a change)',()=>{
 describe('one story per event on the fronts',()=>{
   it('collapses a brief and a chart story about the same Apple track, keeping the newest',async()=>{
     state.posts=[chart('Ibraah','Usela',20,'6824504051')];
-    state.briefs=[brief('bea1c1bd2577f0853377069a','Ibraah’s “Usela” tops Apple Music’s Tanzania chart',140,'https://music.apple.com/tz/album/usela/6824504050?i=6824504051',[],'/news/photos/usela.jpg')];
+    state.briefs=[brief('bea1c1bd2577f0853377069a','Ibraah’s “Usela” tops Apple Music’s Tanzania chart',30,'https://music.apple.com/tz/album/usela/6824504050?i=6824504051',[],'/news/photos/usela.jpg')];
     state.briefs[0].country='KE';
     const {matches}=await readNewsDesk(query);
     expect(matches.map(story=>story.slug)).toEqual([state.posts[0].slug]);
   });
   it('collapses the two Sawe briefs that cite each other',async()=>{
     state.briefs=[
-      brief('a718e86203b96bd82f16ecb4','Sabastian Sawe’s sub-two-hour marathon wins World Athletics award',70,'https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year',['https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year'],'/news/photos/a.jpg'),
-      brief('42074ec21db77ceab801ae31','The 59-minute second half that put Sabastian Sawe on the awards shortlist',100,'https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year',['https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year'],'/news/photos/b.jpg'),
+      brief('a718e86203b96bd82f16ecb4','Sabastian Sawe’s sub-two-hour marathon wins World Athletics award',25,'https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year',['https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year'],'/news/photos/a.jpg'),
+      brief('42074ec21db77ceab801ae31','The 59-minute second half that put Sabastian Sawe on the awards shortlist',30,'https://worldathletics.org/awards/news/focus-on-finalists-2026-moment-of-the-year',['https://worldathletics.org/awards/news/dos-santos-russell-2026-world-athletes-of-the-year'],'/news/photos/b.jpg'),
     ];
     const {matches}=await readNewsDesk(query);
     expect(matches.map(story=>story.slug)).toEqual(['a718e86203b96bd82f16ecb4']);
@@ -107,6 +110,12 @@ describe('one story per event on the fronts',()=>{
 });
 
 describe('Latest, health and beacon helpers',()=>{
+  it('does not list stale archive stories on the front, but retains matching archived stories for explicit helper searches',async()=>{
+    state.posts=[post('fresh','Fresh fixture',1),post('archived','Archive fixture',49)];
+    expect((await readNewsDesk(query)).matches.map(story=>story.slug)).toEqual(['fresh']);
+    expect((await readNewsDesk({...query,q:'Archive fixture'})).matches.map(story=>story.slug)).toEqual(['archived']);
+    expect((await publicStoryIds()).ids.has('archived')).toBe(true);
+  });
   it('lists every edition from the past 48 hours, newest first',async()=>{
     state.posts=[post('ke-new','Kenya story',1),post('global-new','Global story',3,{newsCountry:'US'}),post('ke-old','Older story',60)];
     const {stories}=await readLatestNews(NOW);

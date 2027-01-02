@@ -160,16 +160,21 @@ describe('Release 6.1: imageless chart stories',()=>{
   expect(meta.twitter).toMatchObject({images:[wide]});
   expect(JSON.stringify(meta)).not.toContain('poster.png');
  });
- it('names the same card in the image sitemap and RSS, and a photo story keeps its photo',async()=>{
+ it('keeps historical feed formatting but excludes all retired story images from the current discovery sitemap',async()=>{
   state.posts=[{...chart(),datePublished:'2026-12-03T05:14:22.220Z',dateModified:'2026-12-03T05:14:22.220Z'},{...post({slug:'poster-story'}),image:'/assets/poster.png'},post()];
   const {GET:imageSitemap}=await import('@/app/image-sitemap.xml/route');
   const {GET:feed}=await import('@/app/feed.xml/route');
-  for(const xml of [await (await imageSitemap()).text(),await (await feed()).text()]){
-   expect(xml).toContain('https://urbangangtour.co.ke/news-cards/chart-v1-16x9.jpg');
-   expect(xml).toContain('https://urbangangtour.co.ke/news-cards/kenya-v1-16x9.jpg');
-   expect(xml).toContain('/news/photos/story.webp');
-   expect(xml).not.toContain('poster.png');
-  }
+  // The retained legacy feed renderer is tested directly; the outer Worker
+  // blocks public /feed.xml and /news-sitemap.xml (check-tour-public.mjs).
+  const archiveXml=await (await feed()).text();
+  expect(archiveXml).toContain('https://urbangangtour.co.ke/news-cards/chart-v1-16x9.jpg');
+  expect(archiveXml).toContain('https://urbangangtour.co.ke/news-cards/kenya-v1-16x9.jpg');
+  expect(archiveXml).toContain('/news/photos/story.webp');
+  expect(archiveXml).not.toContain('poster.png');
+  const xml=await (await imageSitemap()).text();
+  for(const marker of ['/news-cards/','/news/photos/story.webp','/news/fixture-story','/news/poster-story','/news/'+chart().slug,'/gallery/urban-news'])expect(xml).not.toContain(marker);
+  expect(xml).toContain('<loc>https://urbangangtour.co.ke/author/eugine-micah</loc>');
+  expect(xml).toContain('<loc>https://urbangangtour.co.ke/author/lucy-ogunde</loc>');
  });
  it('describes the card, not a filtered-out picture, in og:image:alt and the caption',async()=>{
   // A legacy poster with a stored alt and caption: neither belongs to the card that replaces it.

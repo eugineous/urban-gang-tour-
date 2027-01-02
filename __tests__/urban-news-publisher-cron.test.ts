@@ -99,45 +99,30 @@ describe('publisherCounts',()=>{
 describe('scheduled workflows',()=>{
  const root=process.cwd();
  const read=(name:string)=>readFileSync(join(root,'.github','workflows',name),'utf8');
- const minutes=(expr:string)=>{
-  const field=expr.trim().split(/\s+/)[0],out=new Set<number>();
-  for(const part of field.split(',')){
-   const [range,stepText]=part.split('/'),step=Number(stepText||1);
-   const [lo,hi]=range==='*'?[0,59]:range.includes('-')?range.split('-').map(Number):[Number(range),stepText?59:Number(range)];
-   for(let m=lo;m<=hi;m+=step)out.add(m);
-  }
-  return out;
- };
  const crons=(text:string)=>[...text.matchAll(/-\s*cron:\s*'([^']+)'/g)].map(match=>match[1]);
- it('keeps the publisher as a manual fallback with the required guard rails (the Worker is the clock)',()=>{
-  const text=read('urban-news-publisher.yml');
-  expect(crons(text)).toEqual([]);
-  expect(text).not.toMatch(/^\s*schedule:/m);
-  expect(text).toMatch(/workflow_dispatch:/);
-  expect(text).toMatch(/concurrency:\s*\n\s*group:\s*urban-news-publisher\s*\n\s*cancel-in-progress:\s*false/);
-  expect(text).toMatch(/timeout-minutes:\s*8\b/);
-  expect(text).toMatch(/permissions:\s*\n\s*contents:\s*read/);
-  expect(text).toContain('x-ugt-cron: $UGT_CRON_SECRET');
-  expect(text).toContain(`--data '{"job":"publisher"}'`);
-  expect(text).toContain('/api/internal/cron/urban-news');
-  expect(text).toContain('secrets.UGT_CRON_SECRET');
-  // The raw body is never echoed; only selected fields go through jq.
-  expect(text).not.toMatch(/cat\s+"\$out"/);
+ it('keeps the historical publisher and source refresh entries inert, including manual dispatch',()=>{
+  for(const name of ['urban-news-publisher.yml','news-source-refresh.yml']){
+   const text=read(name);
+   expect(crons(text)).toEqual([]);
+   expect(text).not.toMatch(/^\s*schedule:/m);
+   expect(text).toMatch(/workflow_dispatch:/);
+   expect(text).toMatch(/permissions:\s*\{\}/);
+   expect(text).toMatch(/jobs:\s*\n\s*retired:\s*\n\s*if:\s*\$\{\{ false \}\}/);
+   expect(text).not.toMatch(/secrets\.|x-ugt-cron|curl|git\s+push|repository_dispatch|uses:/);
+  }
  });
- it('leaves only the throttled source-refresh fallback on a GitHub schedule and never double-schedules urban-news',()=>{
+ it('keeps the manual fallback exclusively on retained payment, ticket and email jobs',()=>{
   const site=read('site-cron.yml');
   expect(crons(site)).toEqual([]);
   expect(site).not.toMatch(/^\s*schedule:/m);
   expect(site).toMatch(/workflow_dispatch:/);
-  const refresh=read('news-source-refresh.yml');
-  expect(crons(refresh)).toEqual(['2-57/5 * * * *','13,43 * * * *']);
-  expect(refresh).toMatch(/workflow_dispatch:/);
-  expect(refresh).toMatch(/concurrency:\s*\n\s*group:\s*public-news-snapshot\s*\n\s*cancel-in-progress:\s*false/);
-  expect(refresh).toContain('The Worker dispatches this when GH_DISPATCH_TOKEN is set');
-  expect(minutes('13,43 * * * *')).toEqual(new Set([13,43]));
+  expect(site).toContain('x-ugt-cron: $UGT_CRON_SECRET');
+  expect(site).toContain('secrets.UGT_CRON_SECRET');
   const jobs=site.match(/for job in ([^;]+);/)![1].split(/\s+/);
+  expect(jobs).toEqual(['payment-reconcile','ticket-sweeper','email-delivery']);
   expect(jobs).not.toContain('urban-news');
-  expect(jobs).toEqual(['payment-reconcile','ticket-sweeper','editorial','email-delivery','content-announcements']);
+  expect(jobs).not.toContain('editorial');
+  expect(jobs).not.toContain('content-announcements');
  });
  it('keeps the Instagram schedule from failing on the signed-out media wall without hiding manual failures',()=>{
   const text=read('instagram-import.yml');
