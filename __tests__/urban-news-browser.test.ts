@@ -118,7 +118,7 @@ it.skipIf(!enabled)('keeps the actual retained header and dock usable in all six
    const box=await page.getByRole('search',{name:'Search the site'}).getByRole('button').boundingBox();expect(box!.height).toBeGreaterThanOrEqual(44);expect(box!.x+box!.width).toBeLessThanOrEqual(320);
    await page.locator('.menu-toggle').click();expect(await page.locator('#site-menu').evaluate(el=>(el as HTMLDialogElement).open)).toBe(true);
    for(const href of primaryPaths)expect(await page.locator('#site-menu .studio-menu a[href="'+href+'"]').isVisible()).toBe(true);
-   await page.locator('.studio-more summary').click();const drawerSearch=page.locator('.studio-more a[href="/search"]');expect(await drawerSearch.isVisible()).toBe(true);expect(await drawerSearch.textContent()).toBe(discoveryMessages[locale].search);expect(await page.locator('.studio-more a[href="/my-tickets"]').isVisible()).toBe(true);
+   if(!await page.locator('.studio-more').evaluate(node=>(node as HTMLDetailsElement).open))await page.locator('.studio-more summary').click();const drawerSearch=page.locator('.studio-more a[href="/search"]');expect(await drawerSearch.isVisible()).toBe(true);expect(await drawerSearch.textContent()).toBe(discoveryMessages[locale].search);expect(await page.locator('.studio-more a[href="/my-tickets"]').isVisible()).toBe(true);
    await noRetiredLinks(page); await page.keyboard.press('Escape');expect(await page.locator('.menu-toggle').evaluate(el=>document.activeElement===el)).toBe(true);
   }
   // The home intentionally hides its duplicate search icon; ordinary retained routes keep it in the header.
