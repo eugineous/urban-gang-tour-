@@ -1,0 +1,27 @@
+name: School Documents isolated runtime and preview
+on:
+  push:
+    branches: ['dot/school-documents-hub-runtime-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/check-school-document-hub-workerd.mjs
+      - run: node scripts/check-control-workspaces.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-school-document-hub-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: school-documents-hub-preview-runtime
+          path: school-documents-hub-preview/
+          retention-days: 14
