@@ -1,0 +1,29 @@
+name: Verify scoped dated Cloud manager (source only)
+on:
+  push:
+    branches: ['dot/dated-cloud-manager-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Exact candidate source
+        run: test "$(git rev-parse HEAD^)" = '0c9e2e4242e3e47ff9417f5e1a4e3eb7a90869dc'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-delegated-cloud.mjs
+      - run: node --test scripts/check-ai-ops.mjs scripts/check-routine-mail.mjs scripts/check-approved-outreach.mjs scripts/check-social-history.mjs scripts/check-social-unanswered.mjs scripts/check-ai-ops-ui.mjs scripts/check-ai-access-atomic.mjs
+      - run: node scripts/check-approved-outreach-workerd.mjs
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-ai-access-ui.mjs
+      - run: node scripts/check-approved-outreach-ui.mjs
