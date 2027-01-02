@@ -1,0 +1,57 @@
+name: Independent one-click outreach proposal full owner wrapper and artifact gate
+on:
+  push:
+    branches: [dot/outreach-proposal-independent-gate-20270102]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Exact source provenance
+        run: |
+          git merge-base --is-ancestor 1217bfd56700cf8a95f916c6ec6086f453fd5b2f HEAD
+          test "$(git hash-object 'ai-ops/gateway.mjs')" = '98b320377467ea836c12257c9003bdf0566be274'
+          test "$(git hash-object 'ai-ops/outreach.mjs')" = '3aac6bdc0b3dc20ed277ae1b06e52dda78aaf830'
+          test "$(git hash-object 'ai-ops/screen.mjs')" = '17e120cff3f35974a572fad32b2ce33c7ff60913'
+          test "$(git hash-object 'ai-ops/service.mjs')" = '13e0fe7204667af6f457d3c9dea20d0e640c36f7'
+          test "$(git hash-object 'docs/reconstruction-2027/one-click-exact-outreach-proposal-candidate-20270102.md')" = '733ba6c5a81e21a26b7c750f0bcee782eab31c1e'
+          test "$(git hash-object 'scripts/check-approved-outreach.mjs')" = '214f2e6900571c508a25119f860c99a6974a3139'
+          test "$(git hash-object 'scripts/check-outreach-proposal-ui.mjs')" = 'fa89db96136001f6e7429ae458dba15170d73bf3'
+          test "$(git hash-object 'scripts/check-outreach-proposal-workerd.mjs')" = '06caf2adaabe0f1fcb4d9dbe53c3e4ec8c30b3d1'
+          test "$(git diff --name-only 1217bfd56700cf8a95f916c6ec6086f453fd5b2f HEAD | sort | tr '\n' ' ')" = ".github/workflows/check-outreach-proposal-independent.yml scripts/check-outreach-proposal-full-wrapper.mjs "
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Live baseline and deterministic candidate bundle
+        run: |
+          git worktree add --detach /tmp/ugt-proposal-baseline b527e37a0e1ed0c3ee6658f8b95ba2c67837f987
+          cd /tmp/ugt-proposal-baseline
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | "$GITHUB_WORKSPACE/node_modules/.bin/esbuild" --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-base.mjs
+          echo "8b783ad1262f497774a138aed3e84e616c965e8f260f598e81ed832c8f84a336  /tmp/ugt-ai-ops-base.mjs" | sha256sum -c -
+          echo "98a4a5e8518018a4423171661f1fd19c1015555de26ba5257496349e72c2efef  ai-ops/outreach.mjs" | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p /tmp/proposal-gate/ai-ops
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | node_modules/.bin/esbuild --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/proposal-gate/ugt-ai-ops-runtime.mjs
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | node_modules/.bin/esbuild --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-repeat.mjs
+          cmp /tmp/proposal-gate/ugt-ai-ops-runtime.mjs /tmp/ugt-ai-ops-repeat.mjs
+          cp ai-ops/outreach.mjs /tmp/proposal-gate/ai-ops/
+          cd /tmp/proposal-gate
+          sha256sum ugt-ai-ops-runtime.mjs ai-ops/outreach.mjs > SHA256SUMS
+          cat SHA256SUMS
+      - run: node --test scripts/check-approved-outreach.mjs scripts/check-delegated-cloud.mjs scripts/check-ai-ops.mjs scripts/check-exact-brand-monitor.mjs scripts/check-activity-timeline.mjs scripts/check-shout-outs.mjs
+      - run: npx tsc --noEmit
+      - run: node scripts/check-outreach-proposal-full-wrapper.mjs
+      - run: node scripts/check-outreach-proposal-workerd.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-outreach-proposal-ui.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-outreach-proposal-two-modules
+          path: /tmp/proposal-gate
+          if-no-files-found: error
