@@ -1,3 +1,4 @@
+import {outreachEnvelope} from '../ai-ops/outreach.mjs';
 import {routineActions,routineMailAction,routineRecordedKey,manualReplyKey,routineRfcKey,manualRfcKey} from './routine-reply.mjs';
 import {randomUUID} from 'node:crypto';
 import {mac,seal,unseal} from '../control-approval.mjs';
@@ -28,7 +29,9 @@ const accountView=({id,email,addresses,provider})=>({id,email,addresses,provider
 const participantText=x=>Array.isArray(x)?x.map(participantText).filter(Boolean).join(', ').slice(0,2000):x&&typeof x==='object'?String(x.address||x.email||x.mailId||'').slice(0,350):String(x||'').slice(0,2000);
 const summary=job=>({id:job.id,subject:job.subject,from:job.from,created:job.created,entries:job.entries,theme:job.theme,group:job.group,...(job.routine?{routine:true,actor:'Dot routine reply'}:{})});
 export async function mailAction(storage,env,data){
- const {action,session,origin}=data;
+ let {action}=data;const {session,origin}=data;
+ const outreachAction=['outreach_review','outreach_approve','outreach_next'].includes(action);
+ if(outreachAction){check(typeof data.outreachId==='string'&&data.outreachId.length<=100&&data.expires>Date.now()&&data.expires<=Date.now()+30000&&typeof data.proof==='string'&&data.proof===mac(env.SESSION_SECRET,outreachEnvelope(data)),'Outreach grant unavailable.');action=action.slice('outreach_'.length);}
  const key=mac(env.SESSION_SECRET,'mail-v1:'+env.CONTROL_ROOM_APPROVER.trim().toLowerCase());
  const put=(tx,id,value,until=0)=>tx.put(id,{until,box:seal(key,value)});
  const get=async(tx,id)=>{
@@ -313,6 +316,7 @@ export async function mailAction(storage,env,data){
   check(subject&&body&&body.length<=10000,'Enter a subject and up to 10,000 characters.');
   const recipients=[...new Set(String(data.to).split(/[,;\n]/).filter(s=>s.trim()).map(address))];
   check(recipients.length&&recipients.length<=100,'Choose between 1 and 100 distinct recipients.');
+  if(outreachAction){check(a.provider==='zoho'&&a.email==='admin@urbangangtour.co.ke'&&from===a.email&&recipients.length===1&&!data.ref&&!data.group&&!data.newsletter,'Use the exact official Zoho sender and a single approved recipient.');check(!await storage.get(suppression(recipients[0])),'Recipient has opted out.');const prior=(await list('job:',100)).some(j=>j.from===from&&j.entries?.some(e=>e.email===recipients[0]&&['ready','sending','accepted','unknown'].includes(e.status)));check(!prior,'An earlier send job exists. Reconcile the mailbox before outreach.');const history=await correspondentHistory(a,await access(a),env,recipients[0]);check(Array.isArray(history.messages)&&!history.messages.length&&!history.next,'Existing or incomplete correspondence requires a separate reviewed follow-up.');}
   const newsletter=data.newsletter===true;
   if(newsletter){check(a.provider==='zoho'&&from==='admin@urbangangtour.co.ke','Use the official connected Zoho mailbox for school newsletters.');await approvedSubscribers(recipients);}
   const group=newsletter||recipients.length>1||data.group===true;
@@ -325,13 +329,14 @@ export async function mailAction(storage,env,data){
   }
   const now=Date.now();
   const id=now+'-'+randomUUID();
-  const job={id,bannerId,created:now,account:a.id,from,subject,body,reply,style,theme:resolveTheme(style),group,consent:group?true:false,entries:recipients.map(email=>({email,status:'ready'}))};
+  const job={id,bannerId,created:now,...(outreachAction?{outreachId:data.outreachId}:{}),account:a.id,from,subject,body,reply,style,theme:resolveTheme(style),group,consent:group?true:false,entries:recipients.map(email=>({email,status:'ready'}))};
   check(Buffer.byteLength(JSON.stringify(job))<65000,'Shorten the message.');
   const preview=renderLetter(job,group?site+'/mail/unsubscribe':'');
   return {job:summary(job),html:preview.html,ticket:seal(key,{...job,session,expires:now+900000})};
  }
  if(action==='approve'){
   const draft=unseal(key,data.ticket);
+  check(outreachAction?draft.outreachId===data.outreachId:!draft.outreachId,'Outreach approval must use the exact grant.');
   check(draft.expires>Date.now()&&draft.session===session,'Review this message again before sending.');
   const a=await account(draft.account);check(a.addresses.includes(draft.from));
   const job=await storage.transaction(async tx=>{
@@ -340,7 +345,7 @@ export async function mailAction(storage,env,data){
    if(found)return found;
    const dedupe='nonce:'+mac(key,JSON.stringify([draft.from,draft.subject,draft.body,draft.entries.map(e=>e.email).sort()]));
    const prior=await get(tx,dedupe);
-   if(prior){const saved=await get(tx,'job:'+prior);if(saved)return saved}
+   if(prior){const saved=await get(tx,'job:'+prior);if(saved){check(!outreachAction||saved.outreachId===data.outreachId,'A corresponding mail job already exists.');return saved}}
    const countKey='count:'+day();
    const count=await get(tx,countKey)||0;
    check(count+draft.entries.length<=100,'Daily limit reached. Review your sending history tomorrow.');
@@ -357,6 +362,7 @@ export async function mailAction(storage,env,data){
   const name='job:'+line(data.id,80);
   const claim=await storage.transaction(async tx=>{
    const job=await get(tx,name);check(job,'This send has expired.');
+   check(action==='cancel'||(outreachAction?job.outreachId===data.outreachId:!job.outreachId),'Outreach dispatch requires the exact grant.');
    if(action==='cancel'){
     for(const entry of job.entries)if(entry.status==='ready')entry.status='cancelled';
     await put(tx,name,job,job.created+week);return {job};
@@ -369,7 +375,7 @@ export async function mailAction(storage,env,data){
    if(job.reply?.id&&!job.routine){const auto=await get(tx,routineRecordedKey(key,job.account,job.reply.id)),rfc=routineRfcKey(key,job.reply.messageId),other=rfc?await get(tx,rfc):null;check(![auto,other].some(x=>x&&['pending','accepted','unknown','sending'].includes(x.status)),'A routine reply attempt already exists. Check Sent before another reply.');}
    for(const entry of job.entries){
     if(entry.status!=='ready')continue;
-    if(job.group&&await tx.get(suppression(entry.email))){entry.status='unsubscribed';continue}
+    if((job.group||job.outreachId)&&await tx.get(suppression(entry.email))){entry.status='unsubscribed';continue}
     const now=Date.now(),lease=await get(tx,'count:dispatch');
     if(lease?.until>now){await put(tx,name,job,job.created+week);return {job,retryAfterMs:lease.until-now}}
     const spendKey='count:attempted:'+day(),spent=await get(tx,spendKey)||0;
@@ -386,12 +392,13 @@ export async function mailAction(storage,env,data){
   if(!email)return {job:summary(job),...(retryAfterMs?{retryAfterMs}:{}),...(halt?{halt,reason}:{})};
   let status='accepted',error='',attempted=false,cooldown=dispatchInterval;
   try{
-   const a=await account(job.account);check(a.addresses.includes(job.from),'Sender unavailable.');
+   const a=await account(job.account);check(a.addresses.includes(job.from),'Sender unavailable.');if(job.outreachId)check(a.provider==='zoho'&&a.email==='admin@urbangangtour.co.ke'&&job.from===a.email,'Exact outreach sender unavailable.');
    const token=await access(a);
+   if(job.outreachId)check(outreachAction&&data.expires>Date.now(),'Outreach dispatch proof expired.');
    // Recheck immediately before dispatch; provider refresh may take time.
-   if(job.group&&await storage.get(suppression(email)))status='unsubscribed';
+   if((job.group||job.outreachId)&&await storage.get(suppression(email)))status='unsubscribed';
    else{
-    const unsubscribe=job.group?site+'/mail/unsubscribe/'+seal(signatureKey(env.SESSION_SECRET),{email}):'';
+    const unsubscribe=(job.group||job.outreachId)?site+'/mail/unsubscribe/'+seal(signatureKey(env.SESSION_SECRET),{email}):'';
     const message=renderLetter(job,unsubscribe);
     attempted=true;
     await deliver(env,a,token,{...message,from:job.from,to:email,subject:job.subject,reply:job.reply,unsubscribe,key:mac(key,job.id+':'+email)});
