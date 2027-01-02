@@ -1,0 +1,86 @@
+name: Exact isolated gallery and media SQL fixtures
+on:
+  push:
+    branches: [dot/gallery-disposable-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  gallery:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact source guard
+        run: |
+          test "$(git rev-parse HEAD^)" = "02880d23430f909961b731bab0576223ef5d616a"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/verify-gallery-disposable-20270102.yml"
+          git rev-parse HEAD HEAD^
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Prepare local isolation prerequisites
+        run: |
+          docker pull postgres:16-alpine
+          docker image inspect postgres:16-alpine --format '{{json .RepoDigests}}'
+          test -S /var/run/docker.sock
+          command -v unshare
+          command -v setpriv
+          command -v ip
+          if ! find /usr/lib/postgresql -name initdb -type f 2>/dev/null | grep -q initdb; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql
+          fi
+          PG_BIN="$(dirname "$(find /usr/lib/postgresql -name initdb -type f | sort -V | tail -1)")"
+          test -x "$PG_BIN/initdb"
+          echo "PG_BIN=$PG_BIN" >> "$GITHUB_ENV"
+      - name: Fresh network-none media budget and event category
+        shell: bash
+        run: |
+          set -euo pipefail
+          isolation=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env -i "PATH=$PATH" "HOME=$HOME" CI=true)
+          "${isolation[@]}" bash -c 'test -z "$(ip route show)" && test -z "$(ip -6 route show)" && test "$(ip -o link show | wc -l)" -eq 1 && docker info --format "{{.ServerVersion}}"'
+          before="$(docker ps -aq | sort)"
+          failures=0
+          while read -r flag file count; do
+            [[ -n "$flag" ]] || continue
+            echo "MATRIX_BEGIN $flag $file expected=$count"
+            set +e
+            "${isolation[@]}" "$flag=1" node_modules/.bin/vitest run --no-cache --reporter=json --outputFile="$RUNNER_TEMP/$file.json" "__tests__/$file"
+            rc=$?
+            set -e
+            after="$(docker ps -aq | sort)"
+            test "$before" = "$after" || { echo 'Fixture cleanup mismatch'; exit 1; }
+            echo "MATRIX_END $file exit=$rc"
+            if ! node -e 'const r=require(process.argv[1]); console.log("COUNTS",r.numPassedTests,r.numFailedTests,r.numPendingTests); if(r.numPassedTests!==Number(process.argv[2])||r.numFailedTests||r.numPendingTests)process.exit(1)' "$RUNNER_TEMP/$file.json" "$count" || [[ "$rc" != 0 ]]; then failures=$((failures+1)); fi
+          done <<'SUITES'
+            UGT_MEDIA_BUDGET_PG_FIXTURE media-budget-postgres.integration.test.ts 6
+            UGT_CATEGORY_PG_FIXTURE event-category-postgres.integration.test.ts 1
+          SUITES
+          test "$failures" -eq 0
+      - name: Disposable native loopback-only gallery rights
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo unshare --net bash -c 'ip link set lo up; exec setpriv --reuid "$1" --regid "$2" --init-groups env -i PATH="$3" HOME="$4" CI=true PG_BIN="$5" bash -s' _ "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$PG_BIN" <<'LOCAL'
+          set -euo pipefail
+          test -z "$(ip route show)" && test -z "$(ip -6 route show)" && test "$(ip -o link show | wc -l)" -eq 1
+          dir="$(mktemp -d)"
+          trap '"$PG_BIN/pg_ctl" -D "$dir/data" -m immediate stop >/dev/null 2>&1 || true; rm -rf "$dir"' EXIT
+          printf '%s\n' fixture-only > "$dir/pw"
+          "$PG_BIN/initdb" -D "$dir/data" -U postgres --auth=scram-sha-256 --pwfile="$dir/pw" --no-locale >/dev/null
+          "$PG_BIN/pg_ctl" -D "$dir/data" -l "$dir/pg.log" -o "-h 127.0.0.1 -p 5432 -k $dir" -w start
+          PGPASSWORD=fixture-only "$PG_BIN/createdb" -h 127.0.0.1 -p 5432 -U postgres ugt_engagement_fixture
+          PGPASSWORD=fixture-only "$PG_BIN/psql" -h 127.0.0.1 -p 5432 -U postgres -d ugt_engagement_fixture -Atc 'SELECT current_database(), inet_server_addr()'
+          set +e
+          UGT_ENGAGEMENT_LOCAL_PG=1 node_modules/.bin/vitest run --no-cache --reporter=json --outputFile="$dir/results.json" __tests__/gallery-engagement-postgres.integration.test.ts
+          rc=$?
+          set -e
+          node -e 'const r=require(process.argv[1]); console.log("GALLERY_COUNTS",r.numPassedTests,r.numFailedTests,r.numPendingTests);console.log(r.testResults.flatMap(f=>f.assertionResults.filter(a=>a.status==="failed").map(a=>({title:a.title,failure:a.failureMessages})))) ; if(r.numPassedTests!==6||r.numFailedTests||r.numPendingTests)process.exit(1)' "$dir/results.json"
+          test "$rc" -eq 0
+          "$PG_BIN/pg_ctl" -D "$dir/data" -m fast -w stop
+          LOCAL
