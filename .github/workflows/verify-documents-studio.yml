@@ -1,0 +1,84 @@
+name: Verify integrated editorial Documents Studio candidate
+on:
+  push:
+    branches: ['dot/school-documents-editorial-integrated-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate provenance
+        run: |
+          test "$(git rev-parse HEAD^)" = '9c954ab68f79cf6b1aa529abe19500f29e9bb144'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/verify-documents-studio.yml'
+          test "$(git rev-parse HEAD^^)" = '950fb08bb99773b9dbb4d884f63f8fb9b9e4e0b6'
+          test "$(git diff --name-only HEAD^^ HEAD^ | wc -l)" = 6
+          test "$(git rev-parse HEAD^:docs/reconstruction-2027/school-documents-studio-editorial-20270102.md)" = 'c95962a0af9cbe479f699b520b1b6e2bd83d996b'
+          test "$(git rev-parse HEAD^:school-documents/hub.mjs)" = '2757648351efde9404ec43aa3061e5c3d172ef52'
+          test "$(git rev-parse HEAD^:school-documents/studio-public-assets.mjs)" = 'c22d960a87d9d3d75e9175c4c172db84bff5add0'
+          test "$(git rev-parse HEAD^:school-documents/studio.mjs)" = '9bbe2aaed5611408ac7969b6137afb3bdf2e28e7'
+          test "$(git rev-parse HEAD^:scripts/check-school-document-hub-browser.mjs)" = '589b103d1128dd188348340cad39da530ce5da66'
+          test "$(git rev-parse HEAD^:scripts/check-school-documents-editorial.mjs)" = '5af241b4ee606d915fceb7513add4cdd06219688'
+          for path in control-room.mjs control-workspaces/console.mjs app/api/admin/school-documents/route.ts school-documents/draft-api.mjs school-documents/repository.mjs school-documents/templates.mjs school-documents/schema-review.sql; do
+            test "$(git rev-parse HEAD^:$path)" = "$(git rev-parse HEAD^^:$path)"
+          done
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node --test scripts/check-school-documents-studio.mjs scripts/check-school-document-trust.mjs scripts/check-school-documents-editorial.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-school-template-contract.mjs
+      - run: npx vitest run __tests__/school-documents-api-gate.test.ts __tests__/legacy-school-document-privacy.test.ts
+      - run: npx tsc --noEmit
+      - run: node scripts/check-school-document-hub-workerd.mjs
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+      - name: Actual isolated Studio form and print
+        run: |
+          node scripts/check-school-document-hub-browser.mjs
+          python - <<'PY'
+          import re,subprocess
+          from pathlib import Path
+          root=Path("school-documents-hub-preview")
+          def details(name):
+              f=str(root/name)
+              info=subprocess.check_output(["pdfinfo",f],text=True)
+              n=int(re.search(r"Pages:\s+(\d+)",info).group(1))
+              print(name,n,re.search(r"Page size:\s+([^\n]+)",info).group(1))
+              return f,n
+          def pg(f,i):
+              text=subprocess.check_output(["pdftotext","-f",str(i),"-l",str(i),"-layout",f,"-"],text=True)
+              return re.sub(r"\s+","",text).casefold()
+          def need(text,words):
+              wanted=re.sub(r"\s+","",words).casefold()
+              assert wanted in text,(words,text[:200])
+          a,n=details("award-print.pdf")
+          assert n==1
+          t=pg(a,1)
+          for phrase in ["DEMO / NOT VALID / NOT ISSUED","Certificate of Achievement","Sample Student","First Runner-up · 2nd Place","Awarded for second place"]:
+              need(t,phrase)
+          assert "chooseandeditatemplate" not in t and "awardedforfirstplace" not in t
+          p,n=details("programme-print.pdf")
+          assert n==1
+          need(pg(p,1),"EVENT PROGRAMME")
+          f,n=details("parent-print.pdf")
+          assert n==2
+          need(pg(f,1),"PARENT / GUARDIAN NOTICE")
+          for phrase in ["Parent / Guardian Media Consent","Demo Test Academy","No choice has been selected","I consent to identifiable photography","I do not consent"]:
+              need(pg(f,2),phrase)
+          print("PASS exact normalized PDF text, no editor chrome, award rank and page-specific blank consent")
+          PY
+          pdftoppm -png -r 96 school-documents-hub-preview/parent-print.pdf school-documents-hub-preview/parent-render
+          pdftoppm -png -r 96 school-documents-hub-preview/award-print.pdf school-documents-hub-preview/award-render
+          pdftoppm -png -r 96 school-documents-hub-preview/programme-print.pdf school-documents-hub-preview/programme-render
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: integrated-editorial-studio-preview
+          path: school-documents-hub-preview/
