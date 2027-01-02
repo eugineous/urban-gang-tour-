@@ -13,7 +13,7 @@ const built=await build({stdin:{resolveDir:process.cwd(),contents:`
 let code='',requests=0;
 const mf=new Miniflare(convertV4MiniflareOptions({name:'school-documents-hub',compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled'],durableObjects:{UGT_RATE_LIMITER:{className:'SharedRateLimiter',useSQLite:true}},bindings:{CONTROL_ROOM_APPROVER:owner,GOOGLE_OAUTH_CLIENT_ID:'fixture',SESSION_SECRET:'fixture-only-secret',ADMIN_ACCESS_CODE:'fixture-only-code',RESEND_API_KEY:'fixture-only'},modules:[{type:'ESModule',path:'entry.mjs',contents:built.outputFiles[0].text}],outboundService:async req=>{
  requests++;
- if(req.url.startsWith('https://oauth2.googleapis.com/tokeninfo'))return Response.json({aud:'fixture',sub:'fixture',iss:'https://accounts.google.com',email_verified:true,exp:Math.floor(Date.now()/1000)+600,email:owner});
+ if(req.url.startsWith('https://oauth2.googleapis.com/tokeninfo'))return Response.json({aud:'fixture',sub:'fixture',iss:'https://accounts.google.com',email_verified:true,hd:'example.invalid',exp:Math.floor(Date.now()/1000)+600,email:owner});
  if(req.url==='https://api.resend.com/emails'){code=(await req.json()).text.match(/code: (\d+)/)[1];return Response.json({id:'fixture'})}
  throw Error('unexpected outbound fixture');
 }}));
@@ -21,7 +21,7 @@ const get=(path,cookie='',method='GET')=>mf.dispatchFetch(origin+path,{method,re
 const post=(path,data,cookie='')=>mf.dispatchFetch(origin+path,{method:'POST',headers:{Origin:origin,'Content-Type':'application/json',cookie},body:JSON.stringify(data)});
 try{
  const anon=await get('/admin/documents');assert.ok([401,303,302].includes(anon.status),anon.status);assert.ok(!(await anon.text()).includes('PREVIEW · Not issuing documents'));
- const begin=await post('/api/control-approval/begin',{credential:'x'.repeat(32)});assert.equal(begin.status,200);
+ const begin=await post('/api/control-approval/begin',{credential:'x'.repeat(32)});assert.equal(begin.status,200,JSON.stringify(await begin.clone().json()));
  const verified=await post('/api/control-approval/verify',{method:'mail',code},begin.headers.get('set-cookie').split(';')[0]);assert.equal(verified.status,200);
  const cookie=verified.headers.get('set-cookie').split(';')[0];const before=requests;
  const hub=await get('/admin/documents',cookie);assert.equal(hub.status,200);
