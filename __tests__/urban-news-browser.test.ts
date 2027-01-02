@@ -24,10 +24,10 @@ import{AppShell}from'./app/_components/AppShell';import{CookieConsent}from'./app
 import{LanguageProvider}from'./ui/i18n/LanguageProvider';import HomeHero,{HomeDiscoveryFilters}from'./app/_components/HomeHero';
 import{HomeEvents,HomeMerch}from'./ui/components/HomeDiscovery';
 const mode=new URLSearchParams(location.search).get('state');
-const current=mode!=='outage',now=Date.parse('2026-10-22T12:00:00+03:00');
+const home=location.pathname==='/',current=mode!=='outage',now=Date.parse('2026-10-22T12:00:00+03:00');
 const events=mode==='current'?[{id:'fixture-event',slug:'fixture-event',kind:'ticketed',name:'Fictional campus event',status:'published',eventDate:'2026-10-23',sellable:false}]:[];
 const products=mode==='current'?[{id:'fixture-tee',name:'Fictional tour tee',price:1000,image:'/assets/ugt-logo.png',category:'T-shirts',variants:[]}]:[];
-createRoot(document.getElementById('app')).render(<LanguageProvider><AppShell><HomeHero compact hasUpcoming={events.length>0} featured={null} now={now} current={current}/><div id="home-privacy-slot"/><HomeDiscoveryFilters chips={[{href:'/events',label:'All events'},{href:'/events?kind=school',label:'School tour'},{href:'/gallery',label:'Gallery'}]} queries={[]}/><HomeEvents events={events} now={now} current={current}/><HomeMerch products={products} current={current}/></AppShell><CookieConsent/></LanguageProvider>);`;
+createRoot(document.getElementById('app')).render(<LanguageProvider><AppShell>{home?<><HomeHero compact hasUpcoming={events.length>0} featured={null} now={now} current={current}/><div id="home-privacy-slot"/><HomeDiscoveryFilters chips={[{href:'/events',label:'All events'},{href:'/events?kind=school',label:'School tour'},{href:'/gallery',label:'Gallery'}]} queries={[]}/></>:<h1 id="retained-events-heading">Events</h1>}<HomeEvents events={events} now={now} current={current}/><HomeMerch products={products} current={current}/></AppShell><CookieConsent/></LanguageProvider>);`;
 beforeAll(async()=>{
  if(!enabled)return;
  const result=await build({stdin:{resolveDir:process.cwd(),loader:'tsx',contents:content},bundle:true,write:false,external:['/assets/*','/media-library/*','/uploads/*'],outdir:'/tmp/ugt-public-browser',jsx:'automatic',define:{'process.env':'{}','process.env.NODE_ENV':'"production"','process.env.NEXT_PUBLIC_UGT_HOME_RENDERER_RELEASE':'"fixture"'},plugins:[{name:'fixture-navigation',setup(builder){builder.onResolve({filter:/^next\/navigation$/},()=>({path:'navigation',namespace:'fixture'}));builder.onLoad({filter:/.*/,namespace:'fixture'},()=>({resolveDir:process.cwd(),contents:"export const useRouter=()=>({refresh:()=>{}});export const usePathname=()=>location.pathname;export const useSearchParams=()=>new URLSearchParams(location.search);"}));}}]});
@@ -93,7 +93,7 @@ it.skipIf(!enabled).each([320,360,390,430,768,1440])('keeps retirement, genuine 
    expect(await page.locator('[data-home-product]').count()).toBe(state==='current'?1:0);
    if(state==='current'){expect(await page.locator('[data-home-event="fixture-event"]').textContent()).toContain('Fictional campus event');expect(await page.locator('[data-home-product="fixture-tee"]').textContent()).toContain('Fictional tour tee')}
    else{expect(await page.locator('#home-events').textContent()).toContain(marketingMessages.en[state==='outage'?'home.events.unavailable':'home.events.exploreSummary']);if(state==='outage'){expect(await page.locator('#home-shop [role="status"]').textContent()).toContain(commerceMessages.en['catalogue.loadFailed']);expect(await page.locator('[data-home-design]').count()).toBe(0)}else expect(await page.locator('[data-home-design]').count()).toBeGreaterThan(0)}
-   if(width<768){expect(await page.locator('.mobile-search').getAttribute('href')).toBe('/search');expect((await page.locator('.mobile-search').boundingBox())!.height).toBeGreaterThanOrEqual(44);await dockChecks(page)}
+   if(width<768){expect(await page.locator('.mobile-search').getAttribute('href')).toBe('/search');expect(await page.locator('.mobile-search').isVisible()).toBe(false);expect((await form.getByRole('button').boundingBox())!.height).toBeGreaterThanOrEqual(44);await dockChecks(page)}
    if(width>=1024)expect(await page.locator('.desktop-nav a').evaluateAll(nodes=>nodes.map(n=>n.getAttribute('href')))).toEqual(primaryPaths);
    if(state==='current')await page.screenshot({path:'/tmp/ugt-public-'+width+'.png',fullPage:true});
   }
@@ -115,13 +115,24 @@ it.skipIf(!enabled)('keeps the actual retained header and dock usable in all six
    expect(await dock.locator('a').allTextContents()).toEqual(['nav.dockEvents','nav.gallery','nav.home','nav.shop','nav.contact'].map(key=>shellMessages[locale][key as keyof typeof shellMessages.en]));
    expect(await page.locator('.mobile-search').getAttribute('aria-label')).toBe(discoveryMessages[locale].search);
    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBe(true);
-   const box=await page.locator('.mobile-search').boundingBox();expect(box!.x+box!.width).toBeLessThanOrEqual(320);
+   const box=await page.getByRole('search',{name:'Search the site'}).getByRole('button').boundingBox();expect(box!.height).toBeGreaterThanOrEqual(44);expect(box!.x+box!.width).toBeLessThanOrEqual(320);
    await page.locator('.menu-toggle').click();expect(await page.locator('#site-menu').evaluate(el=>(el as HTMLDialogElement).open)).toBe(true);
-   for(const href of [...primaryPaths,'/my-tickets','/orders/track','/account'])expect(await page.locator('#site-menu a[href="'+href+'"]').count()).toBeGreaterThan(0);
+   for(const href of primaryPaths)expect(await page.locator('#site-menu .studio-menu a[href="'+href+'"]').isVisible()).toBe(true);
+   await page.locator('.studio-more summary').click();const drawerSearch=page.locator('.studio-more a[href="/search"]');expect(await drawerSearch.isVisible()).toBe(true);expect(await drawerSearch.textContent()).toBe(discoveryMessages[locale].search);expect(await page.locator('.studio-more a[href="/my-tickets"]').isVisible()).toBe(true);
    await noRetiredLinks(page); await page.keyboard.press('Escape');expect(await page.locator('.menu-toggle').evaluate(el=>document.activeElement===el)).toBe(true);
   }
+  // The home intentionally hides its duplicate search icon; ordinary retained routes keep it in the header.
+  await page.goto(origin+'/events?state=empty');await page.locator('#retained-events-heading').waitFor();
+  for(const locale of INTERFACE_LOCALES){
+   await page.evaluate(locale=>{localStorage.setItem('ugt-interface-language-v1',locale);dispatchEvent(new StorageEvent('storage',{key:'ugt-interface-language-v1'}))},locale);
+   await page.waitForFunction(locale=>document.documentElement.lang===(locale==='en'?'en-KE':locale),locale);
+   const search=page.locator('.site-header .mobile-search');expect(await search.isVisible()).toBe(true);expect(await search.getAttribute('aria-label')).toBe(discoveryMessages[locale].search);const bounds=await search.boundingBox();expect(bounds!.height).toBeGreaterThanOrEqual(44);expect(bounds!.x+bounds!.width).toBeLessThanOrEqual(320);
+   await page.locator('.menu-toggle').click();expect(await page.locator('#site-menu').evaluate(el=>(el as HTMLDialogElement).open)).toBe(true);
+   for(const href of [...primaryPaths,'/my-tickets','/orders/track','/account'])expect(await page.locator('#site-menu a[href="'+href+'"]').isVisible()).toBe(true);
+   await noRetiredLinks(page);await page.keyboard.press('Escape');expect(await page.locator('.menu-toggle').evaluate(el=>document.activeElement===el)).toBe(true);
+  }
  }finally{await page.close()}
-},60000);
+},90000);
 
 it.skipIf(!enabled)('keeps retained controls within Android’s real wide-layout phone viewport without forced consent',async()=>{
  const context=await browser.newContext({viewport:{width:980,height:1800},screen:{width:390,height:844},isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'}),page=await context.newPage();
