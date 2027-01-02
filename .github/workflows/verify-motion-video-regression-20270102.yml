@@ -22,7 +22,7 @@ jobs:
         run: |
           git rev-parse HEAD
           git hash-object public/media-library/{9097bd98571de3de,23a3033b91312989,1850c29991176a4e}.mp4
-          for v in public/media-library/{9097bd98571de3de,23a3033b91312989,1850c29991176a4e}.mp4; do ffprobe -v error -show_entries stream=codec_name,pix_fmt -of compact "$v"; done
+          if command -v ffprobe >/dev/null; then for v in public/media-library/{9097bd98571de3de,23a3033b91312989,1850c29991176a4e}.mp4; do ffprobe -v error -show_entries stream=codec_name,pix_fmt -of compact "$v"; done; else echo "ffprobe unavailable; browser will verify codec support"; fi
           echo "PLAYWRIGHT_CHROMIUM_PATH=$(node -e "console.log(require('playwright').chromium.executablePath())")" >> "$GITHUB_ENV"
       - name: Baseline real browser test
         run: npx vitest run __tests__/mobile-app-android-layout.test.ts --maxWorkers=1 --minWorkers=1
@@ -35,7 +35,7 @@ jobs:
           s=p.read_text().replace("if(probe)await probe(page);",'''if(probe)try{await probe(page)}catch(error){
            console.log('VIDEO_DIAG',await page.evaluate(()=>({visibility:document.visibilityState,running:document.querySelector('[data-reel-track]')?.getAttribute('data-running'),range:[...document.querySelectorAll('video')].map(v=>({src:v.currentSrc,paused:v.paused,time:v.currentTime,ready:v.readyState,network:v.networkState,error:v.error?.message,code:v.error?.code,support:v.canPlayType('video/mp4; codecs="avc1.42E01E"'),rect:v.getBoundingClientRect().toJSON()}))})));
            throw error;
-          }''').replace("await page.goto('http://ugt-fixture.local/'",'''page.on('request',r=>{if(r.url().endsWith('.mp4'))console.log('VIDEO_REQUEST',r.url(),r.headers().range)});page.on('response',r=>{if(r.url().endsWith('.mp4'))console.log('VIDEO_RESPONSE',r.url(),r.status())});page.on('requestfailed',r=>{if(r.url().endsWith('.mp4'))console.log('VIDEO_FAILED',r.failure())});page.setDefaultTimeout(6000);await page.goto('http://ugt-fixture.local/' ''')
+          }''').replace("await page.goto('http://ugt-fixture.local/'",'''page.on('request',r=>{if(r.url().endsWith('.mp4'))console.log('VIDEO_REQUEST',r.url(),r.headers().range)});page.on('response',r=>{if(r.url().endsWith('.mp4'))console.log('VIDEO_RESPONSE',r.url(),r.status())});page.on('requestfailed',r=>{if(r.url().endsWith('.mp4'))console.log('VIDEO_FAILED',r.failure())});page.setDefaultTimeout(6000);page.setDefaultNavigationTimeout(8000);await page.goto('http://ugt-fixture.local/' ''')
           p.write_text(s)
           PY
           npx vitest run __tests__/mobile-app-android-layout.test.ts --maxWorkers=1 --minWorkers=1 -t 'autoplays muted|reduced-motion visitor|initial video delivery'
