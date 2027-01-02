@@ -50,5 +50,16 @@ test('requires explicit confirmation before any database consequence',async()=>{
 test('the actual gate route admits an unaffected ticket once but not a refunded ticket',async()=>{
  await ticketOrder();await recordRefund(input({ticketCodes:['TKT-FIRST']}));
  const request=(code:string)=>new Request('https://fixture.test/api/tickets/verify',{method:'POST',body:JSON.stringify({code})});
- expect((await(await scan(request('TKT-FIRST'))).json()).result).toBe('invalid');expect((await(await scan(request('TKT-SECOND'))).json()).result).toBe('valid');expect((await(await scan(request('TKT-SECOND'))).json()).result).toBe('used');
+ // A real scan requires a present, admissible event even for an otherwise active ticket.
+ const missing=await scan(request('TKT-SECOND'));expect(missing.status).toBe(200);expect(await missing.json()).toMatchObject({result:'invalid',reason:'event_not_open'});
+ expect((await fixture.query("SELECT used_at FROM tickets WHERE code='TKT-SECOND'"))[0].used_at).toBeNull();
+ await fixture.query("INSERT INTO tour_events(id,status) VALUES('event','cancelled')");
+ const closed=await scan(request('TKT-SECOND'));expect(closed.status).toBe(200);expect(await closed.json()).toMatchObject({result:'invalid',reason:'event_not_open'});
+ expect((await fixture.query("SELECT used_at FROM tickets WHERE code='TKT-SECOND'"))[0].used_at).toBeNull();
+ await fixture.query("UPDATE tour_events SET status='published' WHERE id='event'");
+ const voided=await scan(request('TKT-FIRST'));expect(voided.status).toBe(200);expect(await voided.json()).toMatchObject({result:'invalid',reason:'ticket_voided'});
+ const valid=await scan(request('TKT-SECOND'));expect(valid.status).toBe(200);expect(valid.headers.get('Cache-Control')).toBe('private, no-store');expect(await valid.json()).toMatchObject({result:'valid'});
+ expect((await fixture.query("SELECT used_at FROM tickets WHERE code='TKT-FIRST'"))[0].used_at).toBeNull();
+ expect((await fixture.query("SELECT used_at FROM tickets WHERE code='TKT-SECOND'"))[0].used_at).not.toBeNull();
+ const used=await scan(request('TKT-SECOND'));expect(used.status).toBe(200);expect(await used.json()).toMatchObject({result:'used'});
 });
