@@ -1,0 +1,69 @@
+name: Home retired trivia live read-only audit
+on:
+  push:
+    branches: [dot/home-retired-trivia-live-audit-20270102]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+          sparse-checkout: |
+            package.json
+            package-lock.json
+            app/_components/Programmes.tsx
+            fan-trivia-bridge.mjs
+      - name: Exact source guard
+        run: |
+          test "$(git rev-parse HEAD^)" = "0d6e9d2270e82896eabf9ecd86656bbdfad06f06"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/home-retired-trivia-live-audit.yml"
+          sed -n '/function TourQuestions/,/export function/p' app/_components/Programmes.tsx
+          grep -F 'details:has(' fan-trivia-bridge.mjs
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Exact live document and accessibility
+        run: |
+          mkdir -p /tmp/home-trivia-audit
+          node --input-type=module <<'JS'
+          import {chromium} from 'playwright';
+          import assert from 'node:assert/strict';
+          const origin='https://urbangangtour.co.ke';
+          const browser=await chromium.launch({executablePath:chromium.executablePath(),args:['--no-sandbox']});
+          try{
+            for(const width of [320,390,768,1366]){
+              const context=await browser.newContext({viewport:{width,height:900},userAgent:'Mozilla/5.0',reducedMotion:'reduce',serviceWorkers:'block'});
+              await context.route('**/*',r=>new URL(r.request().url()).origin===origin&&['GET','HEAD'].includes(r.request().method())?r.continue():r.abort());
+              const page=await context.newPage(),errors=[],css=[];
+              page.on('pageerror',e=>errors.push(e.message));page.on('response',r=>{if(r.url().endsWith('/_ugt/trivia-retirement.css'))css.push(r.status());});
+              const r=await page.goto(origin,{waitUntil:'load',timeout:45000});
+              assert.equal(r.status(),200);assert.equal(r.headers()['x-ugt-home-renderer'],'4ed72b88912f2b37f9da');
+              const observed=await page.evaluate(()=>{
+                const el=document.querySelector('details:has(a[href="/play"])');
+                const faq=el?.closest('section');
+                const ld=[...document.querySelectorAll('script[type="application/ld+json"]')].flatMap(n=>{try{return [JSON.parse(n.textContent)]}catch{return []}});
+                return {raw:!!el,display:el&&getComputedStyle(el).display,rects:el?.getClientRects().length,faqTitle:faq?.querySelector('h2')?.textContent,visibleSibling:[...faq.querySelectorAll('details')].filter(x=>x.getClientRects().length>0).length,ldTrivia:JSON.stringify(ld).includes('How do I play along with the show?')||/"url":"[^"]*\/play"/.test(JSON.stringify(ld)),styles:document.querySelectorAll('link[href="/_ugt/trivia-retirement.css"]').length,focusable:[...el.querySelectorAll('summary,a')].map(x=>{x.focus();return document.activeElement===x})};
+              });
+              const locator=page.locator('details:has(a[href="/play"])');
+              const a11y=await locator.locator('xpath=ancestor::section[1]').ariaSnapshot();
+              assert.deepEqual(css,[200]);assert.equal(observed.display,'none');assert.equal(observed.rects,0);assert.equal(observed.styles,1);assert.equal(observed.ldTrivia,false);assert(observed.focusable.every(x=>!x));assert(!a11y.includes('How do I play along with the show?'));assert(observed.visibleSibling>=4);assert.equal(await locator.isVisible(),false);
+              const retained=page.getByText('How do we arrange a school tour?',{exact:true});await retained.click();assert(await retained.locator('..').evaluate(x=>x.open));
+              await locator.locator('xpath=ancestor::section[1]').screenshot({path:'/tmp/home-trivia-audit/faq-'+width+'.png'});
+              console.log('AUDIT',JSON.stringify({width,css,observed,a11y,errors}));
+              const gone=await context.request.get(origin+'/play');assert.equal(gone.status(),410);assert.match(gone.headers()['x-robots-tag'],/noindex/);
+              await context.close();
+            }
+          }finally{await browser.close()}
+          JS
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: home-trivia-live-audit
+          path: /tmp/home-trivia-audit
+          retention-days: 3
