@@ -102,7 +102,7 @@ if(mode==='redirect')h['location']='/other';
 return new Response(req.method==='HEAD'?null:body,{status:mode==='error'?503:mode==='redirect'?302:200,headers:h})}};
 export default {fetch(req,env,ctx){return withNarrowHeaderOverlay(canonical,{enabled:req.headers.get('x-fixture-overlay')==='1'}).fetch(req,env,ctx)}};
 `;
-const direct=new Miniflare({modules:[{type:'ESModule',path:'direct.mjs',contents:directEntry},{type:'ESModule',path:'narrow-header-overlay.mjs',contents:overlayContents}],compatibilityDate:'2024-09-23'});
+const direct=new Miniflare(convertV4MiniflareOptions({name:'direct',modules:[{type:'ESModule',path:join(process.cwd(),'direct.mjs'),contents:directEntry},{type:'ESModule',path:join(process.cwd(),'narrow-header-overlay.mjs'),contents:overlayContents}],modulesRoot:process.cwd(),compatibilityDate:'2024-09-23',outboundService:async()=>{throw Error('External network prohibited')}}));
 try{
  const req=(p='/events',headers={},method='GET')=>direct.dispatchFetch('https://urbangangtour.co.ke'+p,{method,headers:{accept:'text/html','x-fixture-overlay':'1',...headers}});
  const live=await req(),html=await live.text();assert.ok(html.includes('/_ugt/public-header-r20270102-1.css'));assert.ok(html.includes('<body>fixture</body>'));
