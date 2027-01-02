@@ -108,7 +108,7 @@ export function Detail({item,community}:{item:typeof experiences[number]|typeof 
       <p>Plan a camera-free option so students can take part without being photographed. Agree on required permissions before recording or sharing images. Ask the school to approve sponsor activities separately. For a photo removal request, email the album link to <a href="mailto:admin@urbangangtour.co.ke?subject=Photo%20removal">admin@urbangangtour.co.ke</a> without sending student details.</p>
       <h2>2027 school invitations</h2>
       <p>We welcome enquiries for talent days, career sessions and interschool showcases. Tell us your county, preferred term, approximate group size and learning goal. Dates are confirmed only after the school and our team agree on scope, safety and costs.</p>
-      <p>For a previous visit, see <a href="/gallery/school-loreto">Loreto Kiambu Girls</a>. For a proposal, contact <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> or <a href="tel:+254799886247">+254 799 886 247</a>.</p>
+      <p>For a previous visit, see <a href="/gallery/school-loreto">Loreto Kiambu Girls</a>. For a proposal, contact <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> or <a href="tel:+254799886247">+254 799 886 247</a>; visit urbangangtour.co.ke/experiences/schools.</p>
       <div className={s.share}><a className={s.action} href="/book?type=school&programme=schools&season=2027#booking-enquiry">Request a 2027 visit →</a>
       <a className={s.action} href="/book?type=partnership&role=referral#booking-enquiry">Introduce a school →</a></div>
       <Cards entries={experiences.filter(p=>['talent','inspire','discovery','campus'].includes(p[0])).map(p=>[p[5],p[4],'/experiences/'+p[0]])}/></section>}
