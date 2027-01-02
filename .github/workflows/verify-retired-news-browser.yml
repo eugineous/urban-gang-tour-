@@ -1,0 +1,23 @@
+name: Retired newsroom browser regression
+on:
+  push:
+    branches: [dot/retired-news-browser-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          lfs: true
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/sync-assets.mjs
+      - run: sudo apt-get update -qq && sudo apt-get install -y chromium || (npx playwright install --with-deps chromium && sudo ln -sf "$(find ~/.cache/ms-playwright -path '*/chrome-linux64/chrome' -type f | head -1)" /usr/bin/chromium)
+      - run: test -x /usr/bin/chromium && npx vitest run __tests__/urban-news-browser.test.ts
