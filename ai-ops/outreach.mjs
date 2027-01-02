@@ -43,12 +43,12 @@ export async function outreachOwner(h,data){
  });await audit('Owner approved exact outreach batch',granted.id);return {grant:publicGrant(granted,config)};
 }
 export async function outreachDispatch(h,data){
- const {storage,get,put,key,config,mailboxes,grant,hash,cloudRelay,mail,audit,env}=h;
+ const {storage,get,put,key,config,mailboxes,grant,hash,cloudRelay,mail,audit,env,verifyCloud}=h;
  if(!grant||!cloudRelay||data.confirm!==true||!exact(data,['work_id','confirm'])||!clean(data.work_id,100))fail();
  const id=data.work_id;
  const current=async tx=>{
   const latest=await get(tx,'config'),w=await get(tx,'watch'),auth=await get(tx,'oauth-access:'+hash),g=await get(tx,scopeKey);
-  if(!g||g.revoked||g.day!==day()||g.epoch!==config.hash||latest?.hash!==config.hash||w?.paused?.includes('Communications')||auth?.epoch!==config.hash||auth?.expires<=Date.now()||auth?.cloudRelay!==true||!latest.mailboxes?.some(m=>m.id===g.mailbox&&supported(m)))fail();
+  if(!g||g.revoked||g.day!==day()||g.epoch!==config.hash||latest?.hash!==config.hash||w?.paused?.includes('Communications')||auth?.epoch!==config.hash||auth?.expires<=Date.now()||auth?.cloudRelay!==true||!await verifyCloud(tx,auth)||!latest.mailboxes?.some(m=>m.id===g.mailbox&&supported(m)))fail();
   return g;
  };
  const claim=await storage.transaction(async tx=>{
