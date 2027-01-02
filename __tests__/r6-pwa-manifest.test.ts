@@ -7,23 +7,33 @@ const manifest = JSON.parse(readFileSync('public/manifest.json', 'utf8')) as {
   id: string; name: string; short_name: string; description: string; start_url: string; scope: string; display: string;
   shortcuts: { name: string; url: string; icons?: Icon[] }[]; icons: Icon[]; screenshots?: unknown[];
 };
-const file = (src: string) => 'public' + src;
+// Owned /assets are tracked outside public; prebuild copies them byte-for-byte.
+// Verify their authoritative source even before build, and verify the generated
+// public copy whenever it has been prepared by the build workflow.
+const file = (src: string) => src.startsWith('/assets/') ? src.slice(1) : 'public' + src;
 
 describe('web app manifest', () => {
-  it('has a stable id, a dual newsroom and events description and standalone display', () => {
+  it('has a stable id, a tour and events description and standalone display', () => {
     expect(manifest.id).toBe('/');
     expect(manifest.start_url).toBe('/');
     expect(manifest.scope).toBe('/');
     expect(manifest.display).toBe('standalone');
-    expect(manifest.description).toMatch(/Urban News/);
+    expect(manifest.description).toMatch(/Urban Gang Tour/);
+    expect(manifest.description).not.toMatch(/Urban News|Breaking news/i);
+    expect(manifest.description).toMatch(/buy tickets/i);
     expect(manifest.description).toMatch(/events/i);
     expect(manifest.description.length).toBeLessThanOrEqual(300);
   });
 
-  it('offers Breaking, Events and My Tickets shortcuts to real routes', () => {
-    expect(manifest.shortcuts.map(s => [s.name, s.url])).toEqual([['Breaking news', '/news'], ['Events', '/events'], ['My Tickets', '/my-tickets']]);
-    for (const url of ['/news', '/events', '/my-tickets']) expect(existsSync(`app${url}/page.tsx`), url).toBe(true);
-    for (const icon of manifest.shortcuts.flatMap(s => s.icons ?? [])) expect(existsSync(file(icon.src)), icon.src).toBe(true);
+  it('offers Events, My Tickets, gallery and contact shortcuts to real routes', async () => {
+    expect(manifest.shortcuts.map(s => [s.name, s.url])).toEqual([['Events', '/events'], ['My Tickets', '/my-tickets'], ['Tour gallery','/gallery'], ['Contact Urban Gang Tour','/book']]);
+    for (const url of ['/events', '/my-tickets', '/gallery', '/book']) expect(existsSync(`app${url}/page.tsx`), url).toBe(true);
+    for (const icon of manifest.shortcuts.flatMap(s => s.icons ?? [])) {
+      expect(existsSync(file(icon.src)), icon.src).toBe(true);
+      const meta=await sharp(file(icon.src)).metadata();
+      expect(`${meta.width}x${meta.height}`,icon.src).toBe(icon.sizes);
+      expect(meta.format,icon.src).toBe('png');
+    }
   });
 
   it('lists a separate maskable 512 icon and monochrome icons, all present at their declared sizes', async () => {
@@ -40,6 +50,12 @@ describe('web app manifest', () => {
       expect(`${meta.width}x${meta.height}`, icon.src).toBe(icon.sizes);
       expect(meta.format, icon.src).toBe('png');
       expect(statSync(file(icon.src)).size, icon.src).toBeLessThan(120_000);
+      if (icon.src.startsWith('/assets/')) {
+        const built='public'+icon.src;
+        if (process.env.UGT_VERIFY_GENERATED_PWA==='1') expect(existsSync(built),built).toBe(true);
+        if (existsSync(built)) expect(readFileSync(built).equals(readFileSync(file(icon.src))),built).toBe(true);
+        expect(readFileSync('scripts/sync-assets.mjs','utf8')).toContain('await cp(src, dest,');
+      }
     }
   });
 

@@ -18,4 +18,5 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npx vitest run __tests__/events-private-renderer.test.ts __tests__/international-readiness.test.ts __tests__/mobile-app-interface.test.ts __tests__/programme-routing.test.ts __tests__/r6-pwa-manifest.test.ts __tests__/r6-push-prompt.test.ts __tests__/r61-navigation-alerts-entry.test.ts
+      - run: node scripts/sync-assets.mjs
+      - run: UGT_VERIFY_GENERATED_PWA=1 npx vitest run __tests__/events-private-renderer.test.ts __tests__/international-readiness.test.ts __tests__/mobile-app-interface.test.ts __tests__/programme-routing.test.ts __tests__/r6-pwa-manifest.test.ts __tests__/r6-push-prompt.test.ts __tests__/r61-navigation-alerts-entry.test.ts

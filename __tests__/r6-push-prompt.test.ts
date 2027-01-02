@@ -89,10 +89,13 @@ describe('header bell', () => {
     expect(renderToStaticMarkup(createElement(PushBell, { path: '/news' }))).toBe('');
     expect(renderToStaticMarkup(createElement(PushOptInCard, {}))).toBe('');
   });
-  it('sits in the header actions of the site header', () => {
+  it('keeps retired news bell out of the header while retaining commerce actions', () => {
     const shell = readFileSync('app/_components/AppShell.tsx', 'utf8');
     const actions = shell.slice(shell.indexOf('<div className="header-actions">'), shell.indexOf('className="cart-link"'));
-    expect(actions).toContain('<PushBell path={path}/>');
+    expect(shell).not.toContain('<PushBell');
+    expect(actions).toContain('className="mobile-search"');
+    expect(shell).toContain('className="tickets-link" href="/my-tickets"');
+    expect(shell).toContain('className="cart-link" href="/cart"');
   });
 });
 

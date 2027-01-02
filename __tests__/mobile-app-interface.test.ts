@@ -1,22 +1,33 @@
-import {it,expect} from 'vitest';
+import {it,expect,vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {MobileAppNavigation} from '@/app/_components/MobileAppNavigation';
 import {MobileEventDate} from '@/app/_components/MobileEventDate';
 import {MobileAppHero} from '@/ui/components/MobileAppHero';
-it('centres Home in the dock and keeps tickets and shop reachable',()=>{
- const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/cart'}));
- expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/gallery','/events','/','/shop','/my-tickets']);
+vi.mock('next/navigation',()=>({usePathname:vi.fn()}));
+import {usePathname} from 'next/navigation';
+import {AppShell} from '@/app/_components/AppShell';
+it('centres Home in the public dock and keeps contact and shop reachable',()=>{
+ const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/shop'}));
+ expect([...html.matchAll(/<a[^>]+href="([^"]+)"/g)].map(match=>match[1])).toEqual(['/events','/gallery','/','/shop','/book']);
  expect(html).toContain('href="/" data-home="true"');
  expect(html).toContain('href="/shop" aria-current="page"');
 });
-it.each(['/my-tickets','/account','/account/preferences'])('keeps ticket access active for guest and account journeys (%s)',path=>{
- const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path}));expect(html).toContain('href="/my-tickets" aria-current="page"');
+it.each(['/cart','/my-tickets','/account','/account/preferences','/orders/track'])('keeps the public dock out of retained account/order journeys while preserving ticket and account utilities (%s)',path=>{
+ expect(renderToStaticMarkup(createElement(MobileAppNavigation,{path}))).toBe('');
+ vi.mocked(usePathname).mockReturnValue(path);
+ const html=renderToStaticMarkup(createElement(AppShell,null,'Fixture'));
+ const utility=html.slice(html.indexOf('class="menu-account-links"'),html.indexOf('<details class="menu-more">'));
+ for(const href of ['/my-tickets','/orders/track','/account'])expect(utility).toContain('href="'+href+'"');
+ expect(html).toContain('class="tickets-link" href="/my-tickets"');
+ const current=path==='/account/preferences'?'/account':path;
+ if(current!=='/cart')expect(utility).toMatch(new RegExp('href="'+current+'"[^>]*aria-current="'+(path==='/account/preferences'?'true':'page')+'"'));
 });
-it('keeps contact out of the dock and leaves no unrelated selection',()=>{
+it('marks Contact active on its alias without adding retired destinations',()=>{
  const html=renderToStaticMarkup(createElement(MobileAppNavigation,{path:'/contact-us'}));
- expect(html).not.toContain('href="/apply"');expect(html).not.toContain('aria-current="page"');
- expect(html).not.toContain('href="/contact-us"');
+ expect(html).not.toContain('href="/apply"');expect(html).not.toContain('href="/contact-us"');
+ expect(html).toContain('href="/book" aria-current="page"');
+ expect(html.match(/aria-current="page"/g)).toHaveLength(1);
 });
 it('renders the brand headline without a decorative dot',()=>{
  const html=renderToStaticMarkup(createElement(MobileAppHero));
