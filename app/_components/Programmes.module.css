@@ -53,3 +53,27 @@
  .school .block{margin:10pt 0}.school p,.school li{font-size:10pt;line-height:1.32;max-width:none;margin:0 0 5pt}
  .school .block{break-inside:avoid}
 }
+
+/* Compact school-only offer: explicit stacked labels override generic definition-list rows. */
+.school .offerTitle{font-size:clamp(20px,2vw,26px);line-height:1.2;margin:22px 0 8px;letter-spacing:-.02em}
+.school .schoolOffer{display:grid;grid-template-columns:minmax(0,1fr);gap:10px 20px;margin:10px 0 18px;max-width:none}
+.school .schoolOffer>div{display:block;min-width:0;padding:10px 0;border-top:1px solid #e9dee5}
+.school .schoolOffer dt,.school .schoolOffer dd{display:block;min-width:0;max-width:none;overflow-wrap:normal;word-break:normal;white-space:normal;hyphens:none}
+.school .schoolOffer dt{font-weight:800;color:#990056;font-size:17px;line-height:1.3;margin:0 0 3px}
+.school .schoolOffer dd{margin:0;font-size:16px;line-height:1.45}
+@media (min-width:640px){.school .schoolOffer{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (min-width:1024px){.school .schoolOffer{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media print{
+ .school .offerTitle{font-size:11pt;margin:5pt 0 3pt}
+ .school .offerNote{font-size:9pt;line-height:1.24;margin-bottom:4pt}
+ .school .schoolOffer{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12pt;margin:3pt 0 4pt}
+ .school .schoolOffer>div{padding:2pt 0;break-inside:avoid}
+ .school .schoolOffer dt,.school .schoolOffer dd{font-size:9pt;line-height:1.22;margin:0}
+ .school .hero{margin-bottom:5pt}
+ .school h1{font-size:22pt;margin:4pt 0 6pt}
+ .school h2{font-size:13pt;margin:5pt 0 3pt}
+ .school p,.school li{font-size:9pt;line-height:1.22;margin-bottom:3pt}
+ .school .block{margin:6pt 0;break-inside:auto}
+ .school .block ol{margin:3pt 0;padding-left:16pt}
+ .school .schoolOffer>div{padding:1pt 0}
+}
