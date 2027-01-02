@@ -105,13 +105,13 @@ BEGIN
  END IF;
  RETURN NEW;
 END $$;
-CREATE FUNCTION ugt_school_doc_credential_insert_guard() RETURNS trigger LANGUAGE plpgsql AS $
+CREATE FUNCTION ugt_school_doc_credential_insert_guard() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
  IF NEW.state<>'pending' OR NOT EXISTS (SELECT 1 FROM ugt_school_documents d WHERE d.document_id=NEW.document_id AND d.event_id=NEW.event_id AND d.current_revision=NEW.revision AND d.kind='award_certificate' AND d.state='approved') THEN
   RAISE EXCEPTION 'school credential requires approved award revision';
  END IF;
  RETURN NEW;
-END $;
+END $$;
 CREATE TRIGGER ugt_school_doc_credential_insert BEFORE INSERT ON ugt_school_doc_credentials
  FOR EACH ROW EXECUTE FUNCTION ugt_school_doc_credential_insert_guard();
 CREATE TRIGGER ugt_school_doc_credential_immutable BEFORE UPDATE OR DELETE ON ugt_school_doc_credentials
