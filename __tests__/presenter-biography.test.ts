@@ -56,22 +56,36 @@ describe('structured, evidence-linked presenter biographies',()=>{
   expect(rows.map(row=>row.id)).toEqual(['credited-event','old']);
   expect(rows[0].href).toBe('/events/credited-event');
  });
- it('links only relevant public story excerpts without presenting a subject as its author',()=>{
+ it('retains archival story selection without presenting a subject as its author',()=>{
   const stories=presenterRelatedStories([
    {id:'lucy-interview',headline:'Lucy Ogunde on campus',date:'2026-10-20'},
    {id:'eugine-news',headline:'Hosting stories',dek:'Eugine Micah talks about the programme.',date:'2026-10-22'},
    {id:'private',headline:'Eugine Micah',status:'draft'},
+   {id:'superseded',headline:'Eugine Micah',status:'superseded'},
+   {id:'unpublished',headline:'Eugine Micah',published:false},
    {id:'../../admin',headline:'Eugine Micah'},
    {id:'unrelated',headline:'An event announcement',author:'Eugine Micah'},
   ],false);
   expect(stories).toEqual([{id:'eugine-news',headline:'Hosting stories',href:'/news/eugine-news'}]);
  });
- it('shows optional credits and related stories only when supported by the supplied public records',()=>{
-  const html=renderToStaticMarkup(createElement(PresenterProfile,{events:[event],posts:[{id:'lucy-story',headline:'Lucy Ogunde at the event'}],lucy:true,initialNow:now}));
-  expect(html).toContain('href="#event-credits"');expect(html).toContain('href="/events/credited-event"');
-  expect(html).toContain('href="#related-stories"');expect(html).toContain('href="/news/lucy-story"');
-  const empty=renderToStaticMarkup(createElement(PresenterProfile,{initialNow:now}));
-  expect(empty).not.toContain('id="event-credits"');expect(empty).not.toContain('id="related-stories"');
+ // The former public newsroom is retired; retain the archival selector above but
+ // never surface its legacy links or content on the current presenter pages.
+ it.each([false,true])('shows supported event credits but never retired story links or content, lucy=%s',lucy=>{
+  const name=PRESENTER_BIOGRAPHIES[lucy?'lucy':'eugine'].name;
+  const posts=[{id:'archived-story',headline:name+' at an archived story',status:'published'},
+   {id:'superseded-story',headline:name+' at a superseded story',status:'superseded'}];
+  const html=renderToStaticMarkup(createElement(PresenterProfile,{events:[event],posts,lucy,initialNow:now}));
+  expect(html).toContain('href="#event-credits"');expect(html).toContain('id="event-credits"');expect(html).toContain('href="/events/credited-event"');
+  // Even a relevant published historical excerpt cannot resurrect public news.
+  expect(presenterRelatedStories(posts,lucy)).toEqual([{id:'archived-story',headline:posts[0].headline,href:'/news/archived-story'}]);
+  for(const rendered of [html,renderToStaticMarkup(createElement(PresenterProfile,{posts,lucy,initialNow:now}))]){
+   expect(rendered).not.toContain('href="#related-stories"');expect(rendered).not.toContain('id="related-stories"');
+   expect(rendered).not.toMatch(/href="\/news(?:\/|[?#"])/);
+   for(const post of posts)expect(rendered).not.toContain(post.headline);
+  }
+  const empty=renderToStaticMarkup(createElement(PresenterProfile,{events:[{...event,id:'unrelated',slug:'unrelated',description:'An unrelated company event.'},{...event,status:'draft'}],posts,lucy,initialNow:now}));
+  expect(empty).not.toContain('href="#event-credits"');expect(empty).not.toContain('id="event-credits"');
+  expect(empty).not.toContain('id="related-stories"');expect(empty).not.toContain('href="/events/credited-event"');
  });
  it('reflows its article, facts, films and contents on narrow or wide-phone viewports',()=>{
   const css=readFileSync('ui/components/PortfolioProfiles.module.css','utf8');
