@@ -1,0 +1,46 @@
+name: School document persistence disposable PostgreSQL
+on:
+  push:
+    branches: ['dot/school-documents-persistence-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  fixture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Native PostgreSQL binaries
+        run: |
+          set -euo pipefail
+          if ! compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql
+          fi
+          pgbin="$(find /usr/lib/postgresql -type f -name initdb | sort -V | tail -1 | xargs dirname)"
+          test -x "$pgbin/initdb"
+          "$pgbin/initdb" --version
+          echo "$pgbin" >> "$GITHUB_PATH"
+      - name: No-network disposable database and exact tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          command -v unshare; command -v setpriv; command -v ip
+          isolation=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env -i "PATH=$PATH" "HOME=$HOME" CI=true TOUR_SCHOOL_DOC_LOCAL_PG=1)
+          "${isolation[@]}" bash -c 'test "$(id -u)" -ne 0 && test -z "$(ip route show)" && test -z "$(ip -6 route show)" && test "$(ip -o link show | wc -l)" -eq 1 && initdb --version'
+          before="$(find /tmp -maxdepth 1 -type d -name 'ugt-school-doc-fixture-*' | sort)"
+          set +e
+          "${isolation[@]}" node --test scripts/check-school-document-persistence-postgres.mjs
+          rc=$?
+          set -e
+          after="$(find /tmp -maxdepth 1 -type d -name 'ugt-school-doc-fixture-*' | sort)"
+          test "$before" = "$after"
+          echo FIXTURE_CLEANUP_OK
+          test "$rc" -eq 0
