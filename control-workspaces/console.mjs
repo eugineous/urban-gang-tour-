@@ -53,6 +53,7 @@ export const departments=[
  ]},
  {id:'operations',label:'Company Operations',icon:'briefcase',subtitle:'Keep the company’s teams, work and business records organized.',tools:[
   tab('Pipeline','Leads & pipeline','Prospects, school and partnership follow-ups.'),
+  direct('/admin/documents','Documents','School packs, programmes, agreements and award credentials.','Owner preview'),
   direct('/admin/document-vault','Company document vault','Private business files, contracts, company guides and linked originals.','Private records'),
   tab('Documents','Issued documents & templates','Create and retrieve numbered operational and event documents.'),
   tab('Suppliers','Suppliers','Supplier and vendor records.'),
