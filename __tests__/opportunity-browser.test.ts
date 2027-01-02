@@ -33,6 +33,7 @@ it.skipIf(!browserAvailable)('routes public briefs to a reviewed, private opport
   page.setDefaultTimeout(5500);
   let firstAttempt=true;
   const saved:Record<string,string>[]=[];
+  const attempts:string[]=[];
   const leads:{kind:string;data:{partnership:unknown}}[]=[];
   let leadReads=0;
   let leadRows:Record<string,unknown>[]=[];
@@ -40,11 +41,17 @@ it.skipIf(!browserAvailable)('routes public briefs to a reviewed, private opport
    const req=route.request(),url=new URL(req.url()),path=url.pathname;
    if(path==='/api/bookings/capabilities')return route.fulfill({json:{ok:true,contract:'booking-privacy-v2',privateReceipt:true}});
    if(path==='/book')return route.fulfill({contentType:'text/html',body:'<div id="app"></div>'});
-   if(path==='/api/bookings'&&firstAttempt){
-    firstAttempt=false;
-    return route.fulfill({status:503,json:{error:'booking_unavailable'}});
+   if(path==='/api/bookings'){
+    expect(req.headers()['x-booking-receipt']).toBe('private');
+    const payload=req.postDataJSON();
+    const requestId=payload.requestId;
+    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    attempts.push(requestId);
+    if(firstAttempt){firstAttempt=false;return route.fulfill({status:503,json:{error:'booking_unavailable'}})}
+    const id='B-'+requestId.replaceAll('-','').toUpperCase();
+    saved.push({...payload,id});
+    return route.fulfill({json:{ok:true,id,privateStatus:true}});
    }
-   if(path==='/api/bookings'){saved.push(req.postDataJSON());return route.fulfill({json:{ok:true,id:'B-TESTONLY2027TOUR01'}})}
    if(path==='/api/admin/ops'&&req.method()==='GET'&&url.searchParams.get('view')==='leads'){
     leadReads++;
     // An incomplete response is not an empty verified pipeline. Require the
@@ -82,13 +89,18 @@ it.skipIf(!browserAvailable)('routes public briefs to a reviewed, private opport
     expect(await form.locator('[name="message"]').inputValue()).toBe('A private meeting request');
     await form.locator('button[type=submit]').click();
    }
-   await page.getByText('B-TESTONLY2027TOUR01').waitFor();
+   await page.locator('.booking-confirmation').waitFor();
+   const receipt=page.locator('.booking-confirmation');
+   expect(await receipt.locator('strong').textContent()).toBe(saved.at(-1)?.id);
+   expect(await receipt.locator('a.button').getAttribute('href')).toBe('/book/status?ref='+saved.at(-1)?.id);
   }
+  expect(attempts).toEqual([expect.any(String),attempts[0],expect.any(String)]);
+  expect(attempts[2]).not.toBe(attempts[0]);
   expect(saved[0].eventBrief).toContain('School introduction');
   expect(saved[1].eventBrief).toContain('Stage, sound and lighting');
   expect(saved[1].eventBrief).toContain('Dancers and live acts');
   expect(saved[1]).not.toHaveProperty('scope');
-  await page.evaluate(row=>Reflect.get(window,'desk')(row),{...saved[1],id:'B-TESTONLY2027TOUR01',event_brief:saved[1].eventBrief,status:'new',created_at:'2026-12-01'});
+  await page.evaluate(row=>Reflect.get(window,'desk')(row),{...saved[1],event_brief:saved[1].eventBrief,status:'new',created_at:'2026-12-01'});
   await page.getByText('Review in pipeline',{exact:false}).click();
   await page.getByText('Lead records unavailable.',{exact:false}).waitFor();
   expect(await page.getByRole('button',{name:'Prepare lead'}).count()).toBe(0);
@@ -103,7 +115,7 @@ it.skipIf(!browserAvailable)('routes public briefs to a reviewed, private opport
   expect(leadReads).toBeGreaterThanOrEqual(4);
   expect(leads).toHaveLength(1);
   expect(leads[0].kind).toBe('lead.save');
-  expect(parsePlan(leads[0].data.partnership)).toMatchObject({related:'B-TESTONLY2027TOUR01',programme:'Agency production'});
+  expect(parsePlan(leads[0].data.partnership)).toMatchObject({related:saved[1].id,programme:'Agency production'});
   expect(JSON.stringify(leads)).not.toContain('private meeting');
   await page.evaluate(()=>Reflect.get(window,'older')({name:'Latest',email:'fixture@example.test',id:'B-TESTONLY2027TOUR01',type:'School Booking',status:'new',created_at:'2026-12-01'}));
   await page.getByRole('button',{name:'Load older enquiries'}).click();

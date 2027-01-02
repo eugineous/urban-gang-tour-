@@ -156,7 +156,7 @@ it.skipIf(!browserAvailable)('recovers an interrupted mobile booking and restore
   const page=await browser.newPage({viewport:{width:320,height:700},serviceWorkers:'block'});
   page.setDefaultTimeout(5000);
   const posts:string[]=[];let privateBackend=false;
-  const id='B-ABCD1234ABCD1234';
+  let id='';
   await page.route('**/*',route=>{
    const request=route.request(),url=new URL(request.url());
    if(url.origin!=='http://127.0.0.1')return route.abort();
@@ -164,8 +164,13 @@ it.skipIf(!browserAvailable)('recovers an interrupted mobile booking and restore
    if(url.pathname==='/api/bookings/capabilities')return privateBackend?route.fulfill({json:{ok:true,contract:'booking-privacy-v2',privateReceipt:true}}):route.fulfill({status:404,json:{error:'unavailable'}});
    if(url.pathname==='/api/bookings'){
     expect(request.headers()['x-booking-receipt']).toBe('private');
-    posts.push(request.postDataJSON().requestId);
-    return posts.length===1?route.abort():route.fulfill({json:{ok:true,id,privateStatus:true,duplicate:true}});
+    const requestId=request.postDataJSON().requestId;
+    expect(requestId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i);
+    posts.push(requestId);
+    id='B-'+requestId.replaceAll('-','').toUpperCase();
+    if(posts.length===1)return route.abort();
+    if(posts.length===2)return route.fulfill({json:{ok:true,id:'B-AAAAAAAAAAAA4AAA8AAAAAAAAAAAAAAA',privateStatus:true,duplicate:true}});
+    return route.fulfill({json:{ok:true,id,privateStatus:true,duplicate:true}});
    }
    return route.fulfill({json:{}});
   });
@@ -189,9 +194,17 @@ it.skipIf(!browserAvailable)('recovers an interrupted mobile booking and restore
   await form.locator('input[name=name]').waitFor();
   expect(await form.locator('input[type=checkbox]:checked').count()).toBe(0);
   await send();
+  // A syntactically valid but unrelated receipt must not confirm this enquiry,
+  // erase its draft, or change the idempotency key.
+  await form.locator('[role=alert]').waitFor();
   const confirmation=page.locator('.booking-confirmation');
-  await confirmation.waitFor();
+  expect(await confirmation.count()).toBe(0);
+  expect(await page.evaluate(()=>history.state?.tourBooking??null)).toBeNull();
+  expect(await form.locator('input[name=name]').inputValue()).toBe('Test Teacher');
   expect(posts).toEqual([expect.any(String),posts[0]]);
+  await send();
+  await confirmation.waitFor();
+  expect(posts).toEqual([expect.any(String),posts[0],posts[0]]);
   await page.reload();await load();await confirmation.waitFor();
   expect(await confirmation.locator('strong').textContent()).toBe(id);
   expect(await confirmation.locator('a.button').getAttribute('href')).toBe('/book/status?ref='+id);
@@ -199,7 +212,7 @@ it.skipIf(!browserAvailable)('recovers an interrupted mobile booking and restore
   await Promise.all([page.waitForEvent('load'),confirmation.locator('button').click()]);
   await load();await form.waitFor();
   expect(await form.locator('input[name=name]').inputValue()).toBe('');
-  expect(posts).toHaveLength(2);
+  expect(posts).toHaveLength(3);
  }finally{await browser.close()}
 },30000);
 
