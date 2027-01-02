@@ -24,12 +24,14 @@ function validRetainedSource(name,d){
  if(name==='ops')return optionalRows(d.config?.socialAccounts)&&optionalRows(d.watch?.socialStatus);
  return true;
 }
-export function buildTimeline(workspace,sources,now=Date.now()){
- const ids=sourceList[workspace]||[],connections=[],events=[],notes=[];
- if(workspace==='overview')sources=Object.fromEntries(ids.map(k=>[k,sources[k]?.state==='ready'&&validRetainedSource(k,sources[k].data)?sources[k]:{state:'unavailable'}]));
+export function buildTimeline(workspace,sources,now=Date.now(),monitor=null){
+ const profile=monitor?.brand==='personal'?'personal':'ugt';
+ const socialMatch=a=>a.profile===profile&&(!monitor||monitor.matches(a));
+ const ids=monitor?['social','schedule','ops']:sourceList[workspace]||[],connections=[],events=[],notes=[];
+ if(workspace==='overview'||monitor)sources=Object.fromEntries(ids.map(k=>[k,sources[k]?.state==='ready'&&validRetainedSource(k,sources[k].data)?sources[k]:{state:'unavailable'}]));
  const push=(source,event)=>events.push({...event,source,href:href[source],at:time(event.at),status:status(event.state),tone:statusKey(event.state),sortAt:time(event.sortAt??event.at)||0});
  const add=(source,details)=>connections.push({source,href:href[source],...details});
- const data=k=>sources[k]?.state==='ready'?sources[k].data:null;
+ const data=k=>ids.includes(k)&&sources[k]?.state==='ready'?sources[k].data:null;
  for(const source of ids)if(sources[source]?.state!=='ready')notes.push({source,label:source==='ops'?'AI Operations':source==='schedule'?'Publishing schedule':label(source),message:'Stored records unavailable. Not interpreted as zero.'});
  const mail=data('mail');
  if(mail){
@@ -43,7 +45,7 @@ export function buildTimeline(workspace,sources,now=Date.now()){
    }
   }
  }
- const officialSocial=new Set(arr(data('social')?.accounts).filter(a=>a.profile==='ugt').map(a=>a.id));
+ const matchedAccounts=arr(data('social')?.accounts).filter(socialMatch),officialSocial=new Set(matchedAccounts.map(a=>a.id));
  const op=data('ops');
  if(op){
   add('ops',{title:'AI Operations',identity:'Dot',state:op.config?.connected?'Stored linked session':op.config?'Enabled · not linked':'Not linked',detail:'Stored permission state; not a live check.'});
@@ -56,7 +58,7 @@ export function buildTimeline(workspace,sources,now=Date.now()){
   // Social summaries are business-only; personal triage stays in the private
   // owner AI Operations screen. Never surface message bodies or recipient IDs.
   if(workspace==='social'){
-   const selected=new Map(arr(op.config?.socialAccounts).filter(a=>a.profile==='ugt'&&a.canReply===true&&officialSocial.has(a.id)).map(a=>[a.id,a]));
+   const selected=new Map(arr(op.config?.socialAccounts).filter(a=>a.profile===profile&&a.canReply===true&&officialSocial.has(a.id)&&(!monitor||matchedAccounts.some(m=>m.id===a.id&&m.provider===a.provider&&m.username===a.username))).map(a=>[a.id,a]));
    for(const w of arr(op.work).slice(0,50)){
     const a=selected.get(w.socialAccount);if(w.source!=='Social triage'||!a||a.provider!==w.socialProvider)continue;
     push('ops',{at:w.created,state:Object.hasOwn(statusMap,w.status)?w.status:'unrecorded',title:'Social reply review item',account:label(a.provider)+' · '+safe(a.username,70),preview:'Bounded inbound observation',detail:'Review only. No reply or resolution confirmed.',timeNote:'Work creation time'});
@@ -80,9 +82,9 @@ export function buildTimeline(workspace,sources,now=Date.now()){
  }
  const social=data('social');
  if(social){
-  const accounts=arr(social.accounts).slice(0,100).filter(a=>a.profile==='ugt'),lookup=new Map(accounts.map(a=>[a.id,a]));
+  const accounts=arr(social.accounts).slice(0,100).filter(socialMatch),lookup=new Map(accounts.map(a=>[a.id,a]));
   for(const a of accounts)add('social',{title:label(a.provider),identity:safe(a.username,80)+' · '+(a.profile==='ugt'?'Business':'Personal'),state:a.expires<=now?'Expired':'Stored grant',detail:[scopeText(a.capabilities),a.webhookSubscribedAt?'Webhook subscription recorded':'Webhook not confirmed'].filter(Boolean).join(' · ')});
-  for(const p of ['facebook','instagram'])if(!accounts.some(a=>a.provider===p))add('social',{title:label(p),identity:'No account linked',state:(p==='facebook'?social.facebookConfigured:social.configured)?'Setup stored':'Setup required',detail:'Provider connection not verified.'});
+  for(const p of ['facebook','instagram'])if(!accounts.some(a=>a.provider===p))add('social',{title:label(p),identity:monitor?'Exact brand account not verified':'No account linked',state:(p==='facebook'?social.facebookConfigured:social.configured)?'Setup stored':'Setup required',detail:'Provider connection not verified.'});
   for(const r of arr(social.recent).slice(0,30)){
    const a=lookup.get(r.account);if(!a)continue;push('social',{at:r.at,state:r.status==='pending'?'attempting':r.status,title:r.kind==='message'?'Message reply attempt':r.kind?.includes('comment')?'Comment reply attempt':r.kind?.includes('post')||r.kind?.includes('photo')||r.kind?.includes('publish')?'Publication attempt':'Social action attempt',account:a?label(a.provider)+' · '+safe(a.username,70):'Account no longer linked',preview:'Exact historical text not retained',detail:r.status==='accepted'?'Provider accepted; public visibility or delivery not confirmed.':['unknown','pending'].includes(r.status)?'Check native account; do not retry automatically.':'Stored attempt status only.',timeNote:'Attempt time'});
   }
@@ -91,7 +93,7 @@ export function buildTimeline(workspace,sources,now=Date.now()){
   }
  }
  const schedule=data('schedule');
- if(schedule)for(const j of arr(schedule.jobs).slice(0,100).filter(j=>j.profile==='ugt')){
+ if(schedule)for(const j of arr(schedule.jobs).slice(0,100).filter(j=>j.profile===profile&&(!monitor||matchedAccounts.some(a=>a.id===j.account&&a.provider===j.provider&&a.username===j.username)))){
   push('schedule',{at:j.at,state:j.status,title:'Scheduled publication',account:label(j.provider)+' · '+safe(j.username,70),preview:'Caption available in Social Operator',detail:j.status==='accepted'?'Provider accepted publication; native visibility unverified.':['unknown','declined','expired'].includes(j.status)?'Check Social Operator for the recorded outcome.':j.status==='prepared'?'Media container prepared; publication not confirmed.':j.status==='queued'?'Owner-approved schedule waiting for its time.':'Stored schedule state.',timeNote:'Scheduled publication time',sortAt:j.at>now?now:j.at});
  }
  const yt=data('youtube');
@@ -99,7 +101,7 @@ export function buildTimeline(workspace,sources,now=Date.now()){
   for(const a of arr(yt.accounts).slice(0,30).filter(a=>a.profile==='ugt'))add('youtube',{title:'YouTube',identity:safe(a.channel?.title,80)+' · '+(a.profile==='ugt'?'Business':'Personal'),state:'Stored grant',detail:'Last verified '+(time(a.checkedAt)?new Date(a.checkedAt).toISOString().slice(0,10):'not recorded')+' · '+(a.capabilities?.writesEnabled?'Write capability enabled':'Writes disabled')});
   if(!arr(yt.accounts).some(a=>a.profile==='ugt'))add('youtube',{title:'YouTube',identity:'No channel linked',state:yt.configured?'Setup stored':'Setup required',detail:'No live Google check performed.'});
  }
- const hasData=ids.some(k=>sources[k]?.state==='ready');
+ const hasData=monitor?sources.social?.state==='ready'&&matchedAccounts.length>0:ids.some(k=>sources[k]?.state==='ready');
  const counts=hasData?{retained:events.length,accepted:events.filter(e=>e.state==='accepted'&&e.source!=='ops').length,attention:events.filter(e=>e.tone==='attention').length,waiting:events.filter(e=>e.tone==='waiting').length}:null;
  // The daily executive numbers are explicitly bounded local evidence. A job's
  // creation time is not a send time; scheduled publication time is not a reply.
@@ -116,7 +118,15 @@ export function buildTimeline(workspace,sources,now=Date.now()){
    ops:sources.ops?.state==='ready'&&op&&Object.hasOwn(op,'config')?{state:'ready',active:!!op.config,connected:op.config?.connected===true}:{state:'unavailable'}
   }
  }:null;
- return {workspace,checkedAt:now,...(daily?{daily}:{}),sources:Object.fromEntries(ids.map(k=>[k,sources[k]?.state||'unavailable'])),connections,events:events.sort((a,b)=>b.sortAt-a.sortAt).slice(0,bounded).map(({sortAt,...e})=>e),counts,notes,truncated:events.length>bounded,scope:'Recent locally retained records only; not all provider history or live verification. Personal and unverified-profile social records and WhatsApp are excluded.'};
+ return {workspace,...(monitor?{brand:monitor.brand}:{}),checkedAt:now,...(daily?{daily}:{}),sources:Object.fromEntries(ids.map(k=>[k,sources[k]?.state||'unavailable'])),connections,events:events.sort((a,b)=>b.sortAt-a.sortAt).slice(0,bounded).map(({sortAt,...e})=>e),counts,notes,truncated:events.length>bounded,scope:monitor?'Exact brand-specific retained Meta activity only; not lifetime totals, provider delivery, live account status, YouTube or WhatsApp. Other profiles and Wakili records excluded.':'Recent locally retained records only; not all provider history or live verification. Personal and unverified-profile social records and WhatsApp are excluded.'};
+}
+// The Facebook reference is bound to Meta's exact Page identity, not a spoofable display name.
+// Instagram's exact provider-confirmed handle and stored profile are both required.
+export function exactBrandMonitor(brand,secret,owner){
+ if(!['ugt','personal'].includes(brand)||!secret||!owner)return null;
+ const key=mac(secret,'social-v1:'+owner.trim().toLowerCase());
+ const expected=brand==='ugt'?{page:'566453709891462',ig:'urban_newsgang'}:{page:'732739453247112',ig:'eugine.micah'};
+ return {brand,matches:a=>a?.profile===brand&&(a.provider==='facebook'?a.id===mac(key,'facebook:'+expected.page):a.provider==='instagram'&&a.username===expected.ig)};
 }
 export async function handleWorkspaceTimeline(req,current,owner,env){
  // current must already be validated by protectControlRoom against the durable
@@ -126,6 +136,9 @@ export async function handleWorkspaceTimeline(req,current,owner,env){
  if(!current||current.version!==2||current.email!==owner||typeof owner!=='string'||!owner||typeof current.id!=='string'||!current.id||!Number.isFinite(current.exp)||current.exp<=Date.now())return json({error:'Owner session required'},401);
  if(!Object.hasOwn(sourceList,workspace))return json({error:'Unknown workspace'},400);
  if(!env.UGT_RATE_LIMITER||!env.SESSION_SECRET)return json({error:'Stored records unavailable'},503);
+ const brand=u.searchParams.get('brand');
+ if(brand!==null&&(workspace!=='social'||u.searchParams.getAll('brand').length!==1||!['ugt','personal'].includes(brand)))return json({error:'Unknown brand scope'},400);
+ const monitor=brand===null?null:exactBrandMonitor(brand,env.SESSION_SECRET,owner);
  const ns=env.UGT_RATE_LIMITER;
  const route={
   mail:['control-mail-v1','mail.internal','mail-session:','state'],
@@ -138,6 +151,6 @@ export async function handleWorkspaceTimeline(req,current,owner,env){
   const r=await ns.get(ns.idFromName(id)).fetch('https://'+host+'/action',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,session:mac(env.SESSION_SECRET,prefix+current.id),...(name==='ops'?{owner:true}:{}),...(name==='mail'?{origin}:{})})});
   if(!r.ok)return [name,{state:'unavailable'}];const data=await r.json();if(!validRetainedSource(name,data))return [name,{state:'unavailable'}];return [name,{state:'ready',data}];
  }catch{return [name,{state:'unavailable'}]}};
- const sources=Object.fromEntries(await Promise.all(sourceList[workspace].map(read)));
- return json(buildTimeline(workspace,sources));
+ const sources=Object.fromEntries(await Promise.all((monitor?['social','schedule','ops']:sourceList[workspace]).map(read)));
+ return json(buildTimeline(workspace,sources,Date.now(),monitor));
 }
