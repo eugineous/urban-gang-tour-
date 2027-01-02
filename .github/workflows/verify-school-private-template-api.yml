@@ -1,0 +1,49 @@
+name: School private template and authenticated draft API fixture
+on:
+  push:
+    branches: ['dot/school-documents-private-template-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-school-template-contract.mjs
+      - name: Native PostgreSQL and PDF verification binaries
+        run: |
+          set -euo pipefail
+          if ! compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql
+          fi
+          if ! command -v pdfinfo || ! command -v pdftotext; then
+            sudo apt-get update -qq
+            sudo apt-get install -y poppler-utils
+          fi
+          pgbin="$(find /usr/lib/postgresql -type f -name initdb | sort -V | tail -1 | xargs dirname)"
+          test -x "$pgbin/initdb"; "$pgbin/initdb" --version
+          echo "$pgbin" >> "$GITHUB_PATH"
+      - name: No-route disposable PostgreSQL, synthetic PDF and authenticated API
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          isolation=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env -i "PATH=$PATH" "HOME=$HOME" CI=true TOUR_SCHOOL_DOC_LOCAL_PG=1)
+          "${isolation[@]}" bash -c 'test -z "$(ip route show)" && test -z "$(ip -6 route show)" && test "$(ip -o link show | wc -l)" -eq 1 && initdb --version'
+          before="$(find /tmp -maxdepth 1 -type d \( -name 'ugt-school-doc-fixture-*' -o -name 'ugt-school-api-fixture-*' \) | sort)"
+          set +e
+          "${isolation[@]}" node --test scripts/check-school-document-persistence-postgres.mjs scripts/check-school-template-api-postgres.mjs
+          rc=$?
+          set -e
+          after="$(find /tmp -maxdepth 1 -type d \( -name 'ugt-school-doc-fixture-*' -o -name 'ugt-school-api-fixture-*' \) | sort)"
+          test "$before" = "$after"; echo FIXTURE_CLEANUP_OK
+          test "$rc" -eq 0
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
