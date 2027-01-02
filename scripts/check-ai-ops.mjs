@@ -57,7 +57,7 @@ test('reject unverified senders, unsupported recipients and invalid department',
  await assert.rejects(s.call(token,'queue_email',{mailbox_id:'a',to:'a@example.test',subject:'X',body:'y'.repeat(10001)}),/Invalid/);
  await assert.rejects(s.call(token,'create_work',{department:'Unknown',title:'X',details:'Y'}),/Unknown department/);
  assert.equal((await s.call(token,'create_work',{department:'Bookings',title:'School follow-up',details:'Draft quote'})).status,'pending');
- assert.deepEqual(definitions.filter(x=>/send|approve|publish|delete/i.test(x.name)).map(x=>x.name),['social_send_reply','mail_send_routine_reply','outreach_send_approved']);assert.equal(definitions.find(x=>x.name==='social_send_reply').annotations.readOnlyHint,false);
+ assert.deepEqual(definitions.filter(x=>/send|approve|publish|delete/i.test(x.name)).map(x=>x.name),['social_send_reply','mail_send_routine_reply','outreach_send_approved','outreach_send_standing']);assert.equal(definitions.find(x=>x.name==='social_send_reply').annotations.readOnlyHint,false);
 });
 test('gateway refuses anonymous owner and MCP requests, and cross-origin owner actions',async()=>{
  const calls=[];
