@@ -1,0 +1,53 @@
+name: Exact native disposable PostgreSQL gate
+on:
+  push:
+    branches: [dot/native-gate-disposable-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guard exact parent and workflow-only diff
+        run: |
+          test "$(git rev-parse HEAD^)" = "02880d23430f909961b731bab0576223ef5d616a"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/verify-native-gate-disposable-20270102.yml"
+          git rev-parse HEAD HEAD^
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Resolve local PostgreSQL server binaries, without starting system service
+        run: |
+          set -euo pipefail
+          if ! compgen -G '/usr/lib/postgresql/*/bin/initdb' >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y postgresql
+          fi
+          pgbin="$(find /usr/lib/postgresql -type f -name initdb | sort -V | tail -1 | xargs dirname)"
+          test -x "$pgbin/initdb" && test -x "$pgbin/pg_ctl" && test -x "$pgbin/psql"
+          "$pgbin/initdb" --version
+          echo "$pgbin" >> "$GITHUB_PATH"
+      - name: Run exact four gate tests with no network routes or hosted credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(id -u)" -ne 0
+          command -v unshare; command -v setpriv; command -v ip
+          isolation=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env -i "PATH=$PATH" "HOME=$HOME" CI=true TOUR_GATE_LOCAL_PG=1)
+          "${isolation[@]}" bash -c 'test "$(id -u)" -ne 0 && test -z "$(ip route show)" && test -z "$(ip -6 route show)" && test "$(ip -o link show | wc -l)" -eq 1 && initdb --version'
+          before="$(find /tmp -maxdepth 1 -type d -name 'tour-gate-*' | sort)"
+          set +e
+          "${isolation[@]}" node_modules/.bin/vitest run --no-cache __tests__/gate-postgres.integration.test.ts --reporter=default --reporter=json --outputFile="$RUNNER_TEMP/native-gate.json"
+          rc=$?
+          set -e
+          after="$(find /tmp -maxdepth 1 -type d -name 'tour-gate-*' | sort)"
+          test "$before" = "$after"
+          echo "FIXTURE_CLEANUP_OK"
+          node -e 'const r=require(process.argv[1]);console.log("COUNTS",r.numPassedTests,r.numFailedTests,r.numPendingTests,r.numTotalTests);if(r.numPassedTests!==4||r.numFailedTests!==0||r.numPendingTests!==0||r.numTotalTests!==4)process.exit(1)' "$RUNNER_TEMP/native-gate.json"
+          test "$rc" -eq 0
