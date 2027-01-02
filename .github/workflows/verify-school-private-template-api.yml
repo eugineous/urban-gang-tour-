@@ -45,5 +45,6 @@ jobs:
           after="$(find /tmp -maxdepth 1 -type d \( -name 'ugt-school-doc-fixture-*' -o -name 'ugt-school-api-fixture-*' \) | sort)"
           test "$before" = "$after"; echo FIXTURE_CLEANUP_OK
           test "$rc" -eq 0
+      - run: npx vitest run --no-cache __tests__/school-documents-api-gate.test.ts
       - run: node scripts/sync-assets.mjs
       - run: npx tsc --noEmit

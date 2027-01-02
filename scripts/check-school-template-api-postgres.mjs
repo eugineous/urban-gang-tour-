@@ -67,7 +67,7 @@ test('authenticated parent pack persisted, preview two actual PDF pages, stale v
  await json(await call('edit','liaison',{...ref(d),payload:bad}),400);
  const revised=(await json(await call('edit','liaison',{...ref(d),payload:{...payload(),title:'Revised synthetic parent pack'}}),200)).document;
  await json(await call('preview','liaison',ref(d)),409);
- await json(await call('preview','liaison',ref(revised)),200).catch(e=>{if(!(e instanceof SyntaxError))throw e}); // status checked; PDF is not JSON
+ const nextPreview=await call('preview','liaison',ref(revised));assert.equal(nextPreview.status,200);assert.equal(nextPreview.headers.get('content-type'),'application/pdf');await nextPreview.arrayBuffer();
  const after=(await json(await handler(mk('GET','liaison',undefined,{},'?action=read&eventId=fixture-a&id='+revised.id)),200)).document;assert.equal(after.revision,2);
 });
 test('event scopes, approval and private audit, revoked preview denied; no issuing API',async()=>{
@@ -88,4 +88,15 @@ test('manifest unavailable or mismatched cannot save template draft; backend fai
  const failed=createSchoolDocumentDraftHandler({enabled:()=>true,authenticate:auth,requireOrigin:()=>true,sameOrigin:()=>true,openPool:async()=>{throw Error('private failure detail')},resolveManifest:provider});
  const f=await json(await failed(mk('GET','owner',undefined,{},'?action=list&eventId=fixture-a')),503);assert.ok(!JSON.stringify(f).includes('private failure'));
  assert.equal(opens,ends,'pools closed even on template validation failure');
+});
+test('configurable award draft classification persists explicit nonwinner placement, no fabricated first place',async()=>{
+ const base={title:'Synthetic award',date:'2027-01-22',participantRef:'fixture-student-a',category:'dance',placement:'second_runner_up',certificateClass:'achievement',distinctionTitle:'Creative performance'};
+ const received=(await json(await call('create','owner',{eventId:'fixture-a',kind:'award_certificate',payload:base}),201)).document;
+ assert.equal(received.payload.certificateClass,'achievement');assert.equal(received.payload.placement,'second_runner_up');assert.equal(received.payload.placementLabel,'Second runner-up / 3rd place');
+ const incorrect={...base,certificateClass:'participation'};
+ await json(await call('create','owner',{eventId:'fixture-a',kind:'award_certificate',payload:incorrect}),400);
+ const titleAward={...base,certificateClass:'excellence',placement:'school_title',distinctionTitle:'Miss Example School'};
+ const title=(await json(await call('create','owner',{eventId:'fixture-a',kind:'award_certificate',payload:titleAward}),201)).document;assert.equal(title.payload.placementLabel,'Miss Example School');
+ const badOriginal={...base,templateDraft:{templateKey:'09-Achievement',manifestSha256:manifest.sha256,values:[{slotId:'09-Achievement:0:1',value:'Dance'}]}};
+ await json(await call('create','owner',{eventId:'fixture-a',kind:'award_certificate',payload:badOriginal}),409);
 });

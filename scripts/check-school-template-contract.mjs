@@ -38,3 +38,17 @@ test('synthetic preview produces two pages and refuses text that cannot fit appr
  const tiny=makeManifest();tiny['02-Parent-Letter'][0].fields[0].box=[45,95,46,96];const t=encodeManifest(tiny),tm=parsePrivateTemplateManifest(t.json,t.sha256);
  await assert.rejects(renderSyntheticTemplatePreview('school_pack',{templateKey:'parent-pack',manifestSha256:t.sha256,values:[parentValues[0]]},tm),err('template_field_overflow'));
 });
+test('award classification and placement labels cannot be fabricated by template text or incompatible original artwork',()=>{
+ const original=parsePrivateTemplateManifest(fixture.json,fixture.sha256);
+ const awardContext={certificateClass:'achievement',placement:'second_runner_up',placementLabel:'Second runner-up / 3rd place',distinctionTitle:'Creative performance',category:'dance'};
+ const d={templateKey:'09-Achievement',manifestSha256:fixture.sha256,values:[{slotId:'09-Achievement:0:1',value:'Dance'}]};
+ assert.throws(()=>validateTemplateDraft('award_certificate',d,original,awardContext),err('template_award_artwork_incompatible'));
+ const updated=makeManifest();updated['09-Achievement'][0].fields.push({name:'Placement',box:[45,300,550,330],size:12,type:'text'});
+ const v2=encodeManifest(updated),m=parsePrivateTemplateManifest(v2.json,v2.sha256);
+ const ranked={...d,manifestSha256:v2.sha256,values:[...d.values,{slotId:'09-Achievement:0:3',value:'Second runner-up / 3rd place'}]};
+ assert.equal(validateTemplateDraft('award_certificate',ranked,m,awardContext).values.length,2);
+ assert.throws(()=>validateTemplateDraft('award_certificate',{...ranked,values:[{slotId:'09-Achievement:0:3',value:'Winner / 1st place'}]},m,awardContext),err('template_award_label_mismatch'));
+ assert.throws(()=>validateTemplateDraft('award_certificate',{...ranked,values:[{slotId:'09-Achievement:0:1',value:'Music'}]},m,awardContext),err('template_award_label_mismatch'));
+ assert.throws(()=>validateTemplateDraft('award_certificate',{...ranked,values:[{slotId:'09-Achievement:0:2',value:'FORGED-REFERENCE'}]},m,awardContext),err('template_field_forbidden'));
+ assert.throws(()=>validateTemplateDraft('award_certificate',{templateKey:'10-Excellence',manifestSha256:v2.sha256,values:[]},m,awardContext),err('template_invalid'));
+});
