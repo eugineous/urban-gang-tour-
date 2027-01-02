@@ -76,10 +76,10 @@ export async function handleOps(req,current,live,env,ctx){
    const version=req.headers.get('MCP-Protocol-Version');
    if(version&&!supportedProtocols.includes(version))return json({jsonrpc:'2.0',id,error:{code:-32600,message:'Unsupported MCP protocol version'}},400);
    if(r.method==='ping')return result({});
-   if(r.method==='tools/list')return result({tools:definitions.filter(t=>(!permissions.cloudRelay||cloudRelayTools.has(t.name))&&(!isFinanceTool(t.name)||permissions.financeLedger===true))});
+   if(r.method==='tools/list')return result({tools:definitions.filter(t=>(!permissions.cloudRelay||cloudRelayTools.has(t.name))&&(!isFinanceTool(t.name)||permissions.financeLedger===true)&&(t.name!=='outreach_send_approved'||permissions.outreach===true))});
    if(r.method!=='tools/call')return err(-32601,'Method not found');
    const schema=object(r.params)&&definitions.find(t=>t.name===r.params.name)?.inputSchema;
-   if(!schema||(permissions.cloudRelay&&!cloudRelayTools.has(r.params.name))||(isFinanceTool(r.params.name)&&permissions.financeLedger!==true))return err(-32602,'Unknown tool or invalid parameters');
+   if(!schema||(permissions.cloudRelay&&!cloudRelayTools.has(r.params.name))||(isFinanceTool(r.params.name)&&permissions.financeLedger!==true)||(r.params.name==='outreach_send_approved'&&permissions.outreach!==true))return err(-32602,'Unknown tool or invalid parameters');
    const args=r.params.arguments===undefined?{}:r.params.arguments;
    if(!object(args)||schema.required.some(k=>!Object.hasOwn(args,k))||Object.keys(args).some(k=>!Object.hasOwn(schema.properties,k)||!validArgument(args[k],schema.properties[k])))return err(-32602,'Invalid tool arguments');
    const response=await call({token,tool:r.params.name,args});
@@ -111,7 +111,7 @@ export async function handleOps(req,current,live,env,ctx){
    const figures=await companyTotals(view=>live.fetch(new Request(origin+'/api/admin/data?view='+view,{headers:{Cookie:'ugt_admin='+current.token}}),env,ctx));
    return call({action:'snapshot',owner:true,figures});
   }
-  if(!['workflow','state','configure_access','activate','revoke','review','approve','send_next','dismiss','finance_grant','social_review_publication','social_approve_publication'].includes(input.action))return json({error:'Unknown action'},400);
+  if(!['workflow','state','configure_access','activate','revoke','review','approve','send_next','dismiss','finance_grant','social_review_publication','social_approve_publication','outreach_grant','outreach_revoke'].includes(input.action))return json({error:'Unknown action'},400);
   return call({...input,owner:true,session:mac(env.SESSION_SECRET,'ai-ops-session:'+current.id)});
  }catch{return json({error:'AI Operations unavailable. Check connection.'},503)}
 }
