@@ -1,0 +1,37 @@
+name: Verify retained commerce contracts
+on:
+  push:
+    branches: ['dot/retained-commerce-contract-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout-cone-mode: false
+          sparse-checkout: |
+            /*
+            !/public/
+            !/assets/
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: git diff --name-only 80c83440b061e663dc1f6bcff12c0e40ce9293e3 HEAD && git diff --exit-code 80c83440b061e663dc1f6bcff12c0e40ce9293e3 HEAD -- __tests__ app lib
+      - run: npm ci --no-audit --no-fund
+      - run: npm test -- __tests__/admin-personalization-contract.test.ts __tests__/catalog-availability.test.ts __tests__/merch-fulfillment-states.test.ts __tests__/merch-personalization.test.ts
+      - run: npx tsc --noEmit
+      - name: Install isolated PostgreSQL-compatible fixture and run exact SQL
+        run: |
+          npm install --prefix "$RUNNER_TEMP/ugt-pgfixture" --no-audit --no-fund @electric-sql/pglite
+          npx esbuild scripts/check-merch-fulfillment-pglite.mjs --bundle --platform=node --format=esm --packages=external --outfile=.check-merch-fulfillment.mjs
+          UGT_PGLITE_MODULE="$RUNNER_TEMP/ugt-pgfixture/node_modules/@electric-sql/pglite/dist/index.js" node .check-merch-fulfillment.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Full synthetic source regression suite (sparse assets)
+        if: always()
+        run: npm test
