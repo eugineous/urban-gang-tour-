@@ -1,0 +1,53 @@
+name: Verify isolated school brochure candidate
+on:
+  push:
+    branches: ['dot/school-brochure-alignment-ci3-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE: '018a13d05d095ba4bd46'
+      UGT_PROGRAMME_RENDERER_RELEASE: '018a13d05d095ba4bd46'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate provenance
+        run: |
+          test "$(git rev-parse HEAD^)" = '018a13d05d095ba4bd4697c4cab6789aa32a63dc'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/verify-school-brochure-candidate.yml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
+      - run: npx vitest run __tests__/programme-strategy.test.ts __tests__/programme-renderer-native-navigation.test.ts __tests__/programme-text-wrap.test.ts
+      - run: npm run cf:build
+      - name: Isolated candidate dry-run only
+        run: |
+          mkdir -p .admin-client-build
+          npx wrangler deploy --dry-run --minify -c wrangler.programme-renderer.toml --outdir .admin-client-build
+          ls -lh .admin-client-build
+          cp .admin-client-build/programme-renderer.js .admin-client-build/latest-programme-renderer.js
+          sha256sum .admin-client-build/latest-programme-renderer.js
+      - run: node scripts/check-programme-renderer-workerd.mjs .admin-client-build/latest-programme-renderer.js
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+      - name: Actual school browser and print
+        run: |
+          export UGT_CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node scripts/check-school-brochure-renderer.mjs
+          pdfinfo school-brochure-preview/school-print.pdf | grep -E 'Pages:|Page size:'
+          pdftoppm -png -r 100 school-brochure-preview/school-print.pdf school-brochure-preview/print
+          test "$(pdfinfo school-brochure-preview/school-print.pdf | awk '/^Pages:/{print $2}')" = 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: school-brochure-preview
+          path: school-brochure-preview/
