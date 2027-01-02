@@ -1,0 +1,55 @@
+name: Independent dated Cloud manager full wrapper and exact bundle gate
+on:
+  push:
+    branches: [dot/delegated-cloud-independent-gate-20270102]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Exact source provenance
+        run: |
+          git merge-base --is-ancestor a17a48a213c862b91a2b5e74696733ada6e880b7 HEAD
+          test "$(git hash-object 'ai-ops/delegated-cloud.mjs')" = 'd8b1d67236d6abb9f8ed7d5066c1b4461d2c92f2'
+          test "$(git hash-object 'ai-ops/gateway.mjs')" = 'c8715d1f5d7de849314b6eaae7d695154cbd5b26'
+          test "$(git hash-object 'ai-ops/history.mjs')" = 'b4f6a867717eb160b179e3e91c716da3ae2636d5'
+          test "$(git hash-object 'ai-ops/outreach.mjs')" = '3bf6dd2af2a47b8c1e618488ee185962d4991ef6'
+          test "$(git hash-object 'ai-ops/screen.mjs')" = 'fa2903a435940b2443ce086dd35b59434107efe4'
+          test "$(git hash-object 'ai-ops/service.mjs')" = 'f2d0eddedf71dad1efdd5e7794023be7e535f56c'
+          test "$(git hash-object 'docs/reconstruction-2027/dated-cloud-manager-delegation-candidate-20270102.md')" = '482546f5bad76f71b6437a162ad80ed74fa2794a'
+          test "$(git hash-object 'scripts/check-delegated-cloud.mjs')" = '90b0e33a9ceef9c22190f4dfe3c47a024a3f8967'
+          test "$(git diff --name-only a17a48a213c862b91a2b5e74696733ada6e880b7 HEAD | sort | tr '\n' ' ')" = ".github/workflows/check-delegated-cloud-independent.yml scripts/check-delegated-cloud-full-wrapper.mjs "
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Live baseline and deterministic candidate bundle
+        run: |
+          git worktree add --detach /tmp/ugt-delegation-baseline e8d0bd19021909931a4a41fcb6087aa9acd02389
+          cd /tmp/ugt-delegation-baseline
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | "$GITHUB_WORKSPACE/node_modules/.bin/esbuild" --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-base.mjs
+          echo "5a2d99acc98bbcd394332364e301c766b90a1c65b0bae6949b9974d8dc5e0aa4  /tmp/ugt-ai-ops-base.mjs" | sha256sum -c -
+          echo "0c784ea75d241c8d4ff5174054abbeee1e8ce432cfc55cf479e7edef27572d15  ai-ops/outreach.mjs" | sha256sum -c -
+          cd "$GITHUB_WORKSPACE"
+          mkdir -p /tmp/delegation-gate/ai-ops
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | node_modules/.bin/esbuild --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/delegation-gate/ugt-ai-ops-runtime.mjs
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | node_modules/.bin/esbuild --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/ugt-ai-ops-repeat.mjs
+          cmp /tmp/delegation-gate/ugt-ai-ops-runtime.mjs /tmp/ugt-ai-ops-repeat.mjs
+          cp ai-ops/outreach.mjs /tmp/delegation-gate/ai-ops/
+          cd /tmp/delegation-gate
+          sha256sum ugt-ai-ops-runtime.mjs ai-ops/outreach.mjs > SHA256SUMS
+          cat SHA256SUMS
+      - run: node --test scripts/check-delegated-cloud.mjs scripts/check-approved-outreach.mjs scripts/check-ai-ops.mjs scripts/check-exact-brand-monitor.mjs scripts/check-activity-timeline.mjs scripts/check-shout-outs.mjs
+      - run: npx tsc --noEmit
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-delegated-cloud-full-wrapper.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: exact-dated-cloud-manager-two-modules
+          path: /tmp/delegation-gate
+          if-no-files-found: error
