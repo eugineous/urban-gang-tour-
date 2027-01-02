@@ -138,7 +138,7 @@ export async function handleWorkspaceTimeline(req,current,owner,env){
  if(!env.UGT_RATE_LIMITER||!env.SESSION_SECRET)return json({error:'Stored records unavailable'},503);
  const brand=u.searchParams.get('brand');
  if(brand!==null&&(workspace!=='social'||u.searchParams.getAll('brand').length!==1||!['ugt','personal'].includes(brand)))return json({error:'Unknown brand scope'},400);
- const monitor=brand===null?null:exactBrandMonitor(brand,env.SESSION_SECRET,owner);
+ const monitor=workspace==='social'?exactBrandMonitor(brand??'ugt',env.SESSION_SECRET,owner):null;
  const ns=env.UGT_RATE_LIMITER;
  const route={
   mail:['control-mail-v1','mail.internal','mail-session:','state'],

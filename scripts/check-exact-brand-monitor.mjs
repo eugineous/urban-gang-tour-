@@ -31,7 +31,7 @@ test('exact brand sources separate roles, account ids, private contents and Waki
 });
 test('owner and CSRF gate, no Wakili source read, strict brand scope',async()=>{
  let calls=[];
- const req=(brand,headers={Origin:'https://urbangangtour.co.ke','X-UGT-Workspace':'1'})=>new Request('https://urbangangtour.co.ke/api/control-room/workspace/activity?workspace=social&brand='+brand,{method:'POST',headers});
+ const req=(brand,headers={Origin:'https://urbangangtour.co.ke','X-UGT-Workspace':'1'})=>new Request('https://urbangangtour.co.ke/api/control-room/workspace/activity?workspace=social'+(brand===null?'':'&brand='+brand),{method:'POST',headers});
  const current={version:2,email:owner,id:'fixture',exp:now+60000},env={SESSION_SECRET:secret,UGT_RATE_LIMITER:{idFromName:x=>x,get:()=>({fetch:async(url,opts)=>{calls.push(url);const action=JSON.parse(opts.body).action;return Response.json(url.includes('ai-ops')?sources.ops.data:action==='schedule-list'?sources.schedule.data:sources.social.data)}})}};
  assert.equal((await handleWorkspaceTimeline(req('ugt'),null,owner,env)).status,401);
  assert.equal((await handleWorkspaceTimeline(req('person',{}),current,owner,env)).status,403);
@@ -39,6 +39,7 @@ test('owner and CSRF gate, no Wakili source read, strict brand scope',async()=>{
  assert.equal(calls.length,0);
  const response=await handleWorkspaceTimeline(req('personal'),current,owner,env);
  assert.equal(response.status,200);assert.equal((await response.json()).brand,'personal');assert.equal(calls.length,3);assert.ok(calls.every(x=>!x.includes('mail')&&!x.includes('youtube')));
+ const def=await handleWorkspaceTimeline(req(null),current,owner,env);assert.equal(def.status,200);const data=await def.json();assert.equal(data.brand,'ugt');assert.doesNotMatch(JSON.stringify(data),/Eugine Micah Official|WAKILI_SENTINEL/);assert.equal((await handleWorkspaceTimeline(req(''),current,owner,env)).status,400);assert.equal(calls.length,6);
 });
 test('existing Social workspace monitor has distinct scope and clears old data on switch',()=>{
  const markup=activityMarkup('social');assert.match(markup,/id="ugt-activity-brand"/);assert.match(markup,/value="wakili"/);assert.doesNotMatch(activityMarkup('communications'),/id="ugt-activity-brand"/);

@@ -142,3 +142,26 @@ test('exact authorized brand source rejects lone unrelated account, cross-profil
  f.values.set('account:'+pfb.id,{until:0,box:seal(key,other)});
  await assert.rejects(f.act('shout-scan',{id:pfb.id}),/exact active profile/);
 });
+
+test('legacy history and Important hide unidentified/other-brand records, stale tickets cannot expose or mutate',async()=>{
+ const f=fixture(),date=new Date(now+3*3600000).toISOString().slice(0,10),stamp=String(now-1000).padStart(15,'0');
+ const put=(k,v)=>f.values.set(k,{until:0,box:seal(key,v)});
+ const other='f'.repeat(64),good='1'.repeat(64),wrong='2'.repeat(64),missing='3'.repeat(64),foreign='4'.repeat(64);
+ const base={provider:'facebook',profile:'ugt',username:'UGT Page',at:now-1000,status:'read',showDate:date,pinned:true,kind:'message'};
+ for(const row of [{...base,id:good,account:aid,text:'verified'}, {...base,id:wrong,account:aid,username:'Other name',text:'UNVERIFIED_NAME'}, {...base,id:missing,account:aid,provider:undefined,text:'NO_PROVIDER'}, {...base,id:foreign,account:other,text:'FOREIGN_BRAND'}]){
+  put('shout:item:'+row.id,row);
+  put('shout:important:'+stamp+':'+row.id,{id:row.id,account:row.account});
+  put('shout:archive:'+date+':'+stamp+':'+row.id,{id:row.id,account:row.account});
+ }
+ const history=await f.act('shout-history',{date}),important=await f.act('shout-important');
+ assert.deepEqual(history.rows.map(r=>r.id),[good]);assert.deepEqual(important.rows.map(r=>r.id),[good]);
+ const ticket=history.rows[0].itemTicket;
+ f.values.delete('account:'+aid);
+ assert.equal((await f.act('shout-history',{date})).rows.length,0);
+ assert.equal((await f.act('shout-important')).rows.length,0);
+ assert.deepEqual(await f.act('shout-item-done',{ticket,confirm:true}),{archived:0,already:0,skipped:1,showDate:date,item:null});
+ await assert.rejects(f.act('shout-pin',{ticket,pinned:false}),/Stored item unavailable/);
+ assert.equal(unseal(key,f.values.get('shout:item:'+good).box).pinned,true);
+ assert.equal(f.values.has('shout:item:'+foreign),true);
+ for(const id of [wrong,missing,foreign])assert.equal(f.values.has('shout:item:'+id),true);
+});
