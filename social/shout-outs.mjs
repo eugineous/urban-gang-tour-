@@ -4,8 +4,15 @@ const day=86400000,limit=75;
 const providers=['facebook','instagram'],profiles=['ugt','personal'];
 export const shoutActions=['shout-list','shout-scan','shout-done','shout-item-done','shout-pin','shout-important','shout-history'];
 export const sourceKind=a=>providers.includes(a?.provider||'instagram')&&profiles.includes(a?.profile)?(a.provider||'instagram')+':'+a.profile:null;
+// Only the owner-verified Page/IG identities may be captured. Other portfolios remain separate.
+const approvedPages={ugt:'566453709891462',personal:'732739453247112'};
+const approvedHandles={ugt:'urban_newsgang',personal:'eugine.micah'};
+export function authorizedShoutSource(a){
+ const p=a?.provider||'instagram';
+ return sourceKind(a)!==null&&(p==='facebook'?String(a.userId)===approvedPages[a.profile]:String(a.username||'').trim().toLowerCase()===approvedHandles[a.profile]);
+}
 export function shoutSources(accounts){
- const result=[],active=accounts.filter(a=>sourceKind(a)&&a.expires>Date.now());const unique=a=>!active.some(b=>b.id!==a.id&&(b.provider||'instagram')===(a.provider||'instagram')&&[b.userId,b.scopedId].filter(Boolean).some(id=>[a.userId,a.scopedId].filter(Boolean).includes(id)));for(const provider of providers)for(const profile of profiles){const candidates=accounts.filter(a=>sourceKind(a)===provider+':'+profile&&a.expires>Date.now());const selected=candidates.length===1&&unique(candidates[0])?candidates[0]:null;result.push({provider,profile,account:selected,status:selected?'stored-grant':candidates.length?'ambiguous-account':'not-connected'});}return result;
+ const result=[],active=accounts.filter(a=>sourceKind(a)&&a.expires>Date.now());const unique=a=>!active.some(b=>b.id!==a.id&&(b.provider||'instagram')===(a.provider||'instagram')&&[b.userId,b.scopedId].filter(Boolean).some(id=>[a.userId,a.scopedId].filter(Boolean).includes(id)));for(const provider of providers)for(const profile of profiles){const candidates=accounts.filter(a=>sourceKind(a)===provider+':'+profile&&a.expires>Date.now());const selected=candidates.length===1&&authorizedShoutSource(candidates[0])&&unique(candidates[0])?candidates[0]:null;result.push({provider,profile,account:selected,status:selected?'stored-grant':candidates.length?'ambiguous-account':'not-connected'});}return result;
 }
 export function shoutClassify(text){
  if(typeof text!=='string'||!text.trim())return 'ignore';
@@ -23,7 +30,7 @@ const indexKey=(at,id)=>'shout:queue:'+String(at).padStart(15,'0')+':'+id;
 const cleanName=x=>typeof x==='string'&&x.trim()&&!/^(?:Facebook|Instagram) user$/i.test(x.trim())&&!/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}|(?:\+?\d[\s().-]?){7,}/.test(x)?x.trim().slice(0,120):null;
 export async function retainShoutout(tx,h,a,m){
  const {get,put,mac,key}=h;
- if(!sourceKind(a)||!m||typeof m.id!=='string'||!m.id||m.id.length>512||!timestamp(m.at)||!Array.isArray(m.toIds)||m.toIds.length!==1)return false;
+ if(!authorizedShoutSource(a)||!m||typeof m.id!=='string'||!m.id||m.id.length>512||!timestamp(m.at)||!Array.isArray(m.toIds)||m.toIds.length!==1)return false;
  const kind=m.kind==='comment'?'comment':'message',id=mac(key,'shout:'+sourceKind(a)+':'+a.id+':'+kind+':'+m.id),verdict=shoutClassify(m.text);
  if(verdict==='ignore')return false;
  if(verdict==='review'){if(!await get(tx,'shout:review:'+id)&&!await get(tx,'shout:item:'+id))await put(tx,'shout:review:'+id,{account:a.id,kind:sourceKind(a),at:m.at,reason:'Needs human consent/sensitivity review; no private text retained.'});return false;}
