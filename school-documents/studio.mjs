@@ -127,7 +127,8 @@ function studioClient(){
  reset();
 }
 export function studioMarkup(nonce){
- const options=templates.map(row=>'<option value="'+row[0]+'">'+row[1]+'</option>').join('');
+ const choices=rows=>rows.map(row=>'<option value="'+row[0]+'">'+row[1]+'</option>').join('');
+ const options='<optgroup label="School packs">'+choices(templates.slice(0,2))+'</optgroup><optgroup label="Agreements &amp; budgets">'+choices(templates.slice(2,5))+'</optgroup><optgroup label="Programmes">'+choices(templates.slice(5,6))+'</optgroup><optgroup label="Awards &amp; certificates">'+choices(templates.slice(6))+'</optgroup>';
  const categories=['Dance','Singing','Modelling','Comedy','Spoken word','Rap','Drama','Acrobatics','Public speaking','News reading','Painting','Drawing'];
  const categoryOptions=categories.map(v=>'<option>'+v+'</option>').join('');
  const modes=[['participation','Participation'],['achievement','Achievement'],['excellence','Excellence'],['winner','Winner / 1st place'],['first_runner_up','First runner-up / 2nd place'],['second_runner_up','Second runner-up / 3rd place'],['school_title','Mr / Miss school title'],['most_innovative','Most Innovative'],['custom','Custom distinction']];
@@ -155,7 +156,7 @@ export function studioMarkup(nonce){
     </div>
     <p class="studio-tip">Use synthetic details only. Original artwork, authentic signatures and verified QR codes have not been connected.</p>
     <hr class="studio-divider"><div class="studio-actions"><button class="action" type="button" id="studio-reset">Reset sample</button><button class="action" type="button" disabled aria-describedby="studio-unavailable">Save draft</button></div>
-    <p id="studio-unavailable" class="studio-tip">Persistence, approval, sending and issuance are unavailable. Reloading clears these changes.</p>
+    <p id="studio-unavailable" class="studio-tip">Persistence, approval, sending and issuance are unavailable. Switching template types or reloading clears these changes.</p>
    </section>
    <section class="studio-panel studio-preview" aria-labelledby="studio-preview-heading">
     <div class="studio-panel-head"><div><h2 id="studio-preview-heading">2. Live preview</h2><p class="sub">Demo artwork · updates as you type</p></div><span class="studio-chip">NOT ISSUED</span></div>
