@@ -1,0 +1,26 @@
+name: Verify exact approved outreach fixture
+on:
+  push:
+    branches: ['dot/owner-approved-outreach-ci5-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Verify exact source ancestor
+        run: test "$(git rev-parse HEAD^)" = '1347d19f03f2ed6d93f79824b3500636e5c9baa4'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-approved-outreach.mjs
+      - run: node --test scripts/check-ai-ops.mjs scripts/check-routine-mail.mjs scripts/check-bulk-mail.mjs scripts/check-ai-ops-ui.mjs
+      - run: node scripts/check-approved-outreach-workerd.mjs
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
