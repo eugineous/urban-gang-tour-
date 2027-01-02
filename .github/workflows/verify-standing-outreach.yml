@@ -1,0 +1,32 @@
+name: Verified standing outreach scope (fixture only)
+on:
+  push:
+    branches: ['dot/standing-verified-outreach-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Exact candidate source
+        run: test "$(git rev-parse HEAD^)" = '8ff06ae2cfdd7052194437e80ee471ebbe84c641'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-standing-outreach.mjs
+      - run: node --test scripts/check-approved-outreach.mjs scripts/check-ai-ops.mjs scripts/check-routine-mail.mjs scripts/check-bulk-mail.mjs scripts/check-ai-ops-ui.mjs scripts/check-delegated-cloud.mjs
+      - run: node scripts/check-standing-outreach-workerd.mjs
+      - run: node scripts/check-approved-outreach-workerd.mjs
+      - run: node scripts/check-outreach-proposal-workerd.mjs
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-ai-access-ui.mjs
+      - run: node scripts/check-approved-outreach-ui.mjs
+      - run: node scripts/check-outreach-proposal-ui.mjs
