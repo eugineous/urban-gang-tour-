@@ -1,0 +1,34 @@
+name: Verify retained booking and cart regression
+on:
+  push:
+    branches: [dot/booking-cart-regression-20270102]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            app
+            lib
+            ui
+            __tests__
+            public/fonts
+            scripts
+            .github
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Verify synthetic retained client journeys
+        run: |
+          export PLAYWRIGHT_CHROMIUM_PATH="$(node -e "process.stdout.write(require('playwright').chromium.executablePath())")"
+          test -x "$PLAYWRIGHT_CHROMIUM_PATH"
+          npm test -- __tests__/interface-language-customer-forms.test.ts __tests__/opportunity-browser.test.ts __tests__/product-direct-buy.test.ts __tests__/booking-renderer-contract.test.ts
