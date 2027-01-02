@@ -212,7 +212,10 @@ it.skipIf(!enabled)('restores usable purchase controls after browser Back withou
   await page.locator('.product-purchase select').selectOption('Black / M');
   await page.getByRole('button',{name:labels.en,exact:true}).click();await page.waitForURL(origin+'/checkout');
   await page.goBack({waitUntil:'commit'});
-  await page.waitForURL(origin+'/shop/fixture');
+  // A BFCache restore has a pageshow event, but no new document load.
+  // Check the actual browser URL at commit, then verify the real lifecycle
+  // and enabled controls below rather than requiring a redundant load event.
+  await expect.poll(()=>page.url()).toBe(origin+'/shop/fixture');
   await page.waitForFunction(()=>window.fixturePageRestored===true||(window.fixturePageRestored===false&&(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type==='back_forward'));
   const lifecycle=await page.evaluate(()=>({persisted:window.fixturePageRestored,entry:(performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming|undefined)?.type}));
   expect(lifecycle.persisted===true||lifecycle.entry==='back_forward').toBe(true);
