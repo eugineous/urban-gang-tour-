@@ -1,0 +1,66 @@
+{
+  "schema": 1,
+  "source": "a17a48a213c862b91a2b5e74696733ada6e880b7",
+  "base": "e8d0bd19021909931a4a41fcb6087aa9acd02389",
+  "baseVersion": "a1238bf9-ae88-490b-9c8f-789afb306584",
+  "latestVersion": "a1238bf9-ae88-490b-9c8f-789afb306584",
+  "baseDeployment": "7fc9779a-d7bd-48ae-ab0f-028f1729f1f6",
+  "percentage": 100,
+  "bindings": {
+    "service": 13,
+    "secret_text": 53,
+    "assets": 1,
+    "plain_text": 11,
+    "durable_object_namespace": 2,
+    "kv_namespace": 1
+  },
+  "old": [
+    [
+      "ai-ops/outreach.mjs",
+      "0c784ea75d241c8d4ff5174054abbeee1e8ce432cfc55cf479e7edef27572d15"
+    ],
+    [
+      "ugt-ai-ops-runtime.mjs",
+      "5a2d99acc98bbcd394332364e301c766b90a1c65b0bae6949b9974d8dc5e0aa4"
+    ]
+  ],
+  "unchangedCount": 88,
+  "unchangedHash": "cca95a6cb39d754ceaf54669877f8c4e3dd27136a5963958158d1ea4ec71cd11",
+  "sourceCI": {
+    "run": 53293375320,
+    "job": 165042636337
+  },
+  "independentCI": {
+    "run": 53293900258,
+    "job": 165044274925,
+    "head": "19bbde9f0b67beaed90467d4da6d252fd9cac7dd",
+    "artifact": 18464875170,
+    "zipBytes": 43122,
+    "zipSha": "f1c833493c93f53c1489a2b59f479412543decdec2f1f7994830de4d3aa7aa9e",
+    "sha256sums": "9dc1317604e0c7543ec262314e914e78d1d8a5dbb2d5769f1e434a5ee05e0ee7"
+  },
+  "modulesAfter": 90,
+  "bindingsAfter": 81,
+  "varsAfter": 64,
+  "changes": [
+    {
+      "name": "ugt-ai-ops-runtime.mjs",
+      "size": 124677,
+      "sha": "8b783ad1262f497774a138aed3e84e616c965e8f260f598e81ed832c8f84a336"
+    },
+    {
+      "name": "ai-ops/outreach.mjs",
+      "size": 7447,
+      "sha": "98a4a5e8518018a4423171661f1fd19c1015555de26ba5257496349e72c2efef",
+      "blob": "3bf6dd2af2a47b8c1e618488ee185962d4991ef6"
+    }
+  ],
+  "guards": [
+    "Separate owner-authorised release only; no production consent, grant, token refresh or sends during deploy checks",
+    "No owner login bypass, no Cloud finance/security/admin, no new access scope or grant; existing Jan30 fixed deadline unless explicit fresh dated 90d owner consent and valid PKCE exchange",
+    "Refresh tokens rotate max 30d idle or fixed absolute expiry, access expires max1h, revoke ends Cloud tokens/pending/history, native and provider links remain intact",
+    "Retain 88 unchanged module byte hashes, all 81 exact bindings/64 vars/assets/handlers; latest/deployed v499 must still equal baseline; inactive strict inherit version upload and exact content/metadata readback before activation",
+    "Separate relay update only after backend verified; no auth state changes by verifier, no actual records",
+    "Rollback v499 if drift; anonymous public health and auth denial without grant action after activate"
+  ]
+}
