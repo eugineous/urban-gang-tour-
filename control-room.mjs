@@ -7,6 +7,7 @@ import {paystackSummaryRequest,paystackSummary,paystackReportRequest,paystackRep
 import {ticketingDeskRequest,ticketingSnapshotRequest,ticketingDeskScreen,ticketingSnapshot} from './event-desk/gateway.mjs';
 import {handleFinance,financeStorage} from './finance-ledger/gateway.mjs';
 import {handleDocumentVault} from './document-vault/vault.mjs';
+import {handleSchoolDocuments} from './school-documents/hub.mjs';
 import {OWNER_MAX_MS,ownerSessionRequest,ownerSessionStorage,ownerSessionAlarm,activityScript,ownerSessionManagement} from './control-owner-session.mjs';
 import {handleOps,opsLink} from './ai-ops/gateway.mjs';
 import {opsStorage,opsAlarm} from './ai-ops/service.mjs';
@@ -225,6 +226,7 @@ export function protectControlRoom(live){
    const transformed=new HTMLRewriter().on('body',{element(el){el.prepend('<script defer src="/api/control-approval/activity.js"'+source+'></script>',{html:true})}}).transform(result);
    return decorateWorkspace(transformed,req,current,owner);
   };
+  const schoolDocuments=handleSchoolDocuments(req,current,owner);if(schoolDocuments)return addActivity(schoolDocuments);
   if(path==='/admin/document-vault'||path.startsWith('/admin/document-vault/'))return addActivity(await handleDocumentVault(req,current,owner,env));
   if(path==='/admin/finance-ledger'||path.startsWith('/admin/finance-ledger/'))return addActivity(await handleFinance(req,current,env));
   if(ticketingSnapshotRequest(req))return ticketingSnapshot(req,current,owner,live,env,ctx);
