@@ -46,8 +46,9 @@ it('main wrapper routes only a public document and its immutable assets, strips 
 it('keeps source routing integration inside the existing outer Trivia and security boundary',()=>{
  const source=readFileSync('tour-public.mjs','utf8');
  expect(source.match(/import \{withEventsRenderer\} from '\.\/events-renderer-routing\.mjs';/g)).toHaveLength(1);
- const chain='live=withEventsRenderer(withBookingRenderer(withHomeRenderer(withProgrammeRenderer(live))));';
- expect(source.split(chain)).toHaveLength(2);
- expect(source.indexOf(chain)).toBeLessThan(source.indexOf('return withTriviaRetirement({'));
+ const chains=source.match(/^\s*live=.*withEventsRenderer\(withBookingRenderer\(withHomeRenderer\(.*withProgrammeRenderer\(live\).*$/gm)||[];
+ expect(chains).toHaveLength(1);
+ expect(source.indexOf(chains[0])).toBeLessThan(source.indexOf('return withTriviaRetirement({'));
+ expect(source.indexOf(chains[0])).toBeGreaterThan(source.indexOf('export function tourPublic('));
  expect(source).toContain("if(!head&&request.method!=='GET')return live.fetch(request,env,ctx);");
 });
