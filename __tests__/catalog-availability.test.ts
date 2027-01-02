@@ -25,10 +25,10 @@ it('reads an existing catalogue without executing unrelated admin migrations',as
  await GET(new Request('https://urbangangtour.co.ke/api/site-data/products'));
  expect(ensureOpsSchema).not.toHaveBeenCalled();expect(q).toHaveBeenCalledOnce();
 });
-it.each(['42P01','42703'])('initialises and retries a missing catalogue schema (%s) once',async(code)=>{
+it.each(['42P01','42703'])('fails closed for a missing catalogue schema (%s) without public DDL or retry',async(code)=>{
  vi.mocked(q).mockRejectedValueOnce(Object.assign(new Error('private details'),{code})).mockResolvedValueOnce([]);
  const r=await GET(new Request('https://urbangangtour.co.ke/api/site-data/products'));
- expect(r.status).toBe(200);expect(ensureOpsSchema).toHaveBeenCalledOnce();expect(q).toHaveBeenCalledTimes(2);
+ expect(r.status).toBe(503);expect(await r.json()).toEqual({error:'catalog_unavailable'});expect(r.headers.get('Cache-Control')).toBe('no-store');expect(ensureOpsSchema).not.toHaveBeenCalled();expect(q).toHaveBeenCalledOnce();
 });
 it('does not run migrations on connection failures and logs no sensitive driver message',async()=>{
  const log=vi.spyOn(console,'error').mockImplementation(()=>{});
