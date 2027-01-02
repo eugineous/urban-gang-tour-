@@ -199,9 +199,10 @@ function historyDirection(row,account,contact){
  if(own.has(sender)&&recipients.includes(contact))return 'sent';
  return null;
 }
-export async function correspondentHistory(account,token,env,contact,cursor){
+export async function correspondentHistory(account,token,env,contact,cursor,requireRawEmpty=false){
  contact=address(contact);check(['gmail','zoho'].includes(account.provider));
  const get=api(account,token,env),page=cursor||{};let rows=[],next=null;
+ if(requireRawEmpty)check(account.provider==='zoho'&&!cursor,'Exact Zoho first-page search required.');
  if(account.provider==='gmail'){
   const params=new URLSearchParams({q:'{from:'+contact+' to:'+contact+' cc:'+contact+' bcc:'+contact+'} -in:drafts -in:spam -in:trash',maxResults:'10'});
   if(page.token){check(typeof page.token==='string'&&page.token.length<=2000);params.set('pageToken',page.token)}
@@ -220,6 +221,7 @@ export async function correspondentHistory(account,token,env,contact,cursor){
   check(Array.isArray(listing.data),'Zoho search response unavailable.');check(Array.isArray(folders.data),'Zoho folders unavailable.');
   const drafts=new Set(folders.data.filter(f=>['draft','drafts','spam','trash'].includes(String(f.folderType||f.folderName||'').toLowerCase())).map(f=>String(f.folderId)));
   const messages=listing.data;
+  if(requireRawEmpty){check(Number(listing.status?.code)===200&&Number(folders.status?.code)===200,'Explicit provider search coverage unavailable.');const declaredMore=listing.hasMore===true||listing.moreRecords===true||listing.has_more===true||!!listing.next||!!listing.nextPageToken||!!listing.nextPage||Number(listing.totalCount||0)>messages.length;return {messages:[],next:declaredMore?{unknown:true}:null,rawHits:messages.length};}
   rows=messages.filter(m=>!drafts.has(String(m.folderId))).map(m=>({id:String(m.messageId),folder:String(m.folderId),from:m.fromAddress,to:m.toAddress,cc:m.ccAddress,bcc:m.bccAddress,subject:m.subject,date:Number(m.receivedTime||m.receivedtime||m.sentDateInGMT),snippet:plain(m.summary),messageId:m.internetMessageId||''}));
   if(messages.length===20&&start<=99980)next={start:start+20,until};
  }
