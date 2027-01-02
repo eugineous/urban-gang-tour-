@@ -70,7 +70,20 @@ export function Detail({item,community}:{item:typeof experiences[number]|typeof 
     <section className={s.block}><h2>{community?'Plan a pilot':item[5]}</h2>
       {school&&<SchoolActions/>}
       {school&&<p><strong>From KES 250,000</strong> for the flagship school experience. We quote other formats individually. Location, audience size, duration, production and guest requirements determine the final price.</p>}
-      <ul><li>{item[6]}</li><li>{item[7]}</li></ul>
+      {school?<><h3 className={s.offerTitle}>The 2027 programme</h3>
+        <p className={s.offerNote}>The school agrees the activities, lineup and production in the quote. Environmental activities and Color Blast require separate school approval.</p>
+        <dl className={s.schoolOffer} aria-label="School programme modules">
+          <div><dt>Talent Day</dt><dd>School-led auditions and selected live finals across the 12 available talent categories.</dd></div>
+          <div><dt>Inspire</dt><dd>Mentorship, confidence, leadership and personal growth.</dd></div>
+          <div><dt>Green Impact</dt><dd>School clubs, tree planting and environmental action.</dd></div>
+          <div><dt>Live show</dt><dd>MCs, DJs, musicians and creators.</dd></div>
+          <div><dt>Full production</dt><dd>Nganya arrival, stage, sound, security, photo and video.</dd></div>
+          <div><dt>Recognition</dt><dd>Certificates, prizes and awards.</dd></div>
+          <div><dt>Color Blast</dt><dd>A vibrant school-wide celebration.</dd></div>
+        </dl>
+        <h3 className={s.offerTitle}>12 talent categories</h3>
+        <p className={s.offerNote}>Dance · Singing · Modelling · Comedy · Spoken word · Rap · Drama · Acrobatics · Public speaking · News reading · Painting · Drawing</p>
+      </>:<ul><li>{item[6]}</li><li>{item[7]}</li></ul>}
       {community&&<p>Identify a local coordinator, the intended audience and any specialist support needed. Agree on measures such as attendance, participant feedback and next steps before launch.</p>}
       {!school&&item[2]==='school'&&<p>Before confirming, we agree on age-appropriate content, approved guests, supervision, crowd safety and emergency arrangements with the school. Filming and sponsor activities require prior permission. Please leave student details out of your enquiry.</p>}
     </section>
@@ -82,20 +95,31 @@ export function Detail({item,community}:{item:typeof experiences[number]|typeof 
     </section>}
     {school&&<section className={s.block}>
       <h2>What students take away</h2>
-      <p>A student can pitch a story, interview a guest, rehearse with a mentor or perform for peers. Students who prefer to work backstage can learn how a producer calls a show. Each group gets feedback and a practical next step.</p>
-      <h2>A sample morning</h2>
-      <ol>
-        <li><strong>Before the visit</strong> · Teachers approve the theme, guests, activities and timetable.</li>
-        <li><strong>9 am</strong> · Students rehearse in small groups with a creative professional. </li>
-        <li><strong>10 am</strong> · Hosts introduce the showcase. Teachers can opt for a moderated audience vote.</li>
-        <li><strong>11 am</strong> · Judges give feedback against agreed criteria. Teachers receive a recap with participation totals and ideas for the next club session.</li>
-      </ol>
+      <p>A student can perform, pitch a story, interview a guest or co-host a segment. Students who prefer backstage roles may work with the production team. The experience builds confidence, creative skills and teamwork.</p>
+      <h2>Before event day</h2>
+      <p>During the preceding school week, teachers organise nominations and preliminary selection across the categories. The day before the show, Synapse Models can help vet modelling finalists, or the school can nominate a teacher to run selection. Aim for at least 10 entrants per chosen talent category and 15–20 modelling finalists where practical; agree the actual capacity and rules together. Confirm finalists, call times, wardrobe and judging criteria before the event.</p>
+      <h2 id="school-run">A school day with Urban Gang Tour</h2>
+      <p className={s.offerNote}>Illustrative full-day running order, 8:30 am–5 pm. The school and UGT confirm selected activities, guests, breaks, production and times in the agreed programme.</p>
+      <dl className={s.schoolRun} aria-label="Illustrative full-day running order">
+        <div><dt>8:30–9:00 am</dt><dd><strong>Nganya Showdown</strong><span>A grand musical arrival with a supervised 10–30 minute dance welcome, if included in the package.</span></dd></div>
+        <div><dt>9:00–9:40 am</dt><dd><strong>Recorded talk show</strong><span>Programme lead Branton leads the topic, moderated by Eugine Micah and Lucy Ogunde, with an agreed guest where available. Participation is optional; the school provides a supervised alternative.</span></dd></div>
+        <div><dt>9:40–10:00 am</dt><dd><strong>Green Impact</strong><span>Tree planting with the school and participating clubs.</span></dd></div>
+        <div><dt>10:00–10:20 am</dt><dd><strong>Opening ceremony</strong><span>School-led ceremonial march or band, where arranged, and the principal's welcome. The march may instead accompany the Nganya entrance.</span></dd></div>
+        <div><dt>10:20 am–2:40 pm</dt><dd><strong>Talent Day</strong><span>Selected finals, rotating DJs, MCs and hype sessions after two or three categories, with a lunch break and stage changeovers. Student hosts and journalists may co-present or conduct supervised interviews.</span></dd></div>
+        <div><dt>2:40–3:05 pm</dt><dd><strong>Color Blast</strong><span>School-approved, supervised colour celebration with music and hype.</span></dd></div>
+        <div><dt>3:05–4:35 pm</dt><dd><strong>Guest performances</strong><span>Where booked, curtain raisers, creators and main musician; performance slots normally 30–45 minutes.</span></dd></div>
+        <div><dt>4:35–5:00 pm</dt><dd><strong>Awards &amp; close</strong><span>Crowning, sashes, prizes and certificates. Awards can move earlier to fit the programme. Standard finish is 5 pm.</span></dd></div>
+      </dl>
+      <p><strong>Choose what fits.</strong> Finals run roughly 40–60 minutes per category. This sample can fit up to five 40-minute finals with breaks and hype; select fewer for longer rounds. Twelve full-length finals cannot fit into a single 8:30 am–5 pm programme alongside the other activities. Choose categories for the live finale, use preliminary rounds or arrange additional time. For schools requesting an evening bash, a separately agreed package and supervision may extend the event to 10 or 11 pm.</p>
+      <h3 className={s.offerTitle}>Awards and recognition</h3>
+      <p>Modelling: Mr and/or Miss School titles, first and second runners-up and the Most Innovative Student award. Other category winners receive certificates. Final award titles, prizes and judging criteria are agreed with the school.</p>
       <h2>Student safety and participation</h2>
-      <p>Before confirming, the school and producer should name a supervising teacher and a production lead. Agree on accessible seating, quiet space, first aid, exits and who can stop the show. Report concerns to the supervising teacher immediately.</p>
-      <p>Plan a camera-free option so students can take part without being photographed. Agree on required permissions before recording or sharing images. Ask the school to approve sponsor activities separately. For a photo removal request, email the album link to <a href="mailto:admin@urbangangtour.co.ke?subject=Photo%20removal">admin@urbangangtour.co.ke</a> without sending student details.</p>
+      <p>Teachers remain responsible for student discipline, attendance and supervision. UGT manages agreed event production and coordinates safety with the school, first-aiders and designated clubs such as Scouts, St John Ambulance or a school band where available. Agree accessible seating, quiet space, first aid, exits and who can pause the show.</p>
+      <p>Plan a camera-free option; no child should lose access to the event because of a recording choice. Confirm age-appropriate media permissions and specific parent/guardian consent before recording or publishing identifiable students. Student journalism and co-hosting are supervised. Agreed, consent-cleared coverage is intended for PPP TV and Urban Gang Tour YouTube, subject to editorial scheduling; the school will communicate broadcast dates when confirmed.</p>
+      <p>For a photo removal request, email the album link to <a href="mailto:admin@urbangangtour.co.ke?subject=Photo%20removal">admin@urbangangtour.co.ke</a> without sending student details.</p>
       <h2>2027 school invitations</h2>
       <p>We welcome enquiries for talent days, career sessions and interschool showcases. Tell us your county, preferred term, approximate group size and learning goal. Dates are confirmed only after the school and our team agree on scope, safety and costs.</p>
-      <p>For a previous visit, see <a href="/gallery/school-loreto">Loreto Kiambu Girls</a>. For a proposal, contact <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> or visit urbangangtour.co.ke/experiences/schools.</p>
+      <p>For a previous visit, see <a href="/gallery/school-loreto">Loreto Kiambu Girls</a>. For a proposal, contact <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> or <a href="tel:+254799886247">+254 799 886 247</a>; visit urbangangtour.co.ke/experiences/schools.</p>
       <div className={s.share}><a className={s.action} href="/book?type=school&programme=schools&season=2027#booking-enquiry">Request a 2027 visit →</a>
       <a className={s.action} href="/book?type=partnership&role=referral#booking-enquiry">Introduce a school →</a></div>
       <Cards entries={experiences.filter(p=>['talent','inspire','discovery','campus'].includes(p[0])).map(p=>[p[5],p[4],'/experiences/'+p[0]])}/></section>}
