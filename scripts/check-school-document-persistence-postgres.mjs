@@ -58,7 +58,7 @@ before(async()=>{
    ('fixture-event-a','expired-a','certificate_preparer',true,now()-interval '1 minute'),
    ('fixture-event-a','inactive-a','certificate_preparer',true,NULL)`);
   repo=createSchoolDocumentRepository({pool,resolveActor:async session=>sessions.get(session)||null});
- }catch(e){if(started)try{execFileSync('pg_ctl',['-D',join(dir,'data'),'-m','immediate','-w','stop'],{stdio:'pipe'})}catch{};if(dir)await rm(dir,{recursive:true,force:true});throw e;}
+ }catch(e){if(pool){await pool.end().catch(()=>{});pool=undefined}if(started){try{execFileSync('pg_ctl',['-D',join(dir,'data'),'-m','immediate','-w','stop'],{stdio:'pipe'})}catch{};started=false}if(dir)await rm(dir,{recursive:true,force:true});throw e;}
 });
 after(async()=>{
  if(pool)await pool.end();
@@ -120,6 +120,7 @@ test('membership revocation, expiry and actor revocation are checked on every re
 test('certificate reservation is owner-approved, event scoped, single-use, hashed, never issued',async()=>{
  const draft=await make('judge','award_certificate',award());
  await assert.rejects(repo.reserveCertificate(ctx('issuer'),ref(draft)),err('conflict'));
+ await assert.rejects(pool.query('INSERT INTO ugt_school_doc_credentials(token_digest,document_id,event_id,revision,snapshot_digest,reserved_by) VALUES($1,$2,$3,$4,$5,$6)',['b'.repeat(64),draft.id,draft.eventId,draft.revision,draft.digest,'issuer-a']),/requires approved/);
  const approved=await approveAward();
  await assert.rejects(repo.reserveCertificate(ctx('other'),ref(approved)),err('forbidden'));
  await assert.rejects(repo.reserveCertificate(ctx('judge'),ref(approved)),err('forbidden'));
@@ -136,6 +137,8 @@ test('certificate reservation is owner-approved, event scoped, single-use, hashe
  const revoked=await repo.revoke(ctx('owner'),{...ref(approved),reason:'Synthetic revocation'});assert.equal(revoked.state,'revoked');
  assert.deepEqual(await repo.lookupCertificate(fresh.token),{status:'void'});
  assert.equal((await pool.query('SELECT state FROM ugt_school_doc_credentials WHERE document_id=$1',[approved.id])).rows[0].state,'void');
+ const audit=await repo.auditHistory(ctx('owner'),{eventId:approved.eventId,id:approved.id});assert.deepEqual(audit.map(x=>x.action),['create','submit','approve','credential.reserve','revoke','credential.void']);assert.ok(!JSON.stringify(audit).includes(fresh.token));
+ await assert.rejects(repo.auditHistory(ctx('judge'),{eventId:approved.eventId,id:approved.id}),err('forbidden'));
 });
 test('authorized lists are event-specific and modelling-only for Synapse, no raw token fields',async()=>{
  const dance=await make('owner','award_certificate',award('dance'));
@@ -157,4 +160,18 @@ test('snapshot and audit rows cannot be updated or deleted; unavailability never
  await pool.query('ALTER TABLE ugt_school_doc_credentials RENAME TO ugt_school_doc_credentials_fixture_outage');
  try{assert.deepEqual(await repo.lookupCertificate(createVerificationToken()),{status:'unavailable'})}
  finally{await pool.query('ALTER TABLE ugt_school_doc_credentials_fixture_outage RENAME TO ugt_school_doc_credentials')}
+});
+test('audit failure rolls back header and inserted snapshot atomically; concurrent reservation succeeds once',async()=>{
+ const d=await make('owner','school_pack',draft());
+ await pool.query("CREATE FUNCTION ugt_school_doc_fixture_audit_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF NEW.action='edit' THEN RAISE EXCEPTION 'fixture audit write failed'; END IF; RETURN NEW; END $$; CREATE TRIGGER fixture_audit_fail BEFORE INSERT ON ugt_school_doc_audit FOR EACH ROW EXECUTE FUNCTION ugt_school_doc_fixture_audit_fail()");
+ try{
+  await assert.rejects(repo.edit(ctx('owner'),{...ref(d),payload:draft('Must roll back')}),err('unavailable'));
+  assert.equal((await repo.read(ctx('owner'),{eventId:d.eventId,id:d.id})).revision,1);
+  assert.equal((await pool.query('SELECT count(*)::int AS n FROM ugt_school_doc_versions WHERE document_id=$1',[d.id])).rows[0].n,1);
+ }finally{await pool.query('DROP TRIGGER fixture_audit_fail ON ugt_school_doc_audit; DROP FUNCTION ugt_school_doc_fixture_audit_fail()')}
+ const approved=await approveAward();
+ const outcomes=await Promise.allSettled([repo.reserveCertificate(ctx('issuer'),ref(approved)),repo.reserveCertificate(ctx('owner'),ref(approved))]);
+ assert.equal(outcomes.filter(x=>x.status==='fulfilled').length,1);
+ assert.equal(outcomes.find(x=>x.status==='rejected').reason.code,'proof_exists');
+ assert.equal((await pool.query('SELECT count(*)::int AS n FROM ugt_school_doc_credentials WHERE document_id=$1',[approved.id])).rows[0].n,1);
 });
