@@ -1,0 +1,45 @@
+name: School Documents full tracked-assets regression
+on:
+  push:
+    branches: ['dot/school-documents-hub-full-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Exact source guard
+        run: |
+          git rev-parse HEAD
+          test "$(git rev-parse HEAD^)" = 'be74451fa16ee9a6d40061f70cad993c4dd81209'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/verify-school-documents-full-suite.yml'
+          git hash-object public/media-library/{9097bd98571de3de,23a3033b91312989,1850c29991176a4e}.mp4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Generate existing project assets
+        run: node scripts/sync-assets.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Select verified codec-capable browser
+        run: |
+          executable="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          test -x "$executable"
+          echo "PLAYWRIGHT_CHROMIUM_PATH=$executable" >> "$GITHUB_ENV"
+          "$executable" --version
+      - name: Public worker wrapper contracts
+        run: node scripts/check-tour-public.mjs
+      - name: Full Vitest suite with tracked and generated assets
+        if: ${{ !cancelled() }}
+        run: npm test
+      - name: TypeScript compilation
+        if: ${{ !cancelled() }}
+        run: npx tsc --noEmit
