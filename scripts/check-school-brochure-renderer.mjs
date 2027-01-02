@@ -24,7 +24,17 @@ try{for(const width of [320,360,390,768,1366]){const ctx=await browser.newContex
  assert.equal(await page.locator('h1').count(),1);assert.equal(await brief.getByRole('link',{name:'+254 799 886 247'}).getAttribute('href'),'tel:+254799886247');
  assert.equal(await brief.locator('a[href="/book?type=school&programme=schools&season=2027#booking-enquiry"]').count(),2);
  const geom=await page.evaluate(()=>({client:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert(geom.scroll<=geom.client+2,JSON.stringify(geom));
- await offer.scrollIntoViewIfNeeded();await page.screenshot({path:resolve(output,'offer-'+width+'.png'),fullPage:true});
- if(width===1366){await page.emulateMedia({media:'print'});await page.pdf({path:resolve(output,'school-print.pdf'),format:'A4',printBackground:true,margin:{top:'8mm',bottom:'8mm',left:'8mm',right:'8mm'}});}
+ const verifyLabels=async medium=>{
+   const data=await offer.evaluate(dl=>[...dl.querySelectorAll('dt')].map(dt=>{const node=dt.firstChild,style=getComputedStyle(dt),dd=dt.nextElementSibling,box=dt.getBoundingClientRect(),bodyBox=dd.getBoundingClientRect();let words=[];for(const m of node.textContent.matchAll(/\\S+/g)){const range=document.createRange();range.setStart(node,m.index);range.setEnd(node,m.index+m[0].length);const rects=[...range.getClientRects()];words.push({word:m[0],lines:new Set(rects.map(r=>Math.round(r.top))).size,within:rects.every(r=>r.left>=box.left-1&&r.right<=box.right+1)})}return {label:dt.textContent,style:{wrap:style.overflowWrap,break:style.wordBreak,hyphens:style.hyphens},stacked:box.bottom<=bodyBox.top+1&&Math.abs(box.left-bodyBox.left)<=1,words}}));
+   for(const item of data){assert.equal(item.style.wrap,'normal');assert.equal(item.style.break,'normal');assert.equal(item.style.hyphens,'none');assert(item.stacked,JSON.stringify(item));for(const word of item.words){assert.equal(word.lines,1,JSON.stringify({medium,width,item}));assert(word.within,JSON.stringify({medium,width,item}));}}
+   assert.equal(data.length,7);console.log('LABELS',medium,width,JSON.stringify(data));
+ };
+ await verifyLabels('screen');await offer.scrollIntoViewIfNeeded();await page.screenshot({path:resolve(output,'offer-'+width+'.png'),fullPage:true});
+ if(width===1366){
+   await page.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+   const back=page.getByRole('button',{name:'Back to top'});await back.waitFor({state:'visible'});
+   await page.emulateMedia({media:'print'});await back.waitFor({state:'hidden'});await verifyLabels('print');
+   await page.pdf({path:resolve(output,'school-print.pdf'),format:'A4',printBackground:true,margin:{top:'8mm',bottom:'8mm',left:'8mm',right:'8mm'}});
+ }
  assert.deepEqual(errors,[]);assert.deepEqual(failed,[]);console.log('PASS school brochure',width,JSON.stringify(geom));await ctx.close();
  }}finally{await browser.close();await mf.dispose()}
