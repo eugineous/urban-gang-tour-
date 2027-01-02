@@ -1,0 +1,45 @@
+name: Presenter archival retirement source regression
+on:
+  push:
+    branches: ['dot/presenter-retirement-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 3
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Exact source and candidate diff guard
+        run: |
+          test "$(git rev-parse HEAD^)" = '2a069c1a621a4eb185ec3391f7ca7a6d9e4091d0'
+          test "$(git rev-parse HEAD^^)" = '6bedd8a1c132c37698489bdabde59a09843473db'
+          test "$(git diff --name-only HEAD^^ HEAD^)" = '__tests__/presenter-biography.test.ts'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/verify-presenter-retirement-20270102.yml'
+          test "$(git hash-object __tests__/presenter-biography.test.ts)" = 'e539802a7fc5d2793381a7a6f72b0ed835dd966a'
+      - run: npm ci --no-audit --no-fund
+      - name: Reproduce old exact test against the unchanged runtime
+        run: |
+          git show HEAD^^:__tests__/presenter-biography.test.ts > __tests__/presenter-biography.test.ts
+          set +e
+          npx vitest run __tests__/presenter-biography.test.ts --reporter=verbose 2>&1 | tee /tmp/presenter-baseline.log
+          status=${PIPESTATUS[0]}
+          set -e
+          test "$status" = 1
+          grep -F 'shows optional credits and related stories only when supported by the supplied public records' /tmp/presenter-baseline.log
+          grep -F 'href="#related-stories"' /tmp/presenter-baseline.log
+          grep -E 'Tests.*1 failed.*8 passed' /tmp/presenter-baseline.log
+      - name: Candidate exact blob target tests
+        run: |
+          git show HEAD^:__tests__/presenter-biography.test.ts > __tests__/presenter-biography.test.ts
+          test "$(git hash-object __tests__/presenter-biography.test.ts)" = 'e539802a7fc5d2793381a7a6f72b0ed835dd966a'
+          npx vitest run __tests__/presenter-biography.test.ts --reporter=verbose
+      - name: TypeScript compilation
+        run: npx tsc --noEmit
