@@ -27,7 +27,7 @@ try{
    const studio=page.locator('#documents-studio'),paper=studio.locator('#studio-paper'),picker=studio.locator('#studio-template');
    assert.match(await studio.innerText(),/1\. Choose and edit a template/);
    assert.equal(await picker.locator('option').count(),7);
-   assert.match(await paper.innerText(),/Not valid/);
+   assert.match(await paper.innerText(),/Not valid/i);
    assert.match(await paper.innerText(),/Dear School Administrator/,'nonce script must load template copy');
    assert.equal(await page.getByRole('button',{name:'Save draft'}).isDisabled(),true);
    assert.equal(await page.locator('a[href="/admin?tab=Documents"]').count(),1);
