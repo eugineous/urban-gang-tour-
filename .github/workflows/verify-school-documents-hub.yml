@@ -1,0 +1,31 @@
+name: Verify isolated school documents candidate
+on:
+  push:
+    branches: ['dot/school-documents-hub-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 22
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Native isolated trust and hub tests
+        run: node --test scripts/check-school-document-trust.mjs
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/sync-assets.mjs
+      - run: npx vitest run --no-cache __tests__/legacy-school-document-privacy.test.ts __tests__/manual-document-verification.test.ts __tests__/document-access.test.ts __tests__/document-templates.test.ts
+      - run: npx tsc --noEmit
+      - run: npx playwright install --with-deps chromium
+      - name: Synthetic owner hub on six devices
+        run: node scripts/check-school-document-hub-browser.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: school-documents-hub-preview
+          path: school-documents-hub-preview/
+          retention-days: 14
