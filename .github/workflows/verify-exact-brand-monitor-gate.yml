@@ -1,0 +1,31 @@
+name: Exact brand monitor isolated release gate
+on:
+  push:
+    branches: [dot/exact-brand-monitor-gate-20270102]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Exact source provenance
+        run: |
+          git merge-base --is-ancestor 883f9fe585e6a1b82dd3c77dd1f2fdea511f7de7 HEAD
+          test "$(git hash-object 'activity-timeline/service.mjs')" = '727f965f9c706c905aebfcc4e72df2314e1696c7'
+          test "$(git hash-object 'activity-timeline/ui.mjs')" = '0428001e649e8bdf8bc1369cc7a5015d475c874f'
+          test "$(git hash-object 'social/shout-outs.mjs')" = '260353bc8b310acd3782649439448de9539decdd'
+          test "$(git hash-object 'scripts/check-exact-brand-monitor.mjs')" = 'd4c92de718ff9b63a386dea2c0f9f60fb48757fa'
+          test "$(git hash-object 'scripts/check-shout-outs.mjs')" = '30cceba274da9739a4b795ada6e82c1bb915a2b4'
+          test "$(git diff --name-only 883f9fe585e6a1b82dd3c77dd1f2fdea511f7de7 HEAD | sort | tr '\n' ' ')" = ".github/workflows/verify-exact-brand-monitor-gate.yml scripts/check-exact-brand-monitor-gate.mjs "
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-exact-brand-monitor.mjs scripts/check-shout-outs.mjs scripts/check-activity-timeline.mjs
+      - run: npx tsc --noEmit
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-exact-brand-monitor-gate.mjs
