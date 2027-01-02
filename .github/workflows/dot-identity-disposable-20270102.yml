@@ -1,0 +1,65 @@
+name: Isolated identity disposable integration verification
+on:
+  push:
+    branches: [dot/identity-disposable-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  identity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - flag: UGT_ACCOUNT_PG_FIXTURE
+            test: customer-identity-postgres.integration.test.ts
+            cases: 11
+          - flag: UGT_ACCOUNT_HISTORY_PG_FIXTURE
+            test: account-history-postgres.integration.test.ts
+            cases: 5
+          - flag: UGT_CUSTOMER_PASSKEY_PG_FIXTURE
+            test: customer-passkeys-postgres.integration.test.ts
+            cases: 11
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Exact source and CI-only diff guard
+        run: |
+          test "$(git rev-parse HEAD^)" = "5d09730c5307f7731ef31b694a6b7c02897fcaf8"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/dot-identity-disposable-20270102.yml"
+          test ! -e .env.local
+          git show --stat --oneline HEAD
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Prepare local network-none fixture image and check clean runner
+        run: |
+          docker --host=unix:///var/run/docker.sock info --format '{{.ServerVersion}}'
+          test -z "$(docker ps -a --filter name=ugt-operations-fixture- --format '{{.Names}}')"
+          docker pull postgres:16-alpine
+          docker image inspect postgres:16-alpine --format '{{.Id}} {{.RepoDigests}}'
+      - if: matrix.flag == 'UGT_CUSTOMER_PASSKEY_PG_FIXTURE'
+        run: npx playwright install --with-deps chromium
+      - name: Run only requested fixture, no hosted credentials
+        env:
+          FLAG: ${{ matrix.flag }}
+          TEST: ${{ matrix.test }}
+          CASES: ${{ matrix.cases }}
+        run: |
+          set -o pipefail
+          unset UGT_EDITORIAL_SQL_CONTAINER UGT_NATIVE_POSTGRES_ROOT UGT_FIXTURE_POSTGRES_MAJOR DOCKER_HOST DOCKER_CONTEXT DATABASE_URL NEON_DATABASE_URL POSTGRES_URL SUPABASE_URL SUPABASE_SERVICE_ROLE_KEY RESEND_API_KEY SESSION_SECRET
+          if [ "$FLAG" = UGT_CUSTOMER_PASSKEY_PG_FIXTURE ]; then
+            export CHROMIUM="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+            test -x "$CHROMIUM"
+          fi
+          env "$FLAG=1" npx vitest run "__tests__/$TEST" | tee /tmp/identity-fixture-result.txt
+          grep -E "Tests[[:space:]]+$CASES passed \($CASES\)" /tmp/identity-fixture-result.txt
+      - name: Verify cleanup of isolated fixtures
+        if: always()
+        run: |
+          docker ps -a --filter name=ugt-operations-fixture- --format '{{.Names}} {{.Status}}'
+          test -z "$(docker ps -a --filter name=ugt-operations-fixture- --format '{{.Names}}')"
