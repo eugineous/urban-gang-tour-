@@ -1,0 +1,55 @@
+name: Verified standing outreach scope (fixture only)
+on:
+  push:
+    branches: ['dot/standing-verified-outreach-ci3-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Exact candidate source
+        run: test "$(git rev-parse HEAD^)" = 'cfbbca8ed7666319943a382fa254f37b75473253'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-standing-outreach.mjs
+      - run: node --test scripts/check-approved-outreach.mjs scripts/check-ai-ops.mjs scripts/check-routine-mail.mjs scripts/check-bulk-mail.mjs scripts/check-ai-ops-ui.mjs scripts/check-delegated-cloud.mjs
+      - run: node scripts/check-standing-outreach-workerd.mjs
+      - run: node scripts/check-approved-outreach-workerd.mjs
+      - run: node scripts/check-outreach-proposal-workerd.mjs
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
+      - name: Reproducible retained runtime and exact candidate modules
+        run: |
+          mkdir -p standing-release/ai-ops
+          git worktree add --detach /tmp/standing-base '713441b5b883ba4b7837e94ddbfdbf43a4619c15'
+          cd /tmp/standing-base
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/standing-base-runtime.mjs
+          sha256sum /tmp/standing-base-runtime.mjs ai-ops/outreach.mjs
+          wc -c /tmp/standing-base-runtime.mjs ai-ops/outreach.mjs
+          cd -
+          git worktree remove /tmp/standing-base
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=standing-release/ugt-ai-ops-runtime.mjs
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/standing-repeat.mjs
+          cmp standing-release/ugt-ai-ops-runtime.mjs /tmp/standing-repeat.mjs
+          cp ai-ops/outreach.mjs standing-release/ai-ops/
+          cd standing-release
+          sha256sum ugt-ai-ops-runtime.mjs ai-ops/outreach.mjs | tee SHA256SUMS
+          wc -c ugt-ai-ops-runtime.mjs ai-ops/outreach.mjs
+          sha256sum -c SHA256SUMS
+          printf 'source=%s\nbase=%s\n' 'cfbbca8ed7666319943a382fa254f37b75473253' '713441b5b883ba4b7837e94ddbfdbf43a4619c15' > PROVENANCE.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standing-outreach-surgical-modules
+          path: standing-release/
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-ai-access-ui.mjs
+      - run: node scripts/check-approved-outreach-ui.mjs
+      - run: node scripts/check-outreach-proposal-ui.mjs
