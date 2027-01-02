@@ -1,0 +1,31 @@
+name: Exact one-click outreach proposal (synthetic only)
+on:
+  push:
+    branches: ['dot/one-click-outreach-proposal-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Exact candidate source
+        run: test "$(git rev-parse HEAD^)" = '1217bfd56700cf8a95f916c6ec6086f453fd5b2f'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-approved-outreach.mjs
+      - run: node --test scripts/check-ai-ops.mjs scripts/check-routine-mail.mjs scripts/check-bulk-mail.mjs scripts/check-ai-ops-ui.mjs scripts/check-delegated-cloud.mjs
+      - run: node scripts/check-approved-outreach-workerd.mjs
+      - run: node scripts/check-outreach-proposal-workerd.mjs
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-ai-access-ui.mjs
+      - run: node scripts/check-approved-outreach-ui.mjs
+      - run: node scripts/check-outreach-proposal-ui.mjs
