@@ -69,5 +69,11 @@
  .school .schoolOffer{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 12pt;margin:3pt 0 4pt}
  .school .schoolOffer>div{padding:2pt 0;break-inside:avoid}
  .school .schoolOffer dt,.school .schoolOffer dd{font-size:9pt;line-height:1.22;margin:0}
- .school .block{break-inside:auto}
+ .school .hero{margin-bottom:5pt}
+ .school h1{font-size:22pt;margin:4pt 0 6pt}
+ .school h2{font-size:13pt;margin:5pt 0 3pt}
+ .school p,.school li{font-size:9pt;line-height:1.22;margin-bottom:3pt}
+ .school .block{margin:6pt 0;break-inside:auto}
+ .school .block ol{margin:3pt 0;padding-left:16pt}
+ .school .schoolOffer>div{padding:1pt 0}
 }
