@@ -1,0 +1,128 @@
+{
+  "source": {
+    "pr": 370,
+    "head": "16bc514f2eec1310e0241a99398a23551026585d",
+    "base": "713441b5b883ba4b7837e94ddbfdbf43a4619c15",
+    "main": "6f1068ab5e99a5f7d138ed31a6aa0b71e8fb67ad",
+    "pins": {
+      "ai-ops/gateway.mjs": "27d9d34ebb90d3fc3fb893edfd8dcc7456a9359e",
+      "ai-ops/outreach.mjs": "68cce85bffa200a8825f1471d0ab52a49b94b5c4",
+      "ai-ops/screen.mjs": "f166bb770e8f5df5a2ff8720aadc22940719d1ed",
+      "ai-ops/service.mjs": "5b210e763f4c27fc3384fbadd92d5c93b9e64930",
+      "ai-ops/standing-outreach.mjs": "f98e69b207c2d49b4d95036b718567836798f643",
+      "docs/reconstruction-2027/standing-verified-outreach-candidate-20270102.md": "c8c0b192acef52c7fe6b10bb18f970d5c8479f39",
+      "scripts/check-ai-ops.mjs": "16ba2323e154df7631c0a0a873aa76505e726ee4",
+      "scripts/check-delegated-cloud.mjs": "77ebf8bde7b919c4ab5d3096689f41e9b17e12e9",
+      "scripts/check-standing-outreach-workerd.mjs": "f88556200bdcf4d0961856f686f9d7277e3cf658",
+      "scripts/check-standing-outreach.mjs": "d7e95acb8e1ba1df91c70e3c9b21b46de5376025"
+    }
+  },
+  "ci": {
+    "run": 53304344927,
+    "job": 165077056359,
+    "native": 71,
+    "workerd": 3,
+    "browserSuites": 3,
+    "typescript": true,
+    "assets": true,
+    "syntheticOnly": true
+  },
+  "artifact": {
+    "id": 18467969798,
+    "zipSha256": "5e43784ef373c52b94a6149a8e4c25152404683952fccfbea8ca2f114277f407",
+    "zipBytes": 54355,
+    "provenance": "source=16bc514f2eec1310e0241a99398a23551026585d\nbase=713441b5b883ba4b7837e94ddbfdbf43a4619c15\n",
+    "modules": [
+      {
+        "name": "ugt-ai-ops-runtime.mjs",
+        "sha256": "02b315a15976fccf03ba071a0ad78eebf507a21ccb06ddb6b210110080550655",
+        "bytes": 157203
+      },
+      {
+        "name": "ai-ops/outreach.mjs",
+        "sha256": "e00649342cfba4ba367fb31b07e9ebcaa7518390742ecb171328a9f3877acb50",
+        "bytes": 13760
+      }
+    ]
+  },
+  "baseline": {
+    "deployment": "e77c4218-900b-407b-ae71-d1cf16f68c32",
+    "active": [
+      {
+        "version_id": "840f8e26-d854-430a-9d41-3f35e9f0f38f",
+        "percentage": 100
+      }
+    ],
+    "latest": "840f8e26-d854-430a-9d41-3f35e9f0f38f",
+    "bindings": 81,
+    "vars": 64,
+    "modules": 90,
+    "changed": [
+      [
+        "ai-ops/outreach.mjs",
+        "ac953503467605cf37d79d4f8bdb8672f49bae4820c2074b13094cd7f012cb95",
+        12819
+      ],
+      [
+        "ugt-ai-ops-runtime.mjs",
+        "d074a5a8e3507b0866205fa46ba14f63fe141edb44deb0514f437ec11bb682b6",
+        132279
+      ]
+    ],
+    "unchanged": "cca95a6cb39d754ceaf54669877f8c4e3dd27136a5963958158d1ea4ec71cd11"
+  },
+  "inactiveGate": {
+    "pass": true,
+    "bindings": 81,
+    "vars": 64,
+    "runtime": true,
+    "handlers": true,
+    "bindingsExact": true,
+    "active": true,
+    "latest": true,
+    "changed": [
+      [
+        "ugt-ai-ops-runtime.mjs",
+        "02b315a15976fccf03ba071a0ad78eebf507a21ccb06ddb6b210110080550655"
+      ],
+      [
+        "ai-ops/outreach.mjs",
+        "e00649342cfba4ba367fb31b07e9ebcaa7518390742ecb171328a9f3877acb50"
+      ]
+    ],
+    "unchanged": "cca95a6cb39d754ceaf54669877f8c4e3dd27136a5963958158d1ea4ec71cd11",
+    "modules": 90
+  },
+  "production": {
+    "deployment": "ab511d78-c5d6-4660-8862-9edc986e6845",
+    "active": [
+      {
+        "version_id": "56b34f4a-e268-48fa-8304-a3423468c797",
+        "percentage": 100
+      }
+    ],
+    "latest": "56b34f4a-e268-48fa-8304-a3423468c797",
+    "bindings": 81,
+    "vars": 64,
+    "modules": 90,
+    "changed": [
+      [
+        "ugt-ai-ops-runtime.mjs",
+        "02b315a15976fccf03ba071a0ad78eebf507a21ccb06ddb6b210110080550655"
+      ],
+      [
+        "ai-ops/outreach.mjs",
+        "e00649342cfba4ba367fb31b07e9ebcaa7518390742ecb171328a9f3877acb50"
+      ]
+    ],
+    "unchanged": "cca95a6cb39d754ceaf54669877f8c4e3dd27136a5963958158d1ea4ec71cd11"
+  },
+  "smoke": "('/', '200', 0)\n('/events', '200', 0)\n('/about', '200', 0)\n('/admin/ai-ops', '303', 0)\n('/admin/social', '303', 0)\n('/admin/documents', '401', 0)\n('/admin/ai-ops/action', '401', 0)\n('/api/ai-ops/mcp', '401', 0)\n('/api/admin/activity?workspace=social&brand=ugt', '401', 0)\n",
+  "rollback": "840f8e26-d854-430a-9d41-3f35e9f0f38f",
+  "ownerConsentRequired": true,
+  "realGrant": false,
+  "realSend": false,
+  "privateDataRead": false,
+  "policy": "operator-attested-public-v1 (not independent verification)",
+  "relay": "separate owner-controlled release and explicit authorization"
+}
