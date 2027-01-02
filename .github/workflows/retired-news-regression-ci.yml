@@ -1,0 +1,25 @@
+name: Retired newsroom focused regression
+on:
+  push:
+    branches: [dot/retired-news-regression-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            /*
+            !/public/
+            !/assets/
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run __tests__/news-desk-read-side.test.ts __tests__/r23-breaking-bar-header.test.ts __tests__/r6-news-sitemap.test.ts __tests__/r6-news-story-seo.test.ts __tests__/review-newsroom-seo.test.ts __tests__/urban-news-publisher-cron.test.ts __tests__/urban-news-public.test.ts
