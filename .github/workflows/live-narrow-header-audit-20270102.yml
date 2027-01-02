@@ -1,0 +1,27 @@
+name: Anonymous live narrow-header audit
+on:
+  push:
+    branches: [dot/live-narrow-header-audit-20270102]
+permissions:
+  contents: read
+jobs:
+  live-header:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/check-live-narrow-header-20270102.mjs
+            package.json
+            package-lock.json
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx playwright install --with-deps chromium
+      - name: Measure actual header hit targets and asset generations
+        run: node scripts/check-live-narrow-header-20270102.mjs
