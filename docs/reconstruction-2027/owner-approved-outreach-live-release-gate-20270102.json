@@ -1,0 +1,79 @@
+{
+  "schema": 1,
+  "source": "58e14a355221dd263dfb81a1f5d56b18f89c4e8d",
+  "base": "99d812b7f27df0e2c0c2c57829f7501060e228e1",
+  "baseVersion": "00449253-fff4-4f59-93a1-3f9a647c8cf9",
+  "latestVersion": "00449253-fff4-4f59-93a1-3f9a647c8cf9",
+  "baseDeployment": "a7fe9a3b-a4b6-4f16-ad34-f9acef9ec2a2",
+  "percentage": 100,
+  "bindings": {
+    "service": 13,
+    "secret_text": 53,
+    "assets": 1,
+    "plain_text": 11,
+    "durable_object_namespace": 2,
+    "kv_namespace": 1
+  },
+  "old": [
+    [
+      "mail/service.mjs",
+      "c49dbc386f6d02e18dd5247981dc4946d24b05478becb9d7a5519425adc48e20"
+    ],
+    [
+      "mail/providers.mjs",
+      "e9b732ff4ca1fb2fcf94c0b29d845b27f30f12b3ac0289c8d43ff0ca052c075b"
+    ],
+    [
+      "ugt-ai-ops-runtime.mjs",
+      "a7dfdae58778a0cab0d010fff06921873aaf40ecfa74c7f978f0665bd2c5e471"
+    ]
+  ],
+  "unchangedCount": 86,
+  "unchangedHash": "78fca14d65d8fbc2705737589d8c57433a1f3aeb9d98c21419c2c2fa7833cdc0",
+  "sourceCI": {
+    "run": 53290835302,
+    "job": 165034665314,
+    "artifact": 18462164267,
+    "zipBytes": 60244,
+    "zipSha": "66fc48830e60a19970b57f903e08fb41e3fd7aea5f8bbf60bf4752756ce8a88a"
+  },
+  "independentCI": {
+    "run": 53291046299,
+    "job": 165035347973,
+    "head": "170759741a8806b72cea4cafa6dad374d7ca11fd"
+  },
+  "modulesAfter": 90,
+  "bindingsAfter": 81,
+  "varsAfter": 64,
+  "changes": [
+    {
+      "name": "ugt-ai-ops-runtime.mjs",
+      "size": 119510,
+      "sha": "5a2d99acc98bbcd394332364e301c766b90a1c65b0bae6949b9974d8dc5e0aa4"
+    },
+    {
+      "name": "mail/service.mjs",
+      "size": 28719,
+      "sha": "5808075656dffca8353f7ee13654287c6df0bb8be601a0e713bdd6744904c444"
+    },
+    {
+      "name": "mail/providers.mjs",
+      "size": 27103,
+      "sha": "dfc83bc5ea7a5f59cb476ae4dc025b5a8c54a72609f93a8c5dea2985c880eb6e"
+    },
+    {
+      "name": "ai-ops/outreach.mjs",
+      "size": 7406,
+      "sha": "0c784ea75d241c8d4ff5174054abbeee1e8ce432cfc55cf479e7edef27572d15",
+      "new": true
+    }
+  ],
+  "guards": [
+    "Do not activate unless independently verified and owner specifically authorises software release; do not create grant or send test messages",
+    "No automatic qualification, no existing contact/commercial sends; exact one owner-approved batch, immutable recipient and draft, explicit source evidence, five each category in Nairobi day, official verified Zoho only",
+    "Retain every existing 86 non-replaced module byte; 81 names/types/metadata incl all 64 vars unchanged; runtime/assets/handlers exact; latest/deployed v498 must still equal baseline before stage",
+    "Only strict inheritance from latest, keep_assets, separate inactive version upload and exact readback before active deployment; rollback v498 if any drift",
+    "Separate connector schema change under owner control; no new standing grant or broad account read",
+    "Raw provider history ambiguity rejects; retained recipient/org dedup and uncertainty terminal; in-flight request already handed to provider may complete after revoke"
+  ]
+}
