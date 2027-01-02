@@ -1,0 +1,41 @@
+name: Prepare exact outreach runtime module artifact (no deploy)
+on:
+  push:
+    branches: ['dot/owner-outreach-release-bundle-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Verify reviewed source
+        run: |
+          test "$(git rev-parse HEAD^)" = '1347d19f03f2ed6d93f79824b3500636e5c9baa4'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/verify-outreach-release-bundle.yml'
+      - run: npm ci --no-audit --no-fund
+      - name: Reproduce exactly three runtime modules and manifest
+        run: |
+          mkdir -p outreach-release/mail outreach-release/ai-ops
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=outreach-release/ugt-ai-ops-runtime.mjs
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/outreach-runtime-repeat.mjs
+          cmp outreach-release/ugt-ai-ops-runtime.mjs /tmp/outreach-runtime-repeat.mjs
+          cp mail/service.mjs outreach-release/mail/service.mjs
+          cp ai-ops/outreach.mjs outreach-release/ai-ops/outreach.mjs
+          cd outreach-release
+          sha256sum ugt-ai-ops-runtime.mjs mail/service.mjs ai-ops/outreach.mjs | tee SHA256SUMS
+          wc -c ugt-ai-ops-runtime.mjs mail/service.mjs ai-ops/outreach.mjs
+          sha256sum -c SHA256SUMS
+      - run: node --test scripts/check-approved-outreach.mjs scripts/check-ai-ops.mjs scripts/check-routine-mail.mjs scripts/check-bulk-mail.mjs scripts/check-ai-ops-ui.mjs
+      - run: node scripts/check-approved-outreach-workerd.mjs
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outreach-surgical-modules
+          path: outreach-release/
