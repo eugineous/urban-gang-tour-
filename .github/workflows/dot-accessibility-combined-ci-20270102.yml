@@ -1,0 +1,62 @@
+name: Targeted combined accessibility gate
+on:
+  push:
+    branches: [dot/accessibility-combined-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact base and pending candidate guard
+        run: |
+          set -eux
+          test "$(git rev-parse HEAD^)" = "5d09730c5307f7731ef31b694a6b7c02897fcaf8"
+          test "$(git diff --name-only 5d09730c5307f7731ef31b694a6b7c02897fcaf8 HEAD)" = ".github/workflows/dot-accessibility-combined-ci-20270102.yml"
+          git cat-file -e 12b20e204d4c95d076f131ae067432d6521a9ec4^{commit}
+          test "$(git rev-parse HEAD:__tests__/storefront-shell.test.ts)" = "80fd6d3ab590b0531c8b818ab8efb7a382ec2799"
+          test "$(git rev-parse 12b20e204d4c95d076f131ae067432d6521a9ec4:__tests__/storefront-shell.test.ts)" = "84e574cdcbd5317292e9e702da1dbbd73cd72e59"
+          test "$(git rev-parse HEAD:app/admin/gallery-engagement/GalleryEngagementDesk.tsx)" = "522353720ae7534c8db6e1da3bad35734f731b18"
+          test "$(git rev-parse 12b20e204d4c95d076f131ae067432d6521a9ec4:app/admin/gallery-engagement/GalleryEngagementDesk.tsx)" = "3e6b95ac603e454e094fcf6ede8d4822badcfb8f"
+          test "$(git rev-parse HEAD:app/gallery/RestrictedSchoolAlbum.tsx)" = "2926fcf802aeedaf0e070abbd666977ea6664b53"
+          test "$(git rev-parse 12b20e204d4c95d076f131ae067432d6521a9ec4:app/gallery/RestrictedSchoolAlbum.tsx)" = "c201e3d4fefc8a64622a952261c7d8ea239dbfa8"
+          test "$(git rev-parse HEAD:app/navigation.css)" = "90197741639650796faeb86112e7fd05853d05c8"
+          test "$(git rev-parse 12b20e204d4c95d076f131ae067432d6521a9ec4:app/navigation.css)" = "739c5df5cc28db000164ffa48a49c0dd80eb3f6e"
+          test "$(git rev-parse HEAD:ui/components/GalleryEngagement.tsx)" = "81ac3b56d8e4917b7881ceb054da3a9e8fb02f3b"
+          test "$(git rev-parse 12b20e204d4c95d076f131ae067432d6521a9ec4:ui/components/GalleryEngagement.tsx)" = "da8c5ee0c299109dae26a20b9946027ac70c8217"
+          git checkout 12b20e204d4c95d076f131ae067432d6521a9ec4 -- '__tests__/storefront-shell.test.ts'
+          test "$(git hash-object '__tests__/storefront-shell.test.ts')" = "84e574cdcbd5317292e9e702da1dbbd73cd72e59"
+          git checkout 12b20e204d4c95d076f131ae067432d6521a9ec4 -- 'app/admin/gallery-engagement/GalleryEngagementDesk.tsx'
+          test "$(git hash-object 'app/admin/gallery-engagement/GalleryEngagementDesk.tsx')" = "3e6b95ac603e454e094fcf6ede8d4822badcfb8f"
+          git checkout 12b20e204d4c95d076f131ae067432d6521a9ec4 -- 'app/gallery/RestrictedSchoolAlbum.tsx'
+          test "$(git hash-object 'app/gallery/RestrictedSchoolAlbum.tsx')" = "c201e3d4fefc8a64622a952261c7d8ea239dbfa8"
+          git checkout 12b20e204d4c95d076f131ae067432d6521a9ec4 -- 'app/navigation.css'
+          test "$(git hash-object 'app/navigation.css')" = "739c5df5cc28db000164ffa48a49c0dd80eb3f6e"
+          git checkout 12b20e204d4c95d076f131ae067432d6521a9ec4 -- 'ui/components/GalleryEngagement.tsx'
+          test "$(git hash-object 'ui/components/GalleryEngagement.tsx')" = "da8c5ee0c299109dae26a20b9946027ac70c8217"
+          git diff --cached --name-only | sort > /tmp/actual
+          printf '%s\n' '__tests__/storefront-shell.test.ts' 'app/admin/gallery-engagement/GalleryEngagementDesk.tsx' 'app/gallery/RestrictedSchoolAlbum.tsx' 'app/navigation.css' 'ui/components/GalleryEngagement.tsx' | sort > /tmp/expected
+          diff -u /tmp/expected /tmp/actual
+          git diff --exit-code
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/sync-assets.mjs
+      - run: npx playwright install --with-deps chromium
+      - name: Explicit codec-capable Chromium
+        run: |
+          set -eu
+          BROWSER="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          test -x "$BROWSER"
+          echo "PLAYWRIGHT_CHROMIUM_PATH=$BROWSER" >> "$GITHUB_ENV"
+      - name: Targeted source and gallery safeguards
+        run: npx vitest run __tests__/storefront-shell.test.ts __tests__/shared-controls.test.ts __tests__/compact-shared-controls.test.ts __tests__/gallery-engagement.test.ts __tests__/gallery-school-album-integration.test.ts __tests__/gallery-school-albums.test.ts __tests__/school-photo-download.test.ts
+      - name: TypeScript
+        if: always()
+        run: npx tsc --noEmit
