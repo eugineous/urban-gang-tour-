@@ -17,6 +17,7 @@ jobs:
           sparse-checkout: |
             app
             lib
+            data
             ui
             __tests__
             public/fonts
