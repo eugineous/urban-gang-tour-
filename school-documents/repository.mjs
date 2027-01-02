@@ -4,9 +4,9 @@
 // server-side session resolver, not an actor identity from a request body.
 import {createHash,randomUUID} from 'node:crypto';
 import {createVerificationToken,verificationTokenDigest,validateProgrammeDraft} from './trust.mjs';
-export class SchoolDocumentError extends Error{
- constructor(code){super(code);this.name='SchoolDocumentError';this.code=code;}
-}
+import {SchoolDocumentError} from './repository-errors.mjs';
+import {loadPrivateTemplateManifest,validateTemplateDraft} from './templates.mjs';
+export {SchoolDocumentError} from './repository-errors.mjs';
 const fail=code=>{throw new SchoolDocumentError(code)};
 const exact=(v,keys)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.keys(v).length===keys.length&&keys.every(k=>Object.hasOwn(v,k));
 const idOk=(v,max=80)=>typeof v==='string'&&v.length>0&&v.length<=max&&/^[A-Za-z0-9_-]+$/.test(v);
@@ -16,6 +16,9 @@ const textOk=(v,max)=>typeof v==='string'&&v.length>0&&v.length<=max&&v.trim()==
 const kinds=new Set(['school_pack','agreement','programme','award_certificate']);
 const categories=new Set(['modelling','dance','spoken_word','public_speaking','comedy','singing','drama','news_reading','rap','acrobatics','painting','drawing']);
 const placements=new Set(['winner','first_runner_up','second_runner_up','most_innovative','participation']);
+const awardClasses=new Set(['participation','achievement','excellence']);
+const configurablePlacements=new Set([...placements,'school_title','custom','none']);
+const placementLabels={winner:'Winner / 1st place',first_runner_up:'First runner-up / 2nd place',second_runner_up:'Second runner-up / 3rd place',most_innovative:'Most Innovative Student',participation:'Participation',none:''};
 function prepare(kind,p){
  if(!kinds.has(kind))fail('invalid_payload');
  let prepared;
@@ -27,11 +30,35 @@ function prepare(kind,p){
   if(!exact(p,['title','date','body','amountMinor','currency'])||!textOk(p.title,120)||!dateOk(p.date)||!textOk(p.body,6000)||p.currency!=='KES'||!Number.isSafeInteger(p.amountMinor)||p.amountMinor<0||p.amountMinor>1_000_000_000_000)fail('invalid_payload');
   prepared={title:p.title,date:p.date,body:p.body,amountMinor:p.amountMinor,currency:p.currency};
  }else{
-  if(!exact(p,['title','date','participantRef','category','placement'])||!textOk(p.title,120)||!dateOk(p.date)||!idOk(p.participantRef)||!categories.has(p.category)||!placements.has(p.placement))fail('invalid_payload');
+  const baseKeys=['title','date','participantRef','category','placement'],legacy=exact(p,baseKeys),structured=exact(p,[...baseKeys,'certificateClass','distinctionTitle']);
+  if((!legacy&&!structured)||!textOk(p.title,120)||!dateOk(p.date)||!idOk(p.participantRef)||!categories.has(p.category)||
+     !(legacy?placements:configurablePlacements).has(p.placement))fail('invalid_payload');
   prepared={title:p.title,date:p.date,participantRef:p.participantRef,category:p.category,placement:p.placement};
+  if(structured){
+   if(!awardClasses.has(p.certificateClass)||!textOk(p.distinctionTitle,100)||
+      (p.certificateClass==='participation')!==(p.placement==='participation')||
+      p.placement==='most_innovative'&&p.distinctionTitle.toLowerCase()!=='most innovative student')fail('invalid_payload');
+   const placementLabel=Object.hasOwn(placementLabels,p.placement)?placementLabels[p.placement]:p.distinctionTitle;
+   prepared={...prepared,certificateClass:p.certificateClass,distinctionTitle:p.distinctionTitle,placementLabel};
+  }
  }
  if(Buffer.byteLength(JSON.stringify(prepared))>20000)fail('invalid_payload');
  return prepared;
+}
+function splitPayload(kind,p){
+ if(p&&typeof p==='object'&&!Array.isArray(p)&&Object.hasOwn(p,'templateDraft')){
+  const {templateDraft,...base}=p;
+  if(!templateDraft||typeof templateDraft!=='object'||Array.isArray(templateDraft))fail('template_invalid');
+  return {base:prepare(kind,base),template:templateDraft};
+ }
+ return {base:prepare(kind,p),template:null};
+}
+async function attachTemplate(kind,parts,resolveManifest){
+ if(!parts.template)return parts.base;
+ const manifest=await loadPrivateTemplateManifest(resolveManifest,parts.template.manifestSha256);
+ const templateDraft=validateTemplateDraft(kind,parts.template,manifest,parts.base),payload={...parts.base,templateDraft};
+ if(Buffer.byteLength(JSON.stringify(payload))>20000)fail('invalid_payload');
+ return payload;
 }
 function hash(id,eventId,kind,revision,payload){
  return createHash('sha256').update('ugt-school-document:v1\0').update(JSON.stringify({id,eventId,kind,revision,payload})).digest('hex');
@@ -77,7 +104,7 @@ async function changeState(client,d,state){
  WHERE document_id=$2 AND event_id=$3 AND current_revision=$4 AND state=$5`,[state,d.id,d.eventId,d.revision,d.state]);
  if(r.rowCount!==1)fail('conflict');
 }
-export function createSchoolDocumentRepository({pool,resolveActor}={}){
+export function createSchoolDocumentRepository({pool,resolveActor,resolveManifest=undefined}={}){
  if(!pool||typeof pool.connect!=='function'||typeof pool.query!=='function'||typeof resolveActor!=='function')throw new SchoolDocumentError('configuration_required');
  async function actor(session){
   let a;try{a=await resolveActor(session)}catch{fail('unavailable')}
@@ -109,9 +136,10 @@ export function createSchoolDocumentRepository({pool,resolveActor}={}){
  const access=(role,d,action)=>{if(!allowed(role,d.kind,d.category,action))fail('forbidden')};
  return {
   async create(session,input){
-   createInput(input);const p=prepare(input.kind,input.payload),category=input.kind==='award_certificate'?p.category:null;
+   createInput(input);const parts=splitPayload(input.kind,input.payload),category=input.kind==='award_certificate'?parts.base.category:null;
    return transaction(session,input.eventId,async(client,who,role)=>{
     access(role,{kind:input.kind,category},'create');
+    const p=await attachTemplate(input.kind,parts,resolveManifest);
     const id=randomUUID(),revision=1,d={id,eventId:input.eventId,kind:input.kind,category,state:'draft',revision,digest:hash(id,input.eventId,input.kind,revision,p),payload:p};
     await client.query(`INSERT INTO ugt_school_documents(document_id,event_id,kind,category,current_revision,created_by)
      VALUES($1,$2,$3,$4,$5,$6)`,[id,d.eventId,d.kind,d.category,revision,who]);
@@ -135,7 +163,8 @@ export function createSchoolDocumentRepository({pool,resolveActor}={}){
    return transaction(session,input.eventId,async(client,who,role)=>{
     const old=await find(client,input,role,true);access(role,old,'edit');checkExpected(old,input);
     if(!['draft','rejected'].includes(old.state)||old.revision>=10000)fail('conflict');
-    const p=prepare(old.kind,input.payload);if(old.kind==='award_certificate'&&p.category!==old.category)fail('invalid_payload');
+    const parts=splitPayload(old.kind,input.payload);if(old.kind==='award_certificate'&&parts.base.category!==old.category)fail('invalid_payload');
+    const p=await attachTemplate(old.kind,parts,resolveManifest);
     const revision=old.revision+1,d={...old,state:'draft',revision,digest:hash(old.id,old.eventId,old.kind,revision,p),payload:p};
     await version(client,d,who);
     const r=await client.query(`UPDATE ugt_school_documents SET state='draft',current_revision=$1,updated_at=now()
