@@ -76,14 +76,41 @@ for(const [type,policy,want] of [
 }
 console.log('Consent protection preserves private headers, public TTL and assets');
 
-for(const path of ['/book/status?ref=B-EXAMPLE','/book/status/?token=test','/api/bookings/status?token=test']){
- const result=await get(path);
- assert.equal(result.headers.get('Cache-Control'),'private, no-store, no-transform');
- assert.equal(result.headers.get('Referrer-Policy'),'no-referrer');
- assert.equal(result.headers.get('Cloudflare-CDN-Cache-Control'),'no-store');
- assert.equal(await result.text(),'upstream');
+function receiptPrivacy(result,path){
+ assert.equal(result.headers.get('Cache-Control'),'private, no-store, no-transform',path);
+ assert.equal(result.headers.get('Referrer-Policy'),'no-referrer',path);
+ assert.equal(result.headers.get('Cloudflare-CDN-Cache-Control'),'no-store',path);
+ assert.equal(result.headers.get('X-Robots-Tag'),'noindex, nofollow',path);
 }
-console.log('Private enquiry responses bypass shared caches');
+// Invalid private references and missing receipt cookies are handled locally, never forwarded.
+const validRef='B-0123456789AB4CDE8F0123456789ABCD';
+for(const path of ['/book/status?ref=B-EXAMPLE','/book/status/?ref=B-EXAMPLE','/book/status?ref='+validRef,'/book/status?ref='+validRef+'&token=test','/book/status?ref='+validRef+'&ref='+validRef]){
+ for(const method of ['GET','HEAD']){
+  const before=seen.length;
+  const result=await get(path,method);
+  assert.equal(result.status,401,path);
+  receiptPrivacy(result,path);
+  assert.match(result.headers.get('Content-Security-Policy'),/default-src 'none'/,path);
+  assert.match(result.headers.get('Content-Security-Policy'),/frame-ancestors 'none'/,path);
+  const body=await result.text();
+  if(method==='HEAD')assert.equal(body,'',path);
+  else {
+   assert.match(body,/This link has expired or is unavailable/,path);
+   assert.ok(!body.includes('B-EXAMPLE')&&!body.includes(validRef),path);
+  }
+  assert.equal(seen.length,before,path);
+ }
+}
+// Legacy token pages and the status API still reach the retained upstream, which validates tokens.
+for(const path of ['/book/status/?token=test','/api/bookings/status?token=test']){
+ const before=seen.length;
+ const result=await get(path);
+ receiptPrivacy(result,path);
+ assert.equal(result.status,200,path);
+ assert.equal(await result.text(),'upstream',path);
+ assert.deepEqual(seen.slice(before),[new URL(path,'https://urbangangtour.co.ke').pathname],path);
+}
+console.log('Private enquiry responses bypass shared caches; invalid references never reach upstream');
 
 for(const method of ['GET','HEAD']){
  const result=await get('/api/health',method);
