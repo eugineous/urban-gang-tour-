@@ -70,7 +70,20 @@ export function Detail({item,community}:{item:typeof experiences[number]|typeof 
     <section className={s.block}><h2>{community?'Plan a pilot':item[5]}</h2>
       {school&&<SchoolActions/>}
       {school&&<p><strong>From KES 250,000</strong> for the flagship school experience. We quote other formats individually. Location, audience size, duration, production and guest requirements determine the final price.</p>}
-      <ul><li>{item[6]}</li><li>{item[7]}</li></ul>
+      {school?<><h3 className={s.offerTitle}>The 2027 programme</h3>
+        <p className={s.offerNote}>The school agrees the activities, lineup and production in the quote. Environmental activities and Color Blast require separate school approval.</p>
+        <dl className={s.schoolOffer} aria-label="School programme modules">
+          <div><dt>Talent Day</dt><dd>Auditions, competitions and a grand finale across 12 talent categories.</dd></div>
+          <div><dt>Inspire</dt><dd>Mentorship, confidence, leadership and personal growth.</dd></div>
+          <div><dt>Green Impact</dt><dd>School clubs, tree planting and environmental action.</dd></div>
+          <div><dt>Live show</dt><dd>MCs, DJs, musicians and creators.</dd></div>
+          <div><dt>Full production</dt><dd>Nganya arrival, stage, sound, security, photo and video.</dd></div>
+          <div><dt>Recognition</dt><dd>Certificates, prizes and awards.</dd></div>
+          <div><dt>Color Blast</dt><dd>A vibrant school-wide celebration.</dd></div>
+        </dl>
+        <h3 className={s.offerTitle}>12 talent categories</h3>
+        <p className={s.offerNote}>Dance · Singing · Modelling · Comedy · Spoken word · Rap · Drama · Acrobatics · Public speaking · News reading · Painting · Drawing</p>
+      </>:<ul><li>{item[6]}</li><li>{item[7]}</li></ul>}
       {community&&<p>Identify a local coordinator, the intended audience and any specialist support needed. Agree on measures such as attendance, participant feedback and next steps before launch.</p>}
       {!school&&item[2]==='school'&&<p>Before confirming, we agree on age-appropriate content, approved guests, supervision, crowd safety and emergency arrangements with the school. Filming and sponsor activities require prior permission. Please leave student details out of your enquiry.</p>}
     </section>
@@ -95,7 +108,7 @@ export function Detail({item,community}:{item:typeof experiences[number]|typeof 
       <p>Plan a camera-free option so students can take part without being photographed. Agree on required permissions before recording or sharing images. Ask the school to approve sponsor activities separately. For a photo removal request, email the album link to <a href="mailto:admin@urbangangtour.co.ke?subject=Photo%20removal">admin@urbangangtour.co.ke</a> without sending student details.</p>
       <h2>2027 school invitations</h2>
       <p>We welcome enquiries for talent days, career sessions and interschool showcases. Tell us your county, preferred term, approximate group size and learning goal. Dates are confirmed only after the school and our team agree on scope, safety and costs.</p>
-      <p>For a previous visit, see <a href="/gallery/school-loreto">Loreto Kiambu Girls</a>. For a proposal, contact <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> or visit urbangangtour.co.ke/experiences/schools.</p>
+      <p>For a previous visit, see <a href="/gallery/school-loreto">Loreto Kiambu Girls</a>. For a proposal, contact <a href="mailto:admin@urbangangtour.co.ke">admin@urbangangtour.co.ke</a> or <a href="tel:+254799886247">+254 799 886 247</a>.</p>
       <div className={s.share}><a className={s.action} href="/book?type=school&programme=schools&season=2027#booking-enquiry">Request a 2027 visit →</a>
       <a className={s.action} href="/book?type=partnership&role=referral#booking-enquiry">Introduce a school →</a></div>
       <Cards entries={experiences.filter(p=>['talent','inspire','discovery','campus'].includes(p[0])).map(p=>[p[5],p[4],'/experiences/'+p[0]])}/></section>}
