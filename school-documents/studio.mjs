@@ -42,7 +42,7 @@ export const studioStyle=studioFontCss+`
 .studio-paper-logo{display:block;width:clamp(72px,12vw,116px);height:auto;object-fit:contain;flex:none}
 .studio-paper-brand{text-align:right;font-weight:600;font-size:12px;line-height:1.3;color:#282224}
 .studio-paper-kicker{font-size:10px;letter-spacing:.03em;color:#6d6268}
-.studio-watermark{font-size:10px;font-weight:700;letter-spacing:.055em;text-transform:uppercase;color:#9c0759;padding:8px 12px 0;text-align:center}
+.studio-watermark{font-size:10px;font-weight:600;letter-spacing:0;text-transform:uppercase;color:#9c0759;padding:8px 12px 0;text-align:center}
 .studio-paper-body{padding:clamp(14px,2.4vw,30px);flex:1;display:flex;flex-direction:column;min-width:0}
 .studio-paper h3{font-family:UGT Studio Serif,Georgia,serif;font-weight:400;font-size:clamp(21px,2.4vw,29px);letter-spacing:-.01em;line-height:1.15;margin:0 0 15px;overflow-wrap:anywhere;color:#242022}
 .studio-paper p{font-size:clamp(12px,1.2vw,14px);line-height:1.6;white-space:pre-wrap;margin:0 0 16px;overflow-wrap:anywhere}
@@ -93,7 +93,7 @@ export const studioStyle=studioFontCss+`
  .studio-paper.award{page:award;aspect-ratio:auto;min-height:161mm!important}
  .studio-paper-logo{width:32mm}.studio-paper.award .studio-paper-logo{width:38mm}
  .studio-paper p{font-size:11pt}.studio-paper h3{font-size:23pt}.studio-paper.award h3{font-size:25pt}.studio-paper .studio-paper-recipient{font-size:35pt}
- .studio-paper-placement{font-size:16pt}.studio-paper-body{padding:20pt}
+ .studio-watermark{font-size:9pt;letter-spacing:0}.studio-paper-placement{font-size:16pt}.studio-paper-body{padding:20pt}
  .studio-consent-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 `;
