@@ -1,0 +1,78 @@
+name: Package exact isolated school candidate
+on:
+  push:
+    branches: ['dot/school-release-package-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    env:
+      NEXT_PUBLIC_UGT_PROGRAMME_RENDERER_RELEASE: '193bfd6663e611268311'
+      UGT_PROGRAMME_RENDERER_RELEASE: '193bfd6663e611268311'
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact candidate provenance
+        run: |
+          test "$(git rev-parse HEAD^)" = '193bfd6663e611268311ecb6338d4b0c592af3be'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/verify-school-release-package.yml'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
+      - run: npx vitest run __tests__/programme-strategy.test.ts __tests__/programme-renderer-native-navigation.test.ts __tests__/programme-text-wrap.test.ts
+      - run: npm run cf:build
+      - name: Isolated candidate dry-run only
+        run: |
+          mkdir -p .admin-client-build
+          npx wrangler deploy --dry-run --minify -c wrangler.programme-renderer.toml --outdir .admin-client-build
+          ls -lh .admin-client-build
+          cp .admin-client-build/programme-renderer.js .admin-client-build/latest-programme-renderer.js
+          sha256sum .admin-client-build/latest-programme-renderer.js
+      - run: node scripts/check-programme-renderer-workerd.mjs .admin-client-build/latest-programme-renderer.js
+      - run: npx playwright install --with-deps chromium
+      - run: sudo apt-get update -qq && sudo apt-get install -y poppler-utils
+      - name: Actual school browser and print
+        run: |
+          export UGT_CHROMIUM_PATH="$(node -e "console.log(require('playwright').chromium.executablePath())")"
+          node scripts/check-school-brochure-renderer.mjs
+          pdfinfo school-brochure-preview/school-print.pdf | grep -E 'Pages:|Page size:'
+          pdftoppm -png -r 100 school-brochure-preview/school-print.pdf school-brochure-preview/print
+          test "$(pdfinfo school-brochure-preview/school-print.pdf | awk '/^Pages:/{print $2}')" = 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: school-brochure-preview
+          path: school-brochure-preview/
+      - name: Package only compiled module and immutable static assets
+        run: |
+          mkdir -p school-release-package/assets/_next
+          cp .admin-client-build/latest-programme-renderer.js school-release-package/programme-renderer.js
+          cp -a .open-next/assets/_next/static school-release-package/assets/_next/
+          python - <<'PY'
+          from pathlib import Path
+          import hashlib, json
+          root=Path('school-release-package')
+          assets=root/'assets'
+          files=sorted(p for p in assets.rglob('*') if p.is_file())
+          assert files and len(files)<20000
+          assert all(not p.is_symlink() and p.stat().st_size<=25*1024*1024 for p in files)
+          module=root/'programme-renderer.js'
+          assert module.stat().st_size<64*1024*1024
+          manifest={'source':'193bfd6663e611268311ecb6338d4b0c592af3be','release':'193bfd6663e611268311','workerBytes':module.stat().st_size,'workerSha256':hashlib.sha256(module.read_bytes()).hexdigest(),'assets':[{'path':'/'+p.relative_to(assets).as_posix(),'bytes':p.stat().st_size,'sha256':hashlib.sha256(p.read_bytes()).hexdigest()} for p in files]}
+          (root/'manifest.json').write_text(json.dumps(manifest,indent=2)+'\n')
+          print('Package worker',manifest['workerBytes'],manifest['workerSha256'],'assets',len(files),sum(p.stat().st_size for p in files))
+          PY
+          UGT_PROGRAMME_ASSET_DIR=school-release-package/assets node scripts/check-programme-renderer-workerd.mjs school-release-package/programme-renderer.js
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isolated-school-release-package
+          path: school-release-package/
+          retention-days: 14
