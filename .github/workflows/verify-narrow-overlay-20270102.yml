@@ -1,7 +1,7 @@
 name: Verify pinned narrow header overlay
 on:
   push:
-    branches: [dot/narrow-renderer-overlay-20270102]
+    branches: [dot/narrow-renderer-overlay-verify-2]
 permissions:
   contents: read
 jobs:
