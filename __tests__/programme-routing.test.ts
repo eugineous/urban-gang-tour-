@@ -1,19 +1,23 @@
 import {expect,it,vi} from 'vitest';
 import {withFront} from '../front-routing.mjs';
+import {tourPublic} from '../tour-public.mjs';
 
 it('isolates public programme pages and keeps checkout and admin on the active service',async()=>{
   const live={fetch:vi.fn(async()=>new Response('active'))};
   const env={FRONT_RENDERER:{fetch:vi.fn(async()=>new Response('front'))}};
   const route=withFront(live);
-  for(const path of ['/','/explore','/impact/young-voices','/experiences/schools','/book?type=school','/partnerships','/media','/our-work']){
+  for(const path of ['/','/impact/young-voices','/experiences/schools','/book?type=school','/partnerships','/media','/our-work']){
     const response=await route.fetch(new Request('https://urbangangtour.co.ke'+path,{headers:{cookie:'test=1'}}),env,{});
     expect(await response.text()).toBe('front');
   }
-  for(const [path,method] of [['/api/bookings','POST'],['/','POST'],['/admin','GET'],['/media/files/test.jpg','GET'],['/membership','GET'],['/checkout','GET']]){
+  for(const [path,method] of [['/api/bookings','POST'],['/','POST'],['/explore','GET'],['/admin','GET'],['/media/files/test.jpg','GET'],['/membership','GET'],['/checkout','GET']]){
     expect(await (await route.fetch(new Request('https://urbangangtour.co.ke'+path,{method}),env,{})).text()).toBe('active');
   }
-  expect(env.FRONT_RENDERER.fetch).toHaveBeenCalledTimes(8);
-  expect((env.FRONT_RENDERER.fetch.mock.calls as unknown as [Request][])[0][0].headers.has('cookie')).toBe(false);
+  expect(env.FRONT_RENDERER.fetch).toHaveBeenCalledTimes(7);
+  for(const [req] of env.FRONT_RENDERER.fetch.mock.calls as unknown as [Request][])expect(req.headers.has('cookie')).toBe(false);
+  const retired=await tourPublic(route).fetch(new Request('https://urbangangtour.co.ke/explore'),env,{});
+  expect(retired.status).toBe(302);expect(retired.headers.get('location')).toBe('/');
+  expect(env.FRONT_RENDERER.fetch).toHaveBeenCalledTimes(7);
 });
 
 it('consolidates old directory links without losing parameters or redirecting form submissions',async()=>{

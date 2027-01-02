@@ -26,33 +26,28 @@ function declarations(css: string, media: string | null, selector: string) {
 }
 
 describe('phone path to Breaking News alerts', () => {
-  it('puts the alerts entry with the reader\'s account rows in the drawer, before About & help, and closes the drawer when it opens the panel', () => {
+  it('does not reintroduce retired alerts in the header or drawer, preserving utility rows and close behavior', () => {
     const dialog = shell.slice(shell.indexOf('<dialog ref={menu}'), shell.indexOf('</dialog>'));
-    // Release 7: the drawer leads with the sections people came for; alerts sit with My tickets and orders.
-    const entry = dialog.indexOf('<PushMenuEntry path={path} onOpen={closeMenu}/>');
     expect(shell).toContain('function closeMenu(){setOpen(false)}');
-    expect(entry).toBeGreaterThan(dialog.indexOf('className="menu-groups"'));
-    expect(entry).toBeGreaterThan(dialog.indexOf('className="menu-bottom"'));
-    expect(entry).toBeGreaterThan(dialog.indexOf('utilityLinks.map('));
-    expect(entry).toBeLessThan(dialog.indexOf('<details className="menu-more">'));
-    // The bell keeps its place in the header actions for desktop and tablet.
-    const actions = shell.slice(shell.indexOf('<div className="header-actions">'), shell.indexOf('className="cart-link"'));
-    expect(actions).toContain('<PushBell path={path}/>');
-    expect(actions).not.toContain('PushMenuEntry');
+    expect(shell).not.toContain('<PushMenuEntry');
+    expect(shell).not.toContain('<PushBell');
+    expect(dialog.indexOf('utilityLinks.map(')).toBeGreaterThan(dialog.indexOf('className="menu-bottom"'));
+    expect(dialog.indexOf('utilityLinks.map(')).toBeLessThan(dialog.indexOf('<details className="menu-more">'));
+    expect(dialog).toContain('onClick={closeMenu}');
+    expect(shell).toContain('className="tickets-link" href="/my-tickets"');
   });
 
-  it('server HTML carries no alerts entry, so nothing promises alerts before /api/push/config answers', () => {
-    vi.mocked(usePathname).mockReturnValue('/news');
-    const html = renderToStaticMarkup(createElement(AppShell, null, createElement('h1', null, 'News')));
-    expect(html).not.toContain('data-push-menu-entry');
-    expect(html).not.toContain('data-push-bell');
-    const menu = html.slice(html.indexOf('<div class="menu-groups">'), html.indexOf('<div class="menu-bottom">'));
-    expect(menu.match(/<a\s/g)).toHaveLength(14);
-    const props = {newsMode: true, children: createElement('h1', null, 'News')};
-    const newsroom = renderToStaticMarkup(createElement(AppShell, props));
-    expect(newsroom).not.toContain('data-push-menu-entry');
-    const sections = newsroom.slice(newsroom.indexOf('<div class="menu-groups">'), newsroom.indexOf('<div class="menu-bottom">'));
-    expect(sections.match(/<a\s/g)).toHaveLength(17);
+  it('renders six public sections and retained utility routes without retired alerts, regardless of legacy newsMode', () => {
+    vi.mocked(usePathname).mockReturnValue('/events');
+    for (const newsMode of [false,true]) {
+      const html = renderToStaticMarkup(createElement(AppShell, {newsMode,children:createElement('h1',null,'Events')}));
+      expect(html).not.toContain('data-push-menu-entry');
+      expect(html).not.toContain('data-push-bell');
+      const menu = html.slice(html.indexOf('<div class="menu-groups">'), html.indexOf('<div class="menu-bottom">'));
+      expect([...menu.matchAll(/<a[^>]+href="([^"]+)"/g)].map(m=>m[1])).toEqual(['/','/events','/gallery','/shop','/about','/book']);
+      const utility = html.slice(html.indexOf('<div class="menu-bottom">'), html.indexOf('</dialog>'));
+      for (const href of ['/my-tickets','/orders/track','/account','/faq','/accessibility'])expect(utility).toContain('href="'+href+'"');
+    }
   });
 
   it('keeps the phone header at four controls (menu, logo, cart, search) with room for the logo at 320px', () => {
