@@ -1,0 +1,41 @@
+name: Isolated private receipt fixture gate
+on:
+  push:
+    branches: [dot/ci-private-receipt-fixture-20270102]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Baseline failure on unchanged runtime and exact old script
+        shell: bash
+        run: |
+          set -eu
+          trap 'git show 0203a326628972c0f370a3ee88b313e96172d4a8:scripts/check-tour-public.mjs > scripts/check-tour-public.mjs' EXIT
+          git show 08835a4f50301980c4bd0517fd4ab95e34e3e05e:scripts/check-tour-public.mjs > scripts/check-tour-public.mjs
+          set +e
+          node scripts/check-tour-public.mjs > /tmp/receipt-red.log 2>&1
+          status=$?
+          set -e
+          cat /tmp/receipt-red.log
+          test "$status" -ne 0
+          grep -F 'AssertionError [ERR_ASSERTION]' /tmp/receipt-red.log
+          grep -F 'scripts/check-tour-public.mjs:84:9' /tmp/receipt-red.log
+          grep -F "This link has expired or is unavailable" /tmp/receipt-red.log
+      - name: Exact candidate regression and diff-only verification
+        shell: bash
+        run: |
+          set -eu
+          test "$(git diff --name-only 08835a4f50301980c4bd0517fd4ab95e34e3e05e 0203a326628972c0f370a3ee88b313e96172d4a8)" = scripts/check-tour-public.mjs
+          git diff --exit-code 0203a326628972c0f370a3ee88b313e96172d4a8 HEAD -- scripts/check-tour-public.mjs
+          node scripts/check-tour-public.mjs
+          git diff --exit-code
