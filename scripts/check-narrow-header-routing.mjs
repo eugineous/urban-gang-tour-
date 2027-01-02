@@ -65,8 +65,8 @@ await origin('/media','front','11',{headers:{'x-fixture-failure':'SERVICES_RENDE
 assert.equal((await fetch('/__ugt_r_23fbf614bc045a3db2d5/_next/static/test.js','00',{headers:{'x-fixture-failure':'SERVICES_RENDERER'}})).status,503);
 for(const p of ['/magazine','/author/eugine-micah','/author/lucy-ogunde']){await origin(p,'canonical','111',{headers:{'x-fixture-failure':'PUBLIC_DYNAMIC_RENDERER'}});await origin(p,'canonical','111',{headers:{authorization:'Bearer fixture'}});}
 console.log('PASS duplicate programme release collision guard, failed renderer fallback, asset type fail-closed');
-const link='/_ugt/public-header-r20270102-1.css';
-const docs=['/events','/gallery','/book','/about','/partnerships','/media','/magazine','/author/eugine-micah','/author/lucy-ogunde'];
+const link='/_ugt/public-header-r20270102-2.css';
+const docs=['/','/experiences/schools','/events','/gallery','/book','/about','/partnerships','/media','/magazine','/author/eugine-micah','/author/lucy-ogunde'];
 const on={'x-fixture-overlay':'1',accept:'text/html'};
 for(const p of docs){
  const before=await fetch(p,'111',{headers:{accept:'text/html'}});
@@ -78,11 +78,11 @@ for(const p of docs){
  assert.ok(!(await rsc.text()).includes(link));
  const head=await fetch(p,'111',{method:'HEAD',headers:on});assert.equal(await head.text(),'');
 }
-for(const p of ['/','/shop','/admin','/book/status','/magazine/library','/account','/api/health','/experiences/schools','/_ugt_events_re6561ef02143d7ea5a72/_next/static/test.js']){
+for(const p of ['/shop','/admin','/book/status','/magazine/library','/account','/api/health','/experiences/campuses','/_ugt_events_re6561ef02143d7ea5a72/_next/static/test.js']){
  const r=await fetch(p,'111',{headers:on});assert.ok(!(await r.text()).includes(link),p);
 }
 for(const p of docs){const r=await fetch(p,'111',{method:'POST',headers:on,body:'synthetic'});assert.equal(await r.text(),'canonical:synthetic');}
-for(const [p,renderer] of [['/events','EVENTS_RENDERER'],['/gallery','GALLERY_RENDERER'],['/about','ABOUT_RENDERER'],['/partnerships','SERVICES_RENDERER'],['/magazine','PUBLIC_DYNAMIC_RENDERER']]){
+for(const [p,renderer] of [['/','HOME_RENDERER_NEXT'],['/experiences/schools','PROGRAMME_RENDERER_NEXT'],['/events','EVENTS_RENDERER'],['/gallery','GALLERY_RENDERER'],['/about','ABOUT_RENDERER'],['/partnerships','SERVICES_RENDERER'],['/magazine','PUBLIC_DYNAMIC_RENDERER']]){
  const r=await fetch(p,'111',{headers:{...on,'x-fixture-failure':renderer}});assert.ok(!(await r.text()).includes(link),p);
 }
 const a=await fetch(link,'111',{headers:on});assert.equal(a.status,200);assert.match(a.headers.get('content-type'),/^text\/css/);assert.match(await a.text(),/max-width:279px/);
@@ -105,15 +105,16 @@ export default {fetch(req,env,ctx){return withNarrowHeaderOverlay(canonical,{ena
 const direct=new Miniflare(convertV4MiniflareOptions({name:'direct',modules:[{type:'ESModule',path:join(process.cwd(),'direct.mjs'),contents:directEntry},{type:'ESModule',path:join(process.cwd(),'narrow-header-overlay.mjs'),contents:overlayContents}],modulesRoot:process.cwd(),compatibilityDate:'2024-09-23',outboundService:async()=>{throw Error('External network prohibited')}}));
 try{
  const req=(p='/events',headers={},method='GET')=>direct.dispatchFetch('https://urbangangtour.co.ke'+p,{method,redirect:'manual',headers:{accept:'text/html','x-fixture-overlay':'1',...headers}});
- const live=await req(),html=await live.text();assert.ok(html.includes('/_ugt/public-header-r20270102-1.css'));assert.ok(html.includes('<body>fixture</body>'));
+ const live=await req(),html=await live.text();assert.ok(html.includes('/_ugt/public-header-r20270102-2.css'));assert.ok(html.includes('<body>fixture</body>'));
  assert.equal(live.headers.get('content-security-policy'),"default-src 'none'; style-src 'self'; frame-ancestors 'none'");
  assert.equal(live.headers.get('cache-control'),'no-store, no-transform');
  assert.equal(live.headers.get('cloudflare-cdn-cache-control'),'no-store');
  for(const k of ['etag','last-modified','content-length'])assert.equal(live.headers.get(k),null);
- for(const mode of ['wrong','cookie','json','error','redirect']){const r=await req('/events',{'x-fixture-mode':mode});assert.ok(!(await r.text()).includes('/_ugt/public-header-r20270102-1.css'),mode);assert.equal(r.headers.get('etag'),'"synthetic"');}
+ for(const mode of ['wrong','cookie','json','error','redirect']){const r=await req('/events',{'x-fixture-mode':mode});assert.ok(!(await r.text()).includes('/_ugt/public-header-r20270102-2.css'),mode);assert.equal(r.headers.get('etag'),'"synthetic"');}
  for(const [p,headers,method] of [['/events',{authorization:'Bearer synthetic'},'GET'],['/events',{RSC:'1'},'GET'],['/events?_rsc=fixture',{},'GET'],['/events',{accept:'application/json'},'GET'],['/events',{},'HEAD'],['/events',{},'POST'],['/book/status',{},'GET'],['/events/child',{},'GET'],['/events',{'x-fixture-overlay':'0'},'GET']]){
-  const response=await req(p,headers,method);assert.ok(!(await response.text()).includes('/_ugt/public-header-r20270102-1.css'),p+' '+method);assert.equal(response.headers.get('etag'),'"synthetic"');
+  const response=await req(p,headers,method);assert.ok(!(await response.text()).includes('/_ugt/public-header-r20270102-2.css'),p+' '+method);assert.equal(response.headers.get('etag'),'"synthetic"');
  }
- for(const enabled of ['0','1']){const r=await req('/_ugt/public-header-r20270102-1.css',{'x-fixture-overlay':enabled});assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/immutable/);assert.match(await r.text(),/transition:none!important/);}
+ for(const enabled of ['0','1']){const r=await req('/_ugt/public-header-r20270102-2.css',{'x-fixture-overlay':enabled});assert.equal(r.status,200);assert.match(r.headers.get('cache-control'),/immutable/);assert.match(await r.text(),/transition:none!important/);}
+ for(const enabled of ['0','1']){const r=await req('/_ugt/public-header-r20270102-1.css',{'x-fixture-overlay':enabled});assert.equal(await r.text(),'@media screen and (max-width:279px){.site-header .header-content{transition:none!important}}\n');}
  console.log('PASS standalone Workerd exact release gate, disabled/stage rollback, CSP/cache/validator integrity and request/response exclusions');
 }finally{await direct.dispose()}
