@@ -1,0 +1,73 @@
+name: Exact isolated commerce PostgreSQL fixtures
+on:
+  push:
+    branches: [dot/commerce-disposable-sql-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  disposable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Guard exact main parent and workflow-only diff
+        run: |
+          test "$(git rev-parse HEAD^)" = "5d09730c5307f7731ef31b694a6b7c02897fcaf8"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/verify-commerce-disposable-sql-20270102.yml"
+          git rev-parse HEAD HEAD^
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Resolve verified fixture image and test isolation prerequisites
+        run: |
+          docker info --format '{{.ServerVersion}}'
+          docker pull postgres:16-alpine
+          docker image inspect postgres:16-alpine --format '{{json .RepoDigests}}'
+          test -S /var/run/docker.sock
+          command -v unshare
+          command -v setpriv
+          command -v ip
+      - name: Exact suite matrix with isolated runner network and disposable local Docker
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Only the local Docker daemon socket remains reachable; the test process
+          # has no network route/interface. The fixture itself uses Docker --network none.
+          isolation=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env -i "PATH=$PATH" "HOME=$HOME" CI=true)
+          "${isolation[@]}" bash -c 'test -z "$(ip route show)" && test -z "$(ip -6 route show)" && test "$(ip -o link show | wc -l)" -eq 1 && docker info --format "{{.ServerVersion}}"'
+          before="$(docker ps -aq | sort)"
+          failures=0
+          while read -r flag file count; do
+            [[ -n "$flag" ]] || continue
+            echo "MATRIX_BEGIN $flag $file expected=$count"
+            set +e
+            "${isolation[@]}" "$flag=1" node_modules/.bin/vitest run --no-cache "__tests__/$file" 2>&1 | tee "$RUNNER_TEMP/$file.log"
+            rc=${PIPESTATUS[0]}
+            set -e
+            after="$(docker ps -aq | sort)"
+            if [[ "$before" != "$after" ]]; then
+              echo "Fixture cleanup mismatch; stop remaining suites."
+              docker ps -a --format '{{.Names}} {{.Status}}'
+              exit 1
+            fi
+            echo "MATRIX_END $file exit=$rc"
+            if [[ "$rc" != 0 ]] || ! grep -Eq "Tests +$count passed +\\($count\\)" "$RUNNER_TEMP/$file.log"; then
+              failures=$((failures+1))
+            fi
+          done <<'SUITES'
+            UGT_OWNED_PAYSTACK_TICKET_PG_FIXTURE owned-paystack-ticket-postgres.integration.test.ts 44
+            UGT_PAYMENT_EFFECT_PG_FIXTURE payment-effects-postgres.integration.test.ts 36
+            UGT_MARKETPLACE_TICKET_PG_FIXTURE marketplace-ticket-postgres.integration.test.ts 20
+            UGT_TICKET_PG_FIXTURE ticket-reservation-postgres.integration.test.ts 11
+            UGT_TICKET_PG_FIXTURE cart-hold-postgres.integration.test.ts 3
+            UGT_PAYSTACK_ATTEMPT_PG_FIXTURE paystack-attempt-postgres.integration.test.ts 9
+            UGT_REFUND_PG_FIXTURE refund-postgres.integration.test.ts 10
+            UGT_RECEIPT_PG_FIXTURE receipt-acceptance-postgres.integration.test.ts 8
+            UGT_MPESA_ATTEMPT_PG_FIXTURE mpesa-attempt-postgres.integration.test.ts 11
+          SUITES
+          echo "MATRIX_FAILED_SUITES=$failures"
+          test "$failures" -eq 0
