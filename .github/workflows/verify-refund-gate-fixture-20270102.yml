@@ -1,0 +1,61 @@
+name: Exact refund gate fixture red and green
+on:
+  push:
+    branches: [dot/refund-gate-fixture-ci-20270102]
+permissions:
+  contents: read
+jobs:
+  isolated-refund:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Exact provenance guard
+        run: |
+          test "$(git rev-parse HEAD^)" = "070374d90e8487238f7d0cb171f9764caa4f5f2e"
+          test "$(git rev-parse HEAD^^)" = "836635bd48d733fa3b1d0762de71822c5bbc22c1"
+          test "$(git diff --name-only HEAD^ HEAD)" = ".github/workflows/verify-refund-gate-fixture-20270102.yml"
+          test "$(git diff --name-only HEAD^^ HEAD^)" = "__tests__/refund-postgres.integration.test.ts"
+          test "$(git rev-parse HEAD:__tests__/refund-postgres.integration.test.ts)" = "476f3263dca2f7ea86ad2a4d90021f1427036fd1"
+          test "$(git rev-parse HEAD^^:__tests__/refund-postgres.integration.test.ts)" = "0199164ebf0774b7f14cba772e5313cdbb08121d"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --no-audit --no-fund
+      - name: Resolve same isolated PostgreSQL fixture image
+        run: |
+          docker pull postgres:16-alpine
+          docker image inspect postgres:16-alpine --format '{{json .RepoDigests}}' | grep -F 'postgres@sha256:e7642ac3e515e24afb33f63eb6a21f3326e4c0ae6110129f5ef206ee48502c93'
+      - name: Verify baseline exact failure and candidate exact pass in separate fresh containers
+        shell: bash
+        run: |
+          set -euo pipefail
+          isolation=(sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --init-groups env -i "PATH=$PATH" "HOME=$HOME" CI=true UGT_REFUND_PG_FIXTURE=1)
+          "${isolation[@]}" bash -c 'test -z "$(ip route show)" && test -z "$(ip -6 route show)" && test "$(ip -o link show | wc -l)" -eq 1 && docker info --format "{{.ServerVersion}}"'
+          before="$(docker ps -aq | sort)"
+          git show HEAD^^:__tests__/refund-postgres.integration.test.ts > "__tests__/refund-postgres.integration.test.ts"
+          test "$(git hash-object "__tests__/refund-postgres.integration.test.ts")" = "0199164ebf0774b7f14cba772e5313cdbb08121d"
+          set +e
+          "${isolation[@]}" node_modules/.bin/vitest run --no-cache --reporter=json --outputFile="$RUNNER_TEMP/refund-red.json" "__tests__/refund-postgres.integration.test.ts"
+          rc=$?
+          set -e
+          test "$rc" -eq 1
+          test "$before" = "$(docker ps -aq | sort)"
+          node - "$RUNNER_TEMP/refund-red.json" <<'NODE'
+          const assert=require('node:assert/strict'),r=require(process.argv[2]);assert.equal(r.numPassedTests,9);assert.equal(r.numFailedTests,1);assert.equal(r.numPendingTests,0);
+          const failures=r.testResults.flatMap(f=>f.assertionResults).filter(a=>a.status==='failed');
+          assert.equal(failures.length,1);assert.match(failures[0].title,/actual gate route admits an unaffected ticket/);assert.match(failures[0].failureMessages.join('\n'),/expected 'invalid' to be 'valid'/);
+          console.log('RED',r.numPassedTests,r.numFailedTests,r.numPendingTests,failures[0].title);
+          NODE
+          git restore --source=HEAD -- "__tests__/refund-postgres.integration.test.ts"
+          test "$(git hash-object "__tests__/refund-postgres.integration.test.ts")" = "476f3263dca2f7ea86ad2a4d90021f1427036fd1"
+          "${isolation[@]}" node_modules/.bin/vitest run --no-cache --reporter=json --outputFile="$RUNNER_TEMP/refund-green.json" "__tests__/refund-postgres.integration.test.ts"
+          test "$before" = "$(docker ps -aq | sort)"
+          node - "$RUNNER_TEMP/refund-green.json" <<'NODE'
+          const assert=require('node:assert/strict'),r=require(process.argv[2]);assert.equal(r.numPassedTests,10);assert.equal(r.numFailedTests,0);assert.equal(r.numPendingTests,0);
+          console.log('GREEN',r.numPassedTests,r.numFailedTests,r.numPendingTests);
+          NODE
+          git diff --exit-code
