@@ -83,7 +83,7 @@ function receiptPrivacy(result,path){
  assert.equal(result.headers.get('X-Robots-Tag'),'noindex, nofollow',path);
 }
 // Invalid private references and missing receipt cookies are handled locally, never forwarded.
-const validRef='B-0123456789AB4CDE8F0123456789ABC';
+const validRef='B-0123456789AB4CDE8F0123456789ABCD';
 for(const path of ['/book/status?ref=B-EXAMPLE','/book/status/?ref=B-EXAMPLE','/book/status?ref='+validRef,'/book/status?ref='+validRef+'&token=test','/book/status?ref='+validRef+'&ref='+validRef]){
  for(const method of ['GET','HEAD']){
   const before=seen.length;
