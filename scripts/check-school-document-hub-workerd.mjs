@@ -9,7 +9,7 @@ const built=await build({stdin:{resolveDir:process.cwd(),contents:`
  import {SharedRateLimiter as Base} from './shared-rate-limit.mjs';
  export const SharedRateLimiter=withApprovals(Base);
  export default protectControlRoom({fetch:async()=>new Response('retained fixture',{headers:{'Content-Type':'text/plain'}})});
- `},bundle:true,platform:'node',format:'esm',write:false});
+ `},bundle:true,platform:'node',format:'esm',write:false,plugins:[{name:'forbid-unused-postgres-in-hub-fixture',setup(b){b.onResolve({filter:/^pg$/},()=>({path:'pg',namespace:'no-db'}));b.onLoad({filter:/.*/,namespace:'no-db'},()=>({contents:'export class Pool { constructor(){ throw Error("unexpected PostgreSQL attempt in document hub fixture") } }',loader:'js'}));}}]});
 let code='',requests=0;
 const mf=new Miniflare(convertV4MiniflareOptions({name:'school-documents-hub',compatibilityDate:'2024-09-23',compatibilityFlags:['nodejs_compat','cache_option_enabled'],durableObjects:{UGT_RATE_LIMITER:{className:'SharedRateLimiter',useSQLite:true}},bindings:{CONTROL_ROOM_APPROVER:owner,GOOGLE_OAUTH_CLIENT_ID:'fixture',SESSION_SECRET:'fixture-only-secret',ADMIN_ACCESS_CODE:'fixture-only-code',RESEND_API_KEY:'fixture-only'},modules:[{type:'ESModule',path:'entry.mjs',contents:built.outputFiles[0].text}],outboundService:async req=>{
  requests++;
