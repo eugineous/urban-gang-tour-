@@ -1,3 +1,4 @@
+import {delegatedCloudDurationDays,delegatedCloudKey,cloudDelegationValid,cloudDelegationView} from './delegated-cloud.mjs';
 import {outreachOwner,outreachDispatch,outreachStatus} from './outreach.mjs';
 import {financeTools,isFinanceTool,financeInternalCall,dispatchFinance} from './finance.mjs';
 import {startHistoricalJobs,runHistoricalJobs} from './history.mjs';
@@ -14,7 +15,8 @@ export const cloudRelayTools=new Set(['list_work','social_accounts','social_unan
 export const resource=origin+'/api/ai-ops/mcp', oauthScope='ugt.operations';
 // ChatGPT's exact callbacks and native OAuth loopback clients only.
 const redirectAllowed=v=>{
- if(v===cloudCallback)return Date.now()<cloudCutoff;
+ // Register only the existing exact cloud callback; registration itself grants nothing.
+ if(v===cloudCallback)return true;
  if(typeof v!=='string'||/[\r\n\t]/.test(v))return false;
  if(/^https:\/\/chatgpt\.com\/connector\/oauth\/[A-Za-z0-9_-]{1,120}$/.test(v)||v==='https://chatgpt.com/connector_platform_oauth_redirect')return true;
  const m=/^http:\/\/(?:127\.0\.0\.1|localhost|\[::1\]):([1-9][0-9]{0,4})\/callback(?:\/[A-Za-z0-9_-]{1,120})?$/.exec(v);
@@ -102,6 +104,8 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
  const clientId=redirect=>'ugt_'+mac(key,'oauth-client:'+redirect);
  const validClient=(id,redirect)=>redirectAllowed(redirect)&&equal(id,clientId(redirect));
  const validResource=v=>v===resource;
+ const cloudCurrent=async(tx,g)=>cloudDelegationValid(await get(tx,delegatedCloudKey),g,config?.hash,cloudCutoff);
+ const verifyCloud=async(tx,g)=>!g?.cloudRelay||await cloudCurrent(tx,g);
  // Private publication drafts are not provider jobs. Only a freshly reviewed owner action
  // can create a schedule in the existing Social Operator.
  const publicationAccount=async item=>{
@@ -138,14 +142,21 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
    });
   }else fail('unsupported_grant_type');
   const relay=equal(grant.client,clientId(cloudCallback));
-  const access=tokenValue(),refresh=tokenValue(),expires=Math.min(config.expires??Infinity,Date.now()+30*DAY,relay?cloudCutoff:Infinity);
+  const pending=relay&&data.grant_type==='authorization_code'&&grant.pendingDelegation===true;
+  if(relay&&!pending&&!await cloudCurrent(storage,grant))fail('invalid_grant');
+  const absolute=relay?(grant.delegationId?grant.grantExpires:cloudCutoff):Infinity;
+  const access=tokenValue(),refresh=tokenValue(),expires=Math.min(config.expires??Infinity,Date.now()+30*DAY,absolute);
   if(expires<=Date.now())fail('invalid_grant');
   await storage.transaction(async tx=>{
-   await put(tx,'oauth-access:'+mac(key,access),{epoch:config.hash,expires:Math.min(Date.now()+3600000,expires),resource,...(relay?{cloudRelay:true}:{})});
-   await put(tx,'oauth-refresh:'+mac(key,refresh),{epoch:config.hash,client:grant.client,expires,grantExpires:expires,resource});
+   const latest=await get(tx,'config');if(latest?.hash!==config.hash)fail('invalid_grant');
+   if(pending){const chosen=await get(tx,'cloud-delegation-pending');if(!chosen||chosen.id!==grant.delegationId||chosen.epoch!==config.hash||chosen.expires!==absolute||chosen.authorizeUntil<=Date.now()||chosen.expires<=Date.now())fail('invalid_grant');await put(tx,delegatedCloudKey,{id:chosen.id,epoch:chosen.epoch,expires:chosen.expires,revoked:false});await tx.delete('cloud-delegation-pending');}
+   else if(relay&&!await cloudCurrent(tx,grant))fail('invalid_grant');
+   const delegated=relay&&grant.delegationId?{delegationId:grant.delegationId,grantExpires:absolute}:{};
+   await put(tx,'oauth-access:'+mac(key,access),{epoch:config.hash,expires:Math.min(Date.now()+3600000,expires),resource,...(relay?{cloudRelay:true,...delegated}:{})});
+   await put(tx,'oauth-refresh:'+mac(key,refresh),{epoch:config.hash,client:grant.client,expires,grantExpires:relay?absolute:expires,resource,...delegated});
    await put(tx,'connection',{epoch:config.hash,lastConnected:Date.now(),expires});
   });
-  return {access_token:access,token_type:'Bearer',expires_in:Math.max(1,Math.floor(Math.min(3600000,expires-Date.now())/1000)),refresh_token:refresh,scope:oauthScope};
+  return {access_token:access,token_type:'Bearer',expires_in:Math.max(1,Math.floor(Math.min(3600000,expires-Date.now())/1000)),refresh_token:refresh,scope:oauthScope,...(relay?{grant_expires_at:absolute,refresh_expires_in:Math.max(1,Math.floor((expires-Date.now())/1000))}:{})};
  }
 
  if(data.owner===true){
@@ -153,16 +164,21 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   if(data.action==='oauth_grant'){
    if(!active)fail('Enable Dot access in AI Operations first');
    if(!validClient(data.client_id,data.redirect_uri)||!validResource(data.resource)||data.response_type!=='code'||data.code_challenge_method!=='S256'||!tokenShape(data.code_challenge)||typeof data.state!=='string'||!data.state||data.state.length>1024||(data.scope&&data.scope!==oauthScope))fail('Invalid OAuth request');
-   const code=tokenValue();
-   await put(storage,'oauth-code:'+mac(key,code),{epoch:config.hash,expires:Date.now()+300000,client:data.client_id,redirect:data.redirect_uri,challenge:data.code_challenge,resource});
-   await audit('OAuth connection approved',mailboxes.map(x=>x.id).join(','));return {code,redirect:data.redirect_uri,state:data.state};
+   const relay=data.redirect_uri===cloudCallback;
+   if(data.delegate_cloud!==undefined&&typeof data.delegate_cloud!=='boolean'||data.delegate_cloud===true&&(!relay||data.expected_revision!==revision))fail('Choose the exact current Cloud Operations consent option.');
+   const code=tokenValue(),now=Date.now();
+   await storage.transaction(async tx=>{const latest=await get(tx,'config');if(latest?.hash!==config.hash)fail('Access changed. Review consent again.');
+    let delegated={};if(relay){if(!mailboxes.length&&!socialAccounts.length)fail('Choose exact business mail or social scope first.');if(data.delegate_cloud===true){const record={id:randomUUID(),epoch:config.hash,expires:Math.min(config.expires??Infinity,now+delegatedCloudDurationDays*DAY),revoked:false};if(record.expires<=now)fail('Access expired.');await put(tx,'cloud-delegation-pending',{...record,authorizeUntil:now+300000});delegated={delegationId:record.id,grantExpires:record.expires,pendingDelegation:true};}else if(!await cloudCurrent(tx,{}))fail('Temporary Cloud authorization expired or was replaced. Choose dated delegation.');}
+    await put(tx,'oauth-code:'+mac(key,code),{epoch:config.hash,expires:now+300000,client:data.client_id,redirect:data.redirect_uri,challenge:data.code_challenge,resource,...delegated});});
+   await audit(data.delegate_cloud===true?'Owner approved 90-day scoped Cloud manager':'OAuth connection approved',mailboxes.map(x=>x.id).join(','));return {code,redirect:data.redirect_uri,state:data.state};
   }
+  if(data.action==='cloud_delegate_revoke'){if(data.confirm!==true||data.expectedRevision!==revision)fail('Confirm the exact Cloud manager revocation.');await storage.transaction(async tx=>{const latest=await get(tx,'config');if(latest?.hash!==config?.hash)fail('Access changed. Refresh and review.');const prior=await get(tx,delegatedCloudKey);if(data.expectedDelegationId!==(prior?.id??null))fail('Cloud manager delegation changed. Refresh and review.');await put(tx,delegatedCloudKey,{id:prior?.id||randomUUID(),epoch:config?.hash||null,expires:prior?.expires||Date.now(),revoked:true});await tx.delete('cloud-delegation-pending');});await audit('Owner revoked Cloud manager','');return {ok:true};}
   if(data.action==='state'){
    const m=await mailCatalogue().then(accounts=>({accounts,available:true})).catch(()=>({accounts:[],available:false}));
    const result=await socialCatalogue(data.session).then(accounts=>({accounts,available:true})).catch(()=>({accounts:[],available:false}));const socials=result.accounts;
    const connection=await get(storage,'connection');
    const connected=active&&connection?.epoch===config.hash&&connection.expires>Date.now();
-   return {watch,outreach:outreachStatus(await get(storage,'outreach:grant'),active?config:null),accessRevision:revision,workflowRevision:watchRevision,config:active?{mailboxes,socialAccounts,financeLedger,expires:config.expires??null,connected:!!connected,lastConnected:connected?connection.lastConnected:null}:null,socialAccounts:socials,socialAvailable:result.available,mailAvailable:m.available,accounts:m.accounts.map(x=>({...x,routineEligible:routineEligible(x)})),work:await list('work:'),audit:await list('audit:')};
+   return {watch,cloudDelegation:cloudDelegationView(await get(storage,delegatedCloudKey),config?.hash),outreach:outreachStatus(await get(storage,'outreach:grant'),active?config:null),accessRevision:revision,workflowRevision:watchRevision,config:active?{mailboxes,socialAccounts,financeLedger,expires:config.expires??null,connected:!!connected,lastConnected:connected?connection.lastConnected:null}:null,socialAccounts:socials,socialAvailable:result.available,mailAvailable:m.available,accounts:m.accounts.map(x=>({...x,routineEligible:routineEligible(x)})),work:await list('work:'),audit:await list('audit:')};
   }
   if(data.action==='configure_access'){
    if(typeof data.enabled!=='boolean'||typeof data.expectedRevision!=='string'||data.expectedRevision!==revision)fail('Access changed. Refresh and review your choices.');
@@ -363,12 +379,12 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   if(!grant||grant.expires<=Date.now()||grant.epoch!==config.hash||grant.resource!==resource)return {denied:true};
  }
  const cloudRelay=grant?.cloudRelay===true;
- if(cloudRelay&&Date.now()>=cloudCutoff)return {denied:true};
+ if(cloudRelay&&!await cloudCurrent(storage,grant))return {denied:true};
  if(data.action==='authenticate')return {ok:true,outreach:cloudRelay&&!!outreachStatus(await get(storage,'outreach:grant'),config),financeLedger:financeLedger&&!!grant&&!cloudRelay,...(cloudRelay?{cloudRelay:true}:{})};
  const a=data.args||{}, tool=data.tool;
  if(cloudRelay&&!cloudRelayTools.has(tool))fail('Cloud relay tool is not authorised.');
  if(!definitions.some(t=>t.name===tool))fail('Unknown tool');
- if(tool==='outreach_send_approved')return outreachDispatch({storage,get,put,key,config,mailboxes,grant,hash,cloudRelay,mail,audit,env},a);
+ if(tool==='outreach_send_approved')return outreachDispatch({storage,get,put,key,config,mailboxes,grant,hash,cloudRelay,mail,audit,env,verifyCloud},a);
  if(isFinanceTool(tool)){
   if(!financeLedger||!grant)fail('Owner has not authorised finance ledger access.');
   if(watch.paused.includes('Finance'))fail('Department paused');
@@ -410,7 +426,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
    if(!grant)fail('Complete current OAuth consent before starting historical audit.');
    const selected=a.account_id?[socialSelection(a.account_id)]:socialAccounts;
    if(!selected.length||selected.length>4)fail('Select up to four exact owner-authorised social accounts.');
-   const result=await startHistoricalJobs({storage,get,put,key,mac,config,grant,hash,selected,randomUUID,now:Date.now()});
+   const result=await startHistoricalJobs({storage,get,put,key,mac,config,grant,hash,selected,randomUUID,now:Date.now(),verifyCloud});
    await audit('Historical conversation audit started',selected.map(x=>x.id).join(','));return result;
   }
   const selected=socialSelection(a.account_id);
@@ -418,7 +434,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   let result;
   if(tool==='social_history_status'){
    if(!grant)fail('Current OAuth consent required.');
-   const current=async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch(),g=await get(tx,'oauth-access:'+hash);if(latest?.hash!==config.hash||w.paused.includes('Communications')||!g||g.epoch!==config.hash||g.resource!==resource||g.expires<=Date.now()||g.cloudRelay===true&&Date.now()>=cloudCutoff)fail('Social grant changed or expired.')};
+   const current=async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch(),g=await get(tx,'oauth-access:'+hash);if(latest?.hash!==config.hash||w.paused.includes('Communications')||!g||g.epoch!==config.hash||g.resource!==resource||g.expires<=Date.now()||!await verifyCloud(tx,g))fail('Social grant changed or expired.')};
    await storage.transaction(async tx=>{await current(tx);await reserveOperatorSocialAttempt(tx,get,put,selected.id,'reads')});
    result=await social({...scoped,action:'history-status',cursor:a.cursor});
    await current(storage);
@@ -427,7 +443,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   }
   if(tool==='social_unanswered'){
    if(!grant||!selected.canReply)fail('Owner has not authorised replies for this account and completed OAuth consent.');
-   const current=async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch(),g=await get(tx,'oauth-access:'+hash);if(latest?.hash!==config.hash||w.paused.includes('Communications')||!g||g.epoch!==config.hash||g.resource!==resource||g.expires<=Date.now()||g.cloudRelay===true&&Date.now()>=cloudCutoff)fail('Social grant changed or expired.')};
+   const current=async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch(),g=await get(tx,'oauth-access:'+hash);if(latest?.hash!==config.hash||w.paused.includes('Communications')||!g||g.epoch!==config.hash||g.resource!==resource||g.expires<=Date.now()||!await verifyCloud(tx,g))fail('Social grant changed or expired.')};
    await storage.transaction(async tx=>{await current(tx);await reserveOperatorSocialAttempt(tx,get,put,selected.id,'reads')});
    result=await social({...scoped,action:'unanswered'});
    await current(storage);
@@ -449,7 +465,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
    const signature=mac(key,JSON.stringify([selected.id,selected.provider,selected.profile,item.publication]));
    const queued=await storage.transaction(async tx=>{
     const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();
-    if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&grant.expires<=Date.now())fail('Social grant changed or expired.');
+    if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&(grant.expires<=Date.now()||!await verifyCloud(tx,grant)))fail('Social grant changed or expired.');
     const prior=await get(tx,'dedupe:'+signature);if(prior){const existing=await get(tx,'work:'+prior);if(existing)return existing}
     const countKey='count:'+new Date().toISOString().slice(0,10),count=await get(tx,countKey)||0;if(count>=50)fail('Daily operation queue limit reached');
     await put(tx,countKey,count+1);await put(tx,'work:'+item.id,item);await put(tx,'dedupe:'+signature,item.id);return item;
@@ -458,7 +474,7 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   }
   if(['social_review_reply','social_send_reply'].includes(tool)){
    if(!selected.canReply)fail('Owner has not authorised replies on this account.');
-   const latest=await get(storage,'config'),w=await get(storage,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&grant.expires<=Date.now())fail('Social grant changed or expired.');
+   const latest=await get(storage,'config'),w=await get(storage,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&(grant.expires<=Date.now()||!await verifyCloud(storage,grant)))fail('Social grant changed or expired.');
    if(!['message','comment'].includes(a.kind))fail('Choose message or comment.');
    const action=a.kind==='message'?(tool==='social_review_reply'?'review':'approve'):selected.provider+(tool==='social_review_reply'?'-review':'-approve');
    if(tool==='social_review_reply'){
@@ -466,13 +482,13 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
     result=await social({...scoped,action,ref,text,...(a.kind==='comment'?{kind:'comment'}:{})});
    }else{
     if(a.confirm!==true)fail('Review and confirm the exact reply before sending.');
-    await storage.transaction(async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&grant.expires<=Date.now())fail('Social grant changed or expired.');await reserveOperatorSocialAttempt(tx,get,put,selected.id,'writes')});
+    await storage.transaction(async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&(grant.expires<=Date.now()||!await verifyCloud(tx,grant)))fail('Social grant changed or expired.');await reserveOperatorSocialAttempt(tx,get,put,selected.id,'writes')});
     result=await social({...scoped,action,ticket:clean(a.ticket,16000),confirm:true});
    }
   }else{
    const actions={social_inbox:'inbox',social_thread:'thread',social_posts:selected.provider+'-posts',social_comments:selected.provider+'-comments'};
    if(!actions[tool])fail('Unknown tool');
-   await storage.transaction(async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&grant.expires<=Date.now())fail('Social grant changed or expired.');await reserveOperatorSocialAttempt(tx,get,put,selected.id,'reads')});
+   await storage.transaction(async tx=>{const latest=await get(tx,'config'),w=await get(tx,'watch')||emptyWatch();if(latest?.hash!==config.hash||w.paused.includes('Communications')||grant&&(grant.expires<=Date.now()||!await verifyCloud(tx,grant)))fail('Social grant changed or expired.');await reserveOperatorSocialAttempt(tx,get,put,selected.id,'reads')});
    result=await social({...scoped,action:actions[tool],...(a.cursor?{cursor:clean(a.cursor,8000)}:{}),...(a.ref?{ref:clean(a.ref,8000)}:{})});
    if(result.account?.id!==selected.id||result.account?.provider!==selected.provider||result.account?.profile!==selected.profile||result.account?.username!==selected.username)fail('Social account permission changed.');
    if(!selected.canReply&&tool==='social_thread')delete result.reply;
@@ -484,13 +500,13 @@ export async function opsAction(storage,env,data,mailCall,socialCall,financeCall
   if(typeof a.mailbox_id!=='string'||!a.mailbox_id)fail('Choose the exact authorised mailbox.');const selected=mailbox(a.mailbox_id);
   if(!grant||!selected.canRead||selected.canRoutineReply!==true)fail('Owner has not enabled routine inbox replies for this exact mailbox and completed OAuth consent.');
   const current=async()=>{const latest=await get(storage,'config'),w=await get(storage,'watch')||emptyWatch(),oauth=await get(storage,'oauth-access:'+hash);
-   if(latest?.hash!==config.hash||!oauth||oauth.epoch!==config.hash||oauth.expires<=Date.now()||w.paused.includes('Communications'))fail('Routine grant changed, expired or paused.');
+   if(latest?.hash!==config.hash||!oauth||oauth.epoch!==config.hash||oauth.expires<=Date.now()||w.paused.includes('Communications')||!await verifyCloud(storage,oauth))fail('Routine grant changed, expired or paused.');
    const scoped=(latest.mailboxes||[]).find(x=>x.id===selected.id);if(!scoped||scoped.canRoutineReply!==true||!scoped.canRead||scoped.provider!==selected.provider||scoped.email!==selected.email||scoped.from!==selected.from)fail('Exact routine mailbox grant changed.');};
   const call=async(action,p)=>{const request={action,id:selected.id,from:selected.from,provider:selected.provider,email:selected.email,session:mac(key,'routine-mail-session:'+config.hash),epoch:config.hash,expires:Math.min(Date.now()+30000,grant.expires),...p};
    request.proof=mac(env.SESSION_SECRET,JSON.stringify(['routine-mail:v1',request.action,request.id,request.from,request.provider,request.email,request.session,request.epoch,request.expires,request.ref||null,request.ticket||null]));
    const r=await mailCall({...request,origin});if(!r.ok){const body=await r.json().catch(()=>null);fail(r.status===400&&typeof body?.error==='string'&&body.error.length<=240?body.error:'Mail Studio routine status unavailable. Check retained activity and Sent before further action.');}return r.json();};
   await current();
-  await storage.transaction(async tx=>{const latest=await get(tx,'config'),oauth=await get(tx,'oauth-access:'+hash);if(latest?.hash!==config.hash||!oauth||oauth.expires<=Date.now()||oauth.epoch!==config.hash)fail('Routine grant changed or expired.');const dayKey='routine-mail-preflight:'+new Date(Date.now()+3*3600000).toISOString().slice(0,10),count=await get(tx,dayKey)||0;if(count>=200)fail('Daily bounded routine mail evidence capacity reached.');await put(tx,dayKey,count+1);});
+  await storage.transaction(async tx=>{const latest=await get(tx,'config'),oauth=await get(tx,'oauth-access:'+hash);if(latest?.hash!==config.hash||!oauth||oauth.expires<=Date.now()||oauth.epoch!==config.hash||!await verifyCloud(tx,oauth))fail('Routine grant changed or expired.');const dayKey='routine-mail-preflight:'+new Date(Date.now()+3*3600000).toISOString().slice(0,10),count=await get(tx,dayKey)||0;if(count>=200)fail('Daily bounded routine mail evidence capacity reached.');await put(tx,dayKey,count+1);});
   if(tool==='mail_review_routine_reply'){if(typeof a.ref!=='string'||!a.ref||a.ref.length>6000)fail('Use the exact original inbound reference.');const reviewed=await call('routine_review',{ref:a.ref});await current();await audit('routine email review · '+reviewed.status,selected.id);return reviewed;}
   if(a.confirm!==true||typeof a.ticket!=='string'||!a.ticket||a.ticket.length>16000)fail('Confirm the exact website-reviewed routine answer.');
   const prepared=await call('routine_prepare',{ticket:a.ticket});if(prepared.status!=='prepared'){await audit('routine email not dispatched · '+prepared.status,selected.id);return prepared;}
