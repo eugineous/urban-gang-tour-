@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {socialAction,socialWebhook} from '../social/service.mjs';
 import {handleSocial,socialStorage} from '../social/gateway.mjs';
-import {shoutClassify} from '../social/shout-outs.mjs';
+import {shoutClassify,shoutSources,retainShoutout} from '../social/shout-outs.mjs';
 import {seal,unseal,mac} from '../control-approval.mjs';
 const env={SESSION_SECRET:'fixture-only',CONTROL_ROOM_APPROVER:'owner@example.test'},key=mac(env.SESSION_SECRET,'social-v1:'+env.CONTROL_ROOM_APPROVER);
 const now=Date.now(),aid='a'.repeat(64),bid='b'.repeat(64),cid='c'.repeat(64),did='d'.repeat(64);
 function fixture(){
  const values=new Map();let tail=Promise.resolve();const s={get:async k=>values.get(k),put:async(k,v)=>values.set(k,v),delete:async k=>values.delete(k),list:async({prefix='',limit=100,startAfter=''})=>new Map([...values].filter(([k])=>k.startsWith(prefix)&&k>startAfter).sort(([a],[b])=>a.localeCompare(b)).slice(0,limit)),transaction:f=>{const result=tail.then(()=>f(s));tail=result.catch(()=>{});return result;},getAlarm:async()=>null,setAlarm:async()=>{}};
- const accounts=[[aid,'facebook','ugt','101','UGT Page'],[bid,'instagram','ugt','102','ugt_fixture'],[cid,'facebook','personal','103','Eugine Page'],[did,'instagram','personal','104','eugine_fixture']].map(([id,provider,profile,userId,username])=>({id,provider,profile,userId,scopedId:userId,username,token:'fixture-token',proof:'fixture-proof',capabilities:{posts:true,comments:true},expires:now+30*86400000}));
+ const accounts=[[aid,'facebook','ugt','566453709891462','UGT Page'],[bid,'instagram','ugt','102','urban_newsgang'],[cid,'facebook','personal','732739453247112','Eugine Page'],[did,'instagram','personal','104','eugine.micah']].map(([id,provider,profile,userId,username])=>({id,provider,profile,userId,scopedId:userId,username,token:'fixture-token',proof:'fixture-proof',capabilities:{posts:true,comments:true},expires:now+30*86400000}));
  for(const a of accounts)values.set('account:'+a.id,{until:0,box:seal(key,a)});
  const act=(action,args={})=>socialAction(s,env,{action,session:'owner-fixture',...args});
  return {values,s,accounts,act};
@@ -26,13 +26,13 @@ test('verified signed webhook collects exact eligible messages only, dedupe and 
  for(const a of f.accounts.filter(a=>a.provider==='facebook'))f.values.set('account:'+a.id,{until:0,box:seal(key,a)});
  const hook=await f.act('webhook-configure',{provider:'facebook',confirm:true});
  const challenge=await socialWebhook(f.s,new Request('https://social.internal/webhook/facebook?hub.mode=subscribe&hub.challenge=12345&hub.verify_token='+hook.token),env);assert.equal(challenge.status,200);
- const msg=(mid,text,at=now-1000,recipient='101',sender='999',name='Fixture Name')=>({sender:{id:sender,name},recipient:{id:recipient},timestamp:at,message:{mid,text}});
- const body=(messages,account='101')=>JSON.stringify({object:'page',entry:[{id:account,messaging:messages}]});
+ const msg=(mid,text,at=now-1000,recipient='566453709891462',sender='999',name='Fixture Name')=>({sender:{id:sender,name},recipient:{id:recipient},timestamp:at,message:{mid,text}});
+ const body=(messages,account='566453709891462')=>JSON.stringify({object:'page',entry:[{id:account,messaging:messages}]});
  const post=(text,sig=mac(secret,text))=>socialWebhook(f.s,new Request('https://social.internal/webhook/facebook',{method:'POST',body:text,headers:{'Content-Type':'application/json','X-Hub-Signature-256':'sha256='+sig}}),env);
- const raw=body([msg('one',explicit,now-4000),msg('two','Shout out on the show, I am 15!'),msg('three','My private enquiry is confidential'),msg('wrong',explicit,now-3000,'102'),msg('self',explicit,now-3000,'101','101')]);
+ const raw=body([msg('one',explicit,now-4000),msg('two','Shout out on the show, I am 15!'),msg('three','My private enquiry is confidential'),msg('wrong',explicit,now-3000,'102'),msg('self',explicit,now-3000,'566453709891462','566453709891462')]);
  assert.equal((await post(raw,mac('wrong',raw))).status,403);
  assert.equal((await f.act('shout-list')).rows.length,0);assert.equal((await post(raw)).status,200);assert.equal((await post(raw)).status,200);
- await post(body([msg('one','Please shout out on live TV to my team',now-2000,'103','998','Second Name')],'103'));
+ await post(body([msg('one','Please shout out on live TV to my team',now-2000,'732739453247112','998','Second Name')],'732739453247112'));
  const batch=await f.act('shout-list');assert.equal(batch.sources.length,4);assert.equal(batch.rows.length,2);assert.equal(batch.rows[0].text,explicit);assert.equal(batch.rows[0].name,'Fixture Name');assert.equal(batch.rows[0].at,now-4000);assert.equal(batch.reviewCount,1);assert.notEqual(batch.rows[0].id,batch.rows[1].id);
  const held=[...f.values].filter(([k])=>k.startsWith('shout:')).map(([k,v])=>unseal(key,v.box));
  assert(!JSON.stringify(held).includes('I am 15'));assert(!JSON.stringify(held).includes('private enquiry'));assert(!JSON.stringify(held).includes('999'));
@@ -51,14 +51,14 @@ test('bounded owner history scan reuses one account list across continuation, no
  const f=fixture(),calls=[];
  const text='Please shout out to our team on the show!';
  const fake=async(url,opt={})=>{assert(!opt.method||opt.method==='GET');const u=new URL(url),p=u.pathname.replace('/v27.0/','');calls.push(p);
- const m=(id,body,from='999',to=['101'])=>({id,created_time:new Date(now-1000).toISOString(),from:{id:from,name:'Provider Sender'},to:{data:to.map(id=>({id}))},message:body});
- if(p==='101/conversations')return Response.json({data:[{id:'threadOne',participants:{data:[{id:'101',name:'UGT Page'},{id:'999',name:'Provider Sender'}]}},{id:'threadTwo',participants:{data:[{id:'101',name:'UGT Page'},{id:'999',name:'Provider Sender'}]}}]});
- if(p==='threadOne/messages')return Response.json({data:[m('safe',text),m('private','A private unrelated message'),m('outbound',text,'101',['999']),m('group',text,'999',['101','888'])]});
+ const m=(id,body,from='999',to=['566453709891462'])=>({id,created_time:new Date(now-1000).toISOString(),from:{id:from,name:'Provider Sender'},to:{data:to.map(id=>({id}))},message:body});
+ if(p==='566453709891462/conversations')return Response.json({data:[{id:'threadOne',participants:{data:[{id:'566453709891462',name:'UGT Page'},{id:'999',name:'Provider Sender'}]}},{id:'threadTwo',participants:{data:[{id:'566453709891462',name:'UGT Page'},{id:'999',name:'Provider Sender'}]}}]});
+ if(p==='threadOne/messages')return Response.json({data:[m('safe',text),m('private','A private unrelated message'),m('outbound',text,'566453709891462',['999']),m('group',text,'999',['566453709891462','888'])]});
  if(p==='threadTwo/messages')return Response.json({data:[m('later','Please shout out on the show to another team')]});
  throw Error('Unexpected '+p);};
  t.mock.method(globalThis,'fetch',fake);
  const a=await f.act('shout-scan',{id:aid});assert(a.cursor);assert.equal(a.status.loaded,4);assert.equal((await f.act('shout-list')).rows.length,1);
- const b=await f.act('shout-scan',{id:aid,cursor:a.cursor});assert.equal(b.cursor,null);assert.equal(calls.filter(x=>x==='101/conversations').length,1);
+ const b=await f.act('shout-scan',{id:aid,cursor:a.cursor});assert.equal(b.cursor,null);assert.equal(calls.filter(x=>x==='566453709891462/conversations').length,1);
  const rows=(await f.act('shout-list')).rows;assert.equal(rows.length,2);assert(rows.some(x=>x.name==='Provider Sender'&&x.text===text));
  await assert.rejects(f.act('shout-scan',{id:cid,cursor:a.cursor}),/Start the source scan/);
  // A second grant assigned to the same profile/provider must not be guessed.
@@ -79,15 +79,15 @@ test('owner route and archive action are protected by existing role and origin g
 test('public comment scan uses existing owned-post verification for both platforms; hidden, private, nested, foreign and minor items are excluded',async t=>{
  const f=fixture(),calls=[],text='Please give a shout-out to the community on the show!';
  const fake=async(url,opt={})=>{assert(!opt.method||opt.method==='GET');const u=new URL(url),p=u.pathname.replace('/v27.0/','');calls.push(p);const stamp=new Date(now-1000).toISOString();
- if(p==='101/published_posts')return Response.json({data:[{id:'101_55',from:{id:'101'},message:'Owned Page post'}]});
- if(p==='101_55')return Response.json({id:p,from:{id:'101'},is_published:true,message:'Owned Page post'});
- if(p==='101_55/comments')return Response.json({data:[{id:'fb1',from:{id:'999',name:'FB public'},message:text,created_time:stamp,can_comment:true,is_private:false,is_hidden:false},{id:'fb2',from:{id:'998',name:'Hidden'},message:text,created_time:stamp,can_comment:true,is_private:false,is_hidden:true},{id:'fb3',from:{id:'998'},message:text,created_time:stamp,can_comment:true,is_private:true,is_hidden:false}]});
+ if(p==='566453709891462/published_posts')return Response.json({data:[{id:'566453709891462_55',from:{id:'566453709891462'},message:'Owned Page post'}]});
+ if(p==='566453709891462_55')return Response.json({id:p,from:{id:'566453709891462'},is_published:true,message:'Owned Page post'});
+ if(p==='566453709891462_55/comments')return Response.json({data:[{id:'fb1',from:{id:'999',name:'FB public'},message:text,created_time:stamp,can_comment:true,is_private:false,is_hidden:false},{id:'fb2',from:{id:'998',name:'Hidden'},message:text,created_time:stamp,can_comment:true,is_private:false,is_hidden:true},{id:'fb3',from:{id:'998'},message:text,created_time:stamp,can_comment:true,is_private:true,is_hidden:false}]});
  if(p==='102/media')return Response.json({data:[{id:'12345',owner:{id:'102'},caption:'Owned media'}]});
  if(p==='12345')return Response.json({id:p,owner:{id:'102'},caption:'Owned media',is_comment_enabled:true});
  if(p==='12345/comments')return Response.json({data:[{id:'1',from:{id:'999',username:'ig_public'},text,timestamp:stamp,hidden:false,media:{id:'12345'}},{id:'2',from:{id:'998',username:'hidden'},text,timestamp:stamp,hidden:true,media:{id:'12345'}},{id:'3',from:{id:'998',username:'foreign'},text,timestamp:stamp,hidden:false,media:{id:'123'}},{id:'4',from:{id:'998',username:'minor'},text:'Shout out on TV, I am 14',timestamp:stamp,hidden:false,media:{id:'12345'}}]});
  throw Error('Unexpected '+p);};
  t.mock.method(globalThis,'fetch',fake);await f.act('shout-scan',{id:aid,kind:'comment'});await f.act('shout-scan',{id:bid,kind:'comment'});const list=await f.act('shout-list');
- assert.equal(list.rows.length,2);assert(list.rows.every(r=>r.kind==='comment'&&r.text===text));assert.deepEqual(new Set(list.rows.map(r=>r.name)),new Set(['FB public','ig_public']));assert.equal(list.reviewCount,1);assert.equal(calls.filter(p=>p==='101_55/comments').length,1);assert.equal(calls.filter(p=>p==='12345/comments').length,1);
+ assert.equal(list.rows.length,2);assert(list.rows.every(r=>r.kind==='comment'&&r.text===text));assert.deepEqual(new Set(list.rows.map(r=>r.name)),new Set(['FB public','ig_public']));assert.equal(list.reviewCount,1);assert.equal(calls.filter(p=>p==='566453709891462_55/comments').length,1);assert.equal(calls.filter(p=>p==='12345/comments').length,1);
 });
 
 test('75-row batch remains oldest-first and later retained entries survive exact archive; public webhook requires visibility proof',async()=>{
@@ -98,7 +98,7 @@ test('75-row batch remains oldest-first and later retained entries survive exact
  const hook=await f.act('webhook-configure',{provider:'facebook',confirm:true});
  await socialWebhook(f.s,new Request('https://social.internal/webhook/facebook?hub.mode=subscribe&hub.challenge=12345&hub.verify_token='+hook.token),env);
  const stamp=now-100000;
- const data={object:'page',entry:[{id:'101',messaging:Array.from({length:80},(_,i)=>({sender:{id:'999',name:'Fixture name'},recipient:{id:'101'},timestamp:stamp+i*1000,message:{mid:'batch-'+i,text:'Please shout out on the show to team '+i}})),changes:[{field:'feed',value:{item:'comment',verb:'add',comment_id:'c-public',post_id:'101_55',parent_id:'101_55',is_private:false,is_hidden:false,from:{id:'999',name:'Public comment'},created_time:Math.floor(now/1000)-1,message:'Please shout out on the show to our public community'}},{field:'feed',value:{item:'comment',verb:'add',comment_id:'c-unproven',post_id:'101_55',parent_id:'101_55',from:{id:'999'},created_time:Math.floor(now/1000)-1,message:'Please shout out on the show to unverified comment'}}]}]};
+ const data={object:'page',entry:[{id:'566453709891462',messaging:Array.from({length:80},(_,i)=>({sender:{id:'999',name:'Fixture name'},recipient:{id:'566453709891462'},timestamp:stamp+i*1000,message:{mid:'batch-'+i,text:'Please shout out on the show to team '+i}})),changes:[{field:'feed',value:{item:'comment',verb:'add',comment_id:'c-public',post_id:'566453709891462_55',parent_id:'566453709891462_55',is_private:false,is_hidden:false,from:{id:'999',name:'Public comment'},created_time:Math.floor(now/1000)-1,message:'Please shout out on the show to our public community'}},{field:'feed',value:{item:'comment',verb:'add',comment_id:'c-unproven',post_id:'566453709891462_55',parent_id:'566453709891462_55',from:{id:'999'},created_time:Math.floor(now/1000)-1,message:'Please shout out on the show to unverified comment'}}]}]};
  const raw=JSON.stringify(data);assert.equal((await socialWebhook(f.s,new Request('https://social.internal/webhook/facebook',{method:'POST',body:raw,headers:{'Content-Type':'application/json','X-Hub-Signature-256':'sha256='+mac(secret,raw)}}),env)).status,200);
  const batch=await f.act('shout-list');assert.equal(batch.rows.length,75);assert.equal(batch.more,true);assert.match(batch.rows[0].text,/team 0$/);assert.match(batch.rows[74].text,/team 74$/);
  const done=await f.act('shout-done',{snapshot:batch.snapshot,confirm:true});assert.equal(done.archived,75);
@@ -111,7 +111,7 @@ test('item ticket archive and pin/unpin are exact, idempotent and preserve both 
  await f.act('configure',{provider:'facebook',appId:'12345',secret,confirm:true});
  for(const a of f.accounts.filter(a=>a.provider==='facebook'))f.values.set('account:'+a.id,{until:0,box:seal(key,a)});
  const hook=await f.act('webhook-configure',{provider:'facebook',confirm:true});await socialWebhook(f.s,new Request('https://social.internal/webhook/facebook?hub.mode=subscribe&hub.challenge=12345&hub.verify_token='+hook.token),env);
- async function push(mid,at){const raw=JSON.stringify({object:'page',entry:[{id:'101',messaging:[{sender:{id:'999',name:'Example'},recipient:{id:'101'},timestamp:at,message:{mid,text:'Please shout out on the show to team '+mid}}]}]});return socialWebhook(f.s,new Request('https://social.internal/webhook/facebook',{method:'POST',body:raw,headers:{'Content-Type':'application/json','X-Hub-Signature-256':'sha256='+mac(secret,raw)}}),env);}
+ async function push(mid,at){const raw=JSON.stringify({object:'page',entry:[{id:'566453709891462',messaging:[{sender:{id:'999',name:'Example'},recipient:{id:'566453709891462'},timestamp:at,message:{mid,text:'Please shout out on the show to team '+mid}}]}]});return socialWebhook(f.s,new Request('https://social.internal/webhook/facebook',{method:'POST',body:raw,headers:{'Content-Type':'application/json','X-Hub-Signature-256':'sha256='+mac(secret,raw)}}),env);}
  await push('one',now-3000);await push('two',now-2000);const batch=await f.act('shout-list'),first=batch.rows[0];assert.equal(batch.rows.length,2);assert(first.itemTicket);
  await assert.rejects(f.act('shout-item-done',{ticket:first.itemTicket}),/Confirm/);assert.equal((await f.act('shout-list')).rows.length,2);
  await assert.rejects(f.act('shout-pin',{ticket:first.itemTicket,pinned:true,session:'wrong'}),/exact item/);
@@ -124,4 +124,44 @@ test('item ticket archive and pin/unpin are exact, idempotent and preserve both 
  await f.act('shout-pin',{ticket:important[0].itemTicket,pinned:false});assert.equal((await f.act('shout-important')).rows.length,0);
  const history=(await f.act('shout-history',{date:batch.showDate})).rows;assert.equal(history[0].id,first.id);assert.equal(history[0].pinned,false);
  const bulk=await f.act('shout-done',{snapshot:batch.snapshot,confirm:true});assert.equal(bulk.archived,1);assert.equal(bulk.already,1);assert.equal((await f.act('shout-list')).rows.length,1);
+});
+
+test('exact authorized brand source rejects lone unrelated account, cross-profile and forged provider handle without capture',async()=>{
+ const f=fixture();
+ assert.equal(shoutSources(f.accounts).filter(s=>s.account).length,4);
+ const [fb,ig,pfb,pig]=f.accounts;
+ const other={...pfb,userId:'943097435560756',scopedId:'943097435560756',username:'Unrelated Page'};
+ const otherIg={...pig,username:'unrelated_example'};
+ assert(!shoutSources([other,otherIg]).some(s=>s.account));
+ assert(!shoutSources([{...fb,profile:'personal'},{...ig,profile:'personal'}]).some(s=>s.account));
+ assert(!shoutSources([{...pfb,userId:'123456',scopedId:'123456'}]).some(s=>s.account));
+ for(const a of [other,otherIg]) {
+  const safe=await retainShoutout({}, {get:()=>{throw Error('unauthorized read')},put:()=>{throw Error('unauthorized write')}},a,{kind:'message',id:'fixture',text:explicit,at:now,toIds:[a.userId]});
+  assert.equal(safe,false);
+ }
+ f.values.set('account:'+pfb.id,{until:0,box:seal(key,other)});
+ await assert.rejects(f.act('shout-scan',{id:pfb.id}),/exact active profile/);
+});
+
+test('legacy history and Important hide unidentified/other-brand records, stale tickets cannot expose or mutate',async()=>{
+ const f=fixture(),date=new Date(now+3*3600000).toISOString().slice(0,10),stamp=String(now-1000).padStart(15,'0');
+ const put=(k,v)=>f.values.set(k,{until:0,box:seal(key,v)});
+ const other='f'.repeat(64),good='1'.repeat(64),wrong='2'.repeat(64),missing='3'.repeat(64),foreign='4'.repeat(64);
+ const base={provider:'facebook',profile:'ugt',username:'UGT Page',at:now-1000,status:'read',showDate:date,pinned:true,kind:'message'};
+ for(const row of [{...base,id:good,account:aid,text:'verified'}, {...base,id:wrong,account:aid,username:'Other name',text:'UNVERIFIED_NAME'}, {...base,id:missing,account:aid,provider:undefined,text:'NO_PROVIDER'}, {...base,id:foreign,account:other,text:'FOREIGN_BRAND'}]){
+  put('shout:item:'+row.id,row);
+  put('shout:important:'+stamp+':'+row.id,{id:row.id,account:row.account});
+  put('shout:archive:'+date+':'+stamp+':'+row.id,{id:row.id,account:row.account});
+ }
+ const history=await f.act('shout-history',{date}),important=await f.act('shout-important');
+ assert.deepEqual(history.rows.map(r=>r.id),[good]);assert.deepEqual(important.rows.map(r=>r.id),[good]);
+ const ticket=history.rows[0].itemTicket;
+ f.values.delete('account:'+aid);
+ assert.equal((await f.act('shout-history',{date})).rows.length,0);
+ assert.equal((await f.act('shout-important')).rows.length,0);
+ assert.deepEqual(await f.act('shout-item-done',{ticket,confirm:true}),{archived:0,already:0,skipped:1,showDate:date,item:null});
+ await assert.rejects(f.act('shout-pin',{ticket,pinned:false}),/Stored item unavailable/);
+ assert.equal(unseal(key,f.values.get('shout:item:'+good).box).pinned,true);
+ assert.equal(f.values.has('shout:item:'+foreign),true);
+ for(const id of [wrong,missing,foreign])assert.equal(f.values.has('shout:item:'+id),true);
 });

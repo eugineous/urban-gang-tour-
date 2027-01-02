@@ -27,7 +27,7 @@ const req=(workspace,headers={'Origin':'https://urbangangtour.co.ke','X-UGT-Work
 assert.equal((await handleWorkspaceTimeline(req('social'),{...current,version:1},owner,env)).status,401);assert.equal((await handleWorkspaceTimeline(req('social'),{...current,email:'crew@example.test'},owner,env)).status,401);
 assert.equal((await handleWorkspaceTimeline(req('social'),{...current,exp:now-1},owner,env)).status,401);
 assert.equal((await handleWorkspaceTimeline(req('social',{}),current,owner,env)).status,403);assert.equal(calls.length,0);
-const response=await handleWorkspaceTimeline(req('social'),current,owner,env);assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'private, no-store');assert.equal(calls.length,4);assert.ok(calls.every(x=>!x[0].includes('whatsapp')));assert.equal((await response.json()).counts.accepted,1);
+const response=await handleWorkspaceTimeline(req('social'),current,owner,env);assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'private, no-store');assert.equal(calls.length,3);assert.ok(calls.every(x=>!x[0].includes('whatsapp')&&!x[0].includes('youtube')));const scopedDefault=await response.json();assert.equal(scopedDefault.brand,'ugt');assert.equal(scopedDefault.counts,null);assert.equal(scopedDefault.events.length,0);
 assert.equal((await handleWorkspaceTimeline(req('operations'),current,owner,env)).status,400);
 const badEnv={...env,UGT_RATE_LIMITER:{idFromName:x=>x,get:()=>({fetch:async()=>Response.json({error:'provider unavailable'},{status:402})})}};
 const failed=await (await handleWorkspaceTimeline(req('communications'),current,owner,badEnv)).json();assert.equal(failed.counts,null);assert.equal(failed.notes.length,2);
