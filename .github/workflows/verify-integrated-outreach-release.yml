@@ -1,0 +1,45 @@
+name: Verify monitor-preserving outreach integration and exact release modules
+on:
+  push:
+    branches: ['dot/owner-outreach-integrated-bundle-ci-20270102']
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Exact integration provenance
+        run: |
+          test "$(git rev-parse HEAD^)" = 'f1afed988800826e70c2ab14af76cd1538665194'
+          test "$(git diff --name-only HEAD^ HEAD)" = '.github/workflows/verify-integrated-outreach-release.yml'
+      - run: npm ci --no-audit --no-fund
+      - run: node --test scripts/check-approved-outreach.mjs scripts/check-ai-ops.mjs scripts/check-routine-mail.mjs scripts/check-bulk-mail.mjs scripts/check-ai-ops-ui.mjs scripts/check-activity-timeline.mjs scripts/check-shout-outs.mjs scripts/check-exact-brand-monitor.mjs
+      - run: node scripts/check-approved-outreach-workerd.mjs
+      - run: node scripts/sync-assets.mjs
+      - run: npx tsc --noEmit
+      - name: Build exact three-module payload twice
+        run: |
+          mkdir -p outreach-release/mail outreach-release/ai-ops
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=outreach-release/ugt-ai-ops-runtime.mjs
+          printf "export {handleOps,opsLink} from './ai-ops/gateway.mjs';export {opsAlarm,opsStorage} from './ai-ops/service.mjs';\n" | npx --yes esbuild@0.28.2 --bundle --platform=node --format=esm --minify --external:node:* --outfile=/tmp/outreach-runtime-repeat.mjs
+          cmp outreach-release/ugt-ai-ops-runtime.mjs /tmp/outreach-runtime-repeat.mjs
+          cp mail/service.mjs outreach-release/mail/service.mjs
+          cp ai-ops/outreach.mjs outreach-release/ai-ops/outreach.mjs
+          cd outreach-release
+          sha256sum ugt-ai-ops-runtime.mjs mail/service.mjs ai-ops/outreach.mjs | tee SHA256SUMS
+          wc -c ugt-ai-ops-runtime.mjs mail/service.mjs ai-ops/outreach.mjs
+          sha256sum -c SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: outreach-integrated-surgical-modules
+          path: outreach-release/
+      - run: npx playwright install --with-deps chromium
+      - run: node scripts/check-ai-access-ui.mjs
