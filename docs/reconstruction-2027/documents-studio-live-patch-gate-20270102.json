@@ -1,0 +1,46 @@
+{
+  "schema": 1,
+  "source": "cb8ca170975982efcd61c42b2cc5ae83c793fc8b",
+  "baseDeployment": "0dd6c0f5-1233-488f-98ed-2a9c754d00ad",
+  "baseVersion": "144e2e3c-65b0-4b16-abb4-9f67f5620222",
+  "requiredBaseModuleCount": 87,
+  "modules": 87,
+  "stage": {
+    "control": "7f900a0fdbe09327d044a3173fa1c33ec0c336bbc60c2793edd40d67e547a8ea",
+    "workspace": "7ac2cd4b37ac11dee663db55506f4bf33b28f761fe759def02a31545391588c2"
+  },
+  "active": {
+    "control": "08ec64389df1abedd283bc74788ce7040de6e61734b434f80cb38b3379be69ed",
+    "workspace": "9a7106d3b5ad781c42cdf50667637e551d7e7e08947df5cfd1d28033d89ce46a"
+  },
+  "newModules": {
+    "school-documents/hub.mjs": {
+      "sha": "c6ed673adebfaf647fd36c1b7534f791fcf55a604ac19a4aa0b4dff57305e1ac",
+      "len": 6681
+    },
+    "school-documents/studio.mjs": {
+      "sha": "5ce62fca73ad2764c82411658872e8a73b113cd459f32a4402452f97df3144d0",
+      "len": 19544
+    }
+  },
+  "rollback": {
+    "control": "e6dc39c24f64612c64ec20b802b0d0a40eb7f6dafa5d1409ff0cec6262635f49",
+    "workspace": "7ac2cd4b37ac11dee663db55506f4bf33b28f761fe759def02a31545391588c2"
+  },
+  "anchors": {
+    "ci": "import {handleDocumentVault} from \"./ugt-document-vault-runtime.mjs\";",
+    "cr": "  if(path==='/admin/document-vault'||path.startsWith('/admin/document-vault/'))return addActivity(await handleDocumentVault(req,current,owner,env));",
+    "nc": "  direct('/admin/document-vault','Company document vault','Private business files, contracts, company guides and linked originals.','Private records'),",
+    "nadd": "  direct('/admin/documents','Documents','School packs, programmes, agreements and award credentials.','Owner preview'),\n"
+  },
+  "stageRoute": "  const schoolDocuments=false?handleSchoolDocuments(req,current,owner):null;if(schoolDocuments)return addActivity(schoolDocuments);\n",
+  "activeRoute": "  const schoolDocuments=handleSchoolDocuments(req,current,owner);if(schoolDocuments)return addActivity(schoolDocuments);\n",
+  "importLine": "\nimport {handleSchoolDocuments} from \"./school-documents/hub.mjs\";",
+  "requirements": [
+    "Re-read live multipart and exact SHA before patch",
+    "Exactly one anchor each; stage no navigation, active only owner route and navigation",
+    "Preserve every other original module byte, binding, secret, variable, asset and trigger; no schema or customer operations",
+    "Stage ready only after Workerd and protected route smoke; rollback original version immediately on divergence",
+    "No verify route, legacy document generator, Vault, backend, or unrelated visual change"
+  ]
+}
