@@ -64,3 +64,30 @@ test('existing correspondence or incomplete provider page stops cold outreach',a
 test('five company and five school dispatches per EAT day, revoked batch cannot reset either cap',async t=>{const s=await setup(t),rows=[];for(let i=1;i<=10;i++)rows.push(await s.queue(i,i<=5?'company':'international-school'));await s.approve(rows);for(const row of rows){assert.equal((await s.send(row)).status,'accepted');t.mock.timers.setTime(Date.now()+1100)}assert.equal(s.sent.length,10);await s.own('outreach_revoke');const extra=await s.queue(11);await assert.rejects(s.approve([extra]),/Outreach denied/);for(const kind of ['company','international-school'])assert.equal(unseal(s.opKey,await s.ops.get('outreach:count:2027-01-02:'+kind)),5);assert.equal(s.sent.length,10);});
 
 for(const [name,opts] of [['malformed non-draft raw hit',{rawHit:{messageId:'broken'}}],['unmatched raw hit',{rawHit:{fromAddress:'stranger@example.invalid',toAddress:'other@example.invalid',receivedTime:1,messageId:'123'}}],['explicit partial search',{partial:true}],['missing affirmative provider status',{malformed:true}]])test('raw coverage fails closed: '+name,async t=>{const s=await setup(t,opts),r=await s.queue();await s.approve([r]);const result=await s.send(r);assert.equal(result.status,'outreach-unknown');assert.equal(s.sent.length,0);});
+
+const prepare=(s,rows,alternate)=>s.call('outreach_prepare_batch',{mailbox_id:id,rows_json:JSON.stringify(rows)},alternate);
+const review=(s,p)=>s.own('outreach_proposal_review',{proposal_id:p.id});
+const approveProposal=(s,p,r,extra={})=>s.own('outreach_proposal_approve',{proposal_id:p.id,fingerprint:r.fingerprint,expectedRevision:r.expectedRevision,confirm:true,...extra});
+test('exact ten proposed work items create one immutable non-send review link; only owner approves',async t=>{
+ const s=await setup(t),rows=[];for(let i=1;i<=10;i++)rows.push(await s.queue(i,i<=5?'company':'international-school'));
+ const p=await prepare(s,rows);assert.equal(p.status,'pending-owner-review');assert.equal(p.count,10);assert.equal(new URL(p.approval_url).pathname,'/admin/ai-ops');assert.equal(new URL(p.approval_url).searchParams.get('outreach'),p.id);assert.ok(!JSON.stringify(p).includes('contact1@'));assert.equal((await s.own('state')).outreach,null);assert.equal(s.sent.length,0);
+ assert.deepEqual(await prepare(s,rows),p);await assert.rejects(s.send(rows[0]),/Outreach denied/);await assert.rejects(s.call('outreach_proposal_approve',{proposal_id:p.id}),/Cloud relay tool is not authorised/);
+ const r=await review(s,p);assert.equal(r.rows.length,10);assert.equal(r.rows[0].body,'Synthetic outreach draft 1. Not a real organization.');assert.equal(r.rows[0].to,'contact1@fixture.example');
+ await assert.rejects(approveProposal(s,p,r,{rows:[]}),/Outreach denied/);await assert.rejects(approveProposal(s,p,r,{fingerprint:'0'.repeat(64)}),/Outreach denied/);
+ const g=await approveProposal(s,p,r);assert.equal(g.grant.remaining,10);assert.equal(s.sent.length,0);assert.ok((await s.own('state')).work.every(w=>w.type!=='email'||w.status==='pending'));
+ await assert.rejects(approveProposal(s,p,r),/Outreach denied/);assert.equal((await s.send(rows[0])).status,'accepted');assert.equal(s.sent.length,1);
+});
+test('proposal rejects native, extra recipient/body, conflicting active proposal and changed draft',async t=>{
+ const s=await setup(t),row=await s.queue(),other=await s.queue(2),native=await s.auth('https://chatgpt.com/connector_platform_oauth_redirect');await assert.rejects(prepare(s,[row],native),/Outreach denied/);await assert.rejects(prepare(s,[{...row,to:'stolen@fixture.example'}]),/Outreach denied/);await assert.rejects(s.call('outreach_prepare_batch',{mailbox_id:id,rows_json:JSON.stringify([row]),body:'injected'}),/Outreach denied/);
+ const p=await prepare(s,[row]),r=await review(s,p);await assert.rejects(prepare(s,[other]),/Outreach denied/);const k='work:'+row.id,original=unseal(s.opKey,await s.ops.get(k));await s.ops.put(k,seal(s.opKey,{...original,body:'changed'}));await assert.rejects(review(s,p),/Outreach denied/);await assert.rejects(approveProposal(s,p,r),/Outreach denied/);assert.equal(s.sent.length,0);assert.equal((await s.own('state')).outreach,null);
+});
+test('expired, dismissed, direct approved and revoked proposal cannot be used to grant',async t=>{
+ const s=await setup(t),row=await s.queue(),other=await s.queue(2);const p=await prepare(s,[row]),r=await review(s,p);t.mock.timers.setTime(Date.now()+16*60000);await assert.rejects(approveProposal(s,p,r),/Outreach denied/);
+ const next=await prepare(s,[other]),nr=await review(s,next);await s.own('outreach_proposal_dismiss',{proposal_id:next.id,confirm:true,expectedRevision:nr.expectedRevision});await assert.rejects(approveProposal(s,next,nr),/Outreach denied/);
+ const final=await prepare(s,[row]),fr=await review(s,final);await s.approve([other]);await assert.rejects(approveProposal(s,final,fr),/Outreach denied/);assert.equal(s.sent.length,0);
+});
+test('cloud revoke after proposal invalidates current owner review and approval, no grant',async t=>{
+ const s=await setup(t),row=await s.queue(),p=await prepare(s,[row]),r=await review(s,p),state=await s.own('state');
+ await s.own('cloud_delegate_revoke',{confirm:true,expectedRevision:state.accessRevision,expectedDelegationId:null});
+ await assert.rejects(review(s,p),/Outreach denied/);await assert.rejects(approveProposal(s,p,r),/Outreach denied/);assert.equal(s.sent.length,0);
+});
